@@ -4,7 +4,7 @@ import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import llm from '../services/llm.js';
 import { modelFor } from '../services/localModels.js';
 import { wrapLlmCallWithId, annotateAiCallLog, loggedChat, pruneAiCallLog } from '../services/aiCallLogger.js';
-import { dayToDate, advanceTime, getSeason, getTimeOfDay } from '../config/harptos.js';
+import { dayToDate, advanceTime, daysBetween, getSeason, getTimeOfDay } from '../config/harptos.js';
 import { XP_THRESHOLDS, getSpellSlots } from '../config/levelProgression.js';
 import { formatThreadsForAI } from '../services/storyThreads.js';
 import { getNarrativeContextForSession, markNarrativeItemsDelivered, onDMSessionStarted } from '../services/narrativeIntegration.js';
@@ -164,7 +164,8 @@ import { decayMoods } from '../services/companionBackstoryService.js';
 import { syncDeathsFromCanonFacts } from '../services/npcLifecycleService.js';
 import { getActiveNpcEffects } from '../services/worldEventNpcService.js';
 import { getAwayCompanions } from '../services/companionActivityService.js';
-import { endSession, retryHeldXpAwards, awardCompanionSessionXP } from '../services/sessionEndService.js';
+import { endSession, runDowntimeStage, retryHeldXpAwards, awardCompanionSessionXP } from '../services/sessionEndService.js';
+import { SKIP_PHRASES, promptDowntimeOptIn, readDowntimeChoice, downtimeRoster } from '../services/downtimeService.js';
 import { processAbsenceEffects } from '../services/npcAgingService.js';
 import { shouldCompress, compressMessageHistory, estimateTokens, calculateChronicleBudget, sliceTailByTokens, MAX_NOTES_TOKENS, MAX_MEMORIES_TOKENS } from '../utils/contextManager.js';
 import { handleServerError, conflict } from '../utils/errorHandler.js';
@@ -3777,6 +3778,24 @@ router.post('/:sessionId/rest-narrative', requireSessionCampaign, async (req, re
 });
 
 // End a session - generates rewards based on session content
+// Was this session dated in the past? If the rest/time service ran it recorded
+// the start gap (and never moved the world clock for a flashback); if no
+// marker fired, the date comparison decides — the clock never moved in play,
+// so a start date behind it means a flashback. Downtime chosen at session end
+// has already jumped the clock by the time this is asked, so those days are
+// taken off: the jump must not make a present-day session look like a past one.
+function endedInFlashback({ startDay, startYear, clock, clockGapAtStart, downtimeDays = 0 }) {
+  const gapAtStart = Number(clockGapAtStart);
+  if (Number.isFinite(gapAtStart)) return gapAtStart > 0;
+  return daysBetween(startDay, startYear, clock.dayOfYear, clock.year) - downtimeDays > 0;
+}
+
+// The steward's downtime question, put to the player when they end a session.
+// The skip answers ride along so the client never asks "how long?" after one.
+router.get('/:sessionId/downtime-question', requireSessionCampaign, (req, res) => {
+  res.json({ question: promptDowntimeOptIn(), skipPhrases: SKIP_PHRASES });
+});
+
 router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
   try {
     const { sessionId } = req.params;
@@ -3791,14 +3810,55 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       return res.status(400).json({ error: 'Session is not active' });
     }
 
+    // Refuse a downtime choice that can't be honoured while the session is
+    // still open, so the player can correct it.
+    const downtimeChoice = req.body?.downtimeChoice || { path: 'clean' };
+    let downtimePath;
+    try {
+      downtimePath = readDowntimeChoice(downtimeChoice).path;
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
+
     const messages = safeParse(session.messages, []);
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
+    const roster = downtimePath === 'full'
+      ? await downtimeRoster(session.character_id, character.campaign_id)
+      : [];
 
     // Count player actions (user messages after the initial opening prompt)
     const playerActionCount = messages.filter((m, i) => m.role === 'user' && i > 1).length;
 
     // If no player actions were taken, end session with no rewards
     if (playerActionCount === 0) {
+      // A downtime choice is honoured even when nothing was played.
+      let downtimeEnd = null;
+      if (downtimePath !== 'clean') {
+        const downtime = await runDowntimeStage(sessionId, {
+          characterId: session.character_id, campaignId: character.campaign_id, downtimeChoice, roster,
+        });
+        // A flashback character stays on its own date, as below.
+        const startDay = session.game_start_day || character.game_day || 1;
+        const startYear = session.game_start_year || character.game_year || 1492;
+        const flashback = endedInFlashback({
+          startDay, startYear, clock: await getClock(character.campaign_id),
+          clockGapAtStart: safeParse(session.session_config, {}).clockGapAtStart,
+          downtimeDays: downtime.daysAdvanced,
+        });
+        if (flashback) {
+          await dbRun('UPDATE characters SET game_day = ?, game_year = ? WHERE id = ?',
+            [startDay, startYear, session.character_id]);
+        }
+        // Otherwise the clock's forward-only mirror has moved the character.
+        const ch = await dbGet('SELECT game_day, game_year FROM characters WHERE id = ?', [session.character_id]);
+        const date = { day: ch.game_day ?? startDay, year: ch.game_year ?? startYear };
+        await dbRun('UPDATE dm_sessions SET game_end_day = ?, game_end_year = ? WHERE id = ?',
+          [date.day, date.year, sessionId]);
+        downtimeEnd = {
+          daysElapsed: flashback ? 0 : (downtime.daysAdvanced || 0),
+          newGameDate: dayToDate(date.day, date.year),
+        };
+      }
       await dbRun(`
         UPDATE dm_sessions
         SET status = 'completed', summary = ?, rewards = ?, hp_change = ?,
@@ -3811,7 +3871,8 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
         summary: 'The adventure ended before it truly began.',
         rewards: { xp: 0, gold: { cp: 0, sp: 0, gp: 0 }, loot: null },
         hpChange: 0,
-        analysis: { combat: 0, exploration: 0, roleplay: 0, risk: 0, success: 0 }
+        analysis: { combat: 0, exploration: 0, roleplay: 0, risk: 0, success: 0 },
+        ...(downtimeEnd || {})
       });
     }
 
@@ -3882,7 +3943,8 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       campaignId: character.campaign_id,
       sessionData: { narrative: sessionNarrative, characterLevel: character.level },
       llmCall: xpScorerCall,
-      downtimeChoice: req.body.downtimeChoice || { path: 'clean' },
+      downtimeChoice,
+      roster,
     });
 
     // Map orchestrator XP to the legacy rewards shape the client expects.
@@ -3935,15 +3997,10 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
     try {
       const cid = character.campaign_id ?? null;
       const clkBefore = await getClock(cid);
-      const sessionAtOrAhead = currentGameYear > clkBefore.year ||
-        (currentGameYear === clkBefore.year && currentGameDay >= clkBefore.dayOfYear);
-      // Flashback determination: if the rest/time service ran this
-      // session it recorded the start gap (and never moved the world
-      // clock for a flashback); if no marker fired, the legacy date
-      // comparison decides — the clock never moved, so a start date
-      // behind it means the session was dated in the past.
-      const gapAtStart = Number(endCfg.clockGapAtStart);
-      const isFlashback = Number.isFinite(gapAtStart) ? gapAtStart > 0 : !sessionAtOrAhead;
+      const isFlashback = endedInFlashback({
+        startDay: currentGameDay, startYear: currentGameYear, clock: clkBefore,
+        clockGapAtStart: endCfg.clockGapAtStart, downtimeDays: orchResult.downtime?.daysAdvanced,
+      });
       if (!isFlashback) {
         daysElapsed = sessionEndDays({ startDay: currentGameDay, startYear: currentGameYear, clockDayOfYear: clkBefore.dayOfYear, clockYear: clkBefore.year });
         worldClockAdvanced = daysElapsed > 0;

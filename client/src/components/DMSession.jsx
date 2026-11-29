@@ -7,6 +7,7 @@ import {
 } from '../data/forgottenRealms';
 import { SEASON_ICONS } from '../data/harptos';
 import Downtime from './Downtime';
+import { askDowntimeChoice, postSessionEnd } from './sessionEndDowntime.js';
 import MetaGameDashboard from './MetaGameDashboard';
 import InventoryPanel from './InventoryPanel';
 import CommissionsPanel from './CommissionsPanel';
@@ -1092,9 +1093,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
   const endSession = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/dm-session/${activeSession.id}/end`, {
-        method: 'POST'
-      });
+      const downtimeChoice = await askDowntimeChoice(activeSession.id);
+      if (!downtimeChoice) return; // backed out; the session goes on
+      const response = await postSessionEnd(activeSession.id, downtimeChoice);
 
       const data = await response.json();
 

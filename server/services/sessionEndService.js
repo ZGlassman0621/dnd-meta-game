@@ -8,9 +8,9 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { XP_THRESHOLDS } from '../config/levelProgression.js';
 import { scoreSessionWithLLM, awardSessionXP } from './xpService.js';
-import { isSkipResponse, parseDowntimeAssignments, scheduleDowntime, shortSkip } from './downtimeService.js';
+import { readDowntimeChoice, fullDowntime, shortSkip } from './downtimeService.js';
 import { sweepDeferredResolutions } from './deferredResolutionSweep.js';
-import { getClock, getCurrentDay } from './scheduleService.js';
+import { getClock } from './scheduleService.js';
 
 const STAGES = ['xp', 'downtime', 'domains', 'digest', 'sweep'];
 
@@ -54,23 +54,20 @@ async function runXpStage(sessionId, { characterId, sessionData, llmCall, db }) 
   }
 }
 
-async function runDowntimeStage(sessionId, { characterId, campaignId, downtimeChoice, roster, spanDays }) {
+// Exported for /end's no-actions path, which skips the rest of the pipeline.
+export async function runDowntimeStage(sessionId, { characterId, campaignId, downtimeChoice, roster, spanDays }) {
   const existing = await stageStatus(sessionId, 'downtime');
   if (existing && existing.status === 'complete') return { skipped: true, ...JSON.parse(existing.detail_json || '{}') };
   await markStage(sessionId, 'downtime', 'started');
   try {
     let detail;
-    const choice = (downtimeChoice || {}).path || 'clean';
-    if (choice === 'clean' || choice === 'skip' || (downtimeChoice?.text != null && isSkipResponse(downtimeChoice.text))) {
+    const choice = readDowntimeChoice(downtimeChoice, spanDays);
+    if (choice.path === 'clean') {
       detail = { path: 'clean', scheduled: 0 };
-    } else if (choice === 'short') {
-      const res = await shortSkip(downtimeChoice?.days || 1, campaignId);
-      detail = { path: 'short', ...res };
+    } else if (choice.path === 'short') {
+      detail = { path: 'short', ...await shortSkip(choice.days, campaignId) };
     } else {
-      const startDay = await getCurrentDay(campaignId);
-      const assignments = parseDowntimeAssignments(downtimeChoice?.text || '', roster || [], spanDays || downtimeChoice?.spanDays || 0, startDay);
-      const { scheduled, protectEntityIds } = await scheduleDowntime(assignments, characterId);
-      detail = { path: 'full', scheduled, protectEntityIds, spanDays: spanDays || downtimeChoice?.spanDays || 0 };
+      detail = { path: 'full', ...await fullDowntime(choice, { characterId, campaignId, roster: roster || [] }) };
     }
     await markStage(sessionId, 'downtime', 'complete', detail);
     return { status: 'complete', ...detail };
