@@ -1,0 +1,108 @@
+/**
+ * Slot formats: the fixed shape of each piece of a campaign, as data.
+ *
+ * Field spec: { type, required, values?, min?, minItems?, of?, fields? }
+ *   text     a non-blank string
+ *   integer  a whole number (min?)
+ *   boolean
+ *   list     an array of `of` (minItems?)
+ *   object   nested `fields`
+ *   any      the validator's own rules judge it
+ * A field not listed here is rejected, so a price, a date or a stray note
+ * cannot ride in unseen.
+ */
+import { AGENDA_TIERS, ALIGNMENTS, CHECK_NAMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
+
+const text = (extra = {}) => ({ type: 'text', required: true, ...extra });
+const integer = (extra = {}) => ({ type: 'integer', required: true, ...extra });
+const list = (of, extra = {}) => ({ type: 'list', required: true, of, ...extra });
+const object = (fields, extra = {}) => ({ type: 'object', required: true, fields, ...extra });
+
+const COMMON = {
+  slotId: text(),
+  year: integer(),
+  region: text(),
+  template: { type: 'boolean', required: false },
+};
+
+const CHECKS = list(object({ check: text({ values: CHECK_NAMES }), dc: integer(), purpose: text() }), { required: false });
+
+/** knowledgeFlags is judged by the validator, which names a missing or malformed flag precisely. */
+export const FACT_FIELDS = {
+  text: text(),
+  knowledgeFlags: { type: 'any', required: false },
+  earliestChapter: integer({ min: 1 }),
+};
+export const SECRET_FIELDS = { secretSlotId: text(), ...FACT_FIELDS };
+
+export const APPROACH_STATUSES = ['open', 'refused'];
+
+/** Story facts a chapter may end on, and what each one names. */
+export const EXIT_KINDS = {
+  quest_state: { ref: 'questId', states: ['resolved', 'failed'] },
+  place_reached: { ref: 'placeId', states: null },
+  person_state: { ref: 'personId', states: ['dead', 'fled'] },
+};
+
+export const SLOT_FORMATS = {
+  quest: {
+    ...COMMON,
+    title: text(),
+    giverId: text(),
+    placeId: text(),
+    beginning: text(),
+    middle: text(),
+    end: text(),
+    // A refused approach stays on record as 'refused'; a new one is added to
+    // the same quest (Zach, 2026-11-29: refusal means re-approach).
+    approaches: list(object({
+      id: text(),
+      description: text(),
+      status: text({ required: false, values: APPROACH_STATUSES }),
+    }), { minItems: 1 }),
+    refusalBranch: { type: 'any', required: false },
+    reward: object({
+      tier: text({ values: LOOT_TIERS }),
+      items: list(text(), { required: false }),
+    }),
+    levelBand: object({ min: integer(), max: integer() }),
+    checks: CHECKS,
+  },
+  person: {
+    ...COMMON,
+    nameId: text(),
+    role: text({ values: PERSON_ROLES }),
+    alignment: text({ values: ALIGNMENTS }),
+    motivation: text(),
+    agendaTier: text({ values: AGENDA_TIERS }),
+    secret: object(SECRET_FIELDS, { required: false }),
+    facts: list(object(FACT_FIELDS)),
+    placeId: text(),
+    statBlock: text({ required: false }),
+    spells: list(text(), { required: false }),
+  },
+  place: {
+    ...COMMON,
+    nameId: text(),
+    type: text({ values: PLACE_TYPES }),
+    description: text(),
+    dangers: list(object({ monster: text(), count: integer({ min: 1 }) })),
+    features: list(text()),
+    checks: CHECKS,
+  },
+  chapter: {
+    ...COMMON,
+    title: text(),
+    summary: text(),
+    questIds: list(text(), { minItems: 1 }),
+    personIds: list(text(), { minItems: 1 }),
+    placeIds: list(text(), { minItems: 1 }),
+    exit: object({
+      kind: text(),
+      questId: text({ required: false }),
+      placeId: text({ required: false }),
+      personId: text({ required: false }),
+      state: text({ required: false }),
+    }),
+  },
+};
