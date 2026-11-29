@@ -176,7 +176,7 @@ Nothing blocks.
 - **Gate:** `npm test` on the PC. Expect 277 files. Zach's run is the gate; not claimed here.
 - **Just this job:** `npm test campaign-builder` (3 files, 1,413 assertions, a few seconds).
 - **In the browser:** nothing to see.
-- **Commit:** `@@COMMIT@@` (a follow-up commit adds this line).
+- **Commit:** `7ddca2430761d84e5179e96a74c071f07367e82f` (a follow-up commit adds this line).
 
 ---
 
