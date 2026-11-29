@@ -83,7 +83,7 @@ The same seed always gives the same skeleton. An outline can fix any of this. A 
 Windows notes from that run: `class-audit-severe-seven`, `levelup-subclass-prompts` and `paladin-l1-cap` were retried once after a native crash and passed. `lair-durability`, `set-cover-feature` and `xanathar-names` counted `pass*`. None is a suite of this job.
 
 **What the tests establish, beyond the brief's list:**
-- **All 104 named failures are produced**, each from a piece that breaks exactly one rule. The suite checks its own coverage and fails if a code is added without a test. Seven need a second code by nature (an unlisted id list also leaves slots missing; an invalid piece also reports its own failure); the test states both.
+- **All 104 named failures are produced**, each from a piece that breaks exactly one rule. The suite checks its own coverage and fails if a code is added without a test. Three carry a second code by nature, and the test states both: `chapter.list_as_text` and `chapter.too_few` (with no ids listed, slots are missing too) and `chapter.piece_invalid` (the piece reports its own failure).
 - **The validators were broken on purpose.** I disabled each failure line one at a time (71 of them) and ran the suite. One gap turned up (`knowledgeFlags` sent as an object) and now has a test. Every line disabled is caught. This was a one-off script, not a counted test.
 - **Junk cannot crash a validator.** 15 kinds of junk in every top-level field of every format: no crash, none accepted where not legal.
 - **Templates:** 80 rolled campaigns across all 20 levels and party sizes 1-5, plus 12 awkward outlines at 5 seeds each. More than 3,000 pieces, all passing.
