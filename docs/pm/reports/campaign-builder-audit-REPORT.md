@@ -452,7 +452,7 @@ Nothing blocks. Redesign choices are the PM's from this report.
 ## Verification evidence
 
 - Branch `phase-4-hybrid-combat`, PC repo `E:\DnD Meta Game\dnd-meta-game`, audited head `2d16dd1`.
-- Report and brief commit: **@@COMMIT@@** (a follow-up commit adds this line).
+- Report and brief commit: **6c0ffcf4c1944cbc607fddec6f133cce9ad227ee** (a follow-up commit adds this line).
 - Audited service file: `server/services/campaignPlanService.js`, SHA-256 `3faebae926b382fccdbb0d2a8122d32ca5e63cf426dd1d594eef92c653906a4a`.
 - Gate: `npm test` on the PC. Zach's run is the gate; not claimed here.
 - To see it at :5173: `npm run dev`, pick a character in a campaign, dashboard → "Campaign Plan". Regenerate, then "Role & Secrets" on any person shows item 8.
