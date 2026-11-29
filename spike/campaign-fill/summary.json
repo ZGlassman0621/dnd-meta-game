@@ -1,0 +1,340 @@
+{
+ "generated": "2026-11-29T23:13:20.585Z",
+ "C": {
+  "total": {
+   "runs": 600,
+   "pass": 596,
+   "pct": 99.3,
+   "ci95": [
+    98.3,
+    99.7
+   ],
+   "histogram": {
+    "place.danger_over_encounter_cap": 4
+   },
+   "meanSec": 2.9,
+   "p95Sec": 4,
+   "meanPromptTokens": 1715.6,
+   "meanCachedTokens": 1603.4,
+   "meanOutTokens": 333.9,
+   "p95OutTokens": 462,
+   "notStop": 0,
+   "errors": 0,
+   "promptTruncated": 0
+  },
+  "byType": {
+   "person": {
+    "runs": 200,
+    "pass": 200,
+    "pct": 100,
+    "ci95": [
+     98.1,
+     100
+    ],
+    "histogram": {},
+    "meanSec": 3.1,
+    "p95Sec": 4.1,
+    "meanPromptTokens": 1715.8,
+    "meanCachedTokens": 1492.8,
+    "meanOutTokens": 387.1,
+    "p95OutTokens": 530,
+    "notStop": 0,
+    "errors": 0,
+    "promptTruncated": 0
+   },
+   "quest": {
+    "runs": 200,
+    "pass": 200,
+    "pct": 100,
+    "ci95": [
+     98.1,
+     100
+    ],
+    "histogram": {},
+    "meanSec": 3.5,
+    "p95Sec": 4,
+    "meanPromptTokens": 1722.3,
+    "meanCachedTokens": 1658.6,
+    "meanOutTokens": 387.5,
+    "p95OutTokens": 440,
+    "notStop": 0,
+    "errors": 0,
+    "promptTruncated": 0
+   },
+   "place": {
+    "runs": 200,
+    "pass": 196,
+    "pct": 98,
+    "ci95": [
+     95,
+     99.2
+    ],
+    "histogram": {
+     "place.danger_over_encounter_cap": 4
+    },
+    "meanSec": 2,
+    "p95Sec": 2.3,
+    "meanPromptTokens": 1708.7,
+    "meanCachedTokens": 1658.7,
+    "meanOutTokens": 227,
+    "p95OutTokens": 251,
+    "notStop": 0,
+    "errors": 0,
+    "promptTruncated": 0
+   }
+  },
+  "sense": {
+   "pieces": 600,
+   "rawIdInProse": 0,
+   "checks": 960,
+   "checkPurposeNamesAnotherSkill": 354,
+   "secrets": 162,
+   "secretPcAlreadyKnows": 0,
+   "facts": 444,
+   "patrons": 48,
+   "patronPlacedInDungeon": 48,
+   "rivalOrEnemyWithStatBlock": 64,
+   "nonEnglishOrFence": 0,
+   "longestText": 338,
+   "veryShortText": 37
+  },
+  "chapter": {
+   "runs": 20,
+   "pass": 18,
+   "pct": 90,
+   "ci95": [
+    69.9,
+    97.2
+   ],
+   "histogram": {
+    "chapter.piece_invalid": 2,
+    "place.danger_over_encounter_cap": 2
+   },
+   "meanSec": 36.2,
+   "p95Sec": 43.1,
+   "meanPieces": 13,
+   "incomplete": [],
+   "overBudget": []
+  },
+  "within": {
+   "chaptersWithDuplicateQuestTitle": 0,
+   "placesRepeatingAnotherPlacesExactMonsterSet": 51,
+   "places": 100,
+   "chaptersWithTwoPlacesOpeningWithTheSame40Chars": 9
+  }
+ },
+ "B": {
+  "total": {
+   "runs": 259,
+   "pass": 259,
+   "pct": 100,
+   "ci95": [
+    98.5,
+    100
+   ],
+   "histogram": {}
+  },
+  "byType": {
+   "person": {
+    "runs": 98,
+    "pass": 98,
+    "pct": 100,
+    "ci95": [
+     96.2,
+     100
+    ],
+    "histogram": {}
+   },
+   "quest": {
+    "runs": 61,
+    "pass": 61,
+    "pct": 100,
+    "ci95": [
+     94.1,
+     100
+    ],
+    "histogram": {}
+   },
+   "place": {
+    "runs": 100,
+    "pass": 100,
+    "pct": 100,
+    "ci95": [
+     96.3,
+     100
+    ],
+    "histogram": {}
+   }
+  },
+  "perCall": {
+   "meanSec": 17.4,
+   "p95Sec": 21,
+   "meanPromptTokens": 2316.5,
+   "meanCachedTokens": 0,
+   "meanOutTokens": 2683.1,
+   "p95OutTokens": 3450,
+   "notStop": 0,
+   "errors": 0,
+   "promptTruncated": 0
+  },
+  "callsParsed": 20,
+  "calls": 20,
+  "chapter": {
+   "runs": 20,
+   "pass": 20,
+   "pct": 100,
+   "ci95": [
+    83.9,
+    100
+   ],
+   "histogram": {},
+   "meanSec": 17.4,
+   "p95Sec": 21,
+   "meanPieces": 13,
+   "incomplete": [],
+   "overBudget": []
+  },
+  "sense": {
+   "pieces": 259,
+   "rawIdInProse": 0,
+   "checks": 198,
+   "checkPurposeNamesAnotherSkill": 10,
+   "secrets": 79,
+   "secretPcAlreadyKnows": 0,
+   "facts": 116,
+   "patrons": 20,
+   "patronPlacedInDungeon": 20,
+   "rivalOrEnemyWithStatBlock": 28,
+   "nonEnglishOrFence": 0,
+   "longestText": 149,
+   "veryShortText": 18
+  },
+  "within": {
+   "chaptersWithDuplicateQuestTitle": 0,
+   "placesRepeatingAnotherPlacesExactMonsterSet": 12,
+   "places": 100,
+   "chaptersWithTwoPlacesOpeningWithTheSame40Chars": 0
+  }
+ },
+ "A": {
+  "calls": 20,
+  "usable": 20,
+  "strictJson": 0,
+  "cost": {
+   "meanSec": 24.2,
+   "p95Sec": 27.6,
+   "meanPromptTokens": 3130,
+   "meanCachedTokens": 2968.8,
+   "meanOutTokens": 3819.3,
+   "p95OutTokens": 4348,
+   "notStop": 0,
+   "errors": 0,
+   "promptTruncated": 0
+  },
+  "raw": {
+   "npcs": {
+    "runs": 47,
+    "pass": 0,
+    "pct": 0,
+    "ci95": [
+     0,
+     7.6
+    ],
+    "histogram": {
+     "person.missing_field": 47,
+     "person.value_not_allowed": 47,
+     "person.unknown_field": 47
+    }
+   },
+   "locations": {
+    "runs": 89,
+    "pass": 0,
+    "pct": 0,
+    "ci95": [
+     0,
+     4.1
+    ],
+    "histogram": {
+     "place.missing_field": 89,
+     "place.wrong_type": 89,
+     "place.unknown_field": 89,
+     "place.region_mismatch": 89
+    }
+   },
+   "sideQuests": {
+    "runs": 50,
+    "pass": 0,
+    "pct": 0,
+    "ci95": [
+     0,
+     7.1
+    ],
+    "histogram": {
+     "quest.missing_field": 50,
+     "quest.unknown_field": 50
+    }
+   }
+  },
+  "checks": {
+   "npcs": 47,
+   "npcRoleNotInList": 0,
+   "npcAlignmentNotInList": 4,
+   "locations": 89,
+   "locationTypeNotInList": 0,
+   "sideQuests": 50,
+   "giverNotInPlan": 18,
+   "questLocationNotInPlan": 45,
+   "dangers": 181,
+   "dangerNotInBestiary": 181,
+   "acts": 60,
+   "actNpcRefs": 70,
+   "actNpcNotInPlan": 4,
+   "actLocRefs": 108,
+   "actLocNotInPlan": 56,
+   "secretsWithKnowers": 0,
+   "anyRefusalBranch": 0
+  }
+ },
+ "repair": {
+  "failingFills": 4,
+  "probed": 4,
+  "blind": {
+   "tried": 4,
+   "fixed": 4
+  },
+  "feedback": {
+   "tried": 4,
+   "fixed": 4,
+   "notApplicable": 0
+  },
+  "byCode": {
+   "place.danger_over_encounter_cap": {
+    "fills": 4,
+    "blindFixed": 4,
+    "feedbackFixed": 4,
+    "feedbackNotApplicable": 0
+   }
+  }
+ },
+ "budgetUse": {
+  "perPlaceMeanXp": 90.1,
+  "perPlaceMaxXp": 400,
+  "placesWithNoDanger": 0,
+  "entries": 202,
+  "entriesAtOrOver80PctOfCap": 16,
+  "entriesOverCap": 4,
+  "cap": 200
+ },
+ "fixtures": {
+  "total": 64,
+  "byArm": {
+   "C": 40,
+   "B": 10,
+   "A": 6,
+   "repair-blind": 4,
+   "repair-feedback": 4
+  },
+  "passing": 54,
+  "failing": 4
+ }
+}

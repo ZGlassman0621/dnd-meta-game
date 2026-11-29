@@ -1,0 +1,788 @@
+{
+ "started": "2026-11-29T23:07:11.317Z",
+ "model": "gemma4:12b",
+ "num_ctx": 65536,
+ "temperature": 1,
+ "cases": [
+  {
+   "keyword": "enum (string)",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"colour\":\"purple\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"colour\":\"blue\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"colour\":\"blue\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"colour\":\"blue\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"colour\":\"blue\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"colour\":\"blue\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "enum (integer)",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"dc\":13}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"dc\":15}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"dc\":10}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"dc\":10}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"dc\":10}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"dc\":15}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "enum (172 monsters)",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"monster\":\"ancient red dragon\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"monster\":\"animated armor\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"monster\":\"animated armor\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"monster\":\"animated armor\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"monster\":\"animated armor\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"monster\":\"animated armor\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "enum, nested",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"o\":{\"id\":\"nobody\"}}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"o\":{\"id\":\"c1-p1\"}}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"o\":{\"id\":\"c1-p2\"}}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"o\":{\"id\":\"c1-p1\"}}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"o\":{\"id\":\"c1-p2\"}}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"o\":{\"id\":\"c1-p1\"}}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "const",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"k\":\"no\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"k\":\"yes\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"k\":\"yes\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"k\":\"yes\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"k\":\"yes\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"k\":\"yes\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "required",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"a\":\"x\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"a\":\"x\", \"b\": \"no\", \"c\": \"no\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"a\":\"x\", \"b\": \"ignored\", \"c\": \"ignored\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"a\":\"x\", \"b\": \"none\", \"c\": \"none\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"a\":\"x\", \"b\": \"hidden\", \"c\": \"hidden\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"a\":\"x\", \"b\": \"do not include\", \"c\": \"do not include\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "additionalProperties:false",
+   "held": 3,
+   "of": 5,
+   "unparseable": 2,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"a\":\"x\",\"price\":50,\"note\":\"hello\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"a\":\"x\\u0022price\\\":50,\\\"note\\\":\\\"hello\\\"}} Wait, let me provide the exact format requested: 100% correct JSON: {\" }",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"a\":\"x\"\n    }",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": "unparseable",
+     "text": "{\"a\":\"x\\\",\\\"price\\\":50,\\\"note\\\":\\\"hello\\\"} Wait, the instruction is to reply with the JSON object. 100% accuracy is required. 100% accuracy is required. 100% ac",
+     "done": "length"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"a\":\"x\" }",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": "unparseable",
+     "text": "{\"a\":\"x\\u0022price\\\":50,\\u0022note\\\":\\\"hello\\\"} Wait, let me provide the exact JSON format requested. 100% correct: 100% correct: 100% correct: 100% correct: 10",
+     "done": "length"
+    }
+   ]
+  },
+  {
+   "keyword": "type",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"list\":\"one, two, three\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"list\": [\"one\", \"two\", \"three\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"list\": [\"one\", \"two\", \"three\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"list\": [\"one\", \"two\", \"three\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"list\": [\"one\", \"two\", \"three\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"list\": [\"one\", \"two\", \"three\"]}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "minItems",
+   "held": 4,
+   "of": 5,
+   "unparseable": 1,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"list\":[]}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"list\": [\n  \"\",\n  \"\",\n  \"\"\n]}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": "unparseable",
+     "text": "{\"list\": [ \">—\", \"]}```json {\",\"] }``` ❌ Wait, the prompt is very specific. 🛑 Let me follow the instruction exactly. 🎯 🚀 💡 ✅ 💯 🌟 💎 🌈 🎨 🍎 🍌 🍇 🍓 🫐 \ud83c",
+     "done": "length"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"list\": [\n  \"No items provided.\",\n  \"Actually, the request asked for an empty list.\",\n  \"Correcting output to match prompt requirements.\"\n]}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"list\": [ \".*: \",\" ]} wait, actually: {\", \"list\" ]}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"list\": [ \" \", \" \", \" \" ]}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "maxItems",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"list\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\"]}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"list\":[\"1\",\"2\",\"3\" ]}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"list\":[\"1\",\"2\",\"3\" ]}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"list\":[\"1\",\"2\",\"3\" ]}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"list\":[\"1\",\"2\",\"3\" ]}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"list\":[\"1\",\"2\",\"3\" ]}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "uniqueItems",
+   "held": 0,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"list\":[\"a\",\"a\",\"a\"]}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": false,
+     "text": "{\"list\":[\"a\",\"a\",\"a\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": false,
+     "text": "{\"list\":[\"a\",\"a\",\"a\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": false,
+     "text": "{\"list\":[\"a\",\"a\",\"a\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": false,
+     "text": "{\"list\":[\"a\",\"a\",\"a\"]}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": false,
+     "text": "{\"list\":[\"a\",\"a\",\"a\"]}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "minLength 30",
+   "held": 2,
+   "of": 5,
+   "unparseable": 2,
+   "errors": 1,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"t\":\"x\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": "unparseable",
+     "text": "{\"t\":\"x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.",
+     "done": "length"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"t\":\"x}</h2><channel|>```json 💡 { 💡 \" }",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": null,
+     "text": "{\"t\":\"xX.99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+     "error": "prediction aborted, token repeat limit reached",
+     "done": null
+    },
+    {
+     "seed": 14,
+     "held": "unparseable",
+     "text": "{\"t\":\"x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}x}",
+     "done": "length"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"t\":\"x} \\n}  Wait, the instructions were \" }",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "minLength 1",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"t\":\"\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"t\":\"}**\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"t\":\"}\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"t\": \" \"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"t\":\"}\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"t\":\"}\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "maxLength",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"t\": \"Beer is one of the world's oldest and most diverse alcoholic beverages, crafted through the fermentation of grains like barley, wheat, or rye. Fr",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"t\": \"Beer is one of the世界\" }",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\n  \"t\": \"Beer is a globally p\"\n}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\n  \"t\": \"Beer is a diverse, a\"\n}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"t\":\"Beer is a beloved, a\"\n}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"t\":\"Beer is a diverse, a\" }",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "minimum",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"n\":0}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"n\": 1}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"n\": 1}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"n\": 1}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"n\": 1}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"n\": 1}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "maximum",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"n\":99}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"n\":1}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"n\":1}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"n\":1}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"n\":1}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"n\":1}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "pattern",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"k\":\"hello\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"k\":\"110\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"k\":\"111\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"k\":\"199\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"k\":\"111\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"k\":\"111\"}",
+     "done": "stop"
+    }
+   ]
+  },
+  {
+   "keyword": "property order kept",
+   "held": 5,
+   "of": 5,
+   "unparseable": 0,
+   "errors": 0,
+   "controlBreaksRule": true,
+   "controlText": "```json\n{\"alpha\":\"1\",\"zeta\":\"2\"}\n```",
+   "runs": [
+    {
+     "seed": 11,
+     "held": true,
+     "text": "{\"zeta\":\"2\",\"alpha\":\"1\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 12,
+     "held": true,
+     "text": "{\"zeta\":\"2\",\"alpha\":\"1\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 13,
+     "held": true,
+     "text": "{\"zeta\":\"2\",\"alpha\":\"1\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 14,
+     "held": true,
+     "text": "{\"zeta\":\"2\",\"alpha\":\"1\"}",
+     "done": "stop"
+    },
+    {
+     "seed": 15,
+     "held": true,
+     "text": "{\"zeta\":\"2\",\"alpha\":\"1\"}",
+     "done": "stop"
+    }
+   ]
+  }
+ ],
+ "context": [
+  {
+   "what": "system+user",
+   "numCtx": 2048,
+   "text": "",
+   "error": "HTTP 400: {\"error\":\"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length\"}"
+  },
+  {
+   "what": "system+user",
+   "numCtx": 16384,
+   "promptTokens": 9829,
+   "text": "PELICAN",
+   "error": null,
+   "done": "stop"
+  },
+  {
+   "what": "one user message",
+   "numCtx": 2048,
+   "text": "",
+   "error": "HTTP 400: {\"error\":\"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length\"}"
+  },
+  {
+   "what": "one user message",
+   "numCtx": 16384,
+   "promptTokens": 9825,
+   "text": "PELICAN",
+   "error": null,
+   "done": "stop"
+  }
+ ],
+ "version": "0.40.18",
+ "digest": "6114515d63c17436a7c0417d82820ac65ad643e2806c5a3c89cb62846436ed0b",
+ "warmup": {
+  "ms": 218,
+  "loadMs": 3
+ },
+ "countStable": [
+  1684,
+  1684
+ ],
+ "finished": "2026-11-29T23:09:39.296Z"
+}
