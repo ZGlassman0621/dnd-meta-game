@@ -111,7 +111,7 @@ group('Items 7–8 — Story & Appearance copy');
   ok(/describe who your character is/.test(stage5) && !/pre-picked: the fork starts empty/.test(stage5), 'the page lede is rewritten');
   ok(/Your equipment choice is final once you create your character\. Everything else on this page/.test(stage5), 'the footer help is rewritten');
   ok(/What do people notice about you first\?/.test(story), 'the three personality prompt questions are kept');
-  ok(/<Tip text="Who this person is, for the DM to play with\./.test(stage5), 'no <Tip> was changed (out of scope)');
+  ok(!/Who this person is, for the DM to play with/.test(stage5), 'the section tooltip is gone: every field has its own description (tooltip-rewrite)');
 }
 
 // ---------------------------------------------------------------------------

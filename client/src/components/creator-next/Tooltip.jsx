@@ -3,17 +3,18 @@ import { useState } from 'react'
 /**
  * New-creator Tip — the tooltip rule, carried from the old wizard.
  *
- * Zach's rule (2026-11-04): EVERY choice in the new creator carries a
- * tooltip with the information needed to make the best choice — what it
- * does in play, what it locks, and what can change later. The old wizard
+ * Zach's rule (2026-11-14, replacing "a tooltip on every choice"): a
+ * choice carries a tooltip only where the page has no description of it.
+ * Tooltip text is player-facing: the rules the player needs, never a
+ * source, a ruleset label, or computing language. The old wizard
  * implemented this with native `title=` attributes, which fail keyboard
  * and touch users, so this primitive renders a real affordance instead:
  * a "?" button that shows its text on hover, on focus, and on tap
  * (toggle), and hides on leave/blur. It never blocks the choice itself.
  *
  * Usage: <Tip text="..." /> beside a Field label or a picker option.
- * No text → renders nothing, so a missing tooltip is visible in code
- * review as an absent <Tip>, never as a silent gap.
+ * No text → renders nothing (glossaryFor returns '' when a text names no
+ * glossary term). tests/tooltip-rewrite.test.js sweeps the creator.
  */
 export default function Tip({ text, label = 'About this choice' }) {
   const [open, setOpen] = useState(false)

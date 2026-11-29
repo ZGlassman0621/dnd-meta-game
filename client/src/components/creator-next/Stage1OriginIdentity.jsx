@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Field } from '../creator/creatorPrimitives.jsx'
 import CelebrationCard from '../creator/CelebrationCard.jsx'
 import Tip from './Tooltip.jsx'
+import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { deferredNoteFor, dragonmarkHouses, findSpeciesEntry, isDeferredSpecies, isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
 import { LANGUAGES, concreteLanguages, languageChoiceCount } from '../../data/references.js'
@@ -38,8 +39,8 @@ import {
  *   Prelude (celebration card above, as in V2 Step 2); feat subchoices
  *   stay editable; name parts arrive editable as a starting point,
  *   not a lock; gender is locked from the setup wizard, as in V2.
- * - Every choice carries a <Tip> (the global tooltip rule). A choice
- *   without one is unfinished.
+ * - A choice carries a <Tip> only where the page has no description
+ *   of it (tooltip-rewrite; see Tooltip.jsx).
  *
  * `species` entries are registry-shaped (see speciesAdapter.js). The
  * component never imports races.json.
@@ -424,17 +425,18 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
       <div className="card">
         <Field
-          label={<span>Species<Tip text="Your lineage: the body, senses, and traits you were born with. This shapes your starting traits, languages, and speed, and it decides which ancestry feats you can pick below. Locked at creation — you cannot change species later, so pick the one you want to play." /></span>}
+          label={<span>Species<Tip text="Your people: the body, senses, and traits you were born with. Your species sets your starting traits, languages, and speed, and which ancestry feats you can choose." /></span>}
         >
           <div className="chips" style={{ flexWrap: 'wrap' }}>
             {sortedSpecies.map(s => {
               // MVP player-species scope (Zach, 2026-11-05): the 18
               // outside-FR species stay visible but disabled, with the
-              // reason as the tooltip. A missing flag (the interim
+              // reason as the tooltip — in player words, never the registry's
+              // pcCreatableNote, which names the MVP. A missing flag (the interim
               // adapter's 10 legacy races) means creatable — only an
               // explicit false grays a chip out.
               const grayed = s.pcCreatable === false
-              const grayedNote = s.pcCreatableNote || 'Coming after the MVP — NPCs can still be this species.'
+              const grayedNote = "You can meet this species in the world, but you can't play one yet."
               return (
                 <button
                   key={s.id}
@@ -442,7 +444,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   className={`chip ${raceId === s.id ? 'on' : ''}`}
                   disabled={isHandoff || grayed}
                   onClick={() => pickSpecies(s.id)}
-                  title={grayed ? grayedNote : s.description}
+                  title={grayed ? grayedNote : (raceId === s.id ? undefined : s.description)}
                   aria-label={grayed ? `${s.name} — ${grayedNote}` : s.name}
                   style={grayed ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
@@ -454,7 +456,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         </Field>
 
         <Field
-          label={<span>Mixed Ancestry<Tip text="Born of two peoples: pick two parent species and build your heritage from their traits, within a power budget of 7. Each trait costs what the Mixed Ancestry rules charge for it; Darkvision from both parents is the same trait, so it can only be taken once. This replaces a single-species pick — turning it on clears the species above. Locked at creation, like species. In handoff mode the Prelude already fixed your species, so this stays off." /></span>}
+          label={<span>Mixed Ancestry{!mixed && <Tip text="Born of two peoples: choose two parent species and build your heritage from the traits of both. This replaces choosing a single species." />}</span>}
         >
           <div className="chips" style={{ flexWrap: 'wrap' }}>
             <button
@@ -462,7 +464,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               className={`chip ${mixed ? 'on' : ''}`}
               disabled={isHandoff}
               onClick={() => toggleMixed(!mixed)}
-              title={isHandoff ? 'Your species was fixed by the Prelude.' : 'Build a heritage from two parent species.'}
+              title={isHandoff ? 'Your species was fixed by the Prelude.' : undefined}
             >
               {mixed ? 'Mixed Ancestry — on' : 'Mixed Ancestry'}
             </button>
@@ -488,7 +490,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                       <div key={slot} style={{ flex: '1 1 200px' }}>
                         <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, marginBottom: 6 }}>
                           {slot === 0 ? 'First parent' : 'Second parent'}
-                          <Tip text={slot === 0 ? 'The first of your two parent species. Order is display order only — it changes how your heritage reads, never what it grants.' : 'The second of your two parent species. It must be a different species from the first, and both must be playable species — the grayed-out ones below are not available as parents yet.'} />
                         </label>
                         <select
                           className="select"
@@ -517,7 +518,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     return (
                       <div key={pid} style={{ marginTop: 14 }}>
                         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>{table.name} traits</strong>
-                        <Tip text="Each trait costs power budget from the shared pool below. A trait taken from one parent cannot be taken again from the other — Darkvision from both parents is the same trait. Traits that would push you over the budget are grayed out until you free budget or take the forgo trade below." />
                         {table.traits.map(tr => {
                           const picked = mixedTraitPicked(pid, tr)
                           const dupElsewhere = !picked && mixedTraitPickedElsewhere(tr)
@@ -535,7 +535,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                                 {tr.speedFt ? ` (${tr.speedFt} ft speed)` : ''}
                                 {tr.description ? ` — ${tr.description}` : ''}
                                 {dupElsewhere ? ' — already picked from the other parent' : ''}
-                                {wouldExceed ? ' — would exceed the budget' : ''}</span>
+                                {wouldExceed ? ' — would exceed the budget' : ''}<Tip text={glossaryFor(tr.description)} label="What these terms mean" /></span>
                               </label>
                               {picked && isDowngradableDarkvision(tr) && (
                                 <div style={{ marginLeft: 24 }}>
@@ -571,7 +571,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                       checked={!!mixedRecord.forgoOriginFeat}
                       onChange={e => setMixed({ forgoOriginFeat: e.target.checked })}
                     /> <span>Forgo the theme origin feat for +4 power budget</span>
-                    <Tip text="A trade, not a bonus: you give up the origin feat your theme would grant at Stage 3, and your power budget rises from 7 to 11. Stage 3 will show the theme's feat as not granted. You can turn this off any time before Review to take the feat instead — but then any traits over 7 budget must come off first." />
                   </label>
                   {mixedRecord.forgoOriginFeat && (
                     <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
@@ -583,7 +582,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     <>
                       <div style={{ marginTop: 12 }}>
                         <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Size
-                          <Tip text="Your size comes from either parent — pick one of the sizes your parents offer. A human parent offers Medium or Small (2024 book); most other parents offer one fixed size. Size never changes your speed. Locked at creation." />
                         </span>
                         <div className="chips" style={{ flexWrap: 'wrap', marginTop: 6 }}>
                           {mixedAllowedSizes.map(s => (
@@ -609,7 +607,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     <>
                       <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                         Versatile origin feat (Mixed Ancestry trait)
-                        <Tip text="The Human Versatile trait lets you gain any one origin feat — this is the Mixed Ancestry trait pick, stored inside your Mixed Ancestry record. It is NOT the standalone human Versatile pick, and like that pick it must differ from your theme's feat. It costs 4 of your power budget as the trait itself." />
+                        <Tip text="This feat must be different from the one your theme gives you." />
                       </label>
                       <select
                         className="select"
@@ -634,7 +632,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                       )}
                       {mixedRecord.versatileFeat && (
                         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                          {originFeatByKey(mixedRecord.versatileFeat)?.effect || ''}
+                          {originFeatByKey(mixedRecord.versatileFeat)?.effect || ''}<Tip text={glossaryFor(originFeatByKey(mixedRecord.versatileFeat)?.effect)} label="What these terms mean" />
                         </div>
                       )}
                     </>
@@ -661,7 +659,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               {formatASI(currentEntry.abilityScoreIncrease) && (
                 <li>Ability increases, as written in the book: {formatASI(currentEntry.abilityScoreIncrease)} (shown, not yet applied — scores are Stage 4).</li>
               )}
-              {currentEntry.traits.map(t => <li key={t}>{t}</li>)}
+              {currentEntry.traits.map(t => <li key={t}>{t}<Tip text={glossaryFor(t)} label="What these terms mean" /></li>)}
             </ul>
             {speciesDeferred && (
               <div style={{ marginTop: 6 }}>{speciesDeferredNote} — its feats and traits are shown for reference, not picked.</div>
@@ -671,7 +669,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry && !mixed && speciesLanguageSlots > 0 && (
           <Field
-            label={<span>Extra language<Tip text="Your species lets you pick an extra language of your choice — one for each choice your species grants. Pick it here: it is part of your species package, chosen at Stage 1, and it locks at creation like species. A language you already know is grayed out — it is already yours, so it is not picked again here." /></span>}
+            label={<span>Extra language<Tip text="Your species lets you learn a language of your choice." /></span>}
           >
             {Array.from({ length: speciesLanguageSlots }, (_, slot) => (
               <select
@@ -706,7 +704,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry && Array.isArray(currentEntry.sizes) && currentEntry.sizes.length > 0 && !mixed && (
           <Field
-            label={<span>Size<Tip text="Your size, chosen when you select this species (2024 book). It is fixed at creation — it decides what spaces you fit through and what you can grapple and carry — and it cannot change later. It never changes your speed. A species with one fixed size shows no picker: there is nothing to choose." /></span>}
+            label={<span>Size<Tip text="Your size decides which spaces you can fit through and which creatures you can grapple. It never changes your speed." /></span>}
           >
             <div className="chips" style={{ flexWrap: 'wrap' }}>
               {currentEntry.sizes.map(s => (
@@ -728,7 +726,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry?.versatile2024 === true && !mixed && (
           <Field
-            label={<span>Versatile — an origin feat of your choice<Tip text="The 2024 human Versatile trait: gain any ONE origin feat of your choice, on top of the one your theme grants at Stage 3 — it stacks, but the two feats must be different. Pick it here: it is a human trait, chosen at Stage 1. The equal choice is grayed out once your theme is known, and Stage 3 warns you before anything is saved. Locked at creation, like species." /></span>}
+            label={<span>Versatile — an origin feat of your choice<Tip text="This feat is in addition to the one your theme gives you, and must be different from it." /></span>}
           >
             <select
               className="select"
@@ -748,7 +746,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             </select>
             {versatileFeatKey && originFeatByKey(versatileFeatKey) && (
               <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                {originFeatByKey(versatileFeatKey).effect}
+                {originFeatByKey(versatileFeatKey).effect}<Tip text={glossaryFor(originFeatByKey(versatileFeatKey).effect)} label="What these terms mean" />
               </div>
             )}
             {state.originFeat && versatileFeatKey
@@ -762,7 +760,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               <>
                 <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                   Spell list — your choice
-                  <Tip text="Magic Initiate draws all its spells from ONE list, and for the Versatile pick YOU choose which one — Cleric, Druid, or Wizard. The list locks with the feat at creation and never changes later. Your picks below are only the ability and the spells themselves." />
                 </label>
                 <select
                   className="select"
@@ -778,7 +775,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   <>
                     <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                       Spellcasting ability
-                      <Tip text="The ability your Magic Initiate spells use. Pick the one that matches how you cast — Intelligence, Wisdom, or Charisma. It locks with the feat at creation and cannot be swapped later." />
+                      <Tip text="This ability sets the attack bonus and save DC of this feat's spells." />
                     </label>
                     <select
                       className="select"
@@ -792,7 +789,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     </select>
                     <div style={{ marginTop: 6 }}>
                       <span style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>Cantrips (choose 2)
-                        <Tip text="Two cantrips from the list above. They are granted by the feat, never counted against your class cantrips known or prepared. A cantrip your species already grants is grayed out — it is already yours, so it is not picked again here." />
+                        <Tip text="These come from the feat and don't count against your class's cantrips. Whenever you gain a level, you can replace one of this feat's spells with another of the same level from the same list." />
                       </span>
                       {/* creator-round-3 item 9: the shared spell row — checkbox beside the name, description and facts under it. */}
                       {versatileCantripOptions.map(c => {
@@ -808,7 +805,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     </div>
                     <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                       Level-1 spell (choose 1)
-                      <Tip text="One level-1 spell from the list above. It is always prepared, castable once per Long Rest without a slot and with spell slots thereafter. A spell your species already grants is grayed out — it is already yours, so it is not picked again here." />
                     </label>
                     <select
                       className="select"
@@ -838,7 +834,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               <div style={{ marginTop: 6 }}>
                 <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                   Affinity (choose 1)
-                  <Tip text="Mind: psychic resistance and the Mind Sliver cantrip. Soul: radiant resistance and the Sacred Flame cantrip. Death: necrotic resistance and the Toll the Dead cantrip. Only the chosen affinity applies. The cantrip is granted, never counted against your cantrips known or prepared." />
                 </label>
                 <select
                   className="select"
@@ -856,7 +851,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             {versatileFeatKey === 'musician' && (
               <div style={{ marginTop: 6 }}>
                 <span style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>Instruments (choose 3)
-                  <Tip text="Three musical instruments you gain proficiency with. Proficiency here is permanent — it locks at creation and travels with you. Playing one as you finish a rest gives Heroic Inspiration to allies who hear it." />
                 </span>
                 {(resolveChoiceOptions({ options: 'any_instrument' }) || []).map(o => (
                   <label key={o.value} style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--serif)', fontSize: 15, margin: '4px 0' }}>
@@ -869,7 +863,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             {versatileFeatKey === 'skilled' && (
               <div style={{ marginTop: 6 }}>
                 <span style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>Skills or tools (choose 3)
-                  <Tip text="Proficiency in any combination of three skills or tools of your choice. These are new proficiencies — they lock at creation. If one duplicates a proficiency you already hold, Stage 4 dedup turns the duplicate into a replacement pick of the same type instead of a stack." />
                 </span>
                 {(resolveChoiceOptions({ options: 'any_skill_or_tool' }) || []).map(o => (
                   <label key={o.value} style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--serif)', fontSize: 15, margin: '4px 0' }}>
@@ -882,7 +875,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             {versatileFeatKey === 'crafter' && (
               <div style={{ marginTop: 6 }}>
                 <span style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>Artisan&apos;s tools (choose 3)
-                  <Tip text="Proficiency with three artisan's tools of your choice. They lock at creation, and the feat's crafting — a 20% discount on nonmagical items and one piece of gear crafted at the end of a Long Rest — needs the tools you pick here." />
                 </span>
                 {(resolveChoiceOptions({ options: 'any_artisan_tool' }) || []).map(o => (
                   <div key={o.value} style={{ margin: '6px 0' }}>
@@ -900,7 +892,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {variants.length > 0 && (
           <Field
-            label={<span>Variant<Tip text="A subgroup within your species — a distinct upbringing with distinct gifts. Your variant traits are listed below when you pick one. Locked at creation, like species." /></span>}
+            label={<span>Variant<Tip text="A branch of your species, with traits of its own." /></span>}
             locked={isHandoff}
             lockTag="From the Prelude"
           >
@@ -912,7 +904,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   className={`chip ${subrace === v.name ? 'on' : ''}`}
                   disabled={isHandoff || speciesDeferred}
                   onClick={() => set({ ...state, subrace: v.name, ancestry_feat_id: null, ancestry_feat_choices: {} })}
-                  title={speciesDeferred ? speciesDeferredNote : v.description}
+                  title={speciesDeferred || subrace === v.name ? undefined : v.description}
                   aria-label={speciesDeferred ? `${v.name} — ${speciesDeferredNote}` : v.name}
                   style={speciesDeferred ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
@@ -936,7 +928,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 {selectedVariant.description}
                 {selectedVariant.traits.length > 0 && (
                   <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
-                    {selectedVariant.traits.map(t => <li key={t}>{t}</li>)}
+                    {selectedVariant.traits.map(t => <li key={t}>{t}<Tip text={glossaryFor(t)} label="What these terms mean" /></li>)}
                   </ul>
                 )}
                 {selectedVariant.replaces === null && (
@@ -948,7 +940,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         )}
 
         <Field
-          label={<span>Where are you from?<Tip text="Origin is a visible second pick after species: the setting your character comes from, kept labelled as-is — never reskinned into the Realms. The DM prompt shows this line, so the world reacts to where you are actually from. Locked at creation." /></span>}
+          label={<span>Where are you from?<Tip text="The world your character comes from. It stays part of who you are, even in the Forgotten Realms." /></span>}
         >
           <select
             className="select"
@@ -970,7 +962,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {state.origin_setting === '__other__' && (
           <Field
-            label={<span>Which setting?<Tip text="Type the setting name as it is known — Eberron, Exandria, Ravnica, or anywhere else. It is stored exactly as you write it, and the explanation below is what lets it sit in the Forgotten Realms without rewriting either world." /></span>}
+            label={<span>Which setting?</span>}
             help="Typed exactly as you write it — the DM reads this name and treats it as a real setting, so use the name it is known by."
           >
             <input
@@ -985,7 +977,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         )}
 
         <Field
-          label={<span>Region<Tip text="Where in your setting you grew up or lived. Pick from the list — every setting has its own regions — or choose Other and type your own, for a city or a corner not listed. For a setting with no list yet it's free text. It grounds your backstory and gives the DM something concrete to reference. Locked at creation." /></span>}
+          label={<span>Region<Tip text="Where you grew up or lived." /></span>}
           help={regionMode === 'dropdown' ? (showRegionCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'Pick a region — or Other to type your own.') : 'Free text. Examples only, not a list to pick from.'}
         >
           {regionMode === 'dropdown' ? (
@@ -1040,7 +1032,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {outsideFR && (
         <Field
-          label={<span>How did you come to be in the Forgotten Realms? (required)<Tip text="Required whenever your origin is outside the Forgotten Realms, and the one gate that blocks leaving this stage. Pick how you arrived — each option is a story hook the DM will work into your adventure — or choose Other and write your own. Without it, the DM has to invent your arrival mid-scene — this stops that." /></span>}
+          label={<span>How did you come to be in the Forgotten Realms? (required)</span>}
           help={showExplanationCustomInput ? 'Write your arrival in a sentence or two — the DM reads this and will work it into your adventure.' : 'Pick how you arrived — or Other to write your own.'}
         >
               <select
@@ -1080,7 +1072,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       <div className="card">
         <div className="field-row three">
           <Field
-            label={<span>First name<Tip text="Required. This is the name the roster, the character sheet, and the DM prompt use for you. Changeable later in edit mode." /></span>}
+            label={<span>First name</span>}
             help="Required."
           >
             <input
@@ -1093,7 +1085,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             />
           </Field>
           <Field
-            label={<span>Last name<Tip text="Some peoples do not use family surnames. Leave blank if that fits your character — blank is never filled in for you." /></span>}
+            label={<span>Last name</span>}
             help="Some peoples don't use family surnames. Leave blank if that fits."
           >
             <input
@@ -1106,7 +1098,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             />
           </Field>
           <Field
-            label={<span>Nickname<Tip text="What people call you informally, if anything. Used in dialogue and narration where it fits. Changeable later." /></span>}
+            label={<span>Nickname</span>}
             help="If you have one — what people call you informally."
           >
             <input
@@ -1121,7 +1113,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         </div>
 
         <Field
-          label={<span>Gender<Tip text="How the game refers to you in narration and dialogue. Changeable later in edit mode." /></span>}
+          label={<span>Gender<Tip text="How people in the world refer to you." /></span>}
           locked={isHandoff}
           lockTag="From the setup wizard"
         >
@@ -1141,7 +1133,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         </Field>
 
         <Field
-          label={<span>Avatar (optional)<Tip text="Your portrait for the roster and character sheet. Upload any image; it is yours, not tied to your species, so changing species never resets it. Changeable later in edit mode." /></span>}
+          label={<span>Avatar (optional)</span>}
           help="Optional. Upload an image to represent your character."
         >
           <input type="file" accept="image/*" onChange={handleAvatarUpload} />
@@ -1156,7 +1148,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
       <div className="card">
         <Field
-          label={<span>Ancestry feat<Tip text="An ancestry feat — a small mechanical advantage that comes with your lineage, chosen here and granted at submit. Locked at creation; in handoff mode the Prelude committed it and only its subchoices below stay editable. If your species has no feat list yet, this stage says so plainly and does not block you — that species stays playable." /></span>}
+          label={<span>Ancestry feat<Tip text="An ancestry feat is a small talent that comes with your ancestry. Your species decides which ones you can choose." /></span>}
           locked={isHandoff}
           lockTag="From the Prelude"
         >
@@ -1207,7 +1199,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               )}
               {selectedFeat && (
                 <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                  {selectedFeat.description || selectedFeat.desc}
+                  {selectedFeat.description || selectedFeat.desc}<Tip text={glossaryFor(selectedFeat.description || selectedFeat.desc)} label="What these terms mean" />
                 </div>
               )}
             </>
@@ -1294,7 +1286,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           return (
             <Field
               key={choice.id}
-              label={<span>{choice.label || choice.id}<Tip text="A subchoice of your ancestry feat. Picking here decides exactly what the feat grants — it is stored with the feat and granted at submit." /></span>}
+              label={<span>{choice.label || choice.id}<Tip text="This choice decides exactly what your ancestry feat gives you." /></span>}
             >
               {count === 1 ? (
                 options === null ? renderText(0) : renderSelect(0)

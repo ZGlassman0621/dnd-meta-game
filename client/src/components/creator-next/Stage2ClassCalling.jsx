@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Tip from './Tooltip.jsx'
+import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
 import deitiesData from '../../data/deities.json'
 import { deferredNoteFor, isDeferredSpecies, resolveOriginSetting } from './speciesAdapter.js'
@@ -18,8 +19,8 @@ import { WARLOCK_INVOCATIONS } from '../../data/warlockInvocations.js'
  * - Granted cantrips NEVER count against cantrips known/prepared.
  *   The class's own L1 cantrip count is shown beside the granted
  *   list with that rule stated, so the two numbers are never mixed.
- * - Tooltips on EVERY choice via <Tip> (hover/focus/tap), never
- *   title-attribute-only. A choice without a <Tip> is unfinished.
+ * - A choice carries a <Tip> only where the page has no description
+ *   of it (tooltip-rewrite; see Tooltip.jsx).
  * - No silent defaults: every picker starts empty. Nothing is
  *   auto-filled: the player makes every pick on this stage.
  *
@@ -182,6 +183,29 @@ export function fightingStyleByName(styleOptions, name) {
   if (!name || !Array.isArray(styleOptions)) return null
   const key = String(name).toLowerCase().trim()
   return styleOptions.find(f => String(f?.name || '').toLowerCase().trim() === key) || null
+}
+
+/**
+ * Player wording for a subclass choice. The registry's own `note` is
+ * never shown: it carries database and source notes. What the player
+ * needs from those notes is restated here, keyed by choice.
+ */
+const SUBCLASS_CHOICE_RULES = {
+  land_type: 'You can change it whenever you finish a Long Rest.',
+  starry_constellation: 'You choose again each time you assume your Starry Form.',
+  hunters_prey: 'You can change it whenever you finish a Short or Long Rest.',
+  defensive_tactics: 'You can change it whenever you finish a Short or Long Rest.',
+  dread_allegiance: 'You can change it whenever you finish a Long Rest.',
+  divine_affinity: 'It decides which affinity spell you gain.',
+  kensei_weapons: 'You choose two weapon types, and one more at levels 6, 11, and 17. Each must be a simple or martial weapon without the Heavy or Special property; a longbow is allowed.',
+  mastermind_gaming_set: 'You choose one gaming set.',
+  mastermind_languages: 'You choose two languages.',
+}
+
+export function subclassChoiceTip(choice) {
+  const base = `Your subclass asks for this choice${choice?.level ? ` at level ${choice.level}` : ''}.`
+  const rule = SUBCLASS_CHOICE_RULES[choice?.key]
+  return rule ? `${base} ${rule}` : base
 }
 
 function prettify(id) {
@@ -430,17 +454,16 @@ export default function Stage2ClassCalling({
   const classCantripCount = endpointCantripCount ?? jsonCantripCount
   const maxCantripPicks = classCantripCount + speciesPendingTotal
 
-  // The class facts (hit die, saves, primary ability, spellcasting,
-  // L1 cantrip count) live ONLY in the description tooltip, never on
+  // The class facts (hit die, saves, primary ability, spellcasting)
+  // live ONLY in the description tooltip, never on
   // the card — the card reads as lore + how the class plays.
   const factsTip = cls ? [
     `Hit die d${cls.hitDie}.`,
     cls.savingThrows?.length ? `Saving throws: ${cls.savingThrows.map(prettify).join(', ')}.` : '',
     cls.primaryAbility?.length ? `Primary ability: ${cls.primaryAbility.map(prettify).join(', ')}.` : '',
     cls.spellcasting
-      ? `Spellcasting (${prettify(cls.spellcasting.ability)}). Cantrips known at level 1: ${l1Cantrips ?? '—'}.`
+      ? `Spellcasting (${prettify(cls.spellcasting.ability)}).`
       : 'No spellcasting.',
-    'Cantrips known here is the class count only — granted cantrips in the section below never count against it.',
   ].filter(Boolean).join(' ') : ''
 
   const update = (patch) => set({ ...state, ...patch })
@@ -503,7 +526,7 @@ export default function Stage2ClassCalling({
 
       <label style={labelStyle} htmlFor="stage2-class">
         Class
-        <Tip text="What you are in play: hit die, saving throws, and spellcasting (if any). Your class can never change later, but your subclass choice here is a calling — its features arrive when you reach its selection level, not all at level 1. Some classes are coming after the MVP and can't be picked yet." />
+        <Tip text="Your class decides how you fight, what magic you have, and what you learn as you gain levels. Grayed-out classes can't be chosen yet." />
       </label>
       <select id="stage2-class" style={selectStyle} value={classId} onChange={e => pickClass(e.target.value)}>
         <option value="">Choose a class…</option>
@@ -521,7 +544,7 @@ export default function Stage2ClassCalling({
 
       <label style={labelStyle} htmlFor="stage2-subclass">
         Subclass (calling)
-        <Tip text="The path within your class. It locks your subclass features and spell access when you reach its selection level, and it cannot be swapped freely later — but picking it now does not grant level-3 features at level 1." />
+        {showSubclassPicker && <Tip text="A path within your class, with features of its own." />}
       </label>
       {!classId ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -556,6 +579,7 @@ export default function Stage2ClassCalling({
           {subclassEntry.name} takes effect at level {cls?.subclassLevel ?? '—'}
           {subclassEntry.description ? ` — ${subclassEntry.description}` : ''}
           {subclassOriginSuffix(subclassEntry)}
+          <Tip text={glossaryFor(subclassEntry.description)} label="What these terms mean" />
         </div>
       )}
 
@@ -563,7 +587,7 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-faith">
             God
-            <Tip text="The god you serve — or None, if you serve none. A cleric's power comes through a god; a paladin's comes through an oath, but the god they honor still shapes how the world answers them. This is the same Faith Stage 5 asks about, so a pick here carries through — and it changes nothing mechanical, so it can change later in edit mode." />
+            <Tip text="The god you serve, or None. This is the same faith you set at Stage 5, and it changes none of your abilities." />
           </label>
           <select id="stage2-faith" style={selectStyle} value={state.faith || ''} onChange={e => update({ faith: e.target.value })}>
             <option value="">Choose a god…</option>
@@ -586,7 +610,7 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-pact-boon">
             Eldritch Invocation
-            <Tip text="The one Eldritch Invocation a warlock knows at level 1. A Pact (a weapon, a familiar, or a book of borrowed magic) is one choice; Armor of Shadows and Eldritch Mind are the others. Some later invocations need a particular Pact. You learn more as you level." />
+            <Tip text="You know one Eldritch Invocation at level 1 and learn more as you gain levels. Some later invocations require a particular Pact." />
           </label>
           <select id="stage2-pact-boon" style={selectStyle} value={state.pactBoon || ''} onChange={e => update({ pactBoon: e.target.value })}>
             <option value="">Choose an invocation…</option>
@@ -594,7 +618,7 @@ export default function Stage2ClassCalling({
           </select>
           {selectedPact && (
             <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-              {selectedPact.description}
+              {selectedPact.description}<Tip text={glossaryFor(selectedPact.description)} label="What these terms mean" />
             </div>
           )}
         </>
@@ -604,7 +628,7 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-fighting-style">
             Fighting style
-            <Tip text="A permanent combat style. It locks in how you fight with weapons and cannot be changed freely later — pick the one that matches the weapons you plan to use, not the one that sounds strongest in isolation." />
+            <Tip text="A way of fighting you specialize in. Choose one that suits the weapons and armor you plan to use." />
           </label>
           {offersFightingStyle && !fightingStyles ? (
             <div className="help" style={{ fontStyle: 'normal' }}>
@@ -620,7 +644,7 @@ export default function Stage2ClassCalling({
               </select>
               {selectedStyle?.effect && (
                 <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-                  {selectedStyle.effect}
+                  {selectedStyle.effect}<Tip text={glossaryFor(selectedStyle.effect)} label="What these terms mean" />
                 </div>
               )}
             </>
@@ -634,7 +658,7 @@ export default function Stage2ClassCalling({
           <div key={ch.key}>
             <label style={labelStyle} htmlFor={`stage2-choice-${ch.key}`}>
               {prettify(ch.key)}{ch.maxCount ? ` (choose up to ${ch.maxCount})` : ''}
-              <Tip text={`A choice your subclass asks for${ch.level ? ` at level ${ch.level}` : ''}. ${ch.note || 'It locks when picked; later picks in the same list do not overwrite it silently.'}`} />
+              <Tip text={subclassChoiceTip(ch)} />
             </label>
             {!ch.options ? (
               <div className="help" style={{ fontStyle: 'normal' }}>
@@ -662,7 +686,6 @@ export default function Stage2ClassCalling({
         <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--rule, #888)' }}>
           <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, margin: 0 }}>
             Cantrips — pick {maxCantripPicks}
-            <Tip text={`Pick ${classCantripCount} cantrip${classCantripCount === 1 ? '' : 's'} from your class list${speciesPendingTotal ? `, plus ${speciesPendingTotal} species choice${speciesPendingTotal === 1 ? '' : 's'}` : ''}. Granted cantrips never count against these picks — one already granted shows checked and grayed out, never hidden, and it is never picked again here.`} />
           </h2>
           <p className="help" style={{ fontStyle: 'normal' }}>
             {classPickKeys.length} of {maxCantripPicks} picked — {Math.max(0, maxCantripPicks - classPickKeys.length)} left
@@ -715,7 +738,6 @@ export default function Stage2ClassCalling({
         <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--rule, #888)' }}>
           <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, margin: 0 }}>
             Granted cantrips
-            <Tip text="Cantrips you are GRANTED — from your species, your subclass, or a feat. These never count against your class cantrips known or prepared, caster or not. A fighter with a granted cantrip still casts it; it just does not use up a class cantrip slot." />
           </h2>
           <p className="help" style={{ fontStyle: 'normal' }}>
             These are granted, not chosen from your class list — they never count against cantrips known or prepared.

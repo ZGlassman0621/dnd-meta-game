@@ -206,37 +206,39 @@ export function languageChoiceCount(languages) {
 }
 
 // --- Damage types ----------------------------------------------------------
+// SRD 5.2.1 (2024 rules), Damage Types table.
 
 export const DAMAGE_TYPES = {
-  acid: 'Corrosive liquid or digestive juice — burns flesh and eats through metal.',
-  bludgeoning: 'Blunt-force trauma from maces, hammers, fists, falling rocks, and crushing jaws.',
-  cold: 'Freezing temperatures — frost, ice, and winter magic.',
-  fire: 'Burning heat — flame, magma, dragonbreath, and alchemical fire.',
-  force: 'Pure magical energy. Rarely resisted; few creatures have defenses against it.',
-  lightning: 'Electrical arcs — storm magic, charged rods, and certain dragonbreath.',
-  necrotic: 'Withering life-drain — undead touch, curses, and death magic. Opposes healing.',
-  piercing: 'Puncture wounds from arrows, spears, fangs, and stabbing weapons.',
-  poison: 'Biological toxins — venoms, miasmas, and contact poisons.',
-  psychic: 'Mental attack that bypasses body and armor — struck directly at the mind.',
-  radiant: 'Searing holy light. Favored by celestials and clerics; painful to undead.',
-  slashing: 'Cutting wounds from swords, axes, claws, and scythes.',
-  thunder: 'Concussive sonic blast — shockwaves, thunder magic, and booming commands.'
+  acid: 'Corrosive liquids, digestive enzymes.',
+  bludgeoning: 'Blunt objects, constriction, falling.',
+  cold: 'Freezing water, icy blasts.',
+  fire: 'Flames, unbearable heat.',
+  force: 'Pure magical energy.',
+  lightning: 'Electricity.',
+  necrotic: 'Life-draining energy.',
+  piercing: 'Fangs, puncturing objects.',
+  poison: 'Toxic gas, venom.',
+  psychic: 'Mind-rending energy.',
+  radiant: 'Holy energy, searing radiation.',
+  slashing: 'Claws, cutting objects.',
+  thunder: 'Concussive sound.'
 };
 
 // --- Weapon properties -----------------------------------------------------
+// Same text as the server's WEAPON_PROPERTY_RULES (equipment2024.js);
+// tests/tooltip-rewrite.test.js compares the two.
 
 export const WEAPON_PROPERTIES = {
-  ammunition: 'Needs ammunition (arrows, bolts, bullets) to fire; a used piece can be recovered (about half survive).',
-  finesse: 'You may use Dexterity instead of Strength for the attack and damage roll.',
-  heavy: 'Small creatures have disadvantage on attack rolls with this weapon.',
-  light: 'Can be used in the off-hand for two-weapon fighting.',
-  loading: 'You can fire only one piece of ammunition when you Attack with it, regardless of how many attacks you normally get.',
-  range: 'Can be used to attack targets at a distance (short / long range in feet).',
-  reach: 'Adds 5 feet to your reach when you attack with it — 10 feet total from your square.',
-  special: 'Has unusual rules (see weapon description — lance, net, etc.).',
-  thrown: 'Can be thrown to make a ranged attack; uses the same ability score as the melee attack.',
-  'two-handed': 'Requires two hands to use in combat.',
-  versatile: 'Can be used with one or two hands; two-handed use deals the listed versatile damage.'
+  ammunition: 'Ammunition is expended on use. Loading weapons need a free hand to load. A ranged weapon in melee has Disadvantage on attack rolls within 5 ft of a hostile creature that can see you and isn\'t Incapacitated.',
+  finesse: 'Use Strength or Dexterity (your choice) for attack and damage rolls.',
+  heavy: 'You have Disadvantage on attack rolls with a Heavy weapon if it is a Melee weapon and your Strength score isn\'t at least 13 or if it is a Ranged weapon and your Dexterity score isn\'t at least 13.',
+  light: 'Can be used for two-weapon fighting with another Light weapon.',
+  loading: 'You can make only one attack with it per action, Bonus Action, or Reaction, regardless of Extra Attack.',
+  range: 'Short/long range in feet; attacks beyond short range (up to long) have Disadvantage.',
+  reach: 'Adds 5 feet to your reach with this weapon.',
+  thrown: 'Can be thrown as a ranged attack; uses the listed range.',
+  'two-handed': 'Requires two hands to use.',
+  versatile: 'Can be used one- or two-handed; the versatile damage applies when wielded in two hands.'
 };
 
 // --- Magic Initiate class options -----------------------------------------

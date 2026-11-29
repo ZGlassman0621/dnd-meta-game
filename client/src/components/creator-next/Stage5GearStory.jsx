@@ -73,8 +73,8 @@ import { ALIGNMENT_TAG_NAMES, OTHER_STARTER_VALUE, checkedMoments, pickerState, 
  * skill / language, from Stages 1/3/4) renders DISABLED, opacity
  * 0.55, with an " — already granted" suffix, never hidden.
  *
- * Tooltips on EVERY choice via <Tip> (hover/focus/tap), never
- * title-attribute-only. No silent defaults: the fork starts
+ * A choice carries a <Tip> only where the page has no description of
+ * it (tooltip-rewrite; see Tooltip.jsx). No silent defaults: the fork starts
  * unpicked, every story field starts blank.
  *
  * State keys (draft state in the shell): gear_choice ('packages' |
@@ -680,7 +680,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
               return (
                 <li key={key}>
                   <span style={labelStyle}>{heading}
-                    <Tip text={`A free choice of ${describeSentinel(parsed.from)} — too open-ended for a list, so write it in. It locks at creation with the rest of the package. A duplicate of something you already hold becomes a replacement pick of the same type, never a stack.`} />
+                    <Tip text="Write in the one you want. You start with what you name here." />
                   </span>
                   {slots.map((slotVal, slot) => (
                     <input
@@ -699,7 +699,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
             return (
               <li key={key}>
                 <span style={labelStyle}>{heading}
-                  <Tip text={`Pick ${count > 1 ? `${count} ` : 'one '}from ${describeSentinel(parsed.from)} — the book leaves this open, so you choose. It locks at creation with the rest of the package. An option you already hold is grayed out and disabled, never hidden: pick a replacement of the same type instead, never a stack or a boost.`} />
+                  <Tip text="You start with what you choose here. Something you already have can't be chosen again." />
                 </span>
                 {slots.map((slotVal, slot) => (
                   <select
@@ -735,7 +735,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
           return (
             <li key={key}>
               <span style={labelStyle}>{parsed.label}
-                <Tip text={`${parsed.label}: pick one of the options below — the book offers them as alternatives, not as a bundle. It locks at creation with the rest of the package. A branch marked with a condition (e.g. proficient with heavy armor) is shown as the book prints it; the condition is not enforced here.`} />
+                <Tip text={parsed.from.some(alternativeCondition) ? 'You start with only the one you choose. A requirement in parentheses tells you who that choice is meant for.' : 'You start with only the one you choose.'} />
               </span>
               <div role="group" aria-label={parsed.label} style={{ marginLeft: 12 }}>
                 {parsed.from.map((alt, altIdx) => {
@@ -898,7 +898,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
                   type="radio" name={`starter-${key}`}
                   checked={!otherShown && shown.value === o.value}
                   onChange={() => { setOther(key, false); update({ [key]: o.value }) }}
-                /> {o.alignment && <span title="The alignment this starter was written for — a guide, not a limit" style={{ fontSize: 12, color: 'var(--ink-2)', border: '1px solid var(--rule, #ccc)', padding: '0 4px', marginRight: 4 }}>{ALIGNMENT_TAG_NAMES[o.alignment] || o.alignment}</span>} {o.label}
+                /> {o.alignment && <span title="The alignment this suits best — a guide, not a limit" style={{ fontSize: 12, color: 'var(--ink-2)', border: '1px solid var(--rule, #ccc)', padding: '0 4px', marginRight: 4 }}>{ALIGNMENT_TAG_NAMES[o.alignment] || o.alignment}</span>} {o.label}
               </label>
             ))}
             <label style={{ display: 'block', margin: '4px 0', fontFamily: 'var(--serif)', fontSize: 14 }}>
@@ -975,7 +975,6 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       {/* ---- Starting equipment ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Starting equipment
-        <Tip text="Your class's starting equipment, straight from its book: a package of gear, or gold to buy your own instead. The package choice locks at creation — the server turns your pick into inventory, equipment, and gold at submit, and it never re-derives it later. Picking gold means starting with coin and no gear: buy what you need when play starts." />
       </h2>
 
       {classId && packagesLoading && (
@@ -1010,7 +1009,6 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
                       checked={chosen}
                       onChange={() => pickPackage(option.id)}
                     /> Package ({option.id})
-                    <Tip text={`Package (${option.id}) for ${className || classId}: the gear listed below, plus ${option.gold} GP tucked in with it. It locks at creation — the server resolves it into your inventory and equipment at submit. Picking a package means no starting-gold fork: the gold below is the package's own coin, not the fork amount.`} />
                   </label>
                   {renderEntries(option.items, option.id, packagePicks[option.id] || {})}
                   {option.gold > 0 && (
@@ -1038,9 +1036,6 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
                 disabled={goldBaseline == null}
                 onChange={pickGold}
               /> Take gold instead
-              <Tip text={goldBaseline == null
-                ? `No starting-gold value in ${className || classId}'s book — the book prints equipment only, so there is no gold amount to take instead. The package above is the only starting gear for this class.`
-                : `Gold instead of the package: ${goldBaseline} GP from ${className || classId}'s book${theme ? `, ${theme.name} adjusts it to ${goldTotal} GP` : ''}. It locks at creation — the server pays it out at submit, and it never re-derives later. Starting with coin means starting with no gear: buy what you need when play starts.`} />
             </label>
             {goldBaseline != null && (
               <div style={{ fontFamily: 'var(--serif)', fontSize: 15, marginTop: 6 }}>
@@ -1078,7 +1073,6 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       {/* ---- Derived numbers (display only) ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         What you start with
-        <Tip text="Your level-1 numbers, worked out from the same rules the server uses at submit: hit points from your class hit die plus your Constitution modifier (at least 1 HP total), armor class from your Dexterity plus the armor and shield in the package you picked, walk speed from your species. These are shown, not picked — the server recomputes them at submit and never trusts these numbers." />
       </h2>
       <div style={{ fontFamily: 'var(--serif)', fontSize: 15, marginTop: 6 }}>
         <div>Hit points: {derived.hp == null ? '— place Constitution on Stage 4 first' : `${derived.hp} (${derived.hpNote})`}</div>
@@ -1093,7 +1087,6 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       {/* ---- Story & appearance ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Story &amp; appearance
-        <Tip text="Who this person is, for the DM to play with. All of it is optional at this stage — alignment, faith, lifestyle, and physical description are required at Review (Stage 6), the rest can stay blank — and all of it stays editable later in edit mode. Nothing here touches mechanics." />
       </h2>
 
       {selectField('alignment', 'Alignment', 'Your character’s moral outlook: one of the nine alignments, or Unaligned if none of them fits. It guides how you play your character and how the world responds to you; it never changes your abilities. Choose one before you finish. You can change it later.', ALIGNMENTS, (v) => ALIGNMENT_DESCRIPTIONS[v] || null)}

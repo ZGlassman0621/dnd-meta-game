@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Tip from './Tooltip.jsx'
+import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
 import { ABILITY_SCORES, SKILLS, TOOLS, LANGUAGES, concreteLanguages, skillKey } from '../../data/references.js'
 import { isHeldOption } from './choiceOptions.js'
@@ -17,8 +18,8 @@ import { bundledSpellData, knownCountFor, loadCachedSpellData, preparedCountFor,
  * skill bonuses derive from ability modifiers and the dedup decisions
  * belong with the scores that produce them.
  *
- * Tooltips on EVERY choice via <Tip> (hover/focus/tap), never
- * title-attribute-only. No silent defaults: every picker starts empty
+ * A choice carries a <Tip> only where the page has no description of
+ * it (tooltip-rewrite; see Tooltip.jsx). No silent defaults: every picker starts empty
  * (base_scores {} until the player places a score), and nothing is
  * auto-filled — this stage NEVER picks a class or a theme for the
  * player (same rule as Stages 2–3). Point buy DISPLAYS
@@ -911,12 +912,12 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Scores ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Ability scores
-        <Tip text="What you are capable of: six scores, and every bonus in the game derives from them. Scores are set at creation and editable later in edit mode — finals recompute, and a Constitution change re-runs the hit-point rule. The level-1 cap is 18: a final over 18 is shown as a warning and clamped at submit, never silently changed." />
+        <Tip text="No score can be higher than 18 at level 1." />
       </h2>
 
       <div style={{ marginTop: 6 }}>
         <span style={labelStyle}>Generation method
-          <Tip text="How the six base scores are set. Point Buy (27 points, bases 8–15) is the default. Standard Array assigns 15, 14, 13, 12, 10, 8. Manual enters 3–18 per score. Switching methods keeps placed values only where legal — anything else resets to 8 (point buy) or blank (array) — and never invents a score." />
+          <Tip text="Point Buy: spend 27 points to raise your scores from 8, up to 15. Standard Array: assign 15, 14, 13, 12, 10, and 8. Manual: enter your own scores, from 3 to 18. If you switch, scores the new method doesn't allow are reset." />
         </span>
         <div role="group" aria-label="Generation method">
           {[
@@ -971,7 +972,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               <tr key={ab} style={{ borderBottom: '1px solid var(--rule, #ddd)', fontWeight: isPrimary ? 700 : 400 }}>
                 <td style={{ padding: '6px 4px' }}>
                   {ABILITY_FULL[ab]}{isPrimary ? ' ★' : ''}
-                  <Tip text={`${ABILITY_SCORES[ab]?.description || ''}${isPrimary ? ` Primary ability for ${cls?.name || 'this class'} — it drives the class's core features.` : ''}`} />
+                  <Tip text={ABILITY_SCORES[ab]?.description || ''} />
                 </td>
                 <td style={{ padding: '6px 4px' }}>
                   {method === 'point_buy' && (
@@ -1045,7 +1046,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {choiceCount > 0 && (
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Species choice increases ({choiceLeft} choice +1{choiceLeft === 1 ? '' : 's'} left)
-            <Tip text="Your species grants choice increases: each +1 goes to a different ability, and the count above is how many are left to place. They lock at creation along with the rest of the species package. If you change species, unplaced or excess picks are dropped — the new species' count rules." />
+            <Tip text="Each +1 must go to a different ability." />
           </span>
           {ABILITIES.map(ab => (
             <label key={ab} style={{ ...checkStyle, display: 'inline-block', marginRight: 16 }}>
@@ -1063,12 +1064,11 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Skills, tools, languages ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Skills, tools &amp; languages
-        <Tip text="One consolidation point for every proficiency grant, so nothing is wasted or doubled. A proficiency granted twice becomes a replacement pick of the same type — never a stack, never a free expertise. Proficiencies are set at creation and editable later in edit mode — changing species, background, or class re-runs consolidation." />
+        <Tip text="If two sources give you the same proficiency, you pick a replacement of the same type, never a free expertise." />
       </h2>
 
       <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Theme signature skills</strong>
-        <Tip text="The two skills your theme trained. They are part of the theme package — granted at submit, not chosen here — and they are fixed, pre-checked, and read-only. If a later pick duplicates one, the duplicate becomes a replacement pick of the same type instead of a stack." />
         {theme ? (
           <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
             {themeSkills.length
@@ -1086,7 +1086,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Species grants</strong>
-        <Tip text="What your species grants: its languages, its traits, and — when the registry serves them — its structured skill, tool, weapon, armor, sense, and resistance grants, which join the consolidation above. Traits live in the registry as prose — they are shown here as they are written, never parsed into pick data, so a trait that grants a skill in words does not silently become a structured pick." />
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           {speciesEntry ? (
             <>
@@ -1107,12 +1106,12 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                 <div style={{ marginTop: 4 }}>Senses: {speciesGrants.senses.join(', ')}</div>
               )}
               {speciesGrants.resistances.length > 0 && (
-                <div style={{ marginTop: 4 }}>Resistances: {speciesGrants.resistances.join(', ')}</div>
+                <div style={{ marginTop: 4 }}>Resistances: {speciesGrants.resistances.join(', ')}<Tip text={glossaryFor(`resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" /></div>
               )}
               {speciesTraits.length > 0 && (
                 <div style={{ marginTop: 4 }}>Traits:
                   <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-                    {speciesTraits.map(t => (<li key={t}>{t}</li>))}
+                    {speciesTraits.map(t => (<li key={t}>{t}<Tip text={glossaryFor(t, `resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" /></li>))}
                   </ul>
                 </div>
               )}
@@ -1128,7 +1127,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <span style={labelStyle}>Class skills {cls ? `(choose ${skillChoices})` : ''}
-          <Tip text="Your class's skill picks: the count and the options come from your class. An option you already hold — from your theme or a feat — is grayed out and disabled, never hidden, and does not count against the class total: pick a replacement of the same type instead. If held skills leave fewer class options than picks, the remaining picks may come from any skill." />
+          <Tip text="A skill you already have does not count against the class total: choose another skill instead." />
         </span>
         {!cls ? (
           <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on Stage 2 first; its skill count and options list here.</div>
@@ -1158,7 +1157,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               <div style={{ marginTop: 10 }}>
                 <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>
                   Any skill (replacement picks)
-                  <Tip text="Fewer unheld class options remain than picks, so the remaining class picks may come from any skill — the plan's fully-open-grant rule. These are still class picks: they count toward the class total above, and they lock at creation like the rest." />
+                  <Tip text="You already have so many of your class's skills that its list can't fill your choices, so you may choose the rest from any skill." />
                 </span>
                 {fullListFallback.map(k => {
                   const checked = classSkillPicks.includes(k)
@@ -1187,7 +1186,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Feat-granted picks</strong>
-        <Tip text="Proficiencies your feats already granted — the ancestry feat from Stage 1 and the origin feat from Stage 3. They were picked on those stages and arrive here as held, never re-picked: a duplicate in the class picker above becomes a replacement pick instead." />
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           {featPicks.skills.length === 0 && featPicks.tools.length === 0 && featPicks.languages.length === 0 ? (
             ((state.originFeat || state.ancestry_feat_id)
@@ -1217,7 +1215,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Final lists</strong>
-        <Tip text="The deduplicated result: every proficiency you hold, each listed once, whatever granted it. These are the lists saved at this stage — the per-source picks stay in the draft so going back never loses a choice." />
+        <Tip text="Every proficiency you have, from every source, each listed once." />
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           <div>Skills: {derived.skills.length ? derived.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ') : '—'}</div>
           <div>Tools: {derived.toolProficiencies.length ? derived.toolProficiencies.join(', ') : '—'}</div>
@@ -1228,7 +1226,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Spells ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Spells
-        <Tip text="What magic you start with. Known-casters pick spells they know; prepared-casters pick spells they prepare each day from what they could know. Known spells lock at creation; prepared spells can change later. Granted spells — species, dragonmark, or the Magic Initiate level-1 spell and cantrips — never count against either total. Cantrips are not picked here; they stay in Stage 2." />
+        <Tip text="You choose cantrips with your class, at Stage 2. Here you choose level-1 spells." />
       </h2>
 
       {!classId ? (
@@ -1258,7 +1256,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {grantedSpells.length > 0 && (
             <div style={{ marginTop: 10 }}>
               <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Granted spells</strong>
-              <Tip text="Spells you are GRANTED — from your species, a dragonmark, or your Magic Initiate origin feat. They never count against spells known or prepared, and they are read-only here: a granted spell is never picked again below." />
+              <Tip text="These never count against the spells you choose below." />
               <ul style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>
                 {grantedSpells.map(g => (
                   <li key={`${g.source}-${g.name}`}>{g.name} <span style={{ opacity: 0.75 }}>— granted by {g.source}</span></li>
@@ -1269,7 +1267,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {knownCount > 0 && (
             <div style={{ marginTop: 6 }}>
               <span style={labelStyle}>Spells known (choose {knownCount})
-                <Tip text="Spells your class knows at level 1. These lock at creation — you cannot swap a known spell freely later — so pick the ones you want to keep. Granted spells above never count against this total." />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {knownSpells.length} of {knownCount} known spells picked — {Math.max(0, knownCount - knownSpells.length)} left.
@@ -1292,7 +1289,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {isWizard && bookCount > 0 && (
             <div style={{ marginTop: 6 }}>
               <span style={labelStyle}>Spellbook (choose {bookCount})
-                <Tip text="Your spellbook: the spells you OWN. At level 1 it holds exactly 6 first-level wizard spells, and it grows by 2 every wizard level after that. You prepare spells FROM this book — a spell must be in the book before it can be marked prepared below. The book is what you start with: in play you copy new spells into it for 50 gold and 2 hours per spell level, and if the book is lost you cannot change your prepared spells until it is recovered or replaced. Cantrips are never book spells — they stay in Stage 2." />
+                <Tip text="The spells you own. Your book gains 2 more spells each time you gain a Wizard level. In play you can copy other spells into it for 50 GP and 2 hours per spell level. If you lose the book, you can't change your prepared spells until you recover or replace it." />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {knownSpells.length} of {bookCount} spells in the book — {Math.max(0, bookCount - knownSpells.length)} left.
@@ -1346,7 +1343,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {preparedCount > 0 && (
             <div style={{ marginTop: 6 }}>
               <span style={labelStyle}>Spells prepared (choose {preparedCount})
-                <Tip text={`Spells you prepare each day from what your class could know. Prepared spells can change later — this list is what you start with, not a lock. The count is ${preparedCountRuleText(classId) || 'your spellcasting ability modifier + your character level (minimum 1)'}. Granted spells above never count against this total.${isWizard ? ' A wizard prepares FROM the spellbook above — only spells already in the book can be marked prepared here.' : ''}`} />
+                <Tip text={`The spells you have ready to cast. You can change them as you play. How many: ${preparedCountRuleText(classId) || 'your spellcasting ability modifier + your character level (minimum 1)'}.${isWizard && knownSpells.length > 0 ? ' A wizard prepares FROM the spellbook above.' : ''}`} />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {preparedFromScores != null && spellcastingAbility

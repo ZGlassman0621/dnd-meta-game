@@ -710,7 +710,7 @@ group('(i) Shell wiring + static guards');
     'Stage 5 shows the visible packages-load-failure banner on fetch failure');
   check(stage5Src.includes('Server-derived at save'), 'Stage 5 labels HP/AC/speed as server-derived at save');
   check(stage5Src.includes("No starting-gold value in"),
-    'Stage 5 carries the no-starting-gold tooltip for silent classes');
+    'Stage 5 says on the page when a class has no starting gold');
   check(stage5Src.includes('prunePicks') && stage5Src.includes('reachableChoiceKeys'),
     'Stage 5 prunes stale-branch picks when an alternative changes');
   check(stage5Src.includes('alternativeCondition'),
@@ -721,13 +721,14 @@ group('(i) Shell wiring + static guards');
   // in code renders one per field), so count literal uses plus the
   // helper call sites that each render one. R2-14 removed one
   // redundant literal <Tip> (story helpers now render the tip as a
-  // visible help line), so the literal floor is 8, not 9.
+  // visible help line). tooltip-rewrite kept only the three package
+  // pickers, which have no description on the page.
   const tipCount = (stage5Src.match(/<Tip /g) || []).length;
   // story-starters: starterField renders the same inline tip line (and
   // falls back to textField when a field has no starter set), so its
   // call sites count too.
   const fieldTips = (stage5Src.match(/textField\('/g) || []).length + (stage5Src.match(/selectField\('/g) || []).length + (stage5Src.match(/starterField\('/g) || []).length;
-  check(tipCount >= 8 && fieldTips >= 19,
+  check(tipCount === 3 && fieldTips >= 19,
     `Stage 5 carries tooltips on its choices (${tipCount} literal <Tip> uses + ${fieldTips} helper-rendered field tooltips)`);
 }
 

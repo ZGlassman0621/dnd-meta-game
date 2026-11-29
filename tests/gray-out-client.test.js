@@ -354,7 +354,7 @@ group('(b) Stage2 class picker (true render)');
   // remaining explanation is the Class Tip clause.
   check(!src.includes('deferredClasses'),
     'Stage2 source carries no deferred-classes banner assembly (R2-7: banner deleted)');
-  check(src.includes("Some classes are coming after the MVP and can't be picked yet."),
+  check(src.includes("Grayed-out classes can't be chosen yet."),
     'Stage2 Class Tip carries the R2-7 clause explaining the gray-out');
 
   let bundle = null;

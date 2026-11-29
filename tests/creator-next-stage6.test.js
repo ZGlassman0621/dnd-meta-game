@@ -672,7 +672,7 @@ group('(d) Component static guards');
   check(src.includes('Level 1'), 'head line shows level 1');
   check(src.includes('onJump={onJump}'), 'sections carry an Edit jump (onJump)');
   check(src.includes("label={`Go to ${g.stage}`}"), 'validation groups carry a jump button each');
-  check(src.includes('<Tip text='), 'sections carry tooltips (global rule)');
+  check(src.includes('{tip && <Tip text={tip} />}'), 'a section renders a tooltip only when it is given one (tooltip-rewrite)');
   check(src.includes('Editing changes definition only and preserves earned progression'),
     'edit mode shows the Page 1 preservation rule in one line before commit');
   check(src.includes('no second character is created'), 'edit mode names the no-second-row rule in the UI');

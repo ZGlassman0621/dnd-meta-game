@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Tip from './Tooltip.jsx'
+import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
 import { buildStage1ProgressBody, isMagicInitiateOriginFeat, saveStage1Progress, saveStage1LocalDraft } from './stage1Persistence.js'
 import { cantripsKnownFor, knownCountFor, preparedCountFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
@@ -72,7 +73,8 @@ const grantedCantripText = (note) => grantedCantripTextFor(note, spellCatalog.sp
  * re-derives starting inventory/gold over earned gear; the commit
  * always targets the existing id and never POSTs a second row.
  *
- * Tooltips on every section via <Tip> (global rule). Dedup rule
+ * A section carries a <Tip> only where its lines do not already say
+ * it (tooltip-rewrite; see Tooltip.jsx). Dedup rule
  * (Zach, 2026-11-05, LOCKED): shown where it applies — a proficiency
  * granted twice becomes a replacement pick of the same type, never a
  * stack, never a boost; the readout lists the final deduped lists.
@@ -778,7 +780,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Who is this?"
-        tip="The head line: name, species and variant, origin, theme, class and subclass. Species, theme, and class lock at creation; name and origin text stay editable later."
         onJump={onJump} stageIndex={0}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 16, lineHeight: 1.6 }}>
@@ -792,7 +793,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Ability scores"
-        tip="Base + species + choice + theme = final, per ability — the same math Stage 4 shows. A final over 18 clamps at submit and the clamped ability is named here, never silently changed."
         onJump={onJump} stageIndex={3}
       >
         {breakdown.complete ? (
@@ -833,7 +833,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Derived numbers"
-        tip="Hit points from your class hit die plus your Constitution modifier (at least 1 HP total), armor class from Dexterity before armor, walk speed from your species. Shown, not picked — the server recomputes them at submit and never trusts these numbers."
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -848,14 +847,13 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Species traits"
-        tip="Every trait your species — or your Mixed Ancestry picks — actually grants, with what it does in play. Traits lock at creation."
         onJump={onJump} stageIndex={0}
       >
         {traitList.length ? (
           <ul style={{ margin: 0, paddingLeft: '1.1em', fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
             {traitList.map((t, i) => (
               <li key={i}>
-                <strong>{t.name}</strong>{t.note ? ` — ${t.note}` : ''}
+                <strong>{t.name}</strong>{t.note ? ` — ${t.note}` : ''}<Tip text={glossaryFor([t.name, t.note])} label="What these terms mean" />
                 {grantedCantripText(t.note) ? <div style={{ fontSize: 14, color: 'var(--ink-2)' }}>{grantedCantripText(t.note)}</div> : null}
               </li>
             ))}
@@ -872,7 +870,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Languages &amp; proficiencies"
-        tip="One consolidation point: a proficiency granted twice becomes a replacement pick of the same type — never a stack, never a free expertise. An option already held shows grayed out and disabled on the picking stages, never hidden."
+        tip="Every proficiency you have, from every source, each listed once."
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -884,9 +882,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Spells"
-        tip={state.classId === 'wizard'
-          ? 'Cantrips, spellbook, prepared, and granted — labeled separately. A wizard\'s known spells ARE its spellbook (the spells it owns — 6 at level 1), and prepared spells are the subset marked ready from it. Granted spells never count against the book or prepared totals. Class cantrips are picked on Stage 2 — the class count is shown beside the picks.'
-          : 'Cantrips, known, prepared, and granted — labeled separately. Granted spells never count against known or prepared totals. Class cantrips are picked on Stage 2 — the class count is shown beside the picks.'}
+        tip="Granted cantrips and spells never count against the ones you choose."
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -920,7 +916,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Features"
-        tip="Only what the draft actually holds — ancestry feat and its subchoices, the level-1 theme ability, fighting style, and subclass choices. Nothing is invented for a pick that was never made."
         onJump={onJump} stageIndex={1}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -931,7 +926,7 @@ export default function Stage6ReviewCommit({
               : ''}
           </div>
           <div>
-            Level-1 theme ability: {l1Ability ? (<><strong>{l1Ability.name}</strong>{l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}</>) : '—'}
+            Level-1 theme ability: {l1Ability ? (<><strong>{l1Ability.name}</strong>{l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}<Tip text={glossaryFor(l1Ability.mechanics)} label="What these terms mean" /></>) : '—'}
           </div>
           <div>
             Origin feat: {forgo ? 'forgone — the Mixed Ancestry trade gave up the feat for +4 power budget' : (originFeatName || '—')}
@@ -953,7 +948,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Equipment &amp; gold"
-        tip="Starting gear, resolved by the server at submit from the picks — the client sends picks only, never resolved items. In edit mode this section is shown, not re-derived: inventory and gold stay exactly as they are."
         onJump={onJump} stageIndex={4}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -991,7 +985,6 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Story"
-        tip="Who this person is. Alignment, faith, lifestyle, and physical description are required and lock the character's anchors; personality, ideals, bonds, flaws, and connections are optional and stay editable later."
         onJump={onJump} stageIndex={4}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>

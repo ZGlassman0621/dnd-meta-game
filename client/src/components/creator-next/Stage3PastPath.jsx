@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import Tip from './Tooltip.jsx'
+import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { THEME_GOLD_MODIFIERS } from '../../data/themeGoldModifiers.js'
 import { themeLocationOptions } from './themeLocation.js'
@@ -21,8 +22,8 @@ import { deferredNoteFor, isDeferredSpecies } from './speciesAdapter.js'
  * theme ASI itself — there is nothing to stack and no stacking
  * callout is shown.
  *
- * Tooltips on EVERY choice via <Tip> (hover/focus/tap), never
- * title-attribute-only. No silent defaults: every picker starts
+ * A choice carries a <Tip> only where the page has no description of
+ * it (tooltip-rewrite; see Tooltip.jsx). No silent defaults: every picker starts
  * empty. Nothing is auto-filled: the player makes every pick
  * here, and no button fills picks for them (same rule as Stage 2
  * never picking a class).
@@ -295,7 +296,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
       <label style={labelStyle} htmlFor="stage3-theme">
         Theme
-        <Tip text="Your past life, and the package that comes with it: two signature skills, a level-1 ability, one fixed origin feat, and a fixed +2/+1 ability increase. The theme locks at creation — it shapes your skills, your starting gold, and what the world knows about you — but it never picks your class or your future." />
       </label>
       {themeList === null ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -333,7 +333,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <div style={{ marginTop: 18 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Signature skills</strong>
-            <Tip text="The two skills your past life trained. They are part of the theme package — granted at submit, not chosen here — and they feed the Stage 4 dedup: a skill granted twice becomes a replacement pick of the same type, never a stack." />
+            <Tip text="You start proficient in both skills. If your class also offers one of them, you choose a different class skill instead." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {signatureSkillsOf(theme).length ? signatureSkillsOf(theme).join(', ') : 'Not listed for this theme yet.'}
             </div>
@@ -341,11 +341,10 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Level-1 theme ability</strong>
-            <Tip text="The ability your theme grants at level 1. It is fixed by the theme — no choice here — and higher-tier theme abilities unlock as you level." />
             {l1Ability ? (
               <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
                 <strong>{l1Ability.name}</strong>
-                {l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}
+                {l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}<Tip text={glossaryFor([l1Ability.mechanics, l1Ability.description])} label="What these terms mean" />
                 {l1Ability.description && l1Ability.description !== l1Ability.mechanics ? (
                   <div style={{ marginTop: 4 }}>{l1Ability.description}</div>
                 ) : null}
@@ -359,11 +358,10 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Origin feat</strong>
-            <Tip text="One fixed origin feat, part of the theme package — the theme decides it, you do not pick between feats. It is granted at submit along with the theme. No origin feat grants an ability-score increase in 2024, so this feat never adds to the +2/+1 below." />
             {featName ? (
               <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
                 <strong>{featName}</strong>
-                {featEffectOf(theme) ? ` — ${featEffectOf(theme)}` : ' — no description listed for this feat yet.'}
+                {featEffectOf(theme) ? ` — ${featEffectOf(theme)}` : ' — no description listed for this feat yet.'}<Tip text={glossaryFor(featEffectOf(theme))} label="What these terms mean" />
               </div>
             ) : (
               <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
@@ -386,7 +384,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Ability-score increase</strong>
-            <Tip text="A fixed +2 to one ability and +1 to another, part of the theme package. It is fixed by the theme — no choice here — and it is the only ability increase the theme grants: the origin feat above adds none. The Stage 4 Scores page will show the breakdown (base + theme)." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {asiText || 'Not listed for this theme yet.'}
             </div>
@@ -394,7 +391,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Starting gold</strong>
-            <Tip text="A modifier on your class baseline starting gold, fixed by the theme — a noble starts with more, an urchin with less. It changes only the starting gold, nothing else, and it cannot change later." />
+            <Tip text="This applies if you take gold instead of your class's gear at Stage 5." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {goldText || 'No gold modifier recorded for this theme.'}
             </div>
@@ -416,7 +413,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
                     {ability ? (
                       <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
                         <strong>{ability.name}</strong>
-                        {ability.mechanics ? ` — ${ability.mechanics}` : ''}
+                        {ability.mechanics ? ` — ${ability.mechanics}` : ''}{tier !== 1 && <Tip text={glossaryFor([ability.mechanics, ability.description])} label="What these terms mean" />}
                         {ability.description && ability.description !== ability.mechanics ? (
                           <div style={{ marginTop: 4 }}>{ability.description}</div>
                         ) : null}
@@ -441,7 +438,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice">
             {locationLabel}
-            <Tip text="A detail of your past life — where you lived it, or which order you swore to. It is narrative and geographic only: your feat and ability increase above attach to the theme itself, never to this choice, so no option here is stronger than another." />
+            <Tip text="Where you lived this part of your life, or the order you swore to. It shapes your story; it changes none of your theme's skills, feat, or ability increase." />
           </label>
           <select id="stage3-path-choice" style={selectStyle} value={state.themePathChoice || ''} onChange={e => update({ themePathChoice: e.target.value })}>
             <option value="">Choose…</option>
@@ -462,7 +459,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice-2">
             {creationLabel2 || 'Second choice'}
-            <Tip text="A second detail of your past life, part of the same theme package — it is narrative only, like the choice above, and it never changes your feat, ability increase, or skills." />
+            <Tip text="Another detail of your past. It shapes your story; it changes none of your theme's skills, feat, or ability increase." />
           </label>
           <select id="stage3-path-choice-2" style={selectStyle} value={state.themePathData || ''} onChange={e => update({ themePathData: e.target.value })}>
             <option value="">Choose…</option>
@@ -483,7 +480,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <div style={{ marginTop: 18 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Spell list — fixed by the theme</strong>
-            <Tip text="Magic Initiate draws all its spells from ONE list, and the theme fixes which one — this theme's gift is the list named here. You do not pick a list, and the list never changes later. Your picks below are only the ability and the spells themselves." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {spellList
                 ? `${prettify(spellList)} spell list — two cantrips and one level-1 spell, all from this list.`
@@ -495,7 +491,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
             <>
               <label style={labelStyle} htmlFor="stage3-mi-ability">
                 Spellcasting ability
-                <Tip text="The ability your Magic Initiate spells use. Pick the one that matches how you cast — Intelligence, Wisdom, or Charisma. It locks with the feat at creation and cannot be swapped later." />
+                <Tip text="This ability sets the attack bonus and save DC of this feat's spells." />
               </label>
               <select id="stage3-mi-ability" style={selectStyle} value={choices.spellcasting_ability || ''} onChange={e => setFeatChoice('spellcasting_ability', e.target.value)}>
                 <option value="">Choose an ability…</option>
@@ -504,7 +500,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
               <div style={{ marginTop: 6 }}>
                 <span style={labelStyle}>Cantrips (choose 2)
-                  <Tip text="Two cantrips from the fixed list above. They are granted by the feat, never counted against your class cantrips known or prepared. A cantrip your species already grants is grayed out — it is already yours, so it is not picked again here." />
+                  <Tip text="These come from the feat and don't count against your class's cantrips." />
                 </span>
                 {cantripOptions.length === 0 ? (
                   <div className="help" style={{ fontStyle: 'normal' }}>
@@ -528,7 +524,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
               <label style={labelStyle} htmlFor="stage3-mi-spell">
                 Level-1 spell (choose 1)
-                <Tip text="One level-1 spell from the fixed list above. It is always prepared, castable once per Long Rest without a slot and with spell slots thereafter. A spell your species already grants is grayed out — it is already yours, so it is not picked again here." />
               </label>
               {level1Options.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
@@ -558,7 +553,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       {theme && featKey === 'musician' && (
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Instruments (choose 3)
-            <Tip text="Three musical instruments you gain proficiency with. Proficiency here is permanent — it locks at creation and travels with you. Playing one as you finish a rest gives Heroic Inspiration to allies who hear it." />
           </span>
           {(resolveChoiceOptions({ options: 'any_instrument' }) || []).map(o => (
             <label key={o.value} style={checkStyle}>
@@ -571,7 +565,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       {theme && featKey === 'skilled' && (
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Skills or tools (choose 3)
-            <Tip text="Proficiency in any combination of three skills or tools of your choice. These are new proficiencies — they lock at creation. If one duplicates a proficiency you already hold, Stage 4 dedup turns the duplicate into a replacement pick of the same type instead of a stack." />
           </span>
           {(resolveChoiceOptions({ options: 'any_skill_or_tool' }) || []).map(o => (
             <label key={o.value} style={checkStyle}>
@@ -584,7 +577,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       {theme && featKey === 'crafter' && (
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Artisan&apos;s tools (choose 3)
-            <Tip text="Proficiency with three artisan's tools of your choice. They lock at creation, and the feat's crafting — a 20% discount on nonmagical items and one piece of gear crafted at the end of a Long Rest — needs the tools you pick here." />
           </span>
           {(resolveChoiceOptions({ options: 'any_artisan_tool' }) || []).map(o => (
             <div key={o.value} style={{ margin: '6px 0' }}>

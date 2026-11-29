@@ -188,7 +188,7 @@ group('R2-4 size never changes speed — explanation, not a slider');
   ok(stage1.includes('Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft'), 'the mixed speed line still renders');
   const speedAt = stage1.indexOf('Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft');
   ok(stage1.slice(speedAt, speedAt + 300).includes('Size never changes your speed.'), 'the speed line itself states it');
-  ok(stage1.includes('Size never changes your speed. Locked at creation.'), 'the mixed Size Tip states it');
+  ok(!stage1.includes('Size never changes your speed. Locked at creation.'), 'the mixed Size tooltip is gone: the help above says it (tooltip-rewrite)');
   ok(stage1.includes('It never changes your speed.'), 'the single-species Size Tip states it');
   ok(!stage5.includes('type="range"'), 'no height slider exists on Stage 5 (height stays free text)');
   // story-starters: height offers the species' suggested heights (flavor
@@ -207,7 +207,7 @@ group('R2-5 mixed Versatile aligned with the single-human rule');
   ok(versatileThemeConflict('Lucky', '') === null, 'versatileThemeConflict: no theme feat never conflicts');
   // The mixed exemption is gone from the Tip and the checks read both slots.
   ok(!stage1.includes('does not need to differ from your theme'), 'the mixed Tip no longer exempts the duplicate');
-  ok(stage1.includes('like that pick it must differ from your theme'), 'the mixed Tip states the aligned rule');
+  ok(stage1.includes('This feat must be different from the one your theme gives you.'), 'the mixed Tip states the aligned rule');
   ok(stage3.includes('state.mixedAncestry?.versatileFeat'), 'Stage 3 reads the mixed Versatile pick too');
   ok(stage3.includes('versatileThemeConflict(state.mixedAncestry?.versatileFeat, featKey)'), 'Stage 3 judges the mixed slot with the shared helper');
   ok(shell.includes('versatileThemeConflict(state.mixedAncestry?.versatileFeat, state.originFeat)'), 'the shell save gate judges the mixed slot too');
@@ -285,7 +285,7 @@ group('R2-7 deferred-classes banner deleted, Tip clause carries it');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes("Some classes are coming after the MVP and can't be picked yet."), 'the Class Tip carries the gray-out clause');
+  ok(stage2.includes("Grayed-out classes can't be chosen yet."), 'the Class Tip carries the gray-out clause');
   ok(stage2.includes('disabled={c.pcCreatable === false}'), 'the gray-out itself stays (disabled options)');
 }
 
@@ -418,7 +418,7 @@ group('R2-13 HP display — total, not the Con modifier');
   ok(binds.hp === 1 && binds.hpNote === '1 hit die - 1 Con modifier; minimum 1 HP total', 'the minimum-1 note shows only when the floor binds, attached to the total');
   const unplaced = deriveLevel1Stats({ hitDie: 8, conScore: null, dexScore: 10, walkSpeed: 30 });
   ok(unplaced.hp === null && unplaced.hpNote === '', 'unplaced Constitution still renders no HP note');
-  ok(stage5.includes('at least 1 HP total'), 'the Stage 5 Tip states the minimum on the total');
+  ok(!stage5.includes('Your level-1 numbers, worked out'), 'the Stage 5 numbers tooltip is gone: each number shows its working (tooltip-rewrite)');
   ok(!stage5.includes('(minimum 1)') && !stage6.includes('(minimum 1)'), 'no "(minimum 1)" dangles after the Con modifier anywhere');
   ok(stage6.includes("from './Stage5GearStory.jsx'") && stage6.includes('deriveLevel1Stats'), 'Review inherits the same deriveLevel1Stats (one string, two stages)');
 }

@@ -257,9 +257,9 @@ group('(d) Stage 1 picker wiring + adapter fallback');
 {
   const stage1 = readRepo('client/src/components/creator-next/Stage1OriginIdentity.jsx');
   check(stage1.includes('pcCreatable === false'), 'Stage 1 tests pcCreatable === false');
-  check(stage1.includes('pcCreatableNote'), 'Stage 1 reads pcCreatableNote for the tooltip');
+  check(!/s\.pcCreatableNote/.test(stage1), 'the species tooltip never shows the registry note, which names the MVP (tooltip-rewrite)');
   check(stage1.includes('disabled={isHandoff || grayed}'), 'Stage 1 disables grayed chips');
-  check(stage1.includes('Coming after the MVP'), 'Stage 1 carries the MVP note as fallback text');
+  check(stage1.includes("you can't play one yet"), 'Stage 1 says in player words why the species is grayed out');
 
   // The interim adapter has no flag: every entry must read as creatable
   // under the picker's `=== false` test.

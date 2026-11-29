@@ -177,7 +177,7 @@ group('H3 (e) the creator: Stage 4 server count and the no-endpoint fallback');
   for (const cls of Object.keys(TABLE)) {
     check([-2, -1, 0, 2, 3, 5, 6].every((m) => fb.preparedCountFor(cls, m) === 4),
       `fallback ${cls}: 4 at L1 for mods -2..+6, including mods outside the probed range`);
-    check(fb.preparedCountRuleText(cls) === 'a fixed number from your class table', `fallback ${cls}: rule text says table`);
+    check(fb.preparedCountRuleText(cls) === 'a number set by your class and level', `fallback ${cls}: rule text says table`);
   }
   check(fb.preparedCountFor('paladin', 3) === 2 && fb.preparedCountFor('artificer', 3) === 3 && fb.preparedCountFor('blackguard', 3) === 0,
     'fallback for the pinned classes is unchanged (paladin 2, artificer +3 -> 3, blackguard 0)');

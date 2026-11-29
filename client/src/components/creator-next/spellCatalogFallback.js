@@ -101,7 +101,7 @@ export function preparedCountRuleText(classId) {
   const kind = info?.spellsPrepared?.kind
   if (kind === 'modPlusLevel') return 'your spellcasting ability modifier + your character level (minimum 1)'
   if (kind === 'modPlusHalfLevel') return 'your spellcasting ability modifier + half your level, rounded down (minimum 1)'
-  if (kind === 'table') return 'a fixed number from your class table'
+  if (kind === 'table') return 'a number set by your class and level'
   if (kind === 'zero') return '0 at level 1 — this class has no spell slots yet'
   return ''
 }
