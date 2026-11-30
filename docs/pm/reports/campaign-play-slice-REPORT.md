@@ -1,7 +1,7 @@
 # Report — campaign-play-slice: the brewery chapter as rows, and more ways to lose a fight
 
 Builder: Claude Code (Opus 5.5), 2026-11-29. Brief: `docs/pm/campaign-play-slice/BRIEF.md`. Version 1.0.233.
-Stopped at Zach's word for the night, before a green full run. Work resumes on another computer; "Resume here" below is written for a session with no memory of this one.
+Finished 2026-11-30 on the PC. The 2026-11-29 version of this report was BUILT + RED; this one replaces it.
 
 ## Understanding
 
@@ -17,26 +17,24 @@ Stopped at Zach's word for the night, before a green full run. Work resumes on a
 
 ## Verdict
 
-**BUILT + RED.** All parts are built and their own suites pass, but the full suite is not green: 276 of 279 files on the only full run. One red was cleared afterwards. **Two are unexplained in the full run and must be treated as real.** No full run has been done on the final code, and the live probe was not run.
+**BUILT + GREEN**: 279/279 files on the final code. Live-probed twice with gemma4:12b. Not checked in a browser. Not a gate.
 
 ## Test results
 
 | Run | Result |
 |---|---|
-| Full `npm test` (before the last small edits) | **276/279 files**, 22,463 passed, 1 failed assertion, 3 red files |
-| `campaign-play-slice.test.js` (new) | 155/155, in the full run and alone |
-| `defeat-outcomes.test.js` (new) | 180/180, in the full run, and alone on the final code |
-| `campaign-builder-*` (3 files) | 529 + 524 + 407, green |
-| `combat-resolution`, `rest-consolidation-client`, `companion-activities`, `session-end` alone, after the full run | green |
+| Full `npm test`, final code | **279/279 files, 22,471 assertions passed, 0 failed** |
+| `campaign-play-slice.test.js` (new) | 159/159 |
+| `defeat-outcomes.test.js` (new) | 183/183, and five times running alone |
+| `campaign-builder-skeleton` / `-templates` / `-validators` | 529 / 524 / 407 (112 named failures, all produced) |
+| `combat-loop-fix`, `healers-kit-stabilize`, four times each (random wants) | green every time |
+| Client `vite build` | no errors |
 
-**The three red files**
-1. `rest-consolidation-client` (41/42): a source-text check on `sendAction`'s signature, which this job changed. Test updated; 42/42 alone.
-2. **`session-end`: crashed in the full run with `SQLITE_CONSTRAINT: FOREIGN KEY constraint failed`. Passes alone.** Likely cause, not proved: rows left behind by an earlier test file, probably one of the two new ones, or a new table's foreign key met during cleanup. Open.
-3. **`companion-activities`: exited 1 in the full run with no failed assertion in the captured output. Passes alone.** Cause not investigated. Possibly the same.
+Windows native crashes named by the runner in that run: `fresh-create-blank` retried and passed; `pass*`: `companion-sheet`, `npc-banks`, `subclass-scanned3`, `subclass-scanned4`.
 
-The runner also reported native Windows crashes: three files retried once and passed (`creator-test-notes-11-warlock-pact`, `human-versatile`, `mvp-species-scope`), and three `pass*` (`dungeon-generation`, `item-3c-bonus-action`, `migration-schema-contract`).
-
-Edits made after the full run: `defeatOutcomeService.js` (a declared escape is refused while a run or hide roll is waiting; the save's line names its cost) and the one test line above. `defeat-outcomes` and `combat-resolution` were re-run on them. The client was built before them (`vite build`, no errors) and was not changed after.
+**Earlier runs, for the record.**
+- 2026-11-29: 276/279. `session-end` and `companion-activities` crashed in their own cleanup because the two new test files left test characters behind. Product code was not involved. Cleanup is now complete (`tests/helpers/purgeFixtures.js`) and asserted. `rest-consolidation-client` checked a signature this job changed.
+- 2026-11-30, before the live-probe fixes: 278/279. `blood-hunter-subclasses` hit the native crash twice, with no failed assertion; it passed in the final run.
 
 ## Files changed
 
@@ -46,10 +44,10 @@ Every file with size and SHA-256 is in **Appendix A**. Migration: `121_campaign_
 
 **Part 1**
 - **New Campaign** offers *A Most Potent Brew* beside the AI-written plan. Building it is all or nothing: building / ready / failed, and only ready opens Play. The same gate covers a generated plan that fails. The setup screen no longer says "loaded" when nothing is.
-- **The chapter**: six places, Glowkindle, rolled people who wait at the brewery, the cellar job, rolled side quests.
-- **Play** reads only the current chapter, refreshed every turn.
+- **The chapter**: six places, Glowkindle, rolled people who wait at the brewery, the cellar job.
+- **Play** reads only the current chapter, refreshed every turn. Session start can also list places the party has already discovered, as memory.
 - **Quests**: Accept and Decline are buttons. A declined approach stays on record and a fresh one opens, twice at most; the third refusal adds none. Saying "I refuse" in prose changes nothing.
-- **Places**: the DM marks arrival with `[PLACE_ENTERED]`. A place's dangers set the fight, whatever count the DM writes.
+- **Places**: the DM marks arrival with `[PLACE_ENTERED]`, or the player says so with "Go to" (known places only, never in a fight). A place's dangers set the fight, whatever count the DM writes.
 - **Pay**: returning after the cellar is clear pays 25 gp per party member. No XP.
 - **Clock**: 4 to 6 steps. One per long rest, per other day that passes, and per finished journey. Each shows a consequence once; the last ends the chapter.
 - **Advance**: condition met, then available, then advanced by the player, once. A consequence ending also advances at session end. Refusal never does.
@@ -82,14 +80,15 @@ Every file with size and SHA-256 is in **Appendix A**. Migration: `121_campaign_
 
 ## Not done / still open
 
-- Full green run on the final code, and the two unexplained reds above.
-- **Live probe with the real model: not run.** Ollama was reachable on this PC. Nothing says gemma4:12b writes `[PLACE_ENTERED]` reliably; if it does not, the chapter stalls. This is the first thing to check after green.
-- No browser check on :5173. The server had not been opened in a browser by the builder.
-- Older fight suites that use `COMBAT_START` now meet a random want. They passed here, but `combat-loop-fix` and `healers-kit-stabilize` were not repeated to look for flakiness.
-- Wave 2, and a fight at a place, start only when the DM writes `COMBAT_START`; the place just cannot be cleared without it.
+- **No browser check on :5173.**
+- **The model does not always mark the party's movement** (probe 1). The player now has "Go to" buttons and the engine moves an escaping party to safety, so the pay-out cannot lock. But a place the party has never seen, other than an accepted quest's place, still opens only when the model writes `[PLACE_ENTERED]`.
+- Wave 2, and a fight at a place, start only when the DM writes `COMBAT_START`; the place cannot be cleared without it.
+- In one probe turn, a bare number sent with nothing pending made the model run to its 4,000-token limit and return an empty reply. Not caused by this job; not investigated.
+- In the other probe a rat's attack came back as a player-style `ATTACK`, was refused by name, and the NPC loop then ran the rat's turn properly.
 - After a page reload, the captive and ambush buttons reappear only after the next turn.
 - NPC lookups by name are still global, so a second brewery campaign has a second Glowkindle in them.
 - The storeroom rat's ten rounds run only inside a fight.
+- A new long-lived fight record is kept for every fight and not pruned.
 - Encounter budgets still use job 1's unconfirmed numbers.
 
 ## Decisions made (reversible, for veto)
@@ -106,6 +105,8 @@ Every file with size and SHA-256 is in **Appendix A**. Migration: `121_campaign_
 | 8 | In a row-built campaign the DM's `COMBAT_ESCAPE` becomes the player's roll; older campaigns keep it, except right after a failed run | one function |
 | 9 | Defeat outcomes run in every campaign; place limits only where a place is known | moderate |
 | 10 | A helper with no stat block fights as the book Commoner | one line |
+| 12 | No side quests in the brewery (a rolled one repeated the cellar job) | outline data |
+| 13 | "Go to" buttons for known places and accepted quests' places; escaping or being saved moves the party to a safe place | small |
 | 11 | A saved character is stable at 0 HP and out of the fight; costs come by savior kind; a scar goes on the sheet, others become promises to that person | small |
 
 ## Needs Zach's decision
@@ -116,18 +117,29 @@ None blocking. The 5% and the two-approach cap are already Muse's vetoable calls
 
 Not measurable from inside this session.
 
-## Resume here (another computer)
+## Live probe (real routes, gemma4:12b, throwaway database)
 
-1. `git pull origin phase-4-hybrid-combat`, `npm install` in the root and in `client/`.
-2. Run the full suite once, alone (runs share `.test-tmp`). Always `npm test`; running a test file with `node` directly hits the live database.
-3. Chase `session-end` (foreign key) and `companion-activities`. Start with what `campaign-play-slice` and `defeat-outcomes` leave in the database: their cleanup deletes the fixtures but not every row made on the way (NPCs, locations, quests, `fight_records`, `combat_*`, `lasting_costs`, journeys).
-4. Live probe, then the browser check, then this report's verdict.
-5. Left on the first PC only, not part of this job: `docs/pm/tooltips-current/` and its report (untracked), `local.db`, `.env`.
-6. The handoff still says the PC copy is the only working copy. Working elsewhere changes that; Muse may want to update it.
+Two runs: start, ask for the job, accept, go down, fight, run, long rest, return. Seeds `probe-1` and `probe-2`.
+
+| Checked | Result |
+|---|---|
+| Opening at the brewery with Glowkindle, the rats and 25 gold | both runs |
+| `[PLACE_ENTERED]` + `COMBAT_START` written unprompted on going down | both runs |
+| Engine fielded four rats with book numbers | both runs |
+| A want rolled and followed | `flee`: let the party go. `drive_off`: driven off, back at the brewery |
+| Long rest ticked the clock; the model worked the consequence into the scene | both runs |
+| Any secret's text in any logged call | none, in either |
+| Turn time | about 3 to 16 s; prompt about 65,000 characters |
+
+**Probe 1 found three problems, all fixed and tested:** the party's place went stale after an escape and a rest; the model's own `COMBAT_ESCAPE` repeated a run the engine had already decided; a rolled side quest duplicated the main job. Probe 2 ran clean on the fixes. Repeat test runs also caught a faulty marker filter in the first version of the second fix.
+
+Not exercised live: capture, knockout, surrender, help, ambush, the 5% save, the second wave, or the pay-out. Those are covered by the stubbed tests only.
+
+Not part of this job and left untracked on the PC: `docs/pm/tooltips-current/` and its report.
 
 ## How to verify
 
-Gate: `npm test`, not before item 3 is closed. In the browser (:5173): Campaigns → New → Adventure: *A Most Potent Brew* → Play. Expect the chapter bar with Quests, Accept and Decline, and in a fight the Run / Hide / Call for help / Surrender buttons.
+Gate: `npm test` on the PC. In the browser (:5173): Campaigns → New → Adventure: *A Most Potent Brew* → Create → Play Now. Expect the chapter bar with Quests; under it Accept, Decline and Go to. Accept the cellar job, go down, and in the fight expect Run / Hide / Call for help / Surrender on your turn. Take a long rest and expect a ⚙ consequence line.
 
 ## Appendix A: files, sizes, SHA-256 (as committed, LF)
 
@@ -138,15 +150,15 @@ Gate: `npm test`, not before item 3 is closed. In the browser (:5173): Campaigns
 | `client/src/App.jsx` | edited | 30939 | `44191691b74f5c95ef70ffba92c0e5df03cfe7a95178b8d3a28842aa85f03409` |
 | `client/src/components/CampaignPlanPage.jsx` | edited | 40782 | `57c5b99c2c78e276550a890437d04a309a05f60b462e75eb004b0e3a9fe9fca0` |
 | `client/src/components/CampaignsPage.jsx` | edited | 37235 | `8c7c1128a09c2fbed92781c6a1dedc65fb923c6e39800638659a9e5cc6f325a2` |
-| `client/src/components/ChapterPanel.jsx` | new | 5527 | `916c2aef98ad0c804268eedeaeaa53eca528c51b160a565721f8e1a5e0d8c056` |
+| `client/src/components/ChapterPanel.jsx` | new | 5885 | `33e0e21f57db3143e52c8439e248a4d4bb6ac9dd9bb82a326c4cb175ac3b4a11` |
 | `client/src/components/DMSession.jsx` | edited | 131586 | `af0608390bcc529cbd4074d344d5826a2451b96b1f483913747c39496febb211` |
 | `client/src/components/SessionSetup.jsx` | edited | 18805 | `ea012823a815d45ec25cc657a958699c0cad5d939cab678789f6a6e65fe541e2` |
 | `docs/pm/campaign-play-slice/BRIEF.md` | new | 12970 | `bd13189d67823a050be82f57e56554aef083ae1c5273d3686281e0275ea8fdbf` |
 | `package.json` | edited | 1398 | `cc068e55ad4b585b5d1082e77f7adc34c4adcbb736f92104be3bd6ea313dad82` |
-| `server/data/campaignOutlines/brewery.js` | new | 5246 | `7183c28c3d75d3321b38bc3290a50d8ad692a7d1c0d0a7066272c4b7d7081a03` |
+| `server/data/campaignOutlines/brewery.js` | new | 5344 | `079a1d3fe530b23a76c78406ddd53fba381e1f803e4c6b925f4ad5e2cb9d64f5` |
 | `server/migrations/121_campaign_play_slice.js` | new | 8312 | `8c8d65e0f3f432d4b4050ac0bae50d5562df592737e3ebb46c11e7c3eb982c7d` |
-| `server/routes/campaign.js` | edited | 11467 | `1f16a9ef681692e75ded64f57d037da3782d85dc46fca8ef3b997c39acc4a1b3` |
-| `server/routes/dmSession.js` | edited | 258170 | `953f7f552fd7f7b2a2960595e7ed2d3bae04a1c3c1346054582bfb3d3c6cf2dc` |
+| `server/routes/campaign.js` | edited | 11589 | `86d5afa7b643b4dee69c478dd536e597440cb1b51031142caebb14a3d5ff721b` |
+| `server/routes/dmSession.js` | edited | 258459 | `9f738f4f0fb702d4124863d85e7962ad4ab39040e91e1667845b5d62f4709926` |
 | `server/services/actionStateService.js` | edited | 8422 | `b9369ad09c8f43b03defa9e24e6777d6243e7d27e9674931d7206fc2cb6c74b5` |
 | `server/services/allyCombatService.js` | edited | 7776 | `d4e562bd0b5b03053d1db05597c15afd7caa121247c92b4c528235d0993b27a5` |
 | `server/services/campaignBuildService.js` | new | 17353 | `906fe99be1c71b81e3b726183538342bdf5a32135970f7b703de7204f829b7b9` |
@@ -155,7 +167,7 @@ Gate: `npm test`, not before item 3 is closed. In the browser (:5173): Campaigns
 | `server/services/campaignBuilder/slotFormats.js` | edited | 5536 | `bee102fb72db59f693b4b7e084218afd91be59564a850b5302f183c3ef401f93` |
 | `server/services/campaignBuilder/templates.js` | edited | 7452 | `ff289c49a5c940e01282a4a020ed804b36c7cfa8af6abbfec4725a71d1e8ceec` |
 | `server/services/campaignBuilder/validators.js` | edited | 31103 | `2ae9c363af348f77bcf1143f27b1da13f0a7c43e12dcaad7d47905d5f44d9431` |
-| `server/services/campaignChapterService.js` | new | 30284 | `b37dcf3bce0a7a43cf6739ad1930556d0b2cc5a00589b4f380bfa6c696cd9468` |
+| `server/services/campaignChapterService.js` | new | 31912 | `187ab64c7cdb9650b185e7608fba874c59004ac5aea4a5e99cf2769d05768c05` |
 | `server/services/campaignImportService.js` | edited | 22264 | `aabfee820998adf4e3b76dd204061aed741d52629345b5498a00f79d6fda2e26` |
 | `server/services/campaignPlanService.js` | edited | 31937 | `f3b9b38cc509dc7b1cc022331c6087f6f3ed935e481122450f9f11e12e1a6983` |
 | `server/services/campaignService.js` | edited | 6636 | `4df46fb2ba14a4ed6495f84d94d94515b47631408d9bf295d6c4a3646d8800a0` |
@@ -163,7 +175,7 @@ Gate: `npm test`, not before item 3 is closed. In the browser (:5173): Campaigns
 | `server/services/combatLoopService.js` | edited | 27699 | `4e871821861e8980c64dc73957438c2208e900d44c19e16c12235f30b2795017` |
 | `server/services/combatMarkerService.js` | edited | 105655 | `eec7073cb7eba143c985604060f64ac4a9ebe4b4717c5475db70bc1266b24964` |
 | `server/services/combatResolutionService.js` | edited | 10212 | `c4a38f8d76dc7efc0e547cc89e45843d86233292c9aec1315fc1dac28f617342` |
-| `server/services/defeatOutcomeService.js` | new | 49131 | `fc0ea279fbfc6b3a7ebe7c64f7cfb8194887f5ec768a4cd7c496fc0c476252de` |
+| `server/services/defeatOutcomeService.js` | new | 49042 | `5e57bbd3e85025ccf1c8aabd821568115ae03a109f43da6548a9594e4ec85d46` |
 | `server/services/dmPromptBuilder.js` | edited | 199576 | `ca6e37d47aa02be4af18180af7a0bc01f7d04b64a7dcff9b722ddcb146ce666e` |
 | `server/services/enemyCombatService.js` | edited | 24262 | `c4766bb7903f2ce86f8ea8ced0137ea733c06b904b68990ffacb4656ebe0c61f` |
 | `server/services/entityService.js` | edited | 42984 | `867d7b03e26b25ec20cdbb3ba8367051a0f50426a9ebca61dfb520131c1b86b2` |
@@ -176,11 +188,12 @@ Gate: `npm test`, not before item 3 is closed. In the browser (:5173): Campaigns
 | `server/services/travelService.js` | edited | 16276 | `1a73af47e7073100ba24b6e6752f38257ecd5a9a57c926de8cd6561e05f16987` |
 | `server/utils/campaignGate.js` | edited | 3372 | `0cbb86f1444b39486cbf97c24b6776164a1eeb7253d4cfe7dd5466f7139ea3d2` |
 | `tests/campaign-builder-validators.test.js` | edited | 27629 | `8c0737735c856a512314ba10a5cbc86a56d287123c142d8d358b7998cfaa2e86` |
-| `tests/campaign-play-slice.test.js` | new | 42865 | `9072249ea857fd6cfe4f8787a6bdd580b70d8ee8dd3d80b453d9cd76670249f3` |
-| `tests/defeat-outcomes.test.js` | new | 46990 | `484712022313b702c58420da707c6917fd356688bf5828bf04749d2c36476125` |
+| `tests/campaign-play-slice.test.js` | new | 43391 | `e070bc6db54deb96b70f3712117d2565ac62e2bb4c287ae760e85c4d96dd33af` |
+| `tests/defeat-outcomes.test.js` | new | 47781 | `a5a567c04144fbb4e1773c21d25fe498aa95686b53a10330126c2ca170444305` |
+| `tests/helpers/purgeFixtures.js` | new | 2918 | `1aaa3aae4e593c978c1446fbb04e711f312bcc6f779db1d1be2909251318fa15` |
 | `tests/marker-strip.test.js` | edited | 10927 | `adb8c93727db23e6b885c79cce43de55b4b5567672eb8b3eb8d10f9288170f82` |
 | `tests/rest-consolidation-client.test.js` | edited | 13630 | `6bb4d4ad61781683b258d51aa927e97e5bd45165362ab60bed0a2a93c302cfd9` |
 
-## Commit
+## Commits
 
-Code: `176584f1c3dbe089bc2f369af3cbf64f6813470b` on `phase-4-hybrid-combat` (PC repo `E:\DnD Meta Game\dnd-meta-game`). This report is the commit after it.
+Code: `176584f`, then `6a8853b9566e207ff56cf5eb8ec5d66c069187a8`, on `phase-4-hybrid-combat` (PC repo `E:/DnD Meta Game/dnd-meta-game`). This report is the commit after them.
