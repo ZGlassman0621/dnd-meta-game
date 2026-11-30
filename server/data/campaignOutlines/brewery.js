@@ -17,6 +17,7 @@
  *     Rat. About a minute is ten rounds.
  *   - Glowkindle's job can be refused. The brewery itself is a sixth place: he
  *     has to stand somewhere, and the party has to have somewhere to return to.
+ *   - No side quests: the one-shot has one job, and a rolled one only repeats it.
  */
 export const BREWERY = {
   key: 'brewery',
@@ -27,7 +28,7 @@ export const BREWERY = {
   outline: {
     chapters: {
       1: {
-        counts: { places: 6 },
+        counts: { places: 6, sideQuests: 0 },
         quests: [{ kind: 'main', refusable: true }],
         people: [{ role: 'patron', name: 'Glowkindle' }],
         places: [

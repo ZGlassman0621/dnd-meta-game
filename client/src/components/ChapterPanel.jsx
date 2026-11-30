@@ -80,6 +80,11 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
               )}
             </div>
           ))}
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+            {chapter.places.filter(p => p.name !== chapter.here).map(p => (
+              <button key={p.id} type="button" style={button} disabled={disabled} onClick={() => act(`chapter/go/${p.id}`)}>Go to {p.name}</button>
+            ))}
+          </div>
           {chapter.clock.consequences.map((c, i) => <div key={i}>• {c}</div>)}
           {!compact && chapter.people.map(p => (
             <div key={p.name}>{p.name}, {p.role.replace('_', ' ')}{p.state === 'alive' ? '' : ` (${p.state})`}{p.facts.length ? `: ${p.facts.join(' ')}` : ''}</div>

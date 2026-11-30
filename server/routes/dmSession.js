@@ -2387,6 +2387,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // clock — a TIME_ADVANCE or REST the DM writes in reply would count
       // the rest's hour twice (live probe, 2026-11-23), so neither dispatches.
       let dispatchText = combatDispatchText(result.narrative || '', { combatActive: true }).text;
+      // The player's own choice already ended this fight: the DM's markers do not end it, or start one, again.
+      if (fightEnding) dispatchText = dispatchText.replace(/\[(?:COMBAT_START|COMBAT_END|COMBAT_ESCAPE|COMBAT_SETTLE|ENEMY_FLEE|ENEMY_SURRENDER|ENEMY_ATTACK)\b[^\]]*\]/gi, '');
       if (oocRoll?.kind === 'hit_dice') dispatchText = dispatchText.replace(/\[(?:TIME_ADVANCE|REST)\b[^\]]*\]/gi, '');
       pipelineResult = await processResponseMarkers(dispatchText, {
         characterId: session.character_id,

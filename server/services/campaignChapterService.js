@@ -333,6 +333,36 @@ export async function enterPlace(campaignId, name) {
   return { success: true, place: place.name, lines: news.lines };
 }
 
+/**
+ * The player's own way to say where the party goes (live probe 2026-11-30: the
+ * model does not always mark a return). Places already visited, and the place
+ * of an accepted quest; never out of a fight.
+ */
+export async function goTo(campaignId, placeId) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) return refuse('no chapter is in play');
+  const place = (await knownPlaces(chapter)).find((p) => Number(p.id) === Number(placeId));
+  if (!place) return refuse('the party does not know the way there');
+  const fighting = await dbGet(`SELECT 1 AS ok FROM combat_turn_state t JOIN dm_sessions s ON s.id = t.session_id
+    WHERE s.character_id = ? AND s.status = 'active' LIMIT 1`, [chapter.character_id]);
+  if (fighting) return refuse('not while a fight is running');
+  return enterPlace(campaignId, place.name);
+}
+
+async function knownPlaces(chapter) {
+  const jobs = new Set((await questsOf(chapter.id)).filter((q) => q.state === 'accepted').map((q) => Number(q.place_id)));
+  return (await placesOf(chapter.id)).filter((p) => p.entered || jobs.has(Number(p.id)));
+}
+
+/** Out of danger: the safe place of this chapter the party has seen. */
+export async function moveToSafety(campaignId) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) return null;
+  const safe = await dbGet("SELECT * FROM chapter_places WHERE chapter_id = ? AND dangers_json = '[]' ORDER BY entered DESC, id LIMIT 1", [chapter.id]);
+  if (safe) await movePartyTo(chapter, safe);
+  return safe;
+}
+
 export async function movePartyTo(chapter, place) {
   await dbRun('UPDATE campaign_chapters SET current_place_id = ? WHERE id = ?', [place.id, chapter.id]);
   await dbRun('UPDATE chapter_places SET entered = 1 WHERE id = ?', [place.id]);
@@ -436,7 +466,7 @@ export async function chapterView(campaignId) {
       clock: { done: chapter.clock_done, total: steps.length, situation: chapter.situation, consequences: steps.slice(0, chapter.clock_done).map((s) => s.consequence) },
       ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
       quests,
-      places: (await placesOf(chapter.id)).filter((p) => p.entered).map((p) => ({ name: p.name, cleared: !!p.cleared })),
+      places: (await knownPlaces(chapter)).map((p) => ({ id: p.id, name: p.name, visited: !!p.entered, cleared: !!p.cleared })),
       people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: safeParse(p.public_facts_json, []) })),
     },
   };
@@ -487,7 +517,7 @@ export async function chapterPromptBlock(campaignId) {
   lines.push(chapter.status === 'advance_available'
     ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')
     : `The chapter ends when ${await exitText(chapter)}, or when the clock runs out.`);
-  lines.push('When the party arrives at one of these places, write [PLACE_ENTERED: Place="exact name"]. Use only these people, places and quests for the story.');
+  lines.push('EVERY time the party moves to one of these places, back to one included (leaving the cellar, returning to the brewery, waking there after a rest), write [PLACE_ENTERED: Place="exact name"]. Use only these people, places and quests for the story.');
   lines.push(CHAPTER_CLOSE);
   return lines.join('\n');
 }

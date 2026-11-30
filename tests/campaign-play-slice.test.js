@@ -11,7 +11,8 @@ import express from 'express';
 import { once } from 'node:events';
 import db, { initDatabase, dbAll, dbGet, dbRun } from '../server/database.js';
 import { safeParse } from '../server/utils/safeParse.js';
-import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture, cleanupTurnFixture } from './helpers/llmHarness.js';
+import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture } from './helpers/llmHarness.js';
+import { purgeFixtures } from './helpers/purgeFixtures.js';
 
 let passed = 0;
 let failed = 0;
@@ -290,6 +291,13 @@ try {
     check((await dbAll("SELECT * FROM fled_enemies WHERE chapter_id = ?", [cellar.chapter_id])).length === 3, 'three rats are out there somewhere');
     check((await mainQuest(two)).state === 'accepted' && (await C.currentChapter(two.campaignId)).status === 'current', 'clearing it is not the end: the pay waits with Glowkindle');
     await dbRun("DELETE FROM fled_enemies WHERE chapter_id = ?", [cellar.chapter_id]);
+    const go = (id) => call('POST', `/api/campaign/${two.campaignId}/chapter/go/${id}`);
+    check((await go((await place(two, 'The Lab')).id)).status === 409, 'the player cannot go where they have never been');
+    const mid = await go((await place(two, 'Beer Cellar')).id);
+    check(mid.status === 200 && mid.body.view.chapter.here === 'Beer Cellar', 'but may say the party is at a place they know');
+    await dbRun("INSERT INTO combat_turn_state (session_id, encounter_seq, turn_order_json) VALUES (?, 99, '[]')", [sid]);
+    check((await go((await place(two, "Wizard's Tower Brewing Co.")).id)).status === 409, 'never in the middle of a fight');
+    await dbRun('DELETE FROM combat_turn_state WHERE session_id = ?', [sid]);
     const gold = (await dbGet('SELECT gold_gp, experience FROM characters WHERE id = ?', [two.characterId]));
     llm.reply('You climb back up. [PLACE_ENTERED: Place="Wizard\'s Tower Brewing Co."]');
     r = await turn('I go back to Glowkindle.');
@@ -497,12 +505,8 @@ try {
   restoreLlm();
   await server.close();
   http.close();
-  for (const f of made) {
-    await dbRun('DELETE FROM companions WHERE recruited_by_character_id = ?', [f.characterId]).catch(() => {});
-    await dbRun('DELETE FROM dm_sessions WHERE character_id = ?', [f.characterId]).catch(() => {});
-    await C.deleteCampaignRows(f.campaignId).catch(() => {});
-    await cleanupTurnFixture(dbRun, f).catch(() => {});
-  }
+  const left = await purgeFixtures(made);
+  check(left === 0, `every test character is cleaned up (${left} left)`);
 }
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

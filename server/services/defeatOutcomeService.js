@@ -33,7 +33,7 @@ import { ledgerKeyForPlayer } from './turnLedgerService.js';
 import { isSentient, monsterByKey } from './campaignBuilder/catalogs.js';
 import {
   currentChapter, dangerName, declaredDefeats, evaluateChapter, isRowBuilt, markPersonDead, markPersonFled,
-  movePartyTo, nextWave, openObjectives, peopleInChapter, placeById, placeDangers, recordPlaceFight, settleObjective,
+  moveToSafety, nextWave, openObjectives, peopleInChapter, placeById, placeDangers, recordPlaceFight, settleObjective,
 } from './campaignChapterService.js';
 import { addLastingCost, takeSavedEnding } from './lastChanceService.js';
 
@@ -241,11 +241,7 @@ async function applyDefeat(sessionId, encounterSeq, characterId, outcome, group)
     return { line: `You are taken prisoner by the ${group}.`, detail: { captors: group } };
   }
   if (outcome === 'driven_off') {
-    const chapter = await currentChapter(rec?.campaign_id);
-    if (chapter) {
-      const safe = await dbGet("SELECT * FROM chapter_places WHERE chapter_id = ? AND dangers_json = '[]' ORDER BY entered DESC, id LIMIT 1", [chapter.id]);
-      if (safe) await movePartyTo(chapter, safe);
-    }
+    await moveToSafety(rec?.campaign_id);
     return { line: `The ${group} drive you off.`, detail: {} };
   }
   if (outcome === 'spared') return { line: `The ${group} spare you and let you go.`, detail: {} };
@@ -754,6 +750,8 @@ export async function finishFight(sessionId, encounterSeq, { ending = null, deta
     }
     if (e.status === 'dead') await markPersonDead(rec.chapter_id, e.name);
   }
+  // Getting away from a chapter's fight means being out of the place it was in.
+  if (['escaped', 'saved'].includes(how)) await moveToSafety(rec.campaign_id);
   const place = await placeById(rec.place_id);
   if (place) {
     const left = rows.some(isStanding);

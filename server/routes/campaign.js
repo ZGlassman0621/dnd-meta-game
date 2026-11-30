@@ -4,7 +4,7 @@ import * as campaignPlanService from '../services/campaignPlanService.js';
 import { validateImportPayload, importCampaign, normalizePlan } from '../services/campaignImportService.js';
 import { handleServerError } from '../utils/errorHandler.js';
 import { buildCampaign, BuildError } from '../services/campaignBuildService.js';
-import { acceptQuest, advanceChapter, chapterView, declineQuest } from '../services/campaignChapterService.js';
+import { acceptQuest, advanceChapter, chapterView, declineQuest, goTo } from '../services/campaignChapterService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
 
 const router = express.Router();
@@ -71,6 +71,7 @@ const choice = (what, act) => async (req, res) => {
 };
 router.post('/:id/quest/:questId/accept', choice('accept quest', (req) => acceptQuest(req.params.id, req.params.questId)));
 router.post('/:id/quest/:questId/decline', choice('decline quest', (req) => declineQuest(req.params.id, req.params.questId)));
+router.post('/:id/chapter/go/:placeId', choice('go to a place', (req) => goTo(req.params.id, req.params.placeId)));
 router.post('/:id/chapter/advance', choice('advance chapter', (req) => advanceChapter(req.params.id)));
 
 // GET /api/campaign/:id - Get a specific campaign (owner-scoped)

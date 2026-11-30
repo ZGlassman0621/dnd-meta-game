@@ -7,7 +7,8 @@
  */
 import { initDatabase, dbAll, dbGet, dbRun } from '../server/database.js';
 import { safeParse } from '../server/utils/safeParse.js';
-import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture, cleanupTurnFixture } from './helpers/llmHarness.js';
+import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture } from './helpers/llmHarness.js';
+import { purgeFixtures } from './helpers/purgeFixtures.js';
 
 let passed = 0;
 let failed = 0;
@@ -229,6 +230,7 @@ try {
     await D.finishFight(g.sessionId, x.seq, { ending: 'escaped' });
     check((await dbGet('SELECT status FROM combat_allies WHERE id = ?', [ally.id])).status === 'dismissed', 'and goes home when the fight is over');
     await clearFight(g, x.seq);
+    await C.enterPlace(g.campaignId, 'The Lab');
     const lead = await dbRun("INSERT INTO npcs (name, race) VALUES ('TEST_DO Warden', 'Human')");
     await dbRun("INSERT INTO factions (campaign_id, name, influence_areas, leader_npc_id, status) VALUES (?, 'TEST_DO Watch', ?, ?, 'active')", [g.campaignId, JSON.stringify(['The Lab']), Number(lead.lastInsertRowid)]);
     check((await D.whoIsNear(await pc(g))).some((p) => p.name === 'TEST_DO Warden' && p.source === 'faction'), 'the head of a faction that holds this place counts as near');
@@ -449,6 +451,13 @@ try {
     check((await D.beginRun(f.sessionId, f.characterId)).ending === 'escaped', 'enemies who want out do not chase: an escape');
     await clearFight(f, y.seq);
     check(new Set(Object.values(D.ENDING_TEXT)).size === Object.keys(D.ENDING_TEXT).length, 'every ending reads differently');
+    const away = await hero('TEST_DO_AWAY', { row: true });
+    await C.enterPlace(away.campaignId, 'Beer Cellar');
+    const run = await fight(away, { want: 'flee', placeName: 'Beer Cellar' });
+    llm.reply('You bolt. [COMBAT_ESCAPE: How="out the door"] [COMBAT_START: Enemies="Ghoul"]');
+    const t = await server.post(`/api/dm-session/${away.sessionId}/message`, { action: 'I run for it.', combatIntent: 'run' });
+    check(t.body.fightEnding === 'escaped' && !(await dbGet("SELECT 1 AS ok FROM combat_enemies WHERE session_id = ? AND name = 'Ghoul'", [away.sessionId])) && (t.body.narrative.match(/get away/g) || []).length === 1 && !(await D.runningFight(away.sessionId)), 'a run the engine decided is told once, whatever markers the DM adds');
+    check((await record(away, run.seq)).ending === 'escaped' && (await C.chapterView(away.campaignId)).chapter.here === "Wizard's Tower Brewing Co.", 'and the party is out of the place it ran from');
     const won = await fight(f, {});
     await dbRun("UPDATE combat_enemies SET status = 'dead', current_hp = 0 WHERE session_id = ? AND encounter_seq = ?", [f.sessionId, won.seq]);
     check((await D.finishFight(f.sessionId, won.seq, {})).ending === 'won', 'a win is still a win');
@@ -615,12 +624,8 @@ try {
   Math.random = RANDOM;
   restoreLlm();
   await server.close();
-  for (const f of made) {
-    await dbRun('DELETE FROM companions WHERE recruited_by_character_id = ?', [f.characterId]).catch(() => {});
-    await dbRun('DELETE FROM npc_relationships WHERE character_id = ?', [f.characterId]).catch(() => {});
-    await C.deleteCampaignRows(f.campaignId).catch(() => {});
-    await cleanupTurnFixture(dbRun, f).catch(() => {});
-  }
+  const left = await purgeFixtures(made);
+  check(left === 0, `every test character is cleaned up (${left} left)`);
 }
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);
