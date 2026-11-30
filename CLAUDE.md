@@ -29,6 +29,7 @@ Conventions: ES modules only, no TypeScript. React function components with hook
 | `npm test` | **Full suite against a throwaway DB** |
 | `npm test <substring>` | One file, e.g. `npm test character-hp` |
 | `npm run test:campaign-fill` | Live check: the real model builds chapters (not part of `npm test`) |
+| `npm run test:campaign-rolling` | Live check: the real model builds chapter 2 from chapter 1's ledger (not part of `npm test`) |
 | `npm run lint` | ESLint over `server/` |
 | `npm run backup` | Verified snapshot into `backups/` |
 | `cd client && npx vite build` | Catch client compile errors |
@@ -208,13 +209,17 @@ Unbounded prompt growth is the failure mode that would eventually end a long cam
 
 `campaigns.build_kind` says how a campaign was made: `NULL` (older), `plan` (model-written plan text) or `rows`. `build_state` is `building` / `ready` / `failed`; only `ready` or `NULL` opens Play (`playGate`, used by `server/utils/campaignGate.js`).
 
-- **Build** (`campaignBuildService.js`): outline → skeleton → templates → outline facts → **the planner writes what is left open** → validators and sense checks → exits compiled to predicates → every row in **one** transaction, or none. `fill: templateFill` builds without a model (tests).
+- **Build** (`campaignBuildService.js`): outline → skeleton of every chapter to level 20 (kept in `campaign_skeletons`, never on `campaigns`: it says who holds a secret) → chapter 1 only: templates → outline facts → **the planner writes what is left open** → validators and sense checks → exits compiled to predicates → every row in **one** transaction, or none. `fill: templateFill` builds without a model (tests).
 - **Planner** (`campaignFillService.js`, `campaignBuilder/fillPlan.js`, `senseChecks.js`): five grouped, schema-forced calls per chapter in the `planner` role, with the secrets last and alone, so no public text is written by a call that holds one. Code attaches everything mechanical. A failing field gets code repair, then at most two field repairs (the same failure twice running stops), then its template. More than 20% of slots templated, or a templated main quest, re-rolls once and then fails the build. A model that cannot be reached fails the build. Telemetry: `campaign_fill_log`. The AI call log keeps the planner's prompts but never its replies.
-- **Outline `vision`** (`campaignOutlines/vision.js`): one chapter from the New Campaign form.
-- **Play** (`campaignChapterService.js`): the DM prompt carries the current chapter only, between `CHAPTER_OPEN` and `CHAPTER_CLOSE`, refreshed every turn. The plan text is never read for a row-built campaign, and an older campaign never gets the block.
+- **Outline `vision`** (`campaignOutlines/vision.js`): the first chapter from the New Campaign form.
+- **Ledger** (`campaignLedgerService.js`, `campaign_events`): what the engine saw happen, append-only, each event with an audience (public / person / secret) and a basis (fact / told / agreed). `syncLedger` diffs engine state against it, so every code path that kills somebody or takes an item is covered. A promise is in it only once the player says yes (`spoken_promises`).
+- **Threads** (`campaignThreadService.js`, `open_threads`; `campaign_threads` is the Prelude's): antagonist, planted secret, situation, hook, debt, promise. Planning and checking are pure (`campaignBuilder/spine.js`). A chapter build that leaves one unanswered fails by its name.
+- **Next chapter** (`campaignRollingService.js`): built when the player moves on. Skeleton entry settled from the character's actual level; the dead and destroyed rolled again by seed; refused ways of asking never offered again. The planner gets ledger lines and row states as fenced data. **No chronicle, rollup or session note may be read there.** A failed build leaves the old chapter in place, with the reason in `chapter_builds`.
+- **Re-approach**: a refusable job is written with its opening approach and one backup; the second fresh one is written live (`writeApproach`) before the refusal is taken.
+- **Play** (`campaignChapterService.js`): the DM prompt carries the current chapter only, with everybody's motivation and the stored checks of the current place and accepted jobs, between `CHAPTER_OPEN` and `CHAPTER_CLOSE`, refreshed every turn. The plan text is never read for a row-built campaign, and an older campaign never gets the block.
 - **State changes by engine events only**: the player's accept / decline / advance buttons, `[PLACE_ENTERED]`, a fight ending, time passing. `questService` refuses to change a chapter quest.
 - **Situation clock**: a step per player long rest, per day that otherwise passes (`scheduleService.advanceDays`; reason `rest_long` is skipped so a rest over midnight counts once) and per finished journey.
-- **Secrets** live in `campaign_secrets` and nothing reads that table. Do not read it from a prompt builder or a player-facing route until the reveal job.
+- **Secrets** live in `campaign_secrets`. The ledger and the threads read its ids and flags, never its text; nothing else reads it. Do not read it from a prompt builder or a player-facing route until the reveal job.
 - **Year**: `campaigns.year` seeds the campaign's `world_clock` at build; sessions start from that clock.
 
 ### Defeat outcomes — `server/services/defeatOutcomeService.js`, `lastChanceService.js`

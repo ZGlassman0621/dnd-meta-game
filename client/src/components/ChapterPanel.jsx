@@ -18,6 +18,7 @@ const STATE_WORD = { offered: 'offered', accepted: 'accepted', refused: 'refused
 export default function ChapterPanel({ campaignId, live = null, disabled = false, compact = false }) {
   const [view, setView] = useState(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
   const [open, setOpen] = useState(!compact);
 
   useEffect(() => {
@@ -38,18 +39,23 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
   const chapter = view.chapter;
   if (!chapter) return <div style={box}>Every chapter of this campaign has ended.</div>;
 
-  const act = async (path) => {
+  const act = async (path, waiting = '') => {
     setError('');
+    setBusy(waiting || '…');
     try {
       const r = await fetch(`/api/campaign/${campaignId}/${path}`, { method: 'POST' });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) setError(data.error || 'That could not be done.');
-      else setView(data.view);
+      if (data.view) setView(data.view);
     } catch {
       setError('That could not be done.');
+    } finally {
+      setBusy('');
     }
   };
 
+  const off = disabled || !!busy;
+  const failed = chapter.nextBuild?.state === 'failed' ? chapter.nextBuild : null;
   return (
     <div style={box}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -57,12 +63,23 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
         {chapter.here && <span>You are at {chapter.here}</span>}
         <span title={chapter.clock.situation}>Situation {chapter.clock.done}/{chapter.clock.total}</span>
         {chapter.status === 'advance_available' && (
-          <button type="button" style={button} disabled={disabled} onClick={() => act('chapter/advance')}>Move on from this chapter</button>
+          <button type="button" style={button} disabled={off} onClick={() => act('chapter/advance', 'Writing the next chapter. This takes about half a minute, or a few minutes if the model has to load first.')}>{failed ? `Try to build chapter ${failed.number} again` : 'Move on from this chapter'}</button>
         )}
         {compact && <button type="button" style={button} onClick={() => setOpen(!open)}>{open ? 'Hide quests' : 'Quests'}</button>}
       </div>
       {chapter.ended && <p style={{ margin: '0.4rem 0 0' }}>{chapter.ended}</p>}
-      {error && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>{error}</p>}
+      {busy.length > 1 && <p style={{ margin: '0.4rem 0 0' }}>{busy}</p>}
+      {failed && !busy && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>Chapter {failed.number} could not be built: {failed.error}</p>}
+      {(view.promisesAsked || []).map(p => (
+        <div key={p.id} style={{ marginTop: '0.4rem' }}>
+          Did you promise {p.npc_name}: “{p.promise}”?
+          <span style={{ display: 'inline-flex', gap: '0.4rem', marginLeft: '0.5rem' }}>
+            <button type="button" style={button} disabled={off} onClick={() => act(`promise/${p.id}/yes`)}>I promised</button>
+            <button type="button" style={button} disabled={off} onClick={() => act(`promise/${p.id}/no`)}>I did not</button>
+          </span>
+        </div>
+      ))}
+      {error && !failed && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>{error}</p>}
       {open && (
         <div style={{ marginTop: '0.5rem' }}>
           <p style={{ margin: '0 0 0.5rem' }}>{chapter.summary}</p>
@@ -72,9 +89,9 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
               {q.objectives.map((o, i) => <div key={i} style={{ paddingLeft: '1rem' }}>{o.description} ({o.state})</div>)}
               {chapter.status === 'current' && (q.state === 'offered' || q.state === 'refused') && (
                 <span style={{ display: 'inline-flex', gap: '0.4rem', marginLeft: '0.5rem' }}>
-                  <button type="button" style={button} disabled={disabled} onClick={() => act(`quest/${q.id}/accept`)}>Accept</button>
+                  <button type="button" style={button} disabled={off} onClick={() => act(`quest/${q.id}/accept`)}>Accept</button>
                   {q.refusable && q.state === 'offered' && (
-                    <button type="button" style={button} disabled={disabled} onClick={() => act(`quest/${q.id}/decline`)}>Decline</button>
+                    <button type="button" style={button} disabled={off} onClick={() => act(`quest/${q.id}/decline`)}>Decline</button>
                   )}
                 </span>
               )}
@@ -82,7 +99,7 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
           ))}
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
             {chapter.places.filter(p => p.name !== chapter.here).map(p => (
-              <button key={p.id} type="button" style={button} disabled={disabled} onClick={() => act(`chapter/go/${p.id}`)}>Go to {p.name}</button>
+              <button key={p.id} type="button" style={button} disabled={off} onClick={() => act(`chapter/go/${p.id}`)}>Go to {p.name}</button>
             ))}
           </div>
           {chapter.clock.consequences.map((c, i) => <div key={i}>• {c}</div>)}

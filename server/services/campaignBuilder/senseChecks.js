@@ -19,6 +19,7 @@ export const SENSE_FAILURES = Object.freeze({
   'sense.people_too_similar': 'two people in the chapter are nearly the same',
   'sense.approach_methods_repeat': 'two approaches of one quest go about it the same way',
   'sense.dead_slot': 'nothing else in the chapter refers to this slot',
+  'sense.dead_as_living': 'a public field speaks of somebody dead as if they lived',
 });
 
 // ── Thresholds (builder's call; spike numbers in the job report) ───────────
@@ -275,9 +276,33 @@ export function deadSlots(pieces, chapter) {
   return dead;
 }
 
+// ── The dead stay dead ─────────────────────────────────────────────────────
+
+/** Words that show a text knows somebody is dead. */
+const DEATH_WORDS = /\b(?:dead|deaths?|died|dies|dying|killed|killing|slain|murder(?:ed|er|s)?|late|fallen|buried|burial|grave|funeral|mourn\w*|corpse|remains|widow\w*|aveng\w*|vengeance|ghost|legacy|memory)\b/i;
+
+/** The name, of these dead, a text speaks of without knowing they are dead; null when it does not. */
+export function deadAsLiving(text, names, chapter) {
+  if (DEATH_WORDS.test(text)) return null;
+  const inUse = new Set(chapter.names.flatMap((n) => n.name.toLowerCase().split(/\s+/)));
+  return names.find((name) => {
+    const first = String(name).split(/\s+/)[0];
+    // A first name alone counts when it is nobody else's here.
+    return [name, ...(first.length >= 4 && !inUse.has(first.toLowerCase()) ? [first] : [])]
+      .some((n) => new RegExp(`(?<![\\w'])${escape(n)}(?![\\w])`, 'i').test(text));
+  }) || null;
+}
+
+function deadFailures(pieces, chapter, dead) {
+  return publicTexts(pieces).filter((t) => !isTemplate(t.text)).flatMap((t) => {
+    const name = deadAsLiving(t.text, dead, chapter);
+    return name ? [{ code: 'sense.dead_as_living', slotId: t.slotId, path: t.path, message: `${name} is dead: say so, or leave them out` }] : [];
+  });
+}
+
 // ── The whole chapter ──────────────────────────────────────────────────────
 
-/** Every sense failure of a filled chapter. ctx: { skeleton, chapter, premise? } */
+/** Every sense failure of a filled chapter. ctx: { skeleton, chapter, premise?, dead? } (dead: names) */
 export function senseCheckChapter(pieces, ctx) {
   const chapter = chapterOf(ctx?.skeleton, ctx?.chapter);
   if (!chapter) return { pass: false, failures: [{ code: 'sense.dead_slot', slotId: null, path: '', message: 'the chapter is not in the skeleton' }] };
@@ -289,7 +314,7 @@ export function senseCheckChapter(pieces, ctx) {
       if (wrong) failures.push({ code: 'sense.purpose_mismatch', slotId: piece.slotId, path: `checks[${i}]`, message: `"${entry.purpose}" calls for ${wrong.should}, but the check rolled is ${entry.check}` });
     });
   }
-  failures.push(...hintFailures(pieces, drop), ...similarityFailures(pieces, drop), ...approachFailures(pieces));
+  failures.push(...hintFailures(pieces, drop), ...similarityFailures(pieces, drop), ...approachFailures(pieces), ...deadFailures(pieces, chapter, asList(ctx.dead)));
   for (const slotId of deadSlots(pieces, chapter)) failures.push({ code: 'sense.dead_slot', slotId, path: '', message: SENSE_FAILURES['sense.dead_slot'] });
   return { pass: failures.length === 0, failures };
 }

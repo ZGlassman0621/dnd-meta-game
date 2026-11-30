@@ -83,8 +83,8 @@ const rowCount = async (table, campaignId) => Number((await dbGet(`SELECT COUNT(
 const ROW_TABLES = ['campaign_chapters', 'chapter_places', 'chapter_people', 'chapter_quests', 'campaign_secrets', 'locations', 'quests'];
 const mainQuest = async (f) => dbGet("SELECT * FROM chapter_quests WHERE campaign_id = ? AND kind = 'main'", [f.campaignId]);
 const place = async (f, name) => dbGet('SELECT * FROM chapter_places WHERE campaign_id = ? AND name = ?', [f.campaignId, name]);
-/** Two chapters: levels 1-4, the second rolled and template-filled. */
-const TWO = { ...BREWERY, levelRange: { min: 1, max: 4 } };
+/** A campaign whose skeleton has two chapters: it ends at level 20, so it starts near it. */
+const TWO = { ...BREWERY, levelRange: { min: 17, max: 18 } };
 
 try {
   // ── Build ────────────────────────────────────────────────────────────────
@@ -200,16 +200,18 @@ try {
   await buildCampaign({ campaignId: two.campaignId, characterId: two.characterId, outline: TWO, seed: 'two' });
   let sid;
   {
-    check(await rowCount('campaign_chapters', two.campaignId) === 2, 'two chapters are seeded');
+    check(await rowCount('campaign_chapters', two.campaignId) === 1, 'only the first chapter is written');
+    const ahead = safeParse((await dbGet('SELECT skeleton_json FROM campaign_skeletons WHERE campaign_id = ?', [two.campaignId])).skeleton_json, {}).chapters;
+    check(ahead.length === 2 && ahead[1].levelBand.min === 19, 'the second is rolled and waiting');
     const r = await server.post('/api/dm-session/start', { characterId: two.characterId });
     check(r.status === 200, `a session starts (${r.status} ${JSON.stringify(r.body).slice(0, 120)})`);
     sid = r.body.sessionId;
     const prompt = safeParse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [sid])).messages, [])[0].content;
     check(prompt.includes(C.CHAPTER_OPEN) && prompt.includes('Beer Cellar') && prompt.includes('Glowkindle'), 'the chapter block is in the prompt');
     check(!prompt.includes('=== CAMPAIGN PLAN') && !prompt.includes('=== IMPORTED CAMPAIGN PLAN'), 'no plan section');
-    const later = await dbAll('SELECT name FROM chapter_places WHERE campaign_id = ? AND chapter_id = (SELECT id FROM campaign_chapters WHERE campaign_id = ? AND number = 2)', [two.campaignId, two.campaignId]);
-    const laterPeople = await dbAll('SELECT name FROM chapter_people WHERE campaign_id = ? AND chapter_id = (SELECT id FROM campaign_chapters WHERE campaign_id = ? AND number = 2)', [two.campaignId, two.campaignId]);
-    check(later.length > 0 && [...later, ...laterPeople].every((p) => !prompt.includes(p.name)), 'nothing of chapter 2 is in it');
+    // The chapter block, not the whole prompt: its name banks deal from the same tables, and may chance on one.
+    const onlyNow = prompt.slice(prompt.indexOf(C.CHAPTER_OPEN), prompt.indexOf(C.CHAPTER_CLOSE));
+    check(ahead[1].names.length > 4 && ahead[1].names.every((n) => !onlyNow.includes(n.name)) && !prompt.includes('c2-'), 'nothing of chapter 2 is in it');
     check(prompt.includes('Waiting here: 4 Giant Rat, with more to follow') && prompt.includes('Giant Inferno Spider'), 'the DM is told what waits where');
     check(/The chapter ends when "The Beer Cellar" is resolved/.test(prompt), 'and what ends the chapter');
   }
@@ -319,7 +321,8 @@ try {
     const prompt = async () => safeParse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [sid])).messages, [])[0].content;
     check(r.status === 200 && (await prompt()).includes('The Beer Cellar [resolved]') && (await prompt()).includes('[cleared]'), 'a new session reads the same chapter, as it was left');
     check((await C.advanceChapter(two.campaignId, { by: 'session_end' })).success === false, 'session end does not move a chapter the player has not finished with');
-    const [one, again] = await Promise.all([C.advanceChapter(two.campaignId), C.advanceChapter(two.campaignId)]);
+    const move = () => C.advanceChapter(two.campaignId, { fill: templateFill });
+    const [one, again] = await Promise.all([move(), move()]);
     check([one, again].filter((x) => x.success).length === 1, 'two presses advance once');
     const ch = await C.currentChapter(two.campaignId);
     check(ch.number === 2 && ch.status === 'current', 'chapter 2 is in play');
@@ -330,7 +333,7 @@ try {
     const p2 = await prompt();
     check(p2.includes('CHAPTER 2') && !p2.slice(p2.indexOf(C.CHAPTER_OPEN), p2.indexOf(C.CHAPTER_CLOSE)).includes('Beer Cellar') && p2.split(C.CHAPTER_OPEN).length === 2, 'the next turn reads chapter 2 only, in one block');
     await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'condition' WHERE id = ?", [ch.id]);
-    check((await C.advanceChapter(two.campaignId)).next === null && (await C.currentChapter(two.campaignId)) === null, 'the last chapter ends the campaign');
+    check((await move()).next === null && (await C.currentChapter(two.campaignId)) === null, 'the last chapter ends the campaign');
     check((await C.chapterView(two.campaignId)).finished === true && (await C.chapterPromptBlock(two.campaignId)).includes('Every chapter of this campaign has ended'), 'and both the page and the prompt say so');
   }
 
@@ -399,7 +402,7 @@ try {
     llm.reply('It is over.');
     const over = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'What happened?' });
     check(over.body.narrative.includes(ended.consequence_exit), 'the player is told how it ended');
-    check((await C.advanceChapter(f.campaignId, { by: 'session_end' })).success === true, 'a consequence ending moves on at session end');
+    check((await C.advanceChapter(f.campaignId, { by: 'session_end', fill: templateFill })).success === true, 'a consequence ending moves on at session end');
     const idle = await built('TEST_PS_IDLE');
     await advanceDays(30, { campaignId: idle.campaignId });
     check((await C.currentChapter(idle.campaignId)).exit_reason === 'consequence', 'a chapter nobody touches ends through inaction');

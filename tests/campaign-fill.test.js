@@ -174,7 +174,12 @@ try {
     check(sense(broken((p) => { p.quests[1].giverId = 'nobody'; p.people[0].facts[0].text += ` Talks of ${p.quests[1].title}`; })).pass, 'unless somebody speaks of it');
     check(!sense(broken((p) => { p.people.forEach((x) => { x.facts = []; }); p.quests.forEach((q) => { q.giverId = patron.id; }); })).pass, 'the chapter\'s own id lists save nobody');
 
-    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot']);
+    const late = (text) => Sense.senseCheckChapter(broken((p) => { p.places[0].description = text; }), { ...good.ctx, premise: STYLE.premise, dead: ['Marta Vell'] });
+    check(codesOf(late('Marta Vell keeps the gate here.')).join() === 'sense.dead_as_living' && codesOf(late('Marta keeps the gate here.')).join() === 'sense.dead_as_living', 'a dead person spoken of as living, by whole or first name');
+    check(late('The grave of Marta Vell is here.').pass && late('Everybody mourns Marta.').pass && late('A smartart of a place.').pass, 'but the dead may be mourned, and a longer word is not a name');
+    check(Sense.senseCheckChapter(broken((p) => { p.places[0].description = 'Marta Vell keeps the gate here.'; }), { ...good.ctx, premise: STYLE.premise }).pass, 'and with nobody dead it says nothing');
+
+    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot', 'sense.dead_as_living']);
     check(Object.keys(Sense.SENSE_FAILURES).every((c) => made_.has(c)) && made_.size === Object.keys(Sense.SENSE_FAILURES).length, `all ${made_.size} sense failures are produced here`);
     for (const junk of [null, undefined, {}, { people: 5, quests: 'x', places: [null] }, { people: [null, {}], quests: [{}], places: [{}], chapter: 3 }]) {
       let r2 = null;
@@ -214,7 +219,7 @@ try {
     check(!q.schema.properties[chapter.quests[1].id].properties.placeId.enum.includes(start), 'no quest is where the party starts');
     const safe = p.schema.properties[chapter.people[0].id].properties.placeId.enum;
     check(!safe.includes(chapter.places[1].id) && !safe.includes(chapter.places[3].id), 'nobody peaceful is left standing in a monster site');
-    check(pieces.quests[1].approaches.length === 3 && new Set(pieces.quests[1].approaches.map((a) => a.method)).size === 3, 'a refusable quest has three approaches, three methods');
+    check(pieces.quests[1].approaches.length === 2 && new Set(pieces.quests[1].approaches.map((a) => a.method)).size === 2, 'a refusable quest has its opening approach and one backup, by another method');
     const secret = pieces.people[0].secret;
     check(secret.knowledgeFlags[0].id === chapter.people[0].id && secret.knowledgeFlags.some((k) => k.id === 'pc' && k.knows === 0), 'code flags the holder as knowing and the player as not');
     check(pieces.quests.every((x) => x.resolution[0].placeId === x.placeId), 'code works out how each quest resolves');
@@ -258,7 +263,7 @@ try {
   }
 
   group('5. Field repair: one field, two tries, then the template for that field');
-  const dupe = (a) => { a.second.method = a.third.method = a.first.method; return a; };
+  const dupe = (a) => { a.second.method = a.first.method; return a; };
   {
     const r = await run((v, req) => { if (req.purpose === 'group_quest') dupe(v['c1-q2'].approaches); });
     const [fixReq, ...more] = repairsOf(r.requests);
@@ -368,7 +373,7 @@ try {
     check(JSON.stringify(p.pieces.places) === JSON.stringify(plain.pieces.places), 'nor changed');
     const main = p.pieces.quests[0];
     check(main.title === 'The Beer Cellar' && main.reward.goldEach === 25 && main.resolution.length === 2 && main.beginning.startsWith('Glowkindle offers 25 gold'), 'the cellar job is the outline\'s');
-    check(!main.refusalBranch.startsWith('[template]') && main.approaches.length === 3, 'what the outline left to a template, the model writes');
+    check(!main.refusalBranch.startsWith('[template]') && main.approaches.length === 2, 'what the outline left to a template, the model writes');
     const glow = p.pieces.people.find((x) => x.slotId === p.chapter.people[0].id);
     check(glow.facts[0].text.startsWith('A gnome brewer') && !glow.motivation.startsWith('[template]'), 'Glowkindle keeps his facts and gains a motivation');
     check(p.pieces.chapter.title === 'A Most Potent Brew' && !p.pieces.chapter.clock.steps[0].consequence.startsWith('[template]'), 'the clock\'s consequences are written');
@@ -484,7 +489,7 @@ try {
       check(!JSON.stringify(calls.map((c) => [c.system, c.messages])).includes(CANARY), 'the canary is in no prompt, and in no table but campaign_secrets');
       const people = await dbAll('SELECT p.*, n.motivation AS npc_motivation, n.secret FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ?', [f.campaignId]);
       const holders = new Set((await dbAll('SELECT person_slot_id AS id FROM campaign_secrets WHERE campaign_id = ?', [f.campaignId])).map((x) => x.id));
-      check(people.every((p) => p.npc_motivation === null && p.secret === null && (holders.has(p.slot_id) ? p.motivation === null : !!p.motivation)), 'no NPC row has a motive; a secret-holder\'s motive stays in quarantine');
+      check(people.every((p) => p.npc_motivation === null && p.secret === null && !!p.motivation) && people.some((p) => holders.has(p.slot_id)) && secrets.every((x) => Object.keys(safeParse(x.payload_json, {})).join() === 'secret'), 'no NPC row has a motive; everybody\'s motivation is on their chapter row, and only the secret is in quarantine');
 
       // Play it.
       const s = await server.post('/api/dm-session/start', { characterId: f.characterId });
@@ -493,6 +498,7 @@ try {
       const prompt = safeParse(sess.messages, [])[0].content;
       const fact = safeParse(people.find((p) => safeParse(p.public_facts_json, []).some((x) => !x.startsWith('A gnome') && !x.startsWith('He pays')))?.public_facts_json, [])[0];
       check(s.status === 200 && fact && prompt.includes(fact), 'what people are known for reaches the DM');
+      check(people.every((p) => prompt.includes(`Wants: ${p.motivation}`)), 'and what every one of them wants, secret or no secret');
       check(!prompt.slice(prompt.indexOf(C.CHAPTER_OPEN), prompt.indexOf(C.CHAPTER_CLOSE)).includes('[template]'), 'and the chapter block holds no template text');
       check(!JSON.stringify(sess).includes(CANARY) && !JSON.stringify(llm.calls.map((c) => [c.system, c.messages])).includes(CANARY), 'the canary is in no session and no DM call');
       const view = await call('GET', `/api/campaign/${f.campaignId}/chapter`);
@@ -501,11 +507,15 @@ try {
       const q = await dbGet('SELECT * FROM chapter_quests WHERE campaign_id = ? AND refusable = 1 ORDER BY id LIMIT 1', [f.campaignId]);
       if (q) {
         const ways = (await dbAll('SELECT * FROM quest_approaches WHERE chapter_quest_id = ? ORDER BY id', [q.id]));
-        check(ways.length === 3 && new Set(ways.map((w) => w.method)).size === 3, 'a refusable quest is seeded with three written approaches');
+        check(ways.length === 2 && new Set(ways.map((w) => w.method)).size === 2, 'a refusable quest is seeded with two written approaches');
+        const before2 = llm.calls.length;
         const d1 = await C.declineQuest(f.campaignId, q.id);
+        check(d1.freshApproach === ways[1].description && llm.calls.length === before2, 'refusing it brings the written backup at once, with no call');
+        script(1);
         const d2 = await C.declineQuest(f.campaignId, q.id);
+        const third = (await dbAll('SELECT * FROM quest_approaches WHERE chapter_quest_id = ? ORDER BY id', [q.id]))[2];
+        check(llm.calls.length === before2 + 1 && third.description === d2.freshApproach && !ways.some((w) => w.method === third.method) && !third.description.startsWith('[template]'), 'the second refusal has a third written by the planner, by a method not yet refused');
         const d3 = await C.declineQuest(f.campaignId, q.id);
-        check(d1.freshApproach === ways[1].description && d2.freshApproach === ways[2].description, 'refusing it brings the next written approach, not a template');
         check(d3.state === 'refused' && d3.freshApproach === null && Number((await dbGet('SELECT COUNT(*) AS n FROM quest_approaches WHERE chapter_quest_id = ?', [q.id])).n) === 3, 'the third refusal is still the last');
       } else check(true, 'no refusable quest was rolled');
     }

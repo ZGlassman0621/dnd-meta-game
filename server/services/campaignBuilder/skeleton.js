@@ -160,7 +160,7 @@ function outlineNames(outline) {
  * family or clan name (or a personal name where the table has none) on its
  * own: the repo has no bank of place names, and none is invented here.
  */
-function createNameDealer(roller, usedNames) {
+export function createNameDealer(roller, usedNames) {
   const usedFirst = new Set();
   const usedFull = new Set();
   const use = (name) => {
@@ -230,7 +230,7 @@ function rollQuests({ id, band, outline, roller, at, where }) {
     id: `${id}-q${n}`,
     kind,
     refusable: spec?.refusable ?? (kind === 'side'),
-    lootTier: roller.weighted(at(`loot|q${n}`), weights),
+    lootTier: roller.weighted(at(rewardLabel(n)), weights),
     origin: spec ? 'outline' : 'rolled',
     fixedFields: fixedFieldsOf(spec, ['kind', 'refusable']),
   });
@@ -238,6 +238,9 @@ function rollQuests({ id, band, outline, roller, at, where }) {
   for (let i = 0; i < sideCount.value; i++) quests.push(slot(i + 2, 'side', sideSpecs[i] || null));
   return { quests, sideCount };
 }
+
+/** The roll that picks quest n's reward tier. */
+export const rewardLabel = (n) => `loot|q${n}`;
 
 /** Loot budget: one pick per quest, plus enough commons that commons stay heaviest. */
 function lootBudgetFor(quests, outline, where) {
@@ -409,6 +412,41 @@ export function rollCampaignSkeleton({ levelRange, year, region, seed, partySize
       roller, dealName, year, region, partySize,
     })),
   };
+}
+
+/**
+ * Roll one chapter of a skeleton again, whole, with a seed of its own. The other
+ * chapters and every name in them stand.
+ */
+export function rollChapterAgain(skeleton, number, { seed, outline = {}, usedNames = [] }) {
+  const old = chapterOf(skeleton, number);
+  requireThat(old, `there is no chapter ${number} to roll again`);
+  const roller = createRoller(seed);
+  const taken = skeleton.chapters.filter((c) => c.number !== number).flatMap((c) => c.names.map((n) => n.name));
+  return rollChapter({
+    number, band: old.levelBand, totalChapters: skeleton.chapters.length, outline, roller,
+    dealName: createNameDealer(roller, [...usedNames, ...taken]), year: skeleton.year, region: skeleton.region, partySize: skeleton.partySize,
+  });
+}
+
+/**
+ * The same chapter at another level band: budgets, check band and reward tiers
+ * are worked out again, and nothing else moves (every roll has its own label).
+ * What an outline fixed stays fixed.
+ */
+export function rebaseChapter(chapter, { band, partySize, seed }) {
+  const out = JSON.parse(JSON.stringify(chapter));
+  out.levelBand = band;
+  if (!out.encounterBudget.fixed) out.encounterBudget.xp = chapterBudgetXp(band, partySize);
+  if (!out.encounterBudget.capFixed) out.encounterBudget.perEncounterCapXp = encounterCapXp(band, partySize);
+  out.checkBand = checkBandForLevel(band.max);
+  if (!out.lootBudget.fixed) {
+    const roller = createRoller(seed);
+    const weights = lootWeightsForLevel(band.min);
+    out.quests.forEach((q, i) => { q.lootTier = roller.weighted(`${out.id}|${rewardLabel(i + 1)}`, weights); });
+    out.lootBudget = lootBudgetFor(out.quests, {}, out.id);
+  }
+  return out;
 }
 
 /** A chapter of a skeleton by number, or null. */

@@ -5,6 +5,7 @@ import { validateImportPayload, importCampaign, normalizePlan } from '../service
 import { handleServerError } from '../utils/errorHandler.js';
 import { buildCampaign, BuildError } from '../services/campaignBuildService.js';
 import { acceptQuest, advanceChapter, chapterView, declineQuest, goTo } from '../services/campaignChapterService.js';
+import { answerPromise } from '../services/campaignLedgerService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
 import { VISION_CHOICE } from '../data/campaignOutlines/vision.js';
 
@@ -65,7 +66,7 @@ router.get('/:id/chapter', async (req, res) => {
 const choice = (what, act) => async (req, res) => {
   try {
     const result = await act(req);
-    if (!result.success) return res.status(409).json({ error: result.reason });
+    if (!result.success) return res.status(/^LOCAL_MODEL_/.test(result.code || '') ? 503 : 409).json({ error: result.reason, code: result.code, view: await chapterView(req.params.id) });
     res.json({ ...result, view: await chapterView(req.params.id) });
   } catch (error) {
     handleServerError(res, error, what);
@@ -75,6 +76,9 @@ router.post('/:id/quest/:questId/accept', choice('accept quest', (req) => accept
 router.post('/:id/quest/:questId/decline', choice('decline quest', (req) => declineQuest(req.params.id, req.params.questId)));
 router.post('/:id/chapter/go/:placeId', choice('go to a place', (req) => goTo(req.params.id, req.params.placeId)));
 router.post('/:id/chapter/advance', choice('advance chapter', (req) => advanceChapter(req.params.id)));
+
+// The DM thinks the player promised something: only the player can say so.
+router.post('/:id/promise/:promiseId/:answer(yes|no)', choice('answer a promise', (req) => answerPromise(req.params.id, req.params.promiseId, req.params.answer === 'yes')));
 
 // GET /api/campaign/:id - Get a specific campaign (owner-scoped)
 router.get('/:id', async (req, res) => {

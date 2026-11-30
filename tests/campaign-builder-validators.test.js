@@ -124,6 +124,7 @@ const capBuster = MONSTERS.find((m) => m.xp > cap);
 const filler = [...MONSTERS].filter((m) => m.xp <= cap).sort((a, b) => b.xp - a.xp)[0];
 const overBudget = Array.from({ length: Math.floor(budget / filler.xp) + 1 }, () => ({ monster: filler.key, count: 1 }));
 const CASES = [
+  ['quest.approach_refused', 'main', put('approaches.0.method', 'violence'), { ...ctx, refusedMethods: ['violence'] }],
   ['quest.missing_field', 'main', put('middle', undefined)],
   ['quest.unknown_field', 'main', put('gold', 500)],
   ['quest.unknown_field', 'main', put('reward.price', '500 gp')],
@@ -319,6 +320,16 @@ expect('chapter.required_encounter_missing', withPieces((p) => { delete p.people
   };
   assert(withPieces(fill).pass, 'a full chapter passes, and a merchant with a big stat block is not a fight');
   expect('chapter.danger_over_budget', withPieces((p) => { fill(p); p.people[3].statBlock = filler.key; }));
+}
+{
+  // Slots bound to somebody or somewhere from an earlier chapter (rolling build).
+  const bound = clone(skeleton);
+  bound.chapters[1].people[2].returning = { npcId: 41, rowId: 7 };
+  bound.chapters[1].places[0].returning = { rowId: 9, locationId: 3 };
+  const at2 = (gone) => ({ ...ctx, skeleton: bound, gone });
+  expect('person.person_dead', validatePerson(good.merchant, at2({ npcIds: [41], placeRowIds: [] })));
+  expect('place.place_destroyed', validatePlace(good.town, at2({ npcIds: [], placeRowIds: [9] })));
+  assert(validatePerson(good.merchant, at2({ npcIds: [40], placeRowIds: [] })).pass && validatePlace(good.town, at2({ npcIds: [], placeRowIds: [8] })).pass, "somebody else's death is nothing to this slot");
 }
 const broken = (change) => { const s = clone(skeleton); change(s); return validateSkeleton(s, campaign); };
 for (const junk of [null, [], 'x', {}, { chapters: [] }, { chapters: 'x' }, { chapters: [null] }]) expect('skeleton.not_an_object', validateSkeleton(junk, campaign));

@@ -7,10 +7,12 @@
  * and the tests prove every code can be produced. Validators never throw on bad
  * input and never change what they are given.
  *
- * ctx: { skeleton, chapter, campaign?, characterIds? }
+ * ctx: { skeleton, chapter, campaign?, characterIds?, refusedMethods?, gone? }
  *   chapter       the chapter number
  *   campaign      { year, region }: the campaign inputs (default: the skeleton's)
  *   characterIds  ids that may carry knowledge flags besides people (default ['pc'])
+ *   refusedMethods  ways of asking the player has refused
+ *   gone          { npcIds, placeRowIds }: the dead and the destroyed, by row id
  */
 import {
   DANGER_SITE_TYPES, HOSTILE_ROLES, LOOT_TIERS, chapterBudgetXp, checkBandForLevel, encounterCapXp,
@@ -44,6 +46,7 @@ const OWN_FAILURES = {
     place_unresolved: 'placeId is not a place in this chapter',
     duplicate_approach: 'two approaches share an id',
     no_open_approach: 'every approach has been refused',
+    approach_refused: 'an approach asks in a way the player has refused',
     missing_refusal_branch: 'the slot is refusable and has no refusal branch',
     refusal_branch_not_allowed: 'the slot is not refusable but has a refusal branch',
     reward_over_budget: 'the chapter loot budget holds none of this tier',
@@ -58,6 +61,7 @@ const OWN_FAILURES = {
   },
   person: {
     ...VALUE,
+    person_dead: 'the slot is bound to somebody who is dead',
     name_not_dealt: 'nameId is not the name dealt to this slot',
     role_mismatch: 'role differs from the skeleton',
     agenda_tier_mismatch: 'agendaTier differs from the skeleton roll',
@@ -85,6 +89,7 @@ const OWN_FAILURES = {
   place: {
     ...VALUE,
     ...COUNT,
+    place_destroyed: 'the slot is bound to a place that was destroyed',
     name_not_dealt: 'nameId is not the name dealt to this slot',
     type_mismatch: 'type differs from the skeleton',
     monster_not_in_bestiary: 'a danger is not a bestiary key',
@@ -246,6 +251,10 @@ export function validateQuest(quest, ctx) {
   if (new Set(ids).size !== ids.length) fail('duplicate_approach', 'approaches');
   if (approaches.length && approaches.every((a) => a.status === 'refused')) fail('no_open_approach', 'approaches', 'every approach is refused: add a new one');
 
+  approaches.forEach((a, i) => {
+    if (a.status !== 'refused' && asList(ctx.refusedMethods).includes(a.method)) fail('approach_refused', `approaches[${i}].method`, `the player has refused ${a.method}; ask in another way`);
+  });
+
   const branch = quest.refusalBranch;
   if (!isBlank(branch) && typeof branch !== 'string') fail('wrong_type', 'refusalBranch', 'refusalBranch must be text');
   else if (slot?.refusable && isBlank(branch)) fail('missing_refusal_branch', 'refusalBranch', 'this quest can be refused, so it must say what happens then');
@@ -348,6 +357,7 @@ export function validatePerson(person, ctx) {
     if (SLOT_FORMATS.person.role.values.includes(person.role) && person.role !== slot.role) fail('role_mismatch', 'role', `this slot is a ${slot.role}`);
     if (SLOT_FORMATS.person.agendaTier.values.includes(person.agendaTier) && person.agendaTier !== slot.agendaTier) fail('agenda_tier_mismatch', 'agendaTier', `this slot rolled ${slot.agendaTier}`);
 
+    if (slot.returning && asList(ctx.gone?.npcIds).includes(slot.returning.npcId)) fail('person_dead', 'slotId');
     const secretSlot = chapter.secrets.find((s) => s.id === slot.secretSlotId) || null;
     if (secretSlot && isAbsent(person.secret)) fail('secret_missing', 'secret', `a ${slot.agendaTier} tier needs a secret`);
     if (!secretSlot && !isAbsent(person.secret)) fail('secret_forbidden', 'secret');
@@ -395,6 +405,7 @@ export function validatePlace(place, ctx) {
     if (isText(place.nameId) && place.nameId !== slot.nameId) fail('name_not_dealt', 'nameId', `this slot was dealt ${slot.nameId}`);
     if (SLOT_FORMATS.place.type.values.includes(place.type) && place.type !== slot.type) fail('type_mismatch', 'type', `this slot is a ${slot.type}`);
   }
+  if (slot?.returning && asList(ctx.gone?.placeRowIds).includes(slot.returning.rowId)) fail('place_destroyed', 'slotId');
   const { xp, perEncounterCapXp } = chapter.encounterBudget;
   asList(place.dangers).forEach((danger, i) => {
     if (isText(danger?.monster) && !monsterByKey(danger.monster)) {

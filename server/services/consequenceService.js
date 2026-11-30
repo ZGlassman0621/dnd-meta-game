@@ -1,6 +1,7 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import * as npcRelationshipService from './npcRelationshipService.js';
 import * as questService from './questService.js';
+import { askAboutPromise, keepPromise } from './campaignLedgerService.js';
 import * as narrativeQueueService from './narrativeQueueService.js';
 import { emit, GAME_EVENTS } from './eventEmitter.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
@@ -910,6 +911,15 @@ export async function getApproachingDeadlineQuests(characterId, currentGameDay) 
 // SC-6.4c — PROMISE_MADE / PROMISE_FULFILLED marker handlers
 // ============================================================
 
+/** The NPC a marker names: this campaign's own person first, then anybody of that name. */
+async function npcNamed(name, campaignId) {
+  const own = campaignId ? await dbGet(
+    'SELECT n.id, n.name FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND LOWER(n.name) = LOWER(?) ORDER BY p.id DESC LIMIT 1',
+    [campaignId, name]
+  ) : null;
+  return own || dbGet('SELECT id, name FROM npcs WHERE LOWER(name) = LOWER(?) LIMIT 1', [name]);
+}
+
 /**
  * PROMISE_MADE handler. Multi-instance — one per emitted marker.
  * Replaces the inline detect-call dispatch at the pre-SC-6.4c
@@ -927,10 +937,7 @@ registerMarkerHandler('PROMISE_MADE', async (parsed, context) => {
     [context.characterId]
   );
   if (!character) return null;
-  const npc = await dbGet(
-    'SELECT id, name FROM npcs WHERE LOWER(name) = LOWER(?) LIMIT 1',
-    [parsed.NPC]
-  );
+  const npc = await npcNamed(parsed.NPC, character.campaign_id);
   if (!npc) return null;
 
   try {
@@ -941,6 +948,8 @@ registerMarkerHandler('PROMISE_MADE', async (parsed, context) => {
       deadlineGameDay,
       weight: parsed.Weight || 'moderate'
     });
+    // Row-built campaign: the player is asked whether they promised it (campaignLedgerService).
+    await askAboutPromise(character.campaign_id, character.id, npc, parsed.Promise);
 
     // Canon fact: legacy behavior preserved exactly.
     await dbRun(`
@@ -979,10 +988,7 @@ registerMarkerHandler('PROMISE_FULFILLED', async (parsed, context) => {
     [context.characterId]
   );
   if (!character) return null;
-  const npc = await dbGet(
-    'SELECT id, name FROM npcs WHERE LOWER(name) = LOWER(?) LIMIT 1',
-    [parsed.NPC]
-  );
+  const npc = await npcNamed(parsed.NPC, character.campaign_id);
   if (!npc) return null;
 
   try {
@@ -994,6 +1000,7 @@ registerMarkerHandler('PROMISE_FULFILLED', async (parsed, context) => {
     if (!match) return null;
 
     const { weight } = await npcRelationshipService.fulfillPromise(character.id, npc.id, match.promise_index);
+    await keepPromise(character.campaign_id, npc.id, match.promise);
     const fw = FULFILL_WEIGHTS[weight] || FULFILL_WEIGHTS.moderate;
     await npcRelationshipService.adjustDisposition(character.id, npc.id, fw.directDisposition, `Fulfilled a promise (${weight})`);
     await npcRelationshipService.adjustTrust(character.id, npc.id, fw.directTrust);

@@ -43,7 +43,7 @@ export function templateQuest(ctx, slotId) {
     beginning: `${T} ${who} asks for help with trouble at ${at}.`,
     middle: `${T} The trouble at ${at} is found and faced.`,
     end: `${T} The trouble at ${at} is settled, one way or another.`,
-    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, method: 'negotiation', status: 'open' }],
+    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, method: plainMethods(ctx.refusedMethods)[0], status: 'open' }],
     reward: { tier: slot.lootTier },
     levelBand: { min: chapter.levelBand.min, max: chapter.levelBand.max },
   };
@@ -116,9 +116,26 @@ export function defeatsFor(dangers) {
   return people ? ['death', 'captured', 'robbed', 'driven_off', 'spared'] : ['death', 'driven_off'];
 }
 
+/** Every way of asking, plainest first. */
+const PLAINEST_FIRST = ['negotiation', 'trade', 'aid', 'investigation', 'magic', 'stealth', 'deceit', 'violence'];
+
+/** Ways of asking the player has not refused, plainest first. Empty when they have refused them all. */
+export function openMethods(refused = []) {
+  return PLAINEST_FIRST.filter((m) => !(refused || []).includes(m));
+}
+
+/**
+ * The ways a new quest may ask, plainest first. A player who has refused all
+ * eight leaves nothing to honour: the plainest, which a quest must have, returns.
+ */
+export function plainMethods(refused = []) {
+  const open = openMethods(refused);
+  return open.length ? open : [PLAINEST_FIRST[0]];
+}
+
 /** A fresh way for a refused quest to come back. */
-export function templateApproach(questSlotId, n, who) {
-  return { id: `${questSlotId}-a${n}`, description: `${T} ${who} tries another way to ask.`, method: ['negotiation', 'aid', 'trade'][(n - 1) % 3], status: 'open' };
+export function templateApproach(questSlotId, n, who, method) {
+  return { id: `${questSlotId}-a${n}`, description: `${T} ${who} tries another way to ask.`, method, status: 'open' };
 }
 
 export function templatePlace(ctx, slotId) {

@@ -11,21 +11,26 @@
  *   Clock     one step per long rest, per day that otherwise passes, and per
  *             finished journey; the last step ends the chapter by consequence
  *   Chapter   current → advance_available → advanced. The player advances it.
- *             A consequence ending also advances at session end. It never
- *             advances twice, and never because something was refused.
+ *             A consequence ending also advances at session end. Advancing builds
+ *             the next chapter; until that is built, this one stays where it is.
+ *             It never advances twice, and never because something was refused.
  *
- * Secrets (campaign_secrets) are never read here.
+ * Every change here goes into the event ledger (campaignLedgerService), which is
+ * what later chapters are built from. Secrets (campaign_secrets) are never read here.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
-import { templateApproach } from './campaignBuilder/templates.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
 import { getClock } from './scheduleService.js';
+import { deadNpcIds, promisesAsked, refusedMethods, syncLedger } from './campaignLedgerService.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
-const refuse = (reason) => ({ success: false, reason });
+const refuse = (reason, extra = {}) => ({ success: false, reason, ...extra });
+
+/** Campaigns whose next chapter is being written right now. */
+const building = new Set();
 
 // ── Reading ────────────────────────────────────────────────────────────────
 
@@ -57,6 +62,7 @@ export async function playGate(campaignId) {
   if (b.build_kind === 'rows' && !(await dbGet('SELECT 1 AS ok FROM campaign_chapters WHERE campaign_id = ? LIMIT 1', [campaignId]))) {
     return { open: false, code: 'CAMPAIGN_BUILD_FAILED', message: 'This campaign has no chapter to play. Build it again from the Campaigns page.' };
   }
+  if (building.has(Number(campaignId))) return { open: false, code: 'CHAPTER_BUILDING', message: 'The next chapter is being written. Wait for it to finish.' };
   return { open: true };
 }
 
@@ -131,11 +137,12 @@ export async function acceptQuest(campaignId, questRowId) {
   if (chapter.status !== 'current') return refuse('this chapter has ended');
   if (!(await setQuestState(quest, 'accepted', ['offered', 'refused']))) return refuse(`that quest is already ${quest.state}`);
   await evaluateChapter(campaignId);
+  await syncLedger(campaignId);
   return { success: true, quest: quest.title, state: 'accepted' };
 }
 
 /** The player turns the open approach down. It stays on record; a fresh one is added up to the cap. */
-export async function declineQuest(campaignId, questRowId) {
+export async function declineQuest(campaignId, questRowId, { ask } = {}) {
   const { chapter, quest } = await questInPlay(campaignId, questRowId);
   if (!quest) return refuse('that quest is not in this chapter');
   if (chapter.status !== 'current') return refuse('this chapter has ended');
@@ -144,20 +151,61 @@ export async function declineQuest(campaignId, questRowId) {
   const approaches = await approachesOf(quest.id);
   const open = approaches.find((a) => a.status === 'open');
   if (!open) return refuse('there is no open approach to refuse');
+  const refused = approaches.filter((a) => a.status === 'refused').length + 1;
+  // A way refused here or in any other job, in this chapter or before, is never offered again.
+  const closed = [...new Set([...await refusedMethods(campaignId), open.method].filter(Boolean))];
+  const written = refused <= MAX_FRESH_APPROACHES
+    ? approaches.find((a) => a.status === 'open' && a.id !== open.id && !closed.includes(a.method)) : null;
+  // Written while they wait, and before anything changes: if the model cannot be
+  // reached the refusal is not taken, rather than taken and left unanswered.
+  let live = null;
+  if (!written && refused <= MAX_FRESH_APPROACHES) {
+    try {
+      live = await askAfresh(chapter, quest, [...approaches.filter((a) => a.status === 'refused'), open], closed, { ask });
+    } catch (e) {
+      if (!/^LOCAL_MODEL_/.test(e.message)) throw e;
+      return refuse(e.message.replace(/^LOCAL_MODEL_\w+: /, ''), { code: e.message.split(':')[0] });
+    }
+  }
   const r = await dbRun("UPDATE quest_approaches SET status = 'refused' WHERE id = ? AND status = 'open'", [open.id]);
   if (!Number(r.changes)) return refuse('that approach was already refused');
-  const refused = approaches.filter((a) => a.status === 'refused').length + 1;
-  if (refused <= MAX_FRESH_APPROACHES) {
-    // A way of asking that is already written comes before a template one.
-    const waiting = approaches.find((a) => a.status === 'open' && a.id !== open.id);
-    if (waiting) return { success: true, quest: quest.title, state: 'offered', freshApproach: waiting.description };
-    const giver = await dbGet('SELECT name FROM chapter_people WHERE id = ?', [quest.giver_person_id]);
-    const next = templateApproach(quest.slot_id, approaches.length + 1, giver?.name || 'Someone');
-    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh, method) VALUES (?, ?, ?, 'open', 1, ?)", [quest.id, next.id, next.description, next.method]);
-    return { success: true, quest: quest.title, state: 'offered', freshApproach: next.description };
+  // Backups that were never offered and may not be now.
+  await dbRun(`DELETE FROM quest_approaches WHERE chapter_quest_id = ? AND status = 'open' AND id != ?`, [quest.id, written?.id ?? -1]);
+  if (live) {
+    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh, method) VALUES (?, ?, ?, 'open', 1, ?)",
+      [quest.id, `${quest.slot_id}-a${approaches.length + 1}`, live.description, live.method]);
   }
-  await setQuestState(quest, 'refused', ['offered']);
+  const fresh = written || live;
+  if (!fresh) await setQuestState(quest, 'refused', ['offered']);
+  await syncLedger(campaignId);
+  if (fresh) return { success: true, quest: quest.title, state: 'offered', freshApproach: fresh.description };
   return { success: true, quest: quest.title, state: 'refused', freshApproach: null, consequence: quest.refusal_branch };
+}
+
+/** A fresh way of asking, written by the planner now. Null when every way has been refused. */
+async function askAfresh(chapter, quest, said, closed, { ask } = {}) {
+  const { writeApproach } = await import('./campaignFillService.js');
+  const { logFill } = await import('./campaignBuildService.js');
+  const campaign = await dbGet('SELECT region, year, tone, build_seed FROM campaigns WHERE id = ?', [chapter.campaign_id]);
+  const people = await peopleOf(chapter.id);
+  const places = await placesOf(chapter.id);
+  const giver = people.find((p) => p.id === quest.giver_person_id) || { name: 'Someone', role: 'neutral' };
+  const dead = await deadNpcIds(chapter.campaign_id);
+  const deadNames = dead.length ? (await dbAll(`SELECT name FROM npcs WHERE id IN (${dead.map(() => '?').join(', ')})`, dead)).map((n) => n.name) : [];
+  const out = await writeApproach({
+    chapter: { region: campaign.region, year: campaign.year, levelBand: { min: chapter.level_min, max: chapter.level_max }, names: [...people, ...places].map((x) => ({ name: x.name })) },
+    quest: { slotId: quest.slot_id, title: quest.title, beginning: quest.beginning, middle: quest.middle, end: quest.ending, place: places.find((p) => p.id === quest.place_id)?.name || 'somewhere' },
+    giver, said: said.map((a) => ({ method: a.method, description: a.description })), refused: closed, dead: deadNames,
+    style: { tone: campaign.tone || 'heroic fantasy', premise: chapter.summary },
+    seed: `${campaign.build_seed}|approach|${quest.id}|${said.length}`, campaignId: chapter.campaign_id, characterId: chapter.character_id, ...(ask ? { ask } : {}),
+  });
+  if (out) {
+    await logFill(chapter.campaign_id, campaign.build_seed, chapter.number, {
+      calls: out.calls,
+      fills: [{ slotType: 'quest', slotId: quest.slot_id, field: 'approaches', source: out.source, attempts: out.attempts, firstFailures: out.failures.slice(0, 1), failures: out.failures, codeFixes: [], repairs: [], templated: out.source === 'template' ? ['approaches'] : [] }],
+    }).catch((e) => console.warn('[chapter] approach log failed:', e.message));
+  }
+  return out;
 }
 
 // ── Predicates ─────────────────────────────────────────────────────────────
@@ -223,7 +271,10 @@ async function payQuest(quest, chapter) {
 export async function evaluateChapter(campaignId) {
   const chapter = await currentChapter(campaignId);
   const lines = [];
-  if (!chapter || chapter.status !== 'current') return { lines };
+  if (!chapter || chapter.status !== 'current') {
+    if (chapter) await syncLedger(campaignId);
+    return { lines };
+  }
   for (const quest of await questsOf(chapter.id)) {
     if (quest.state !== 'accepted') continue;
     const giver = (await peopleInChapter(chapter.id)).find((p) => p.id === quest.giver_person_id);
@@ -245,33 +296,51 @@ export async function evaluateChapter(campaignId) {
     const r = await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'condition' WHERE id = ? AND status = 'current'", [chapter.id]);
     if (Number(r.changes)) lines.push(`Chapter ${chapter.number} can end here. Advance when you are ready.`);
   }
+  await syncLedger(campaignId);
   return { lines };
 }
 
 // ── Chapter advance ────────────────────────────────────────────────────────
 
 /**
- * End the chapter. Only from 'advance_available', and only once. Work left
- * unfinished is closed: accepted quests fail, offers lapse.
+ * End the chapter and build the next. Only from 'advance_available', and only
+ * once. Work left unfinished is closed: accepted quests fail, offers lapse. If the
+ * next chapter cannot be built, this one stays, and the player may try again.
  * by: 'player' | 'session_end' (session end moves only a consequence ending).
  */
-export async function advanceChapter(campaignId, { by = 'player' } = {}) {
+export async function advanceChapter(campaignId, { by = 'player', fill } = {}) {
   const chapter = await currentChapter(campaignId);
   if (!chapter) return refuse('there is no chapter to advance');
   if (chapter.status !== 'advance_available') return refuse('this chapter has not reached its end');
   if (by === 'session_end' && chapter.exit_reason !== 'consequence') return refuse('the player advances this chapter');
-  const r = await dbRun("UPDATE campaign_chapters SET status = 'advanced', advanced_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'advance_available'", [chapter.id]);
-  if (!Number(r.changes)) return refuse('this chapter has already advanced');
-  for (const quest of await questsOf(chapter.id)) {
-    if (quest.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
-    else if (quest.state === 'offered') await setQuestState(quest, 'refused', ['offered']);
+  const key = Number(campaignId);
+  if (building.has(key)) return refuse('the next chapter is being written right now');
+  building.add(key);
+  try {
+    const { buildNextChapter } = await import('./campaignRollingService.js');
+    const built = await buildNextChapter(key, chapter, { setQuestState, ...(fill !== undefined ? { fill } : {}) });
+    if (built.next) {
+      const next = await dbGet('SELECT * FROM campaign_chapters WHERE id = ?', [built.chapterId]);
+      await movePartyTo(next, await placeById(next.current_place_id));
+      await evaluateChapter(campaignId);
+    }
+    return { success: true, ended: chapter.number, next: built.next };
+  } catch (e) {
+    const unavailable = /^LOCAL_MODEL_/.test(e.message);
+    if (!e.code && !unavailable) console.error('[chapter] the next chapter failed to build:', e);
+    return refuse(`Chapter ${chapter.number + 1} could not be built. ${e.message.replace(/^LOCAL_MODEL_\w+: /, '')}`, { code: unavailable ? e.message.split(':')[0] : e.code || 'CHAPTER_BUILD_FAILED' });
+  } finally {
+    building.delete(key);
   }
-  const next = await dbGet("SELECT * FROM campaign_chapters WHERE campaign_id = ? AND status = 'upcoming' ORDER BY number LIMIT 1", [campaignId]);
-  if (!next) return { success: true, ended: chapter.number, next: null };
-  await dbRun("UPDATE campaign_chapters SET status = 'current' WHERE id = ?", [next.id]);
-  await movePartyTo(next, await placeById(next.current_place_id));
-  await evaluateChapter(campaignId);
-  return { success: true, ended: chapter.number, next: next.number };
+}
+
+/** How the next chapter's build stands, for the page; null when none has been tried. */
+async function nextBuild(campaignId, chapter) {
+  const row = await dbGet('SELECT number, state, error FROM chapter_builds WHERE campaign_id = ? AND number = ?', [campaignId, chapter.number + 1]);
+  if (!row || row.state === 'ready') return null;
+  if (building.has(Number(campaignId))) return { number: row.number, state: 'building', error: null };
+  // Left at 'building' by a server that stopped: that build is over, and it failed.
+  return { number: row.number, state: 'failed', error: row.error || 'the build was interrupted' };
 }
 
 // ── Situation clock ────────────────────────────────────────────────────────
@@ -291,6 +360,7 @@ export async function tickSituationClock(campaignId, { steps = 1 } = {}) {
     await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'consequence' WHERE id = ? AND status = 'current'", [chapter.id]);
     for (const quest of await questsOf(chapter.id)) if (quest.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
   }
+  await syncLedger(campaignId);
   return { ticked: to - chapter.clock_done, consequences, exhausted, consequenceExit: exhausted ? chapter.consequence_exit : null };
 }
 
@@ -316,6 +386,7 @@ export async function takeClockNews(campaignId) {
   const news = steps.slice(chapter.clock_told, chapter.clock_done).map((s) => s.consequence);
   if (chapter.clock_done >= steps.length) news.push(chapter.consequence_exit);
   await dbRun('UPDATE campaign_chapters SET clock_told = ? WHERE id = ?', [chapter.clock_done, chapter.id]);
+  await syncLedger(campaignId);
   return news;
 }
 
@@ -420,6 +491,15 @@ export async function declaredDefeats(place) {
   return new Set([...own, ...quests.flatMap((q) => safeParse(q.defeat_outcomes_json, []))]);
 }
 
+/**
+ * A place of this campaign is gone for good. Nothing in play calls this yet: no
+ * engine event destroys a chapter place today.
+ */
+export async function markPlaceDestroyed(campaignId, placeRowId) {
+  await dbRun('UPDATE chapter_places SET destroyed = 1 WHERE id = ? AND campaign_id = ?', [placeRowId, campaignId]);
+  await syncLedger(campaignId);
+}
+
 export async function markPersonFled(chapterId, name) {
   await dbRun('UPDATE chapter_people SET fled = 1 WHERE chapter_id = ? AND LOWER(name) = LOWER(?)', [chapterId, name]);
 }
@@ -463,9 +543,11 @@ export async function chapterView(campaignId) {
   }
   return {
     ...base, totalChapters: total, finished: false,
+    promisesAsked: await promisesAsked(campaignId),
     chapter: {
       number: chapter.number, title: chapter.title, summary: chapter.summary, status: chapter.status, exitReason: chapter.exit_reason,
       here: (await placeById(chapter.current_place_id))?.name || null,
+      nextBuild: await nextBuild(campaignId, chapter),
       clock: { done: chapter.clock_done, total: steps.length, situation: chapter.situation, consequences: steps.slice(0, chapter.clock_done).map((s) => s.consequence) },
       ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
       quests,
@@ -477,6 +559,8 @@ export async function chapterView(campaignId) {
 
 export const CHAPTER_OPEN = '=== CURRENT CHAPTER (engine record) ===';
 export const CHAPTER_CLOSE = '=== END CURRENT CHAPTER ===';
+
+const checkLines = (json, where) => safeParse(json, []).map((c) => `- ${c.check}, difficulty ${c.dc}, ${where}: ${c.purpose}`);
 
 /** The DM's block for the chapter in play: this chapter only, and nothing secret. */
 export async function chapterPromptBlock(campaignId) {
@@ -505,7 +589,7 @@ export async function chapterPromptBlock(campaignId) {
     }
   }
   lines.push('PEOPLE (what is publicly known; invent no secrets for them):');
-  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}`);
+  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}${p.motivation ? ` Wants: ${p.motivation}` : ''}`);
   lines.push('PLACES:');
   for (const p of places) {
     const wave = nextWave(p);
@@ -514,6 +598,11 @@ export async function chapterPromptBlock(campaignId) {
       : '';
     lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${danger}`);
   }
+  const checks = [
+    ...places.filter((p) => Number(p.id) === Number(chapter.current_place_id)).flatMap((p) => checkLines(p.checks_json, `at ${p.name}`)),
+    ...(await questsOf(chapter.id)).filter((q) => q.state === 'accepted').flatMap((q) => checkLines(q.checks_json, `for "${q.title}"`)),
+  ];
+  if (checks.length) lines.push('CHECKS WRITTEN FOR THIS PLACE AND THE JOBS TAKEN (when the player tries one, ask for it with ROLL_REQUEST; the engine judges it; never tell the player the difficulty):', ...checks);
   const steps = safeParse(chapter.clock_steps_json, []);
   lines.push(`SITUATION CLOCK (${chapter.clock_done} of ${steps.length}): ${chapter.situation}`);
   for (const s of steps.slice(0, chapter.clock_done)) lines.push(`- Already happened: ${s.consequence}`);
@@ -547,7 +636,7 @@ export async function startingPlace(campaignId) {
 export async function deleteCampaignRows(campaignId) {
   await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
   await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
-  for (const t of ['campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
+  for (const t of ['chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
     await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
   }
   await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);

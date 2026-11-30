@@ -85,7 +85,7 @@ function pronouns(build) {
   for (const p of build.people) {
     if (!p.gender) continue;
     const secret = build.secrets.find((s) => s.person_slot_id === p.slot_id);
-    const text = secret ? JSON.parse(secret.payload_json).motivation : p.motivation || '';
+    const text = p.motivation || '';
     const he = /\b(he|him|his)\b/i.test(text);
     const she = /\b(she|her|hers)\b/i.test(text);
     if (he === she) continue;
