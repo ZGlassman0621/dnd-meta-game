@@ -8,6 +8,9 @@ import { acceptQuest, advanceChapter, chapterView, declineQuest, goTo } from '..
 import { answerPromise } from '../services/campaignLedgerService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
 import { VISION_CHOICE } from '../data/campaignOutlines/vision.js';
+import multer from 'multer';
+import { IngestError } from '../services/adventureExtractService.js';
+import { MAX_PDF_BYTES, deleteLibraryOutline, documentText, ingestDocument, listLibrary } from '../services/adventureLibraryService.js';
 
 const router = express.Router();
 
@@ -31,9 +34,60 @@ router.get('/active', async (req, res) => {
   }
 });
 
-// GET /api/campaign/outlines - The built-in campaigns
-router.get('/outlines', (req, res) => {
-  res.json([...Object.values(CAMPAIGN_OUTLINES), VISION_CHOICE].map(({ key, title, description }) => ({ key, title, description })));
+// GET /api/campaign/outlines - What a new campaign can be built from: the built-in
+// adventure, the library, and the player's own words
+router.get('/outlines', async (req, res) => {
+  try {
+    const plain = ({ key, title, description }) => ({ key, title, description });
+    res.json([...Object.values(CAMPAIGN_OUTLINES).map(plain), ...await listLibrary(), plain(VISION_CHOICE)]);
+  } catch (error) {
+    handleServerError(res, error, 'list adventures');
+  }
+});
+
+// ── The adventure library ──────────────────────────────────────────────────
+const documentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1 } }).single('document');
+
+// GET /api/campaign/library - Adventures read from documents
+router.get('/library', async (req, res) => {
+  try {
+    res.json(await listLibrary());
+  } catch (error) {
+    handleServerError(res, error, 'list the adventure library');
+  }
+});
+
+// POST /api/campaign/library - Read a document (PDF or text) into the library, whole or not at all
+router.post('/library', (req, res) => {
+  documentUpload(req, res, async (uploadError) => {
+    if (uploadError) return res.status(400).json({ error: uploadError.code === 'LIMIT_FILE_SIZE' ? 'That file is too big to read.' : uploadError.message, code: 'document_upload' });
+    try {
+      const { text, name, level_min: min, level_max: max } = req.body || {};
+      if (!req.file && !(typeof text === 'string' && text.trim())) return res.status(400).json({ error: 'Choose a document, or paste its text.', code: 'document_missing' });
+      const blank = (v) => v === undefined || v === null || v === '';
+      const levels = blank(min) && blank(max) ? null : { min: Number(blank(min) ? max : min), max: Number(blank(max) ? min : max) };
+      if (levels && !(Number.isInteger(levels.min) && Number.isInteger(levels.max) && levels.min >= 1 && levels.max <= 20 && levels.min <= levels.max)) {
+        return res.status(400).json({ error: 'Levels must be whole numbers from 1 to 20, lowest first.', code: 'levels_invalid' });
+      }
+      const body = req.file ? await documentText({ buffer: req.file.buffer, filename: req.file.originalname }) : text;
+      const entry = await ingestDocument({ text: body, source: name || req.file?.originalname || 'Pasted text', levels });
+      res.status(201).json({ success: true, adventure: entry });
+    } catch (error) {
+      if (error instanceof IngestError) return res.status(422).json({ error: error.message, code: error.code, failures: error.failures.map(({ code, path }) => ({ code, path })) });
+      if (/^LOCAL_MODEL_/.test(error.message)) return res.status(503).json({ error: error.message.replace(/^LOCAL_MODEL_\w+: /, ''), code: error.message.split(':')[0] });
+      handleServerError(res, error, 'read the adventure');
+    }
+  });
+});
+
+// DELETE /api/campaign/library/:outlineId - Campaigns already built from it are not touched
+router.delete('/library/:outlineId', async (req, res) => {
+  try {
+    if (!(await deleteLibraryOutline(Number(req.params.outlineId)))) return res.status(404).json({ error: 'No such adventure in the library' });
+    res.json({ success: true });
+  } catch (error) {
+    handleServerError(res, error, 'delete the adventure');
+  }
 });
 
 // POST /api/campaign/:id/build - Build a campaign's chapters as rows (all or none)

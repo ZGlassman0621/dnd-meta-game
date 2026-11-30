@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { STARTING_LOCATIONS } from '../data/forgottenRealms';
+import AdventureLibrary, { adventureLabel } from './AdventureLibrary';
 
 // Presentation lives in `../styles/campaigns.css`, scoped under
 // `.campaigns-page`. The ~90-line inline `styles` object that used to sit
@@ -98,8 +99,19 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
   useEffect(() => {
     loadCampaigns();
-    fetch('/api/campaign/outlines').then(r => (r.ok ? r.json() : [])).then(setOutlines).catch(() => {});
+    loadOutlines();
   }, []);
+
+  const loadOutlines = () => fetch('/api/campaign/outlines').then(r => (r.ok ? r.json() : [])).then(list => {
+    setOutlines(list);
+    // An adventure that has been removed cannot stay chosen.
+    setOutline(chosen => (list.some(o => o.key === chosen) ? chosen : ''));
+  }).catch(() => {});
+
+  const chooseOutline = (chosen) => {
+    setOutline(chosen?.key || '');
+    if (chosen) setNewCampaign(prev => (prev.name ? prev : { ...prev, name: chosen.title }));
+  };
 
   // The last step of setup: build the chosen adventure, or have the AI write a plan.
   const buildWorld = async (campaign) => {
@@ -435,17 +447,14 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                   <select
                     className="select"
                     value={outline}
-                    onChange={e => {
-                      setOutline(e.target.value);
-                      const chosen = outlines.find(o => o.key === e.target.value);
-                      if (chosen && !newCampaign.name) setNewCampaign({ ...newCampaign, name: chosen.title });
-                    }}
+                    onChange={e => chooseOutline(outlines.find(o => o.key === e.target.value))}
                   >
                     <option value="">Written for your character by the local AI</option>
-                    {outlines.map(o => <option key={o.key} value={o.key}>{o.title}</option>)}
+                    {outlines.map(o => <option key={o.key} value={o.key}>{adventureLabel(o)}</option>)}
                   </select>
                 </div>
               )}
+              {character && <AdventureLibrary adventures={outlines.filter(o => o.library)} onChanged={loadOutlines} onAdded={chooseOutline} />}
 
               <div className="field">
                 <label className="label">Campaign Name *</label>

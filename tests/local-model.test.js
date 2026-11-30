@@ -51,7 +51,7 @@ for (const k of ENV_KEYS) delete process.env[k];
 async function run() {
   console.log('\n=== 1. Registry: one place names the models ===\n');
   eq(DEFAULT_LOCAL_MODEL, 'gemma4:12b', 'the default local model is gemma4:12b (Zach, 2026-11-10)');
-  check(ROLES.join(',') === 'dm,summary,extraction,generation,planner', 'the five roles are dm, summary, extraction, generation, planner');
+  check(ROLES.join(',') === 'dm,summary,extraction,generation,planner,extractor', 'the six roles are dm, summary, extraction, generation, planner, extractor');
   for (const r of ROLES) eq(modelFor(r), DEFAULT_LOCAL_MODEL, `role ${r} defaults to gemma4:12b`);
   eq(requiredModels().length, 1, 'with no overrides, one model covers every role');
   let threw = false;

@@ -178,8 +178,11 @@ try {
     check(codesOf(late('Marta Vell keeps the gate here.')).join() === 'sense.dead_as_living' && codesOf(late('Marta keeps the gate here.')).join() === 'sense.dead_as_living', 'a dead person spoken of as living, by whole or first name');
     check(late('The grave of Marta Vell is here.').pass && late('Everybody mourns Marta.').pass && late('A smartart of a place.').pass, 'but the dead may be mourned, and a longer word is not a name');
     check(Sense.senseCheckChapter(broken((p) => { p.places[0].description = 'Marta Vell keeps the gate here.'; }), { ...good.ctx, premise: STYLE.premise }).pass, 'and with nobody dead it says nothing');
+    const prose = Sense.proseHashes('A long low room of black oak standing on forty pilings above the fen.');
+    const worded = (text) => Sense.senseCheckChapter(broken((p) => { p.places[0].description = text; }), { ...good.ctx, premise: STYLE.premise, prose });
+    check(codesOf(worded('It is a long, low room of black oak standing on forty piling.')).join() === 'sense.document_prose' && worded('A black oak room on pilings.').pass, 'eight words in a row of the source document are its wording; fewer are not');
 
-    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot', 'sense.dead_as_living']);
+    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot', 'sense.document_prose', 'sense.dead_as_living']);
     check(Object.keys(Sense.SENSE_FAILURES).every((c) => made_.has(c)) && made_.size === Object.keys(Sense.SENSE_FAILURES).length, `all ${made_.size} sense failures are produced here`);
     for (const junk of [null, undefined, {}, { people: 5, quests: 'x', places: [null] }, { people: [null, {}], quests: [{}], places: [{}], chapter: 3 }]) {
       let r2 = null;

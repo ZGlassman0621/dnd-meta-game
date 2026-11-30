@@ -7,11 +7,11 @@
  * and the tests prove every code can be produced. Validators never throw on bad
  * input and never change what they are given.
  *
- * ctx: { skeleton, chapter, campaign?, characterIds?, refusedMethods?, gone? }
+ * ctx: { skeleton, chapter, campaign?, characterIds?, refusedLines?, gone? }
  *   chapter       the chapter number
  *   campaign      { year, region }: the campaign inputs (default: the skeleton's)
  *   characterIds  ids that may carry knowledge flags besides people (default ['pc'])
- *   refusedMethods  ways of asking the player has refused
+ *   refusedLines  content tags the player has refused, in any chapter
  *   gone          { npcIds, placeRowIds }: the dead and the destroyed, by row id
  */
 import {
@@ -46,7 +46,10 @@ const OWN_FAILURES = {
     place_unresolved: 'placeId is not a place in this chapter',
     duplicate_approach: 'two approaches share an id',
     no_open_approach: 'every approach has been refused',
-    approach_refused: 'an approach asks in a way the player has refused',
+    approach_refused: 'an open approach asks in a way already refused for this same quest',
+    refused_line: 'the quest asks for something the player has refused to do',
+    approach_refused_line: 'an approach demands something the player has refused to do',
+    resolution_untagged: 'the way the quest is settled asks for something its content tags do not say',
     missing_refusal_branch: 'the slot is refusable and has no refusal branch',
     refusal_branch_not_allowed: 'the slot is not refusable but has a refusal branch',
     reward_over_budget: 'the chapter loot budget holds none of this tier',
@@ -193,7 +196,7 @@ function checkValue(spec, value, path, fail) {
   }
 }
 
-function checkFields(fields, obj, prefix, fail) {
+export function checkFields(fields, obj, prefix, fail) {
   for (const [name, spec] of Object.entries(fields)) {
     const value = Object.hasOwn(obj, name) ? obj[name] : undefined;
     if (isAbsent(value)) {
@@ -251,9 +254,15 @@ export function validateQuest(quest, ctx) {
   if (new Set(ids).size !== ids.length) fail('duplicate_approach', 'approaches');
   if (approaches.length && approaches.every((a) => a.status === 'refused')) fail('no_open_approach', 'approaches', 'every approach is refused: add a new one');
 
+  // A refused method is closed for this quest only; a refused line, everywhere.
+  const closed = approaches.filter((a) => a.status === 'refused').map((a) => a.method);
+  const lines = asList(ctx.refusedLines);
   approaches.forEach((a, i) => {
-    if (a.status !== 'refused' && asList(ctx.refusedMethods).includes(a.method)) fail('approach_refused', `approaches[${i}].method`, `the player has refused ${a.method}; ask in another way`);
+    if (a.status === 'refused') return;
+    if (closed.includes(a.method)) fail('approach_refused', `approaches[${i}].method`, `the player has refused ${a.method} for this quest; ask in another way`);
+    for (const tag of asList(a.demands).filter((t) => lines.includes(t))) fail('approach_refused_line', `approaches[${i}].demands`, `the player has refused to ${tag}; ask without it`);
   });
+  for (const tag of asList(quest.contentTags).filter((t) => lines.includes(t))) fail('refused_line', 'contentTags', `the player has refused to ${tag}; this quest may not ask for it`);
 
   const branch = quest.refusalBranch;
   if (!isBlank(branch) && typeof branch !== 'string') fail('wrong_type', 'refusalBranch', 'refusalBranch must be text');
@@ -308,6 +317,11 @@ function checkQuestEngine(quest, chapter, fail) {
     const extra = Object.values(RESOLUTION_KINDS).some((r) => r !== ref && !isAbsent(step[r]));
     if (!ok || extra) fail('resolution_unresolved', `resolution[${i}]`, `${step.kind} needs a ${ref} from this chapter, and nothing else`);
   });
+  if (Array.isArray(quest.contentTags) && quest.contentTags.length && Array.isArray(quest.resolution)) {
+    const demands = quest.resolution.some((s) => s?.kind === 'person_dead') ? ['kill']
+      : quest.resolution.some((s) => s?.kind === 'place_cleared') ? ['hunt', 'kill'] : null;
+    if (demands && !demands.some((t) => quest.contentTags.includes(t))) fail('resolution_untagged', 'contentTags', `it is settled by force, so its tags must say ${demands.join(' or ')}`);
+  }
   const place = chapter.places.find((p) => p.id === quest.placeId);
   if (place) {
     const dangerous = DANGER_SITE_TYPES.includes(place.type);

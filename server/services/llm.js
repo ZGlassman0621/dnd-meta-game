@@ -203,7 +203,7 @@ function parseChatBody(text) {
  *        dropped (the systemPrompt argument is the system message)
  * @param {number} maxRetries  attempts on a connection error (Ollama
  *        restarting, model loading). Model errors are not retried.
- * @param {string} role  'dm' | 'summary' | 'extraction' | 'generation' | 'planner'
+ * @param {string} role  'dm' | 'summary' | 'extraction' | 'generation' | 'planner' | 'extractor'
  * @param {number} maxTokens  reply ceiling (num_predict)
  * @param {boolean} rawResponse  true: return the text as-is (JSON callers);
  *        false: strip meta-commentary for the player

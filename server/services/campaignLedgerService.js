@@ -32,6 +32,7 @@ export const EVENT_TYPES = Object.freeze({
   quest_accepted: { audience: 'public', basis: 'agreed' },
   approach_refused: { audience: 'public', basis: 'agreed' },
   quest_refused: { audience: 'public', basis: 'agreed' },
+  line_refused: { audience: 'public', basis: 'agreed' }, // one content tag of a quest refused for good
   quest_lapsed: { audience: 'public', basis: 'fact' }, // never answered before the chapter ended
   quest_resolved: { audience: 'public', basis: 'fact' },
   quest_failed: { audience: 'public', basis: 'fact' },
@@ -89,10 +90,16 @@ export async function readLedger(campaignId, { reader = null, engine = false, ty
     && (!types || types.includes(e.type)));
 }
 
-/** Ways of asking the player has refused in this campaign, oldest refusal first. */
-export async function refusedMethods(campaignId) {
+/** Ways of asking refused for one quest, oldest first. No method is closed beyond its quest. */
+export async function refusedMethods(campaignId, questRowId) {
   const events = await readLedger(campaignId, { types: ['approach_refused'] });
-  return [...new Set(events.map((e) => e.detail.axis).filter(Boolean))];
+  return [...new Set(events.filter((e) => Number(e.subject_id) === Number(questRowId)).map((e) => e.detail.axis).filter(Boolean))];
+}
+
+/** Content tags the player has refused in this campaign, oldest first. Nothing clears one. */
+export async function refusedLines(campaignId) {
+  const events = await readLedger(campaignId, { types: ['line_refused'] });
+  return [...new Set(events.map((e) => e.detail.tag).filter(Boolean))];
 }
 
 /** npc ids the ledger says are dead. */
@@ -133,6 +140,7 @@ async function syncQuests(campaignId, chapter, put) {
       // The player refused it for good only when no way of asking is left; otherwise the chapter ended first.
       const lapsed = approaches.some((a) => a.status === 'open');
       await put(lapsed ? 'quest_lapsed' : 'quest_refused', `quest:${q.id}:${lapsed ? 'lapsed' : 'refused'}`, about);
+      if (!lapsed) for (const tag of safeParse(q.content_tags_json, [])) await put('line_refused', `quest:${q.id}:line:${tag}`, { ...about, detail: { ...about.detail, tag } });
     }
     if (q.state === 'resolved') await put('quest_resolved', `quest:${q.id}:resolved`, { ...about, detail: { ...about.detail, goldEach: q.reward_gold_each } });
     if (q.state === 'failed') {
@@ -325,6 +333,7 @@ const SAY = {
   quest_failed: (e) => `The job "${e.subject_name}" failed: ${WHY[e.detail.why] || 'it went wrong'}.`,
   quest_refused: (e) => `The player refused the job "${e.subject_name}" for good.`,
   quest_lapsed: (e) => `The job "${e.subject_name}" was never answered.`,
+  line_refused: (e) => `The player will not be asked to ${e.detail.tag}: they refused "${e.subject_name}", which asked it.`,
   approach_refused: (e) => (e.detail.axis ? `The player refused to be drawn into "${e.subject_name}" by ${e.detail.axis}.` : null),
   person_died: (e) => `${e.subject_name} is dead.`,
   person_fled: (e) => `${e.subject_name} fled and is still out there.`,
@@ -339,7 +348,7 @@ const SAY = {
   promise_kept: (e) => `The player kept a promise to ${e.subject_name}.`,
   chapter_advanced: (e) => `Chapter ${e.chapter_number} ended ${e.detail.exit === 'consequence' ? 'because nobody acted in time' : 'when what it waited for was done'}.`,
 };
-const ALWAYS = ['person_died', 'place_destroyed'];
+const ALWAYS = ['person_died', 'place_destroyed', 'line_refused'];
 const LAST_CHAPTER = ['quest_resolved', 'quest_failed', 'quest_refused', 'quest_lapsed', 'person_fled', 'person_joined', 'person_departed', 'place_cleared', 'chapter_advanced'];
 export const MAX_RECORD_LINES = 30;
 const MAX_LINE = 240;
@@ -356,7 +365,6 @@ export async function ledgerSlice(campaignId, { npcIds = [], placeRowIds = [], c
   const events = await readLedger(campaignId, { reader: 'pc' });
   const wanted = events.filter((e) => Object.hasOwn(SAY, e.type) && (
     ALWAYS.includes(e.type)
-    || e.type === 'approach_refused'
     || (LAST_CHAPTER.includes(e.type) && e.chapter_number === chapterNumber - 1)
     || (e.npc_id !== null && npcIds.includes(Number(e.npc_id)))
     || (e.subject_kind === 'place' && placeRowIds.includes(Number(e.subject_id)))

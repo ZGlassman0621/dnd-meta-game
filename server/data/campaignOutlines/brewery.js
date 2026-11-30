@@ -61,6 +61,7 @@ export const BREWERY = {
           end: 'The party returns to Glowkindle for its pay.',
           refusalBranch: '[template] Glowkindle looks elsewhere for help, and the rats keep the cellar.',
           goldEach: 25,
+          contentTags: ['hunt'],
           resolution: [
             { kind: 'place_cleared', place: 'Beer Cellar' },
             { kind: 'at_place', place: "Wizard's Tower Brewing Co." },

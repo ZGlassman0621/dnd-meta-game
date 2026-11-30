@@ -11,7 +11,7 @@
  * A field not listed here is rejected, so a price, a date or a stray note
  * cannot ride in unseen.
  */
-import { AGENDA_TIERS, ALIGNMENTS, APPROACH_METHODS, CHECK_NAMES, CLOCK_KINDS, DEFEAT_OUTCOMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
+import { AGENDA_TIERS, ALIGNMENTS, APPROACH_METHODS, CHECK_NAMES, CLOCK_KINDS, CONTENT_TAGS, DEFEAT_OUTCOMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
 
 const text = (extra = {}) => ({ type: 'text', required: true, ...extra });
 const integer = (extra = {}) => ({ type: 'integer', required: true, ...extra });
@@ -76,7 +76,11 @@ export const SLOT_FORMATS = {
       description: text(),
       method: text({ values: APPROACH_METHODS }),
       status: text({ required: false, values: APPROACH_STATUSES }),
+      // What this way of asking demands besides the job itself.
+      demands: list(text({ values: CONTENT_TAGS }), { required: false }),
     }), { minItems: 1 }),
+    // What the quest asks the player to do.
+    contentTags: list(text({ values: CONTENT_TAGS }), { minItems: 1 }),
     refusalBranch: { type: 'any', required: false },
     reward: object({
       tier: text({ values: LOOT_TIERS }),

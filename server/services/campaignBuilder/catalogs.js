@@ -68,6 +68,28 @@ export function isSentient(block) {
 // brief, 2026-11-30). No two approaches of one quest share a method.
 export const APPROACH_METHODS = ['violence', 'deceit', 'stealth', 'negotiation', 'trade', 'investigation', 'magic', 'aid'];
 
+// ── Content tags (campaign-seed-ingestion brief, 2026-11-30) ────────────────
+// What a quest asks the player to DO, however it is asked. Refusing a quest for
+// good records its tags as lines; later quests may not ask for one of those.
+// 'kill' is people (anything that can bargain); 'hunt' is beasts and monsters.
+export const CONTENT_TAGS = [
+  'kill', 'hunt', 'capture', 'threaten', 'deceive', 'steal', 'betray', 'spy', 'sabotage',
+  'aid', 'protect', 'escort', 'retrieve', 'deliver', 'investigate', 'negotiate',
+];
+
+/** Plainest first: what a template quest is tagged with when nothing else says. */
+const PLAINEST_TAGS = ['aid', 'investigate', 'retrieve', 'deliver', 'protect', 'escort', 'negotiate', 'hunt', 'spy', 'capture', 'sabotage', 'threaten', 'deceive', 'steal', 'betray', 'kill'];
+
+/** Tags the player has not refused, plainest first. Empty when every line has been refused. */
+export function openTags(refusedLines = []) {
+  return PLAINEST_TAGS.filter((t) => !(refusedLines || []).includes(t));
+}
+
+/** What clearing a place of these dangers asks of the player. */
+export function fightTag(dangers) {
+  return (dangers || []).some((d) => isSentient(monsterByKey(d?.monster))) ? 'kill' : 'hunt';
+}
+
 // ── Situation clock (Zach, 2026-11-29) ─────────────────────────────────────
 // What a step of the clock shows the player. The kinds and counts are this
 // module's own call.
@@ -145,6 +167,9 @@ export function encounterCapXp(band, partySize) {
 // ── Catalog lookups: exact matches only, never a nearest guess ─────────────
 /** Bestiary as { key, name, cr, xp }. */
 export const MONSTERS = catalogFromEntries(BESTIARY_ENTRIES);
+
+/** Every bestiary key, for a closed list. */
+export const BESTIARY_KEYS = Object.keys(BESTIARY_ENTRIES);
 
 /** The stat block for an exact bestiary key, or null. */
 export function monsterByKey(key) {

@@ -17,6 +17,9 @@
  * level 20) and kept; each is written when the one before it ends
  * (campaignRollingService.js), with the same machinery.
  *
+ * An adventure from the library is the same thing with more fixed: its facts are
+ * constraints the planner writes within, never text the DM reads.
+ *
  * Secrets go to campaign_secrets and nowhere else. An NPC row carries no motive
  * and no secret. A person's motivation is public text, on their chapter row for
  * everybody alike; their public facts are the ones flagged as known to the player
@@ -25,7 +28,7 @@
 import db, { dbGet, dbRun } from '../database.js';
 import { rollCampaignSkeleton, splitBands } from './campaignBuilder/skeleton.js';
 import { addSpine } from './campaignBuilder/spine.js';
-import { templateChapterPieces } from './campaignBuilder/templates.js';
+import { settledAt, templateChapterPieces } from './campaignBuilder/templates.js';
 import { engineFlags, validateChapter, validateSkeleton } from './campaignBuilder/validators.js';
 import { deadAsLiving, senseCheckChapter } from './campaignBuilder/senseChecks.js';
 import { EXIT_KINDS } from './campaignBuilder/slotFormats.js';
@@ -38,6 +41,9 @@ import { syncLedger } from './campaignLedgerService.js';
 import { openArcs, syncThreads } from './campaignThreadService.js';
 import { BREAKER_SHARE, TEMPERATURE, fillChapter, plannerModel } from './campaignFillService.js';
 import { contextWindow } from './localModels.js';
+import { libraryPlan } from './adventureLibraryService.js';
+import { IngestError } from './adventureExtractService.js';
+import { withoutSecrets } from './campaignBuilder/outlineFormat.js';
 
 /** A build refused for a named reason. */
 export class BuildError extends Error {
@@ -86,7 +92,12 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     if (!slot) throw new BuildError('outline_place_unknown', `"${name}" is not a place in this chapter`);
     return slot.id;
   };
-  const swapPlace = ({ place, ...rest }) => (place ? { ...rest, placeId: placeId(place) } : rest);
+  const personId = (name) => {
+    const slot = chapter.people.find((p) => nameOf(p) === name);
+    if (!slot) throw new BuildError('outline_person_unknown', `"${name}" is not a person in this chapter`);
+    return slot.id;
+  };
+  const swapNames = ({ place, person, ...rest }) => ({ ...rest, ...(place ? { placeId: placeId(place) } : {}), ...(person ? { personId: personId(person) } : {}) });
   const extras = { people: {}, places: {}, pinned: {} };
   const pin = (id, ...fields) => { extras.pinned[id] = [...(extras.pinned[id] || []), ...fields]; };
   const written = (fields) => Object.keys(fields).filter((k) => !String(fields[k]).startsWith('[template]'));
@@ -100,7 +111,9 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     Object.assign(piece, fields, { dangers });
     if (dangers.length) piece.defeatOutcomes = fields.defeatOutcomes || ['death', 'driven_off'];
     extras.places[slot.id] = { aliases: aliases || {} };
-    extras.pinned[slot.id] = true;
+    // With no description the place is only partly fixed: what is not given is written.
+    if (fields.description) extras.pinned[slot.id] = true;
+    else pin(slot.id, 'dangers', ...Object.keys(fields));
   }
   for (const slot of chapter.people) {
     const fixed = facts.people?.[nameOf(slot)];
@@ -112,20 +125,28 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     }
     if (!fixed) continue;
     if (fixed.place) piece.placeId = placeId(fixed.place);
-    piece.facts = (fixed.publicFacts || []).map((text) => ({ text, knowledgeFlags: [{ id: PC, knows: 1 }], earliestChapter: chapter.number }));
-    pin(slot.id, 'facts', ...(fixed.place ? ['placeId'] : []));
+    if (fixed.publicFacts) {
+      piece.facts = fixed.publicFacts.map((text) => ({ text, knowledgeFlags: [{ id: PC, knows: 1 }], earliestChapter: chapter.number }));
+      pin(slot.id, 'facts');
+    }
+    if (fixed.place) pin(slot.id, 'placeId');
+    if (fixed.secret) {
+      piece.secret.text = fixed.secret.text;
+      pin(slot.id, 'secret');
+    }
     extras.people[slot.id] = { race: fixed.race, occupation: fixed.occupation };
   }
   for (const slot of chapter.quests) {
     const fixed = slot.kind === 'main' ? facts.quests?.main : null;
     if (!fixed) continue;
     const piece = pieces.quests.find((q) => q.slotId === slot.id);
-    const { place, goldEach, resolution, objectives, ...fields } = fixed;
+    const { place, giver, goldEach, resolution, objectives, ...fields } = fixed;
     Object.assign(piece, fields);
     if (place) piece.placeId = placeId(place);
+    if (giver) piece.giverId = personId(giver);
     if (goldEach !== undefined) piece.reward.goldEach = goldEach;
-    if (resolution) piece.resolution = resolution.map(swapPlace);
-    if (objectives) piece.objectives = objectives.map(swapPlace);
+    if (resolution) piece.resolution = resolution.map(swapNames);
+    if (objectives) piece.objectives = objectives.map(swapNames);
     // Who gives an outlined quest is part of the outline.
     pin(slot.id, 'giverId', ...(place ? ['placeId'] : []), ...written(fields));
   }
@@ -133,7 +154,7 @@ function applyFacts(pieces, chapter, facts, startPlace) {
   for (const piece of pieces.quests) {
     if (chapter.quests.find((q) => q.id === piece.slotId).kind === 'main' && facts.quests?.main) continue;
     const at = pieces.places.find((p) => p.slotId === piece.placeId);
-    piece.resolution = [{ kind: at.dangers.length ? 'place_cleared' : 'at_place', placeId: at.slotId }];
+    Object.assign(piece, settledAt(at.slotId, at.dangers));
     if (piece.defeatOutcomes && at.defeatOutcomes) piece.defeatOutcomes = [...at.defeatOutcomes];
   }
   if (facts.chapter) {
@@ -189,7 +210,7 @@ const pinnedProse = (facts) => {
   return [
     chapter.clock?.situation, quests.main?.beginning, quests.main?.end,
     ...Object.values(people).flatMap((p) => p.publicFacts || []),
-    ...Object.entries(places).map(([name, p]) => `${name}: ${p.description}`),
+    ...Object.entries(places).filter(([, p]) => p.description).map(([name, p]) => `${name}: ${p.description}`),
   ].filter(Boolean);
 };
 
@@ -217,12 +238,12 @@ export function rollAhead({ outline, year, region, seed, partySize = 1, usedName
  *
  * `fill` writes the chapter's open fields (the planner); templateFill leaves them.
  * `past` is what came before, for a chapter after the first: { people, places }
- * (the rows that come back, by slot), dead (names), gone (ids), refusedMethods,
+ * (the rows that come back, by slot), dead (names), gone (ids), refusedLines,
  * record and threads (lines of data for the planner), fixed (what is already known).
  */
 export async function prepareChapter({ skeleton, number, outline, year, region, seed, tone = 'heroic fantasy', fill = fillChapter, campaignId = null, characterId = null, past = {} }) {
   const chapter = skeleton.chapters.find((c) => c.number === number);
-  const ctx = { skeleton, chapter: number, campaign: { year, region }, refusedMethods: past.refusedMethods || [], gone: past.gone || null };
+  const ctx = { skeleton, chapter: number, campaign: { year, region }, refusedLines: past.refusedLines || [], gone: past.gone || null };
   const facts = outline.facts?.[number];
   const pieces = templateChapterPieces(ctx);
   const extras = applyFacts(pieces, chapter, facts, number === 1 ? outline.startPlace : null);
@@ -235,7 +256,7 @@ export async function prepareChapter({ skeleton, number, outline, year, region, 
   if (fill) {
     const began = outline.premise || outline.description || outline.title;
     const style = number === 1
-      ? { tone, premise: facts?.chapter?.summary || began, pinnedFacts: pinnedProse(facts) }
+      ? { tone, premise: facts?.chapter?.summary || began, pinnedFacts: pinnedProse(facts), outline: outline.constraints || [], prose: outline.prose || [] }
       : {
         tone, record: past.record || [], threads: past.threads || [], dead: past.dead || [],
         premise: `Chapter ${number} of a campaign that began: ${began} That chapter is over. This one is new trouble that grows out of the record of play.`,
@@ -244,7 +265,7 @@ export async function prepareChapter({ skeleton, number, outline, year, region, 
     prepared.filled = await fill({ chapter, ctx, pieces, pinned: extras.pinned, extras, style, campaignId, characterId, startId: start.id, seed: `${seed}|fill|${number}` });
     // What the circuit breaker throws away is not judged further.
     if (tripped(prepared.filled)) return prepared;
-    const sense = senseCheckChapter(pieces, { ...ctx, premise: [style.premise, ...style.pinnedFacts].join(' '), dead: style.dead || [] });
+    const sense = senseCheckChapter(pieces, { ...ctx, premise: [style.premise, ...style.pinnedFacts, ...(style.outline || [])].join(' '), dead: style.dead || [], prose: style.prose || [] });
     if (!sense.pass) throw new BuildError('chapter_senseless', sense.failures.map((f) => `${f.code} at ${f.slotId ?? ''} ${f.path}`).join('; '));
   }
   const gate = validateChapter(pieces.chapter, ctx, pieces);
@@ -381,8 +402,8 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
     const rowId = await insert(
       `INSERT INTO chapter_quests (campaign_id, chapter_id, quest_id, slot_id, kind, title, beginning, middle, ending, refusable,
          refusal_branch, giver_person_id, place_id, resolution_json, objectives_json, defeat_outcomes_json, reward_tier,
-         reward_items_json, reward_gold_each, checks_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         reward_items_json, reward_gold_each, checks_json, content_tags_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, questId, slot.id, slot.kind, piece.title, piece.beginning, piece.middle, piece.end,
         slot.refusable ? 1 : 0, piece.refusalBranch || null, personIds[piece.giverId], placeIds[piece.placeId],
         JSON.stringify(piece.resolution.map((r) => ({
@@ -395,12 +416,12 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
         JSON.stringify((piece.objectives || []).map((o) => ({
           ...o, place: placeIds[o.placeId], person: o.personId ? personIds[o.personId] : null, state: 'open',
         }))),
-        JSON.stringify(piece.defeatOutcomes || []), piece.reward.tier, JSON.stringify(piece.reward.items || []), piece.reward.goldEach || 0, JSON.stringify(piece.checks || [])]);
+        JSON.stringify(piece.defeatOutcomes || []), piece.reward.tier, JSON.stringify(piece.reward.items || []), piece.reward.goldEach || 0, JSON.stringify(piece.checks || []), JSON.stringify(piece.contentTags)]);
     questIds[slot.id] = rowId;
     for (const a of piece.approaches) {
       await exec({
-        sql: 'INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, method) VALUES (?, ?, ?, ?, ?)',
-        args: [rowId, a.id, a.description, a.status || 'open', a.method || null],
+        sql: 'INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, method, demands_json) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [rowId, a.id, a.description, a.status || 'open', a.method || null, JSON.stringify(a.demands || [])],
       });
     }
   }
@@ -419,12 +440,22 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
   return { chapterId, startName: nameOf(chapter.places.find((p) => p.id === prepared.startId)) };
 }
 
+/** A library adventure's plan; null when the key is not one. A bad one is refused by its failure's name. */
+async function planFromLibrary(key) {
+  try {
+    return await libraryPlan(key);
+  } catch (e) {
+    throw e instanceof IngestError ? new BuildError('outline_invalid', e.message) : e;
+  }
+}
+
 /**
  * Build a campaign that already exists as a row. Throws BuildError on a refusal
  * and records any failure on the campaign.
  */
 export async function buildCampaign({ campaignId, characterId, outlineKey = null, outline = null, year = null, region = null, seed = null, fill = fillChapter }) {
-  if (!outline && outlineKey !== VISION_KEY && !CAMPAIGN_OUTLINES[outlineKey]) throw new BuildError('outline_unknown', `"${outlineKey}" is not a built-in campaign`);
+  const fromLibrary = outline ? null : await planFromLibrary(outlineKey);
+  if (!outline && !fromLibrary && outlineKey !== VISION_KEY && !CAMPAIGN_OUTLINES[outlineKey]) throw new BuildError('outline_unknown', `"${outlineKey}" is not a built-in campaign`);
   const campaign = await dbGet('SELECT * FROM campaigns WHERE id = ?', [campaignId]);
   if (!campaign) throw new BuildError('campaign_missing', 'no such campaign');
   if (campaign.campaign_plan) throw new BuildError('campaign_has_plan', 'this campaign already has a written plan');
@@ -434,7 +465,7 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
   if (Number(character.campaign_id) !== Number(campaignId)) throw new BuildError('character_not_in_campaign', 'the character has to join the campaign first');
   if (building.has(Number(campaignId))) throw new BuildError('already_building', 'this campaign is being built right now');
 
-  const plan = outline || CAMPAIGN_OUTLINES[outlineKey] || visionOutline(campaign, character);
+  const plan = outline || fromLibrary || CAMPAIGN_OUTLINES[outlineKey] || visionOutline(campaign, character);
   building.add(Number(campaignId));
   try {
     // One year source: the campaign record. With no year given it takes the
@@ -459,7 +490,7 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
       const { startName } = await seedChapter(exec, { campaignId, characterId, region: theRegion, prepared });
       await exec({
         sql: 'INSERT OR REPLACE INTO campaign_skeletons (campaign_id, skeleton_json, outline_json) VALUES (?, ?, ?)',
-        args: [campaignId, JSON.stringify(prepared.skeleton), JSON.stringify({ ...plan, usedNames })],
+        args: [campaignId, JSON.stringify(prepared.skeleton), JSON.stringify(withoutSecrets({ ...plan, usedNames }))],
       });
       await exec({ sql: 'DELETE FROM world_clock WHERE campaign_id = ?', args: [campaignId] });
       await exec({

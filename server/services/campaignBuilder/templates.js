@@ -6,7 +6,7 @@
  * for written content.
  */
 import { assignEncounter } from '../dungeonContentService.js';
-import { DANGER_SITE_TYPES, MONSTERS, encounterCandidates, isSentient, monsterByKey } from './catalogs.js';
+import { DANGER_SITE_TYPES, MONSTERS, encounterCandidates, fightTag, isSentient, monsterByKey, openTags } from './catalogs.js';
 import { createRoller } from './seededRoller.js';
 import { chapterOf } from './skeleton.js';
 
@@ -43,12 +43,12 @@ export function templateQuest(ctx, slotId) {
     beginning: `${T} ${who} asks for help with trouble at ${at}.`,
     middle: `${T} The trouble at ${at} is found and faced.`,
     end: `${T} The trouble at ${at} is settled, one way or another.`,
-    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, method: plainMethods(ctx.refusedMethods)[0], status: 'open' }],
+    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, method: PLAINEST_FIRST[0], status: 'open' }],
     reward: { tier: slot.lootTier },
     levelBand: { min: chapter.levelBand.min, max: chapter.levelBand.max },
   };
   const dangers = chapterDangers(ctx, chapter)[place.id];
-  quest.resolution = [dangers.length ? { kind: 'place_cleared', placeId: place.id } : { kind: 'at_place', placeId: place.id }];
+  Object.assign(quest, settledAt(place.id, dangers, ctx.refusedLines));
   if (DANGER_SITE_TYPES.includes(place.type)) quest.defeatOutcomes = defeatsFor(dangers);
   if (slot.refusable) quest.refusalBranch = `${T} ${who} turns elsewhere, and the trouble at ${at} goes on without help.`;
   return quest;
@@ -116,21 +116,28 @@ export function defeatsFor(dangers) {
   return people ? ['death', 'captured', 'robbed', 'driven_off', 'spared'] : ['death', 'driven_off'];
 }
 
+/**
+ * How a quest at a place is settled, and what that asks: by beating what is there,
+ * or, when there is nothing or the player has refused that kind of job, by going.
+ */
+export function settledAt(placeId, dangers, refusedLines = [], tags = null) {
+  const lines = refusedLines || [];
+  const tag = fightTag(dangers);
+  const byForce = dangers.length > 0 && !lines.includes(tag);
+  // With every line refused nothing is open, and the validator names it.
+  const own = tags || (byForce ? [tag] : [openTags(lines)[0] || 'aid']);
+  return {
+    resolution: [{ kind: byForce ? 'place_cleared' : 'at_place', placeId }],
+    contentTags: [...new Set([...own, ...(byForce ? [tag] : [])])],
+  };
+}
+
 /** Every way of asking, plainest first. */
 const PLAINEST_FIRST = ['negotiation', 'trade', 'aid', 'investigation', 'magic', 'stealth', 'deceit', 'violence'];
 
-/** Ways of asking the player has not refused, plainest first. Empty when they have refused them all. */
+/** Ways of asking not yet refused for a quest, plainest first. Empty when all eight have been. */
 export function openMethods(refused = []) {
   return PLAINEST_FIRST.filter((m) => !(refused || []).includes(m));
-}
-
-/**
- * The ways a new quest may ask, plainest first. A player who has refused all
- * eight leaves nothing to honour: the plainest, which a quest must have, returns.
- */
-export function plainMethods(refused = []) {
-  const open = openMethods(refused);
-  return open.length ? open : [PLAINEST_FIRST[0]];
 }
 
 /** A fresh way for a refused quest to come back. */

@@ -122,7 +122,7 @@ for (let i = 0; i < runs; i++) {
       build: await dbGet('SELECT state, ms, error, detail_json FROM chapter_builds WHERE campaign_id = ? AND number = 2', [id]), calls, fills,
     };
     r.dead = dead;
-    const refused = (await Ledger.refusedMethods(id));
+    const refused = []; // a way refused is closed for its own job only (campaign-seed-ingestion)
     r.problems = [
       ...(ch.number === 2 ? [] : ['chapter 2 is not in play']),
       ...r.chapter2.people.filter((p) => dead.includes(p.name)).map((p) => `${p.name} is dead and is in chapter 2`),

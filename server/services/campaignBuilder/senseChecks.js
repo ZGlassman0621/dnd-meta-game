@@ -20,6 +20,7 @@ export const SENSE_FAILURES = Object.freeze({
   'sense.approach_methods_repeat': 'two approaches of one quest go about it the same way',
   'sense.dead_slot': 'nothing else in the chapter refers to this slot',
   'sense.dead_as_living': 'a public field speaks of somebody dead as if they lived',
+  'sense.document_prose': "a public field repeats the wording of the document the chapter came from",
 });
 
 // ── Thresholds (builder's call; spike numbers in the job report) ───────────
@@ -58,6 +59,38 @@ export function keyWords(text, drop = new Set()) {
 }
 
 const shared = (a, b) => [...a].filter((w) => b.has(w));
+
+// ── A document's own wording ───────────────────────────────────────────────
+/** This many of a document's words in a row is its prose. */
+export const PROSE_RUN = 8;
+
+const singular = (w) => {
+  if (w.length <= 3) return w;
+  if (w.endsWith('ves')) return `${w.slice(0, -3)}f`;
+  const one = w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+  return one.endsWith('y') ? `${one.slice(0, -1)}ie` : one;
+};
+/** A text as bare lower-case words: no case, accents, apostrophes or punctuation. */
+export const plainText = (value) => String(value ?? '').normalize('NFKD').toLowerCase().replace(/[\p{M}\p{Pi}\p{Pf}']/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
+/** ... as a list, plurals taken off. */
+export const plainWords = (value) => plainText(value).split(' ').filter(Boolean).map(singular);
+
+/** One way only (FNV-1a): wording can be recognized from its hash, never read back. */
+function runHash(run) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < run.length; i++) h = Math.imul(h ^ run.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+const runsOf = (w) => Array.from({ length: Math.max(0, w.length - PROSE_RUN + 1) }, (_, i) => w.slice(i, i + PROSE_RUN).join(' '));
+
+/** The hash of every run of words in a document. */
+export const proseHashes = (source) => [...new Set(runsOf(plainWords(source)).map(runHash))];
+
+/** The words of this text that repeat a run among those hashes, as the text has them; or null. */
+export function proseRun(text, hashes) {
+  const at = runsOf(plainWords(text)).findIndex((run) => hashes.has(runHash(run)));
+  return at < 0 ? null : plainText(text).split(' ').slice(at, at + PROSE_RUN).join(' ');
+}
 
 /** Words every piece of the chapter may use freely: names, roles, place types, region and the premise. */
 export function commonWords(chapter, premise = '') {
@@ -302,7 +335,7 @@ function deadFailures(pieces, chapter, dead) {
 
 // ── The whole chapter ──────────────────────────────────────────────────────
 
-/** Every sense failure of a filled chapter. ctx: { skeleton, chapter, premise?, dead? } (dead: names) */
+/** Every sense failure of a filled chapter. ctx: { skeleton, chapter, premise?, dead?, prose? } (dead: names; prose: proseHashes of the source document) */
 export function senseCheckChapter(pieces, ctx) {
   const chapter = chapterOf(ctx?.skeleton, ctx?.chapter);
   if (!chapter) return { pass: false, failures: [{ code: 'sense.dead_slot', slotId: null, path: '', message: 'the chapter is not in the skeleton' }] };
@@ -315,6 +348,13 @@ export function senseCheckChapter(pieces, ctx) {
     });
   }
   failures.push(...hintFailures(pieces, drop), ...similarityFailures(pieces, drop), ...approachFailures(pieces), ...deadFailures(pieces, chapter, asList(ctx.dead)));
+  const hashes = new Set(asList(ctx.prose));
+  if (hashes.size) {
+    for (const t of publicTexts(pieces).filter((x) => !isTemplate(x.text))) {
+      const run = proseRun(t.text, hashes);
+      if (run) failures.push({ code: 'sense.document_prose', slotId: t.slotId, path: t.path, message: `"${run}" is not your own wording: say it differently` });
+    }
+  }
   for (const slotId of deadSlots(pieces, chapter)) failures.push({ code: 'sense.dead_slot', slotId, path: '', message: SENSE_FAILURES['sense.dead_slot'] });
   return { pass: failures.length === 0, failures };
 }

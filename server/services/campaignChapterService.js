@@ -23,7 +23,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
 import { getClock } from './scheduleService.js';
-import { deadNpcIds, promisesAsked, refusedMethods, syncLedger } from './campaignLedgerService.js';
+import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignLedgerService.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -152,16 +152,17 @@ export async function declineQuest(campaignId, questRowId, { ask } = {}) {
   const open = approaches.find((a) => a.status === 'open');
   if (!open) return refuse('there is no open approach to refuse');
   const refused = approaches.filter((a) => a.status === 'refused').length + 1;
-  // A way refused here or in any other job, in this chapter or before, is never offered again.
-  const closed = [...new Set([...await refusedMethods(campaignId), open.method].filter(Boolean))];
+  // A way refused is closed for this quest. What the player has refused to do is closed everywhere.
+  const closed = approaches.filter((a) => a.status === 'refused' || a.id === open.id).map((a) => a.method);
+  const lines = await refusedLines(campaignId);
   const written = refused <= MAX_FRESH_APPROACHES
-    ? approaches.find((a) => a.status === 'open' && a.id !== open.id && !closed.includes(a.method)) : null;
+    ? approaches.find((a) => a.status === 'open' && a.id !== open.id && !closed.includes(a.method) && !safeParse(a.demands_json, []).some((t) => lines.includes(t))) : null;
   // Written while they wait, and before anything changes: if the model cannot be
   // reached the refusal is not taken, rather than taken and left unanswered.
   let live = null;
   if (!written && refused <= MAX_FRESH_APPROACHES) {
     try {
-      live = await askAfresh(chapter, quest, [...approaches.filter((a) => a.status === 'refused'), open], closed, { ask });
+      live = await askAfresh(chapter, quest, [...approaches.filter((a) => a.status === 'refused'), open], lines, { ask });
     } catch (e) {
       if (!/^LOCAL_MODEL_/.test(e.message)) throw e;
       return refuse(e.message.replace(/^LOCAL_MODEL_\w+: /, ''), { code: e.message.split(':')[0] });
@@ -172,8 +173,8 @@ export async function declineQuest(campaignId, questRowId, { ask } = {}) {
   // Backups that were never offered and may not be now.
   await dbRun(`DELETE FROM quest_approaches WHERE chapter_quest_id = ? AND status = 'open' AND id != ?`, [quest.id, written?.id ?? -1]);
   if (live) {
-    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh, method) VALUES (?, ?, ?, 'open', 1, ?)",
-      [quest.id, `${quest.slot_id}-a${approaches.length + 1}`, live.description, live.method]);
+    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh, method, demands_json) VALUES (?, ?, ?, 'open', 1, ?, ?)",
+      [quest.id, `${quest.slot_id}-a${approaches.length + 1}`, live.description, live.method, JSON.stringify(live.demands)]);
   }
   const fresh = written || live;
   if (!fresh) await setQuestState(quest, 'refused', ['offered']);
@@ -182,8 +183,8 @@ export async function declineQuest(campaignId, questRowId, { ask } = {}) {
   return { success: true, quest: quest.title, state: 'refused', freshApproach: null, consequence: quest.refusal_branch };
 }
 
-/** A fresh way of asking, written by the planner now. Null when every way has been refused. */
-async function askAfresh(chapter, quest, said, closed, { ask } = {}) {
+/** A fresh way of asking, written by the planner now. Null when every way has been refused for this quest. */
+async function askAfresh(chapter, quest, said, lines, { ask } = {}) {
   const { writeApproach } = await import('./campaignFillService.js');
   const { logFill } = await import('./campaignBuildService.js');
   const campaign = await dbGet('SELECT region, year, tone, build_seed FROM campaigns WHERE id = ?', [chapter.campaign_id]);
@@ -195,7 +196,7 @@ async function askAfresh(chapter, quest, said, closed, { ask } = {}) {
   const out = await writeApproach({
     chapter: { region: campaign.region, year: campaign.year, levelBand: { min: chapter.level_min, max: chapter.level_max }, names: [...people, ...places].map((x) => ({ name: x.name })) },
     quest: { slotId: quest.slot_id, title: quest.title, beginning: quest.beginning, middle: quest.middle, end: quest.ending, place: places.find((p) => p.id === quest.place_id)?.name || 'somewhere' },
-    giver, said: said.map((a) => ({ method: a.method, description: a.description })), refused: closed, dead: deadNames,
+    giver, said: said.map((a) => ({ method: a.method, description: a.description })), refusedLines: lines, dead: deadNames,
     style: { tone: campaign.tone || 'heroic fantasy', premise: chapter.summary },
     seed: `${campaign.build_seed}|approach|${quest.id}|${said.length}`, campaignId: chapter.campaign_id, characterId: chapter.character_id, ...(ask ? { ask } : {}),
   });

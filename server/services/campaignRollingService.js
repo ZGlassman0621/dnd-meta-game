@@ -19,10 +19,10 @@ import { BuildError, prepareChapter, seedChapter, withBreaker } from './campaign
 import { fillChapter } from './campaignFillService.js';
 import { rollCampaignSkeleton, rollChapterAgain } from './campaignBuilder/skeleton.js';
 import { addSpine, planThreads, settleChapter, validateThreads, wantsFor } from './campaignBuilder/spine.js';
-import { openMethods } from './campaignBuilder/templates.js';
+import { openTags } from './campaignBuilder/catalogs.js';
 import { deadAsLiving } from './campaignBuilder/senseChecks.js';
 import { validateSkeleton } from './campaignBuilder/validators.js';
-import { companyNpcIds, dataLine, deadNpcIds, ledgerSlice, recordEvent, refusedMethods, syncLedger } from './campaignLedgerService.js';
+import { companyNpcIds, dataLine, deadNpcIds, ledgerSlice, recordEvent, refusedLines, syncLedger } from './campaignLedgerService.js';
 import { openArcs, openThreads, syncThreads } from './campaignThreadService.js';
 
 /**
@@ -93,17 +93,14 @@ async function threadLine(campaignId, t, use) {
     : `The trouble of chapter ${t.openedChapter} was not dealt with and has grown: ${t.label}${ends}`);
 }
 
-/** The ways of asking a build may not use. With all eight refused, the one refused longest ago is open again. */
-function waysClosed(refused) {
-  return openMethods(refused).length ? refused : refused.slice(1);
-}
-
 /**
  * Prepare chapter `number` from what happened. Everything short of the database
  * writes; throws BuildError with a name.
  */
 export async function prepareNext({ campaign, number, skeleton, outline, seed, fill, tone, characterId, skeletonSeed = null }) {
   const campaignId = campaign.id;
+  const lines = await refusedLines(campaignId);
+  if (!openTags(lines).length) throw new BuildError('every_line_refused', 'the player has refused every kind of job there is, so there is none left to write');
   const character = await dbGet('SELECT name, level FROM characters WHERE id = ?', [characterId]);
   const company = await companyNpcIds(characterId);
   const dead = await deadNpcIds(campaignId);
@@ -165,7 +162,7 @@ export async function prepareNext({ campaign, number, skeleton, outline, seed, f
     past: {
       people, places, dead: deadNames, record,
       gone: { npcIds: dead, placeRowIds: destroyedRowIds },
-      refusedMethods: waysClosed(await refusedMethods(campaignId)),
+      refusedLines: lines,
       // Secret threads are taken up by who is there, and never spoken of.
       threads: await Promise.all(answered.plan.filter((p) => p.use !== 'carried').map((p) => ({ p, t: open.find((x) => x.id === p.id) }))
         .filter(({ t }) => t.audience !== 'secret').map(({ p, t }) => threadLine(campaignId, t, p.use))),

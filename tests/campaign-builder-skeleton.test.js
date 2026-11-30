@@ -327,7 +327,7 @@ console.log('10. Nothing hardcoded; no database, model or unseeded roll in the m
   const banned = /\b\d{3,4}\s*DR\b|\b1[0-9]{3}\b|Forgotten Realms|Faer[uû]n|Sword Coast|Moonsea|Waterdeep|Baldur|Cormyr|Dalelands|Thay\b|Zhent|Harper|Red Wizard|Cult of|Alliance|Enclave|Embervale|Potent Brew/i;
   const impure = /database\.js|Math\.random|llm\.js|loggedChat|fetch\(/;
   const files = fs.readdirSync(dir);
-  assert(files.length === 9, `nine modules (${files.length})`);
+  assert(files.length === 10, `ten modules (${files.length})`);
   for (const f of files) {
     // A ruling's date is provenance, not an era.
     const src = fs.readFileSync(path.join(dir, f), 'utf8').replace(/Zach, \d{4}-\d{2}-\d{2}/g, 'Zach');

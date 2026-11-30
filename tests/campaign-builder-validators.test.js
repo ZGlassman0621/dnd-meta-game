@@ -55,6 +55,7 @@ const quest = (slot, extra = {}) => ({
   slotId: slot.id, ...at, title: 'A title', giverId: patron.id, placeId: dungeon.id,
   beginning: 'It starts.', middle: 'It grows.', end: 'It ends.',
   approaches: [{ id: 'a1', description: 'Asked.', method: 'negotiation', status: 'open' }],
+  contentTags: ['hunt', 'kill'],
   reward: { tier: 'common', items: ['Potion of Healing'] },
   levelBand: { min: 3, max: 4 },
   checks: [{ check: 'Stealth', dc: 15, purpose: 'to get in' }],
@@ -109,6 +110,7 @@ for (const exit of [
   { kind: 'item_held', item: 'Potion of Healing' }, { kind: 'flag_set', flag: `cleared:${dungeon.id}` }, { kind: 'flag_set', flag: 'objective:o1:lost' },
 ]) assert(VALIDATE.chapter({ ...good.chapter, exit }).pass, `exit ${JSON.stringify(exit)} is allowed`);
 assert(validateQuest(quest(q1, { approaches: [{ id: 'a1', description: 'Asked.', method: 'negotiation', status: 'refused' }, { id: 'a2', description: 'Asked again, differently.', method: 'aid' }] }), ctx).pass, 're-approach: a refused approach plus a new one passes');
+assert(validateQuest(quest(q1, { approaches: [{ id: 'a1', description: 'Asked.', method: 'violence', demands: ['threaten'] }] }), { ...ctx, refusedLines: ['steal'] }).pass, 'a method refused elsewhere, and a line that was not refused, are both allowed');
 
 console.log('2. Each named failure, from a piece that breaks exactly that rule');
 // [code, base piece, change, optional ctx]. The result must be that code alone.
@@ -124,7 +126,12 @@ const capBuster = MONSTERS.find((m) => m.xp > cap);
 const filler = [...MONSTERS].filter((m) => m.xp <= cap).sort((a, b) => b.xp - a.xp)[0];
 const overBudget = Array.from({ length: Math.floor(budget / filler.xp) + 1 }, () => ({ monster: filler.key, count: 1 }));
 const CASES = [
-  ['quest.approach_refused', 'main', put('approaches.0.method', 'violence'), { ...ctx, refusedMethods: ['violence'] }],
+  ['quest.approach_refused', 'main', put('approaches', [{ id: 'a1', description: 'x', method: 'trade', status: 'refused' }, { id: 'a2', description: 'y', method: 'trade', status: 'open' }])],
+  ['quest.refused_line', 'main', () => {}, { ...ctx, refusedLines: ['hunt'] }],
+  ['quest.approach_refused_line', 'main', put('approaches.0.demands', ['steal']), { ...ctx, refusedLines: ['steal'] }],
+  ['quest.resolution_untagged', 'main', put('contentTags', ['aid'])],
+  ['quest.too_few', 'main', put('contentTags', [])],
+  ['quest.value_not_allowed', 'main', put('contentTags', ['hunt', 'kill', 'juggle'])],
   ['quest.missing_field', 'main', put('middle', undefined)],
   ['quest.unknown_field', 'main', put('gold', 500)],
   ['quest.unknown_field', 'main', put('reward.price', '500 gp')],
