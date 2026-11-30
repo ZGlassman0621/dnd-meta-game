@@ -51,6 +51,25 @@ export const PLACE_TYPES = [
 export const SETTLEMENT_TYPES = ['city', 'town', 'village'];
 export const DANGER_SITE_TYPES = ['dungeon', 'ruins', 'cave', 'fortress'];
 
+// ── Defeat (Zach, 2026-11-29) ──────────────────────────────────────────────
+// What may happen to a party that loses a fight here. Every dangerous place
+// and quest declares its own; the engine picks among them from what the
+// winning enemies want. Death needs no declaring: it is always possible.
+export const DEFEAT_OUTCOMES = ['death', 'captured', 'robbed', 'driven_off', 'spared'];
+
+/** A creature that can bargain, take prisoners and accept a surrender. */
+export const SENTIENT_MIN_INT = 6;
+export function isSentient(block) {
+  return Number(block?.abilities?.int) >= SENTIENT_MIN_INT;
+}
+
+// ── Situation clock (Zach, 2026-11-29) ─────────────────────────────────────
+// What a step of the clock shows the player. The kinds and counts are this
+// module's own call.
+export const CLOCK_KINDS = ['rumor', 'spoiled_goods', 'price_change', 'people_leave', 'closed_door', 'sign_of_trouble'];
+export const CLOCK_MIN_STEPS = 4;
+export const CLOCK_STEP_DIE = 3;
+
 // ── Checks ─────────────────────────────────────────────────────────────────
 // Skills mirror rollRequestService.SKILL_ABILITY_MAP (that module opens the
 // database); the rest are the six ability checks.

@@ -11,7 +11,7 @@
  * A field not listed here is rejected, so a price, a date or a stray note
  * cannot ride in unseen.
  */
-import { AGENDA_TIERS, ALIGNMENTS, CHECK_NAMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
+import { AGENDA_TIERS, ALIGNMENTS, CHECK_NAMES, CLOCK_KINDS, DEFEAT_OUTCOMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
 
 const text = (extra = {}) => ({ type: 'text', required: true, ...extra });
 const integer = (extra = {}) => ({ type: 'integer', required: true, ...extra });
@@ -42,7 +42,23 @@ export const EXIT_KINDS = {
   quest_state: { ref: 'questId', states: ['resolved', 'failed'] },
   place_reached: { ref: 'placeId', states: null },
   person_state: { ref: 'personId', states: ['dead', 'fled'] },
+  item_held: { ref: 'item', states: null },
+  flag_set: { ref: 'flag', states: null },
 };
+
+/**
+ * What settles a quest, checked by the engine; every entry must hold.
+ * at_place counts only while the party is there, so it can mean "go back".
+ */
+export const RESOLUTION_KINDS = {
+  place_cleared: 'placeId',
+  at_place: 'placeId',
+  item_held: 'item',
+  person_dead: 'personId',
+  objective_achieved: 'objectiveId',
+};
+export const OBJECTIVE_KINDS = ['item', 'person', 'alarm'];
+const DEFEATS = list(text({ values: DEFEAT_OUTCOMES }), { required: false, minItems: 1 });
 
 export const SLOT_FORMATS = {
   quest: {
@@ -64,7 +80,28 @@ export const SLOT_FORMATS = {
     reward: object({
       tier: text({ values: LOOT_TIERS }),
       items: list(text(), { required: false }),
+      goldEach: integer({ required: false, min: 0 }),
     }),
+    resolution: list(object({
+      kind: text({ values: Object.keys(RESOLUTION_KINDS) }),
+      placeId: text({ required: false }),
+      personId: text({ required: false }),
+      item: text({ required: false }),
+      objectiveId: text({ required: false }),
+    }), { minItems: 1 }),
+    // Won or lost on their own, whatever the fight's result.
+    objectives: list(object({
+      id: text(),
+      kind: text({ values: OBJECTIVE_KINDS }),
+      placeId: text(),
+      description: text(),
+      item: text({ required: false }),
+      personId: text({ required: false }),
+      deadlineRounds: integer({ required: false, min: 1 }),
+      onLostBecomes: text({ required: false }),
+      required: { type: 'boolean', required: false },
+    }), { required: false }),
+    defeatOutcomes: DEFEATS,
     levelBand: object({ min: integer(), max: integer() }),
     checks: CHECKS,
   },
@@ -86,7 +123,10 @@ export const SLOT_FORMATS = {
     nameId: text(),
     type: text({ values: PLACE_TYPES }),
     description: text(),
-    dangers: list(object({ monster: text(), count: integer({ min: 1 }) })),
+    dangers: list(object({ monster: text(), count: integer({ min: 1 }), wave: integer({ required: false, min: 1 }) })),
+    // Once this many have died here, the rest flee.
+    fleeAfterKills: integer({ required: false, min: 1 }),
+    defeatOutcomes: DEFEATS,
     features: list(text()),
     checks: CHECKS,
   },
@@ -102,7 +142,14 @@ export const SLOT_FORMATS = {
       questId: text({ required: false }),
       placeId: text({ required: false }),
       personId: text({ required: false }),
+      item: text({ required: false }),
+      flag: text({ required: false }),
       state: text({ required: false }),
+    }),
+    clock: object({
+      situation: text(),
+      steps: list(object({ kind: text({ values: CLOCK_KINDS }), consequence: text() }), { minItems: 1 }),
+      consequenceExit: text(),
     }),
   },
 };

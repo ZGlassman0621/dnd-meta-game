@@ -148,6 +148,17 @@ registerMarkerHandler('ENEMY_SURRENDER', async (parsed, context) => {
 
 registerMarkerHandler('COMBAT_ESCAPE', async (parsed, context) => {
   if (!context?.sessionId) return null;
+  // Campaign play slice: right after a failed run it is refused, and in a
+  // row-built campaign the escape is rolled for rather than declared.
+  if (context.characterId) {
+    const { gateCombatEscape } = await import('./defeatOutcomeService.js');
+    const gate = await gateCombatEscape(context.sessionId, context.characterId);
+    if (gate?.reason) return { type: 'combat_escape', success: false, reason: gate.reason };
+    if (gate?.ending) {
+      const r = await escapeFight(context.sessionId, parsed?.How || null);
+      return { type: 'combat_escape', ...r, ending: gate.ending };
+    }
+  }
   const r = await escapeFight(context.sessionId, parsed?.How || null);
   return { type: 'combat_escape', ...r };
 });

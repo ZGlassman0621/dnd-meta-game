@@ -225,7 +225,20 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     // row keeps the DM's name for the enemy: markers target enemies
     // by that name, and the block's book name may differ (the DM's
     // "Goblin" is the book's "Goblin Warrior").
-    const parsedStats = parseEnemyStats(parsed.Enemies || '');
+    // Campaign play slice: in a chapter place, the place's own dangers decide
+    // the fight — the waiting wave, whatever count was written.
+    const { planPlaceFight, onFightStarted } = await import('./defeatOutcomeService.js');
+    let placePlan = null;
+    if (context?.sessionId && !context.engineStart) {
+      const seqNow = await getCurrentEncounterSeq(context.sessionId);
+      const inFight = !!(seqNow && (await getTurnState(context.sessionId, seqNow).catch(() => null))?.turnOrder?.length);
+      placePlan = await planPlaceFight(context.characterId, parsed.Enemies, { running: inFight }).catch(() => null);
+      if (placePlan && !placePlan.enemies) {
+        return { type: 'combat_start', joined: [], encounterSeq: seqNow, combatStart: null,
+          systemNote: '[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Those creatures belong to this place and come when the engine says so. No one joined; the fight goes on.' };
+      }
+    }
+    const parsedStats = parseEnemyStats((placePlan ? placePlan.enemies : parsed.Enemies) || '');
     // F3 (combat-loop fix): same-name enemies get distinct names — "Thug 1",
     // "Thug 2" — because every marker finds an enemy by name. The bestiary
     // lookup below still uses the base name.
@@ -287,7 +300,10 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       const runningSeq = await getCurrentEncounterSeq(context.sessionId);
       const running = runningSeq ? await getTurnState(context.sessionId, runningSeq).catch(() => null) : null;
       if (running?.turnOrder?.length) {
-        return await joinRunningFight(context.sessionId, runningSeq, running, parsedStats, enemyStats, enemyDigests);
+        const joined = await joinRunningFight(context.sessionId, runningSeq, running, parsedStats, enemyStats, enemyDigests);
+        const more = await onFightStarted({ sessionId: context.sessionId, encounterSeq: runningSeq, characterId: context.characterId, fresh: false });
+        if (more.note) joined.systemNote += `\n${more.note}`;
+        return joined;
       }
     }
     const encounterSeq = context?.sessionId ? await getNextEncounterSeq(context.sessionId) : 1;
@@ -296,6 +312,16 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     let createdEnemies = [];
     if (context?.sessionId && enemyStats.length > 0) {
       createdEnemies = await createEncounterEnemies(context.sessionId, encounterSeq, enemyStats);
+    }
+    // Campaign play slice: what each enemy group wants is rolled now, and the
+    // fight is linked to its place.
+    let wantsNote = '';
+    if (createdEnemies.length) {
+      try {
+        const started = await onFightStarted({ sessionId: context.sessionId, encounterSeq, characterId: context.characterId, plan: placePlan, fresh: !context.engineStart });
+        if (started.note) wantsNote = `\n${started.note}`;
+        if (placePlan) wantsNote += `\nThe engine set this fight: ${createdEnemies.map((e) => e.name).join(', ')}.`;
+      } catch (e) { console.error('[combatMarkerService] fight record failed:', e.message); }
     }
     for (let ei = 0; ei < enemyStats.length; ei++) {
       const enemy = enemyStats[ei];
@@ -334,7 +360,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     const digestText = enemyDigests.length
       ? `\nEnemy intel (system facts from the bestiary — narrate these traits, actions and spells faithfully; do not invent others):\n${enemyDigests.map(d => `- ${d}`).join('\n')}`
       : '';
-    const systemNote = `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Initiative rolled for the NPCs: ${orderStr}. The engine is now asking ${pendingPlayer.name} to roll a d20${pendingPlayer.extraDie ? ` and a ${pendingPlayer.extraDie} (Tactician)` : ''} for initiative (it adds ${pendingPlayer.modifier >= 0 ? '+' : ''}${pendingPlayer.modifier} after)${pendingPlayer.canSwap ? `; ${pendingPlayer.swapSources.join('/')} lets them swap initiative with a willing ally once` : ''}; nobody acts until that number is in. From then on the ENGINE runs every turn: on each NPC's turn it asks you what that NPC does. Never emit [TURN_ADVANCE].${digestText}`;
+    const systemNote = `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Initiative rolled for the NPCs: ${orderStr}. The engine is now asking ${pendingPlayer.name} to roll a d20${pendingPlayer.extraDie ? ` and a ${pendingPlayer.extraDie} (Tactician)` : ''} for initiative (it adds ${pendingPlayer.modifier >= 0 ? '+' : ''}${pendingPlayer.modifier} after)${pendingPlayer.canSwap ? `; ${pendingPlayer.swapSources.join('/')} lets them swap initiative with a willing ally once` : ''}; nobody acts until that number is in. From then on the ENGINE runs every turn: on each NPC's turn it asks you what that NPC does. Never emit [TURN_ADVANCE].${digestText}${wantsNote}`;
 
     // Combat Pipeline #2: Store turn order server-side
     if (context?.sessionId) {

@@ -4,7 +4,7 @@ D&D Meta Game: a solo D&D 2024 campaign game with an AI Dungeon Master.
 
 **This file is a present-tense snapshot, not a history.** What each job changed belongs in its report under `docs/pm/reports/`. Update this file when architecture changes, not when a bug is fixed.
 
-> **Status: building the MVP under a PM workflow.** The product is a solo D&D 2024 "forever game": one human player character, with the DM, NPCs, companions and enemies all played by AI, in a persistent Forgotten Realms world. The MVP is a self-contained one-shot test campaign, **Embervale** (nothing in the code defines it yet, as of 2026-11-13). It covers core play: create, play, leave, return, loot, XP, level, quests, companions, roleplay, combat, story, memory. Prologue (Prelude), full downtime, fortress/domain, Mythic and legacy are **post-MVP** (Zach, 2026-11-11), even where code for them exists. The posture is still **progression on, simulation off**, and several subsystems are switched off; see **Feature flags** below before assuming one is live.
+> **Status: building the MVP under a PM workflow.** The product is a solo D&D 2024 "forever game": one human player character, with the DM, NPCs, companions and enemies all played by AI, in a persistent Forgotten Realms world. The MVP starting point is the brewery chapter, *A Most Potent Brew* (Zach, 2026-11-29; `server/data/campaignOutlines/brewery.js`). It covers core play: create, play, leave, return, loot, XP, level, quests, companions, roleplay, combat, story, memory. Prologue (Prelude), full downtime, fortress/domain, Mythic and legacy are **post-MVP** (Zach, 2026-11-11), even where code for them exists. The posture is still **progression on, simulation off**, and several subsystems are switched off; see **Feature flags** below before assuming one is live.
 >
 > **How work arrives:** read `docs/pm/HANDOFF.md` before every job. Muse (the PM) writes each brief at `docs/pm/<job-slug>/BRIEF.md`; Claude Code builds on the PC copy of the repo (`E:\DnD Meta Game\dnd-meta-game`, branch `phase-4-hybrid-combat`) and writes the report at `docs/pm/reports/<job-slug>-REPORT.md`. Zach gates with `npm test` on the PC. Old plans, audits and the v1-era `CHANGELOG.md` / `DECISION_LOG.md` are in `archive/`, which is history, not guidance.
 
@@ -202,6 +202,21 @@ Unbounded prompt growth is the failure mode that would eventually end a long cam
 - `CHRONICLE_VERBATIM_TAIL` is deliberately the same value as `SESSION_SUMMARY_PROMPT_LIMIT`. The verbatim window and the prompt window are the same window; letting them drift drops or duplicates sessions.
 - `calculateChronicleBudget` is capped by `MAX_CHRONICLE_BUDGET`.
 - `checkPromptSize` in `aiCallLogger.js` warns at 60k / errors at 100k estimated tokens. It **never throws** — instrumentation must not break gameplay. It sits there because every AI call funnels through the logger with the full prompt in hand.
+
+### Row-built campaigns (campaign play slice, 2026-11-29)
+
+`campaigns.build_kind` says how a campaign was made: `NULL` (older), `plan` (model-written plan text) or `rows`. `build_state` is `building` / `ready` / `failed`; only `ready` or `NULL` opens Play (`playGate`, used by `server/utils/campaignGate.js`).
+
+- **Build** (`campaignBuildService.js`): outline → skeleton → templates → outline facts → validators → exits compiled to predicates → every row in **one** transaction, or none. No model call yet.
+- **Play** (`campaignChapterService.js`): the DM prompt carries the current chapter only, between `CHAPTER_OPEN` and `CHAPTER_CLOSE`, refreshed every turn. The plan text is never read for a row-built campaign, and an older campaign never gets the block.
+- **State changes by engine events only**: the player's accept / decline / advance buttons, `[PLACE_ENTERED]`, a fight ending, time passing. `questService` refuses to change a chapter quest.
+- **Situation clock**: a step per player long rest, per day that otherwise passes (`scheduleService.advanceDays`; reason `rest_long` is skipped so a rest over midnight counts once) and per finished journey.
+- **Secrets** live in `campaign_secrets` and nothing reads that table. Do not read it from a prompt builder or a player-facing route until the reveal job.
+- **Year**: `campaigns.year` seeds the campaign's `world_clock` at build; sessions start from that clock.
+
+### Defeat outcomes — `server/services/defeatOutcomeService.js`, `lastChanceService.js`
+
+Every fight, in any campaign, has a `fight_records` row: what each enemy group **wants** (rolled at COMBAT_START) and how the fight ended. The want decides knockout, capture, robbery, being spared or driven off; a chapter place's `defeat_outcomes_json` limits which are open there. The player's choices (run, hide, call for help, surrender, ambush, escape captivity, ransom) arrive as `combatIntent` in the message body; run and hide ask for the player's own d20 through `pendingRoll` + `pendingIntent`. `checkRunningFight` runs after the player's action and after the NPC turns; `finishFight` records the ending once. `rollLastChance` (5%, one roll per fight) is called only where a third failed death save would write `is_dead`.
 
 ### Campaign acts
 

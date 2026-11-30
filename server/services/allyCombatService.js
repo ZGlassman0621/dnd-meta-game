@@ -27,7 +27,7 @@ import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 
-export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast']);
+export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast', 'helper']);
 
 async function activeAllies(sessionId) {
   const { listActiveFriendlyActors } = await import('./entityService.js');

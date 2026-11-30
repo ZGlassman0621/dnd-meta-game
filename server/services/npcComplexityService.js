@@ -144,6 +144,10 @@ export async function ensureAgendaContent(npcId, llmCall) {
     [npcId]
   );
   if (!npc || !npc.complexity_tier || npc.complexity_tier === 'surface') return null;
+  // A campaign-built person's secret is in quarantine (campaign_secrets) until
+  // there is an engine reveal; none is invented for them here, so nothing of
+  // the kind can reach a prompt.
+  if (await dbGet('SELECT 1 AS ok FROM chapter_people WHERE npc_id = ? LIMIT 1', [npcId])) return null;
   if (npc.hidden_agenda) {
     try { return JSON.parse(npc.hidden_agenda); } catch { /* fall through and regenerate */ }
   }

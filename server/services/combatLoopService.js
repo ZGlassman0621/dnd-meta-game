@@ -121,6 +121,11 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
     }
   }
   await initializeTurnOrder(sessionId, p.encounterSeq, order);
+  // A sprung ambush: the player starts this fight unseen (first attack at advantage).
+  try {
+    const { applyAmbushReady } = await import('./defeatOutcomeService.js');
+    await applyAmbushReady(sessionId, p.encounterSeq, p.key);
+  } catch { /* best-effort; the fight stands either way */ }
   const fresh = await getTurnState(sessionId, p.encounterSeq);
   const dex = p.dexModifier ?? (p.modifier || 0);
   const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
@@ -369,14 +374,15 @@ export function enemyAttackResultText(r, playerName = null) {
   const dice = Array.isArray(r.attackRolls) && r.attackRolls.length > 1 ? `d20 ${r.attackRolls.join('/')} (${r.attackMode}, took ${r.attackRoll})` : `d20 ${r.attackRoll}`;
   const bonus = Number(r.attackBonus || 0) + Number(r.penalty || 0);
   const hpAfter = r.hpResult && r.hpResult.currentHp != null ? ` ${target} is at ${r.hpResult.currentHp}${r.hpResult.maxHp ? `/${r.hpResult.maxHp}` : ''} HP.` : '';
+  const ko = r.hpResult?.knockedOut ? ` You are knocked out, not killed: ${r.hpResult.reason}.` : '';
   const hitText = r.hit
     ? `${r.isCrit ? 'CRITICAL HIT' : 'HIT'} for ${r.damage} damage.${hpAfter}`
     : `MISS${r.isFumble ? ' (natural 1)' : ''}.`;
   const math = `${r.enemyName} → ${target}: ${dice} ${signed(bonus)} = ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? (r.isCrit ? 'CRIT' : 'HIT') : 'MISS'}` +
     (r.hit ? `; damage ${r.damageDice || ''}${Array.isArray(r.damageRolls) && r.damageRolls.length ? ` [${r.damageRolls.join(', ')}]` : ''} = ${r.damage}` : '');
   return {
-    line: `⚙ ${r.enemyName} attacks ${target}: ${hitText}`,
-    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}`,
+    line: `⚙ ${r.enemyName} attacks ${target}: ${hitText}${ko}`,
+    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${ko ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}`,
     math,
   };
 }

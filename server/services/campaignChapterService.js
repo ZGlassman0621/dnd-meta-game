@@ -1,0 +1,521 @@
+/**
+ * The current chapter in play (docs/pm/campaign-play-slice, 2026-11-29).
+ *
+ * Everything here is read from rows and changed by engine events: the player's
+ * explicit accept / decline / advance, a place entered, a fight ending, time
+ * passing. Nothing is read out of prose.
+ *
+ *   Quest     offered → accepted → resolved | failed;  offered → refused
+ *   Approach  a refused one stays on record and a fresh one is added, at most
+ *             MAX_FRESH_APPROACHES per quest (Muse 2026-11-29, vetoable)
+ *   Clock     one step per long rest, per day that otherwise passes, and per
+ *             finished journey; the last step ends the chapter by consequence
+ *   Chapter   current → advance_available → advanced. The player advances it.
+ *             A consequence ending also advances at session end. It never
+ *             advances twice, and never because something was refused.
+ *
+ * Secrets (campaign_secrets) are never read here.
+ */
+import { dbAll, dbGet, dbRun } from '../database.js';
+import { safeParse } from '../utils/safeParse.js';
+import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { templateApproach } from './campaignBuilder/templates.js';
+import { monsterByKey } from './campaignBuilder/catalogs.js';
+import { getClock } from './scheduleService.js';
+
+export const MAX_FRESH_APPROACHES = 2;
+
+const refuse = (reason) => ({ success: false, reason });
+
+// ── Reading ────────────────────────────────────────────────────────────────
+
+/** The chapter in play (current or waiting to advance), or null. */
+export async function currentChapter(campaignId) {
+  if (!campaignId) return null;
+  return dbGet("SELECT * FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') ORDER BY number LIMIT 1", [campaignId]);
+}
+
+export async function campaignBuild(campaignId) {
+  if (!campaignId) return null;
+  return dbGet('SELECT id, build_kind, build_state, build_error, year, region FROM campaigns WHERE id = ?', [campaignId]);
+}
+
+export async function isRowBuilt(campaignId) {
+  return (await campaignBuild(campaignId))?.build_kind === 'rows';
+}
+
+/**
+ * May Play open on this campaign? A campaign from before this job (no build
+ * state) always could and still can. Anything built since needs a finished
+ * build, and a row-built one needs a chapter to play.
+ */
+export async function playGate(campaignId) {
+  const b = await campaignBuild(campaignId);
+  if (!b || b.build_state == null) return { open: true };
+  if (b.build_state === 'failed') return { open: false, code: 'CAMPAIGN_BUILD_FAILED', message: 'This campaign could not be built, so it cannot be played. Build it again from the Campaigns page.' };
+  if (b.build_state !== 'ready') return { open: false, code: 'CAMPAIGN_BUILDING', message: 'This campaign is still being built.' };
+  if (b.build_kind === 'rows' && !(await dbGet('SELECT 1 AS ok FROM campaign_chapters WHERE campaign_id = ? LIMIT 1', [campaignId]))) {
+    return { open: false, code: 'CAMPAIGN_BUILD_FAILED', message: 'This campaign has no chapter to play. Build it again from the Campaigns page.' };
+  }
+  return { open: true };
+}
+
+const placesOf = (chapterId) => dbAll('SELECT * FROM chapter_places WHERE chapter_id = ? ORDER BY id', [chapterId]);
+const peopleOf = (chapterId) => dbAll(
+  `SELECT p.*, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id WHERE p.chapter_id = ? ORDER BY p.id`, [chapterId]);
+const questsOf = (chapterId) => dbAll('SELECT * FROM chapter_quests WHERE chapter_id = ? ORDER BY id', [chapterId]);
+const approachesOf = (questRowId) => dbAll('SELECT * FROM quest_approaches WHERE chapter_quest_id = ? ORDER BY id', [questRowId]);
+
+const personState = (p) => (p.life === 'deceased' ? 'dead' : p.fled ? 'fled' : 'alive');
+
+export async function peopleInChapter(chapterId) {
+  return (await peopleOf(chapterId)).map((p) => ({ ...p, state: personState(p) }));
+}
+
+export async function placeById(id) {
+  return id ? dbGet('SELECT * FROM chapter_places WHERE id = ?', [id]) : null;
+}
+
+export const placeDangers = (place) => safeParse(place?.dangers_json, []);
+
+/** The next wave of dangers still waiting at a place, or null. */
+export function nextWave(place) {
+  if (!place || place.cleared) return null;
+  const waves = [...new Set(placeDangers(place).map((d) => d.wave))].sort((a, b) => a - b);
+  const number = waves[place.waves_done];
+  if (number === undefined) return null;
+  return { number, left: waves.length - place.waves_done, dangers: placeDangers(place).filter((d) => d.wave === number) };
+}
+
+/** What a place calls one of its monsters. */
+export function dangerName(place, key) {
+  return safeParse(place?.aliases_json, {})[key] || monsterByKey(key)?.name || key;
+}
+
+async function setFlag(campaignId, flag) {
+  await dbRun('INSERT OR IGNORE INTO campaign_flags (campaign_id, flag) VALUES (?, ?)', [campaignId, flag]);
+}
+const hasFlag = async (campaignId, flag) => !!(await dbGet('SELECT 1 AS ok FROM campaign_flags WHERE campaign_id = ? AND flag = ?', [campaignId, flag]));
+
+async function holdsItem(characterId, item) {
+  const row = await dbGet('SELECT inventory FROM characters WHERE id = ?', [characterId]);
+  const list = safeParse(row?.inventory, []);
+  const want = String(item).toLowerCase();
+  return Array.isArray(list) && list.some((i) => String(i?.name ?? i).toLowerCase() === want && (i?.quantity ?? 1) > 0);
+}
+
+// ── Quests: the player's own decisions ─────────────────────────────────────
+
+/** The quest row, only if it belongs to the chapter in play. */
+async function questInPlay(campaignId, questRowId) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) return {};
+  const quest = await dbGet('SELECT * FROM chapter_quests WHERE id = ? AND chapter_id = ?', [questRowId, chapter.id]);
+  return { chapter, quest };
+}
+
+/** Move a quest between states, once: the WHERE makes a second try a no-op. */
+async function setQuestState(quest, to, from) {
+  const marks = from.map(() => '?').join(', ');
+  const r = await dbRun(`UPDATE chapter_quests SET state = ? WHERE id = ? AND state IN (${marks})`, [to, quest.id, ...from]);
+  if (!Number(r.changes)) return false;
+  const status = { offered: 'offered', accepted: 'active', refused: 'refused', resolved: 'completed', failed: 'failed' }[to];
+  await dbRun('UPDATE quests SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [status, quest.quest_id]);
+  return true;
+}
+
+/** The player takes the job. A refused one may still be taken up while its chapter is in play. */
+export async function acceptQuest(campaignId, questRowId) {
+  const { chapter, quest } = await questInPlay(campaignId, questRowId);
+  if (!quest) return refuse('that quest is not in this chapter');
+  if (chapter.status !== 'current') return refuse('this chapter has ended');
+  if (!(await setQuestState(quest, 'accepted', ['offered', 'refused']))) return refuse(`that quest is already ${quest.state}`);
+  await evaluateChapter(campaignId);
+  return { success: true, quest: quest.title, state: 'accepted' };
+}
+
+/** The player turns the open approach down. It stays on record; a fresh one is added up to the cap. */
+export async function declineQuest(campaignId, questRowId) {
+  const { chapter, quest } = await questInPlay(campaignId, questRowId);
+  if (!quest) return refuse('that quest is not in this chapter');
+  if (chapter.status !== 'current') return refuse('this chapter has ended');
+  if (!quest.refusable) return refuse('that quest cannot be refused');
+  if (quest.state !== 'offered') return refuse(`that quest is already ${quest.state}`);
+  const approaches = await approachesOf(quest.id);
+  const open = approaches.find((a) => a.status === 'open');
+  if (!open) return refuse('there is no open approach to refuse');
+  const r = await dbRun("UPDATE quest_approaches SET status = 'refused' WHERE id = ? AND status = 'open'", [open.id]);
+  if (!Number(r.changes)) return refuse('that approach was already refused');
+  const fresh = approaches.filter((a) => a.fresh).length;
+  if (fresh < MAX_FRESH_APPROACHES) {
+    const giver = await dbGet('SELECT name FROM chapter_people WHERE id = ?', [quest.giver_person_id]);
+    const next = templateApproach(quest.slot_id, approaches.length + 1, giver?.name || 'Someone');
+    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh) VALUES (?, ?, ?, 'open', 1)", [quest.id, next.id, next.description]);
+    return { success: true, quest: quest.title, state: 'offered', freshApproach: next.description };
+  }
+  await setQuestState(quest, 'refused', ['offered']);
+  return { success: true, quest: quest.title, state: 'refused', freshApproach: null, consequence: quest.refusal_branch };
+}
+
+// ── Predicates ─────────────────────────────────────────────────────────────
+
+async function exitHolds(exit, chapter) {
+  switch (exit.kind) {
+    case 'quest_state':
+      return (await dbGet('SELECT state FROM chapter_quests WHERE id = ?', [exit.ref]))?.state === exit.state;
+    case 'place_reached':
+      return !!(await placeById(exit.ref))?.entered;
+    case 'person_state': {
+      const p = (await peopleInChapter(chapter.id)).find((x) => x.id === exit.ref);
+      return p?.state === exit.state;
+    }
+    case 'item_held':
+      return holdsItem(chapter.character_id, exit.ref);
+    case 'flag_set':
+      return hasFlag(chapter.campaign_id, exit.ref);
+    default:
+      return false;
+  }
+}
+
+async function stepHolds(step, quest, chapter) {
+  switch (step.kind) {
+    case 'place_cleared':
+      return !!(await placeById(step.place))?.cleared;
+    case 'at_place':
+      return Number(chapter.current_place_id) === Number(step.place);
+    case 'item_held':
+      return holdsItem(chapter.character_id, step.item);
+    case 'person_dead':
+      return (await peopleInChapter(chapter.id)).find((x) => x.id === step.person)?.state === 'dead';
+    case 'objective_achieved':
+      return safeParse(quest.objectives_json, []).some((o) => o.id === step.objective && o.state === 'achieved');
+    default:
+      return false;
+  }
+}
+
+/** Pay a resolved quest: gold for each party member, and its items. Never XP (session end scores that). */
+async function payQuest(quest, chapter) {
+  const party = await dbGet("SELECT COUNT(*) AS n FROM companions WHERE recruited_by_character_id = ? AND status = 'active'", [chapter.character_id]);
+  const gold = Number(quest.reward_gold_each || 0) * (1 + Number(party?.n || 0));
+  if (gold > 0) await dbRun('UPDATE characters SET gold_gp = COALESCE(gold_gp, 0) + ? WHERE id = ?', [gold, chapter.character_id]);
+  const items = safeParse(quest.reward_items_json, []);
+  if (items.length) {
+    const inv = safeParse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [chapter.character_id]))?.inventory, []);
+    for (const name of items) {
+      const has = inv.find((i) => String(i?.name).toLowerCase() === String(name).toLowerCase());
+      if (has) has.quantity = (has.quantity || 1) + 1;
+      else inv.push({ name, quantity: 1 });
+    }
+    await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify(inv), chapter.character_id]);
+  }
+  return { gold, items };
+}
+
+/**
+ * Judge every accepted quest and the chapter's exit against the engine's own
+ * state. Safe to call at any time. Returns what changed, as plain lines.
+ */
+export async function evaluateChapter(campaignId) {
+  const chapter = await currentChapter(campaignId);
+  const lines = [];
+  if (!chapter || chapter.status !== 'current') return { lines };
+  for (const quest of await questsOf(chapter.id)) {
+    if (quest.state !== 'accepted') continue;
+    const giver = (await peopleInChapter(chapter.id)).find((p) => p.id === quest.giver_person_id);
+    const lost = safeParse(quest.objectives_json, []).find((o) => o.required && o.state === 'lost');
+    if (giver?.state === 'dead' || lost) {
+      if (await setQuestState(quest, 'failed', ['accepted'])) lines.push(`Quest failed: ${quest.title}.`);
+      continue;
+    }
+    let all = true;
+    for (const step of safeParse(quest.resolution_json, [])) if (!(await stepHolds(step, quest, chapter))) { all = false; break; }
+    if (all && await setQuestState(quest, 'resolved', ['accepted'])) {
+      const paid = await payQuest(quest, chapter);
+      const pay = [paid.gold ? `${paid.gold} gp` : '', ...paid.items].filter(Boolean).join(', ');
+      lines.push(`Quest resolved: ${quest.title}.${pay ? ` You are paid ${pay}.` : ''}`);
+    }
+  }
+  const exit = safeParse(chapter.exit_json, {});
+  if (await exitHolds(exit, chapter)) {
+    const r = await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'condition' WHERE id = ? AND status = 'current'", [chapter.id]);
+    if (Number(r.changes)) lines.push(`Chapter ${chapter.number} can end here. Advance when you are ready.`);
+  }
+  return { lines };
+}
+
+// ── Chapter advance ────────────────────────────────────────────────────────
+
+/**
+ * End the chapter. Only from 'advance_available', and only once. Work left
+ * unfinished is closed: accepted quests fail, offers lapse.
+ * by: 'player' | 'session_end' (session end moves only a consequence ending).
+ */
+export async function advanceChapter(campaignId, { by = 'player' } = {}) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) return refuse('there is no chapter to advance');
+  if (chapter.status !== 'advance_available') return refuse('this chapter has not reached its end');
+  if (by === 'session_end' && chapter.exit_reason !== 'consequence') return refuse('the player advances this chapter');
+  const r = await dbRun("UPDATE campaign_chapters SET status = 'advanced', advanced_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'advance_available'", [chapter.id]);
+  if (!Number(r.changes)) return refuse('this chapter has already advanced');
+  for (const quest of await questsOf(chapter.id)) {
+    if (quest.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
+    else if (quest.state === 'offered') await setQuestState(quest, 'refused', ['offered']);
+  }
+  const next = await dbGet("SELECT * FROM campaign_chapters WHERE campaign_id = ? AND status = 'upcoming' ORDER BY number LIMIT 1", [campaignId]);
+  if (!next) return { success: true, ended: chapter.number, next: null };
+  await dbRun("UPDATE campaign_chapters SET status = 'current' WHERE id = ?", [next.id]);
+  await movePartyTo(next, await placeById(next.current_place_id));
+  await evaluateChapter(campaignId);
+  return { success: true, ended: chapter.number, next: next.number };
+}
+
+// ── Situation clock ────────────────────────────────────────────────────────
+
+/** Tick the situation clock. Each step's consequence waits to be told; the last one ends the chapter. */
+export async function tickSituationClock(campaignId, { steps = 1 } = {}) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter || chapter.status !== 'current' || !(steps > 0)) return { ticked: 0, consequences: [] };
+  const all = safeParse(chapter.clock_steps_json, []);
+  const to = Math.min(all.length, chapter.clock_done + Math.trunc(steps));
+  if (to === chapter.clock_done) return { ticked: 0, consequences: [] };
+  const r = await dbRun('UPDATE campaign_chapters SET clock_done = ? WHERE id = ? AND clock_done = ?', [to, chapter.id, chapter.clock_done]);
+  if (!Number(r.changes)) return { ticked: 0, consequences: [] };
+  const consequences = all.slice(chapter.clock_done, to).map((s) => s.consequence);
+  const exhausted = to === all.length;
+  if (exhausted) {
+    await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'consequence' WHERE id = ? AND status = 'current'", [chapter.id]);
+    for (const quest of await questsOf(chapter.id)) if (quest.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
+  }
+  return { ticked: to - chapter.clock_done, consequences, exhausted, consequenceExit: exhausted ? chapter.consequence_exit : null };
+}
+
+/** Time has passed in this campaign: the clock moves, and those who fled may come back. */
+export async function onTimePassed(campaignId, steps) {
+  const tick = await tickSituationClock(campaignId, { steps });
+  if (tick.ticked) {
+    const chapter = await currentChapter(campaignId);
+    if (chapter) {
+      const { rollRegroup } = await import('./defeatOutcomeService.js');
+      await rollRegroup(chapter.character_id);
+    }
+  }
+  return tick;
+}
+
+/** What the clock has done since the player was last told, once. */
+export async function takeClockNews(campaignId) {
+  if (!campaignId) return [];
+  const chapter = await currentChapter(campaignId);
+  if (!chapter || chapter.clock_told >= chapter.clock_done) return [];
+  const steps = safeParse(chapter.clock_steps_json, []);
+  const news = steps.slice(chapter.clock_told, chapter.clock_done).map((s) => s.consequence);
+  if (chapter.clock_done >= steps.length) news.push(chapter.consequence_exit);
+  await dbRun('UPDATE campaign_chapters SET clock_told = ? WHERE id = ?', [chapter.clock_done, chapter.id]);
+  return news;
+}
+
+// ── Places ─────────────────────────────────────────────────────────────────
+
+/** The party is now at a place of this chapter. */
+export async function enterPlace(campaignId, name) {
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) return refuse('no chapter is in play');
+  const pc = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [chapter.character_id]);
+  if (pc?.captive_json) return refuse('the player character is a captive');
+  const clean = (s) => String(s || '').trim().toLowerCase().replace(/^the\s+/, '');
+  const places = await placesOf(chapter.id);
+  const place = places.find((p) => clean(p.name) === clean(name));
+  if (!place) return refuse(`"${name}" is not a place in this chapter (places: ${places.map((p) => p.name).join(', ')})`);
+  await movePartyTo(chapter, place);
+  const news = await evaluateChapter(campaignId);
+  return { success: true, place: place.name, lines: news.lines };
+}
+
+export async function movePartyTo(chapter, place) {
+  await dbRun('UPDATE campaign_chapters SET current_place_id = ? WHERE id = ?', [place.id, chapter.id]);
+  await dbRun('UPDATE chapter_places SET entered = 1 WHERE id = ?', [place.id]);
+  await dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [place.name, chapter.character_id]);
+  await dbRun("UPDATE locations SET discovery_status = 'visited', times_visited = COALESCE(times_visited, 0) + 1 WHERE id = ?", [place.location_id]);
+}
+
+registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
+  if (!context?.characterId) return null;
+  const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
+  if (!pc?.campaign_id || !(await isRowBuilt(pc.campaign_id))) return null;
+  return { type: 'place_entered', ...(await enterPlace(pc.campaign_id, parsed?.Place)) };
+});
+
+// ── Fights in a place (called by defeatOutcomeService) ─────────────────────
+
+/** The place's dangers took losses: advance waves, clear it, and flag it. */
+export async function recordPlaceFight(place, { kills, waveDone }) {
+  const total = place.kills + kills;
+  const waves = [...new Set(placeDangers(place).map((d) => d.wave))].length;
+  const broken = place.flee_after_kills && total >= place.flee_after_kills;
+  const done = waveDone ? Math.min(waves, place.waves_done + 1) : place.waves_done;
+  const cleared = waves > 0 && (done >= waves || (waveDone && broken)) ? 1 : 0;
+  await dbRun('UPDATE chapter_places SET kills = ?, waves_done = ?, cleared = MAX(cleared, ?) WHERE id = ?', [total, done, cleared, place.id]);
+  if (cleared) await setFlag(place.campaign_id, `cleared:${place.id}`);
+  return { cleared: !!cleared, wavesLeft: cleared ? 0 : waves - done };
+}
+
+/** Settle one objective for good; the flag lets an exit wait on it. */
+export async function settleObjective(chapter, quest, objectiveId, state) {
+  const list = safeParse(quest.objectives_json, []);
+  const objective = list.find((o) => o.id === objectiveId);
+  if (!objective || objective.state !== 'open') return false;
+  objective.state = state;
+  await dbRun('UPDATE chapter_quests SET objectives_json = ? WHERE id = ?', [JSON.stringify(list), quest.id]);
+  await setFlag(chapter.campaign_id, `objective:${objectiveId}:${state}`);
+  return true;
+}
+
+export async function openObjectives(chapterId) {
+  const out = [];
+  for (const quest of await questsOf(chapterId)) {
+    for (const o of safeParse(quest.objectives_json, [])) if (o.state === 'open') out.push({ quest, objective: o });
+  }
+  return out;
+}
+
+/** Defeat outcomes declared for a fight here: the place's, and those of quests at it. */
+export async function declaredDefeats(place) {
+  const own = safeParse(place.defeat_outcomes_json, []);
+  const quests = (await questsOf(place.chapter_id)).filter((q) => Number(q.place_id) === Number(place.id));
+  return new Set([...own, ...quests.flatMap((q) => safeParse(q.defeat_outcomes_json, []))]);
+}
+
+export async function markPersonFled(chapterId, name) {
+  await dbRun('UPDATE chapter_people SET fled = 1 WHERE chapter_id = ? AND LOWER(name) = LOWER(?)', [chapterId, name]);
+}
+
+export async function markPersonDead(chapterId, name) {
+  await dbRun(`UPDATE npcs SET lifecycle_status = 'deceased' WHERE id IN
+    (SELECT npc_id FROM chapter_people WHERE chapter_id = ? AND LOWER(name) = LOWER(?))`, [chapterId, name]);
+}
+
+// ── What the player and the DM see ─────────────────────────────────────────
+
+async function exitText(chapter) {
+  const exit = safeParse(chapter.exit_json, {});
+  switch (exit.kind) {
+    case 'quest_state': return `"${(await dbGet('SELECT title FROM chapter_quests WHERE id = ?', [exit.ref]))?.title}" is ${exit.state}`;
+    case 'place_reached': return `the party reaches ${(await placeById(exit.ref))?.name}`;
+    case 'person_state': return `${(await dbGet('SELECT name FROM chapter_people WHERE id = ?', [exit.ref]))?.name} is ${exit.state}`;
+    case 'item_held': return `the party holds ${exit.ref}`;
+    default: return 'what the chapter waits on has happened';
+  }
+}
+
+/** The player's view of the chapter. Public facts only. */
+export async function chapterView(campaignId) {
+  const build = await campaignBuild(campaignId);
+  if (!build) return null;
+  const base = { campaignId: Number(campaignId), buildKind: build.build_kind, buildState: build.build_state, buildError: build.build_error, year: build.year };
+  const chapter = await currentChapter(campaignId);
+  const total = Number((await dbGet('SELECT COUNT(*) AS n FROM campaign_chapters WHERE campaign_id = ?', [campaignId]))?.n || 0);
+  if (!chapter) return { ...base, totalChapters: total, finished: total > 0, chapter: null };
+  const steps = safeParse(chapter.clock_steps_json, []);
+  const quests = [];
+  for (const q of await questsOf(chapter.id)) {
+    const approaches = await approachesOf(q.id);
+    quests.push({
+      id: q.id, title: q.title, kind: q.kind, state: q.state, summary: q.beginning, refusable: !!q.refusable,
+      approaches: approaches.map((a) => ({ description: a.description, status: a.status })),
+      openApproach: approaches.find((a) => a.status === 'open')?.description || null,
+      objectives: safeParse(q.objectives_json, []).map((o) => ({ description: o.description, state: o.state })),
+    });
+  }
+  return {
+    ...base, totalChapters: total, finished: false,
+    chapter: {
+      number: chapter.number, title: chapter.title, summary: chapter.summary, status: chapter.status, exitReason: chapter.exit_reason,
+      here: (await placeById(chapter.current_place_id))?.name || null,
+      clock: { done: chapter.clock_done, total: steps.length, situation: chapter.situation, consequences: steps.slice(0, chapter.clock_done).map((s) => s.consequence) },
+      ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
+      quests,
+      places: (await placesOf(chapter.id)).filter((p) => p.entered).map((p) => ({ name: p.name, cleared: !!p.cleared })),
+      people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: safeParse(p.public_facts_json, []) })),
+    },
+  };
+}
+
+export const CHAPTER_OPEN = '=== CURRENT CHAPTER (engine record) ===';
+export const CHAPTER_CLOSE = '=== END CURRENT CHAPTER ===';
+
+/** The DM's block for the chapter in play: this chapter only, and nothing secret. */
+export async function chapterPromptBlock(campaignId) {
+  if (!(await isRowBuilt(campaignId))) return '';
+  const build = await campaignBuild(campaignId);
+  const clock = await getClock(campaignId);
+  const year = `The campaign began in ${build.year} DR and the year is now ${clock.year} DR. Never refer to anything later.`;
+  const chapter = await currentChapter(campaignId);
+  if (!chapter) {
+    return `${CHAPTER_OPEN}\n${year}\nEvery chapter of this campaign has ended. Play out the aftermath; start no new main story.\n${CHAPTER_CLOSE}`;
+  }
+  const places = await placesOf(chapter.id);
+  const people = await peopleInChapter(chapter.id);
+  const placeName = (id) => places.find((p) => Number(p.id) === Number(id))?.name || 'somewhere';
+  const lines = [CHAPTER_OPEN, year, `CHAPTER ${chapter.number}: ${chapter.title}. ${chapter.summary} (levels ${chapter.level_min}-${chapter.level_max}, ${build.region})`];
+  lines.push(`The party is at: ${placeName(chapter.current_place_id)}.`);
+
+  lines.push('QUESTS (the player accepts and declines with their own buttons; the engine changes every state. Never treat a quest as taken or refused because of what was said):');
+  for (const q of await questsOf(chapter.id)) {
+    const open = (await approachesOf(q.id)).find((a) => a.status === 'open');
+    lines.push(`- ${q.title} [${q.state}]: ${q.beginning} Then: ${q.middle} At the end: ${q.ending} At ${placeName(q.place_id)}; given by ${people.find((p) => p.id === q.giver_person_id)?.name || 'nobody'}.`
+      + (q.state === 'offered' && open ? ` How it is offered now: ${open.description}` : '')
+      + (q.state === 'refused' && q.refusal_branch ? ` Refused: ${q.refusal_branch}` : ''));
+    for (const o of safeParse(q.objectives_json, [])) {
+      lines.push(`  · Objective [${o.state}], at ${placeName(o.place)}: ${o.description}${o.deadlineRounds ? ` (${o.deadlineRounds} rounds)` : ''}`);
+    }
+  }
+  lines.push('PEOPLE (what is publicly known; invent no secrets for them):');
+  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}`);
+  lines.push('PLACES:');
+  for (const p of places) {
+    const wave = nextWave(p);
+    const danger = p.cleared ? ' [cleared]' : wave
+      ? ` Waiting here: ${wave.dangers.map((d) => `${d.count} ${dangerName(p, d.monster)}`).join(', ')}${wave.left > 1 ? `, with more to follow (${wave.left} waves left)` : ''}. Start that fight with COMBAT_START naming them; the engine sets the numbers.`
+      : '';
+    lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${danger}`);
+  }
+  const steps = safeParse(chapter.clock_steps_json, []);
+  lines.push(`SITUATION CLOCK (${chapter.clock_done} of ${steps.length}): ${chapter.situation}`);
+  for (const s of steps.slice(0, chapter.clock_done)) lines.push(`- Already happened: ${s.consequence}`);
+  lines.push(chapter.status === 'advance_available'
+    ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')
+    : `The chapter ends when ${await exitText(chapter)}, or when the clock runs out.`);
+  lines.push('When the party arrives at one of these places, write [PLACE_ENTERED: Place="exact name"]. Use only these people, places and quests for the story.');
+  lines.push(CHAPTER_CLOSE);
+  return lines.join('\n');
+}
+
+/** Swap the chapter block inside a system prompt for the current one. */
+export async function refreshChapterBlock(systemPrompt, campaignId) {
+  const text = String(systemPrompt || '');
+  const from = text.indexOf(CHAPTER_OPEN);
+  const to = text.indexOf(CHAPTER_CLOSE);
+  if (from < 0 || to < from) return text;
+  return text.slice(0, from) + await chapterPromptBlock(campaignId) + text.slice(to + CHAPTER_CLOSE.length);
+}
+
+/** Where a session opens in a row-built campaign, in the prompt's own shape. */
+export async function startingPlace(campaignId) {
+  const chapter = await currentChapter(campaignId);
+  const place = await placeById(chapter?.current_place_id);
+  if (!place) return null;
+  const build = await campaignBuild(campaignId);
+  return { id: `chapter-place-${place.id}`, name: place.name, description: place.description, region: build.region };
+}
+
+/** Everything this job stores for a campaign goes with it. */
+export async function deleteCampaignRows(campaignId) {
+  await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
+  await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
+  for (const t of ['campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
+    await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
+  }
+  await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);
+}

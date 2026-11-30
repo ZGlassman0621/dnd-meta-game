@@ -3,6 +3,9 @@ import * as campaignService from '../services/campaignService.js';
 import * as campaignPlanService from '../services/campaignPlanService.js';
 import { validateImportPayload, importCampaign, normalizePlan } from '../services/campaignImportService.js';
 import { handleServerError } from '../utils/errorHandler.js';
+import { buildCampaign, BuildError } from '../services/campaignBuildService.js';
+import { acceptQuest, advanceChapter, chapterView, declineQuest } from '../services/campaignChapterService.js';
+import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
 
 const router = express.Router();
 
@@ -25,6 +28,50 @@ router.get('/active', async (req, res) => {
     handleServerError(res, error, 'fetch active campaigns');
   }
 });
+
+// GET /api/campaign/outlines - The built-in campaigns
+router.get('/outlines', (req, res) => {
+  res.json(Object.values(CAMPAIGN_OUTLINES).map(({ key, title, description }) => ({ key, title, description })));
+});
+
+// POST /api/campaign/:id/build - Build a campaign's chapters as rows (all or none)
+router.post('/:id/build', async (req, res) => {
+  try {
+    const { character_id, outline, year, region } = req.body;
+    if (!character_id) return res.status(400).json({ error: 'character_id is required' });
+    if (year !== undefined && year !== null && !Number.isInteger(year)) return res.status(400).json({ error: 'year must be a whole number' });
+    const campaign = await buildCampaign({ campaignId: Number(req.params.id), characterId: character_id, outlineKey: outline, year: year ?? null, region: region || null });
+    res.status(201).json({ success: true, campaign });
+  } catch (error) {
+    if (error instanceof BuildError) return res.status(422).json({ error: error.message, code: error.code });
+    handleServerError(res, error, 'build campaign');
+  }
+});
+
+// GET /api/campaign/:id/chapter - The chapter in play, as the player may see it
+router.get('/:id/chapter', async (req, res) => {
+  try {
+    const view = await chapterView(req.params.id);
+    if (!view) return res.status(404).json({ error: 'Campaign not found' });
+    res.json(view);
+  } catch (error) {
+    handleServerError(res, error, 'fetch chapter');
+  }
+});
+
+/** The player's explicit choices: each answers with the engine's result and the new view. */
+const choice = (what, act) => async (req, res) => {
+  try {
+    const result = await act(req);
+    if (!result.success) return res.status(409).json({ error: result.reason });
+    res.json({ ...result, view: await chapterView(req.params.id) });
+  } catch (error) {
+    handleServerError(res, error, what);
+  }
+};
+router.post('/:id/quest/:questId/accept', choice('accept quest', (req) => acceptQuest(req.params.id, req.params.questId)));
+router.post('/:id/quest/:questId/decline', choice('decline quest', (req) => declineQuest(req.params.id, req.params.questId)));
+router.post('/:id/chapter/advance', choice('advance chapter', (req) => advanceChapter(req.params.id)));
 
 // GET /api/campaign/:id - Get a specific campaign (owner-scoped)
 router.get('/:id', async (req, res) => {

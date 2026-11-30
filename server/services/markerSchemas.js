@@ -114,6 +114,16 @@ export const MARKER_SCHEMAS = {
     }
   },
 
+  // Campaign play slice: the party arrives at a place of the current
+  // chapter. Declared before COMBAT_START (dispatch runs in declaration
+  // order), so a fight in the same reply starts in the place just entered.
+  PLACE_ENTERED: {
+    position: 'inline',
+    fields: {
+      Place: { type: 'string', required: true }
+    }
+  },
+
   COMBAT_START: {
     position: 'last',
     fields: {

@@ -147,12 +147,19 @@ export async function getCampaignQuests(campaignId) {
   return quests.map(parseQuestJson);
 }
 
+/** Does this quest belong to a built campaign's chapter (its state is engine state)? */
+async function isChapterQuest(id) {
+  return !!(await dbGet('SELECT 1 AS ok FROM chapter_quests WHERE quest_id = ?', [id]));
+}
+
 /**
  * Update a quest
  */
 export async function updateQuest(id, data) {
   const quest = await getQuestById(id);
   if (!quest) return null;
+  // A built campaign's quest changes state by engine events only.
+  if (data.status !== undefined && await isChapterQuest(id)) data = { ...data, status: quest.status };
 
   const updates = { ...quest, ...data };
 
@@ -188,6 +195,7 @@ export async function updateQuest(id, data) {
 export async function advanceQuestStage(id) {
   const quest = await getQuestById(id);
   if (!quest) return null;
+  if (await isChapterQuest(id)) return quest;
 
   const newStage = quest.current_stage + 1;
 
@@ -210,6 +218,7 @@ export async function completeQuest(id) {
   // Get quest before completing to access rewards and character_id
   const quest = await getQuestById(id);
   if (!quest) return null;
+  if (await isChapterQuest(id)) return quest;
 
   await dbRun(`
     UPDATE quests SET

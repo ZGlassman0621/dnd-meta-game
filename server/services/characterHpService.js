@@ -104,15 +104,17 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
       const failures = Math.min(3, (before.death_save_failures || 0) + added);
       const wasStable = (before.death_save_successes || 0) >= 3;
       const successes = wasStable ? 0 : (before.death_save_successes || 0);
-      const died = failures >= 3;
+      const saved = failures >= 3 ? await lastChance(characterId) : null;
+      const died = failures >= 3 && !saved;
       await dbRun(
         `UPDATE characters
             SET is_unconscious = 1, death_save_failures = ?, death_save_successes = ?, is_dead = ?,
                 stable_recover_at = NULL
           WHERE id = ?`,
-        [failures, successes, died ? 1 : 0, characterId]
+        [saved ? 0 : failures, saved ? 3 : successes, died ? 1 : 0, characterId]
       );
-      atZeroDamage = { failuresAdded: added, failures, successes, stabilisationCleared: wasStable, died, crit: !!crit };
+      if (saved) await startSavedRecovery(characterId, saved.sessionId);
+      atZeroDamage = { failuresAdded: added, failures: saved ? 0 : failures, successes: saved ? 3 : successes, stabilisationCleared: wasStable && !saved, died, crit: !!crit, saved };
     }
   }
 
@@ -171,8 +173,25 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
       stabilisationCleared: atZeroDamage.stabilisationCleared,
       crit: atZeroDamage.crit,
       died: atZeroDamage.died,
+      ...(atZeroDamage.saved ? { savedFromDeath: atZeroDamage.saved } : {}),
     } : {})
   };
+}
+
+/** The one roll that can stand between the third failure and death. Never throws: a failed lookup is no save. */
+async function lastChance(characterId, sessionId = null) {
+  try {
+    const { rollLastChance } = await import('./lastChanceService.js');
+    return await rollLastChance(characterId, sessionId);
+  } catch (e) {
+    console.error('[characterHpService] last chance failed:', e.message);
+    return null;
+  }
+}
+
+async function startSavedRecovery(characterId, sessionId) {
+  const { startStableRecovery } = await import('./healersKitService.js');
+  await startStableRecovery({ kind: 'player', id: characterId, sessionId });
 }
 
 /**
@@ -324,6 +343,10 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
   successes = Math.min(3, successes);
   failures = Math.min(3, failures);
 
+  // The death point: the low-percentage save (lastChanceService) is asked here
+  // and nowhere else. It leaves the character stable at 0 HP.
+  const saved = failures >= 3 ? await lastChance(characterId, sessionId) : null;
+  if (saved) { failures = 0; successes = 3; }
   const died = failures >= 3;
   const stabilised = !died && successes >= 3;
 
@@ -349,7 +372,8 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
     name: c.name,
     roll: d20,
     penalty,
-    outcome: died ? 'died' : stabilised ? 'stabilised' : outcome,
+    outcome: died ? 'died' : saved ? 'saved' : stabilised ? 'stabilised' : outcome,
+    ...(saved ? { savedFromDeath: saved } : {}),
     successes,
     failures,
     died,

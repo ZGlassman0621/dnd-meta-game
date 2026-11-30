@@ -15,6 +15,7 @@ import { dealXanatharName } from '../xanatharNameService.js';
 import { createRoller } from './seededRoller.js';
 import {
   AGENDA_TIERS, PERSON_ROLES, PLACE_TYPES, SETTLEMENT_TYPES, DANGER_SITE_TYPES,
+  CLOCK_KINDS, CLOCK_MIN_STEPS, CLOCK_STEP_DIE,
   LOOT_TIERS, ENCOUNTER_KINDS, agendaTierForRoll, checkBandForLevel,
   chapterBudgetXp, encounterCapXp, encounterCandidates, lootWeightsForLevel,
   monsterByKey,
@@ -77,7 +78,7 @@ export function splitBands(levelRange, fixedBands = null) {
 
 // ── Outline ────────────────────────────────────────────────────────────────
 
-const CHAPTER_KEYS = ['counts', 'quests', 'people', 'places', 'encounters', 'encounterBudgetXp', 'encounterCapXp', 'lootTiers'];
+const CHAPTER_KEYS = ['counts', 'quests', 'people', 'places', 'encounters', 'encounterBudgetXp', 'encounterCapXp', 'lootTiers', 'clock'];
 
 function checkChapterOutline(outline, n) {
   const where = `outline.chapters[${n}]`;
@@ -119,6 +120,10 @@ function checkChapterOutline(outline, n) {
     requireThat(ENCOUNTER_KINDS.includes(spec.kind), `${where}.encounters[].kind "${spec.kind}" is not a kind`);
     if (spec.kind === 'monster') requireThat(monsterByKey(spec.monster), `${where}.encounters[].monster "${spec.monster}" is not in the bestiary`);
     else requireThat(spec.monster === undefined, `${where}.encounters[].monster only goes with kind monster`);
+  }
+  if (outline.clock !== undefined) {
+    onlyKeys(outline.clock, ['steps'], `${where}.clock`);
+    requireThat(isInt(outline.clock.steps) && outline.clock.steps >= 1, `${where}.clock.steps must be a positive integer`);
   }
   for (const key of ['encounterBudgetXp', 'encounterCapXp']) {
     if (outline[key] !== undefined) requireThat(isInt(outline[key]) && outline[key] >= 0, `${where}.${key} must be a non-negative integer`);
@@ -328,6 +333,15 @@ function placeEncounters({ id, outline, places, budget, where }) {
   return encounters;
 }
 
+/** The situation clock: how many steps, and what each one shows. */
+function rollClock({ outline, roller, at }) {
+  const count = outline.clock?.steps ?? CLOCK_MIN_STEPS - 1 + roller.die(at('clock'), CLOCK_STEP_DIE);
+  return {
+    steps: Array.from({ length: count }, (_, i) => ({ number: i + 1, kind: roller.pick(at(`clock|${i + 1}`), CLOCK_KINDS) })),
+    fixed: outline.clock?.steps !== undefined,
+  };
+}
+
 function rollChapter({ number, band, totalChapters, outline, roller, dealName, year, region, partySize }) {
   const id = `c${number}`;
   const at = (label) => `${id}|${label}`;
@@ -361,6 +375,7 @@ function rollChapter({ number, band, totalChapters, outline, roller, dealName, y
     lootBudget,
     counts: { sideQuests: sideCount, people: peopleCount, places: placeCount },
     quests, people, secrets, places, requiredEncounters, names,
+    clock: rollClock(shared),
   };
 }
 
@@ -374,7 +389,7 @@ function rollChapter({ number, band, totalChapters, outline, roller, dealName, y
  * @param {string|number} input.seed
  * @param {number} [input.partySize=1]  1 + active companions, the rule dungeon generation uses
  * @param {object} [input.outline]  { bands: [[min,max]...], chapters: { 1: { counts, quests,
- *        people, places, encounters, encounterBudgetXp, encounterCapXp, lootTiers } } }
+ *        people, places, encounters, encounterBudgetXp, encounterCapXp, lootTiers, clock } } }
  * @param {string[]} [input.usedNames]  names that already belong to someone
  */
 export function rollCampaignSkeleton({ levelRange, year, region, seed, partySize = 1, outline = {}, usedNames = [] }) {

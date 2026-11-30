@@ -59,6 +59,8 @@ export const FRIENDLY_ACTOR_KINDS = [
   'hound', 'specter', 'faithful_beast', 'surge_creature',
   'echo', 'steel_defender', 'eldritch_cannon', 'primal_companion',
   'ox', 'desert_spirit', 'stilled_spirit', 'ego_clone',
+  // Defeat outcomes: someone who answered a call for help.
+  'helper',
 ];
 
 export const ALLY_EXPIRY_KINDS = [

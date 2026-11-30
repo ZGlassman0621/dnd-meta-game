@@ -139,6 +139,14 @@ export async function advanceDays(n = 1, { campaignId = null, reason = null, cha
   const next = { day: cur.day + n, dayOfYear: rolled.day, year: rolled.year, hour: cur.hour };
   await writeClock(row, next);
   await mirrorToCharacters(campaignId, next);
+  // Situation clock: a step for each day that passes. A long rest ticks on its
+  // own (restTimeService), so the midnight inside one is not counted twice.
+  if (campaignId != null && reason !== 'rest_long') {
+    try {
+      const { onTimePassed } = await import('./campaignChapterService.js');
+      await onTimePassed(campaignId, n);
+    } catch (e) { console.error('[scheduleService] situation clock failed:', e.message); }
+  }
   return getClock(campaignId);
 }
 

@@ -23,6 +23,24 @@ export async function generateCampaignPlan(campaignId, characterId) {
   if (!campaign) {
     throw new Error('Campaign not found');
   }
+  if (campaign.build_kind === 'rows') {
+    throw new Error('This campaign is built from a chapter outline; it has no plan to generate');
+  }
+  // A campaign with no plan yet is being built: it reads 'building' until the
+  // plan is stored and 'failed' if it never is, so Play cannot open on nothing.
+  if (campaign.campaign_plan) return writeCampaignPlan(campaign, campaignId, characterId);
+  await dbRun("UPDATE campaigns SET build_kind = 'plan', build_state = 'building', build_error = NULL WHERE id = ?", [campaignId]);
+  try {
+    const plan = await writeCampaignPlan(campaign, campaignId, characterId);
+    await dbRun("UPDATE campaigns SET build_state = 'ready' WHERE id = ?", [campaignId]);
+    return plan;
+  } catch (e) {
+    await dbRun("UPDATE campaigns SET build_state = 'failed', build_error = ? WHERE id = ?", [String(e.message).slice(0, 500), campaignId]);
+    throw e;
+  }
+}
+
+async function writeCampaignPlan(campaign, campaignId, characterId) {
 
   // Protect imported plans from being overwritten by the generation pipeline
   if (campaign.campaign_plan) {

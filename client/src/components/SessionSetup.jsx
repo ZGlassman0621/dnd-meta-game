@@ -261,7 +261,11 @@ export default function SessionSetup({
           {/* Campaign Plan Quick Start - when a campaign plan exists, skip full config */}
           {campaignContext?.campaignPlan && (
             <div className="callout">
-              <h4>Campaign Plan Loaded</h4>
+              <h4>{{
+                ready: campaignContext.campaignPlan.buildKind === 'rows' ? 'Campaign Ready' : 'Campaign Plan Loaded',
+                failed: 'Campaign Build Failed',
+                building: 'Campaign Still Being Built',
+              }[campaignContext.campaignPlan.buildState] || 'No Campaign Plan Yet'}</h4>
               <p className="sub">
                 {campaignContext.campaignPlan.questTitle || campaignContext.campaignPlan.campaignName}
               </p>
@@ -273,7 +277,11 @@ export default function SessionSetup({
                 </div>
               )}
               <p className="foot">
-                World, NPCs, factions, and quest arc will be loaded from your campaign plan.
+                {{
+                  ready: 'The story will be played from your campaign.',
+                  failed: 'It cannot be played until it is built again from the Campaigns page.',
+                  building: 'Play opens when the build is done.',
+                }[campaignContext.campaignPlan.buildState] || 'This campaign has no written plan; the DM will improvise.'}
               </p>
             </div>
           )}
@@ -445,7 +453,7 @@ export default function SessionSetup({
             <button
               className="btn primary lg wide"
               onClick={onStartSession}
-              disabled={isLoading || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
+              disabled={isLoading || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
             >
               {isLoading ? 'Starting Adventure...' : 'Begin Adventure'}
             </button>

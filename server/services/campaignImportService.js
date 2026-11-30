@@ -19,6 +19,76 @@ function toJSON(val) {
   return JSON.stringify(val);
 }
 
+// ── Row seeding ────────────────────────────────────────────────────────────
+// One insert per kind of row, shared by the importer and the campaign builder.
+// `exec` runs a statement ({ sql, args }): pass a transaction's execute to make
+// the rows all-or-none. Each returns the new row's id.
+
+export async function insertLocationRow(exec, campaignId, loc) {
+  const r = await exec({
+    sql: `INSERT INTO locations (
+            campaign_id, name, description, location_type, region, tags,
+            population_size, danger_level, prosperity_level, services,
+            climate, current_state, state_description, discovery_status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown')`,
+    args: [
+      campaignId,
+      loc.name,
+      loc.description || null,
+      loc.type || loc.location_type || 'settlement',
+      loc.region || null,
+      toJSON(loc.notable_features || loc.tags || loc.dangers) || '[]',
+      loc.population_size || loc.population || null,
+      loc.danger_level || 1,
+      loc.prosperity_level || loc.prosperity || 5,
+      toJSON(loc.services || loc.available_services) || '[]',
+      loc.climate || 'temperate',
+      loc.current_state || 'peaceful',
+      loc.state_description || null
+    ]
+  });
+  return Number(r.lastInsertRowid);
+}
+
+export async function insertNpcRow(exec, npc) {
+  const r = await exec({
+    sql: `INSERT INTO npcs (
+            name, race, gender, age, occupation, occupation_category,
+            personality_trait_1, personality_trait_2, motivation, fear, secret, quirk,
+            current_location, typical_locations, background_notes,
+            relationship_to_party, campaign_availability
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')`,
+    args: [
+      npc.name,
+      npc.race || 'Unknown',
+      npc.gender || null,
+      npc.age || null,
+      npc.role || npc.occupation || null,
+      npc.occupation_category || null,
+      npc.description || npc.personality_trait_1 || null,
+      npc.personality_trait_2 || null,
+      npc.motivation || null,
+      npc.fear || null,
+      npc.secrets?.length ? (Array.isArray(npc.secrets) ? npc.secrets[0] : npc.secrets) : (npc.secret || null),
+      npc.quirk || null,
+      npc.location || npc.current_location || null,
+      npc.typical_locations || null,
+      npc.relationship_to_player || npc.background_notes || null,
+      npc.relationship_to_party || npc.role || 'neutral'
+    ]
+  });
+  return Number(r.lastInsertRowid);
+}
+
+export async function insertQuestRow(exec, { campaignId, characterId, type, title, premise, description = null, status = 'active', priority = 'normal', stages = '[]', rewards = '{}' }) {
+  const r = await exec({
+    sql: `INSERT INTO quests (campaign_id, character_id, quest_type, title, premise, description, status, priority, stages, rewards)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [campaignId, characterId, type, title, premise, description, status, priority, toJSON(stages) || '[]', toJSON(rewards) || '{}']
+  });
+  return Number(r.lastInsertRowid);
+}
+
 /**
  * Normalize a campaign plan to ensure all required structures exist.
  * Maps common alternative field names to expected ones and ensures
@@ -421,31 +491,23 @@ export async function importCampaign(payload, userId = null) {
 
       if (plan.side_quests && plan.side_quests.length > 0) {
         for (const sq of plan.side_quests) {
-          await tx.execute({
-            sql: `INSERT INTO quests (campaign_id, character_id, quest_type, title, premise, description, status, priority)
-                  VALUES (?, ?, 'side', ?, ?, ?, 'active', 'normal')`,
-            args: [
-              campaignId, characterId,
-              sq.title || 'Untitled Quest',
-              sq.description || sq.title || '',
-              sq.connection_to_main_quest || sq.description || null
-            ]
+          await insertQuestRow((q) => tx.execute(q), {
+            campaignId, characterId, type: 'side',
+            title: sq.title || 'Untitled Quest',
+            premise: sq.description || sq.title || '',
+            description: sq.connection_to_main_quest || sq.description || null
           });
           questsCreated++;
         }
       }
 
       if (plan.main_quest?.title) {
-        await tx.execute({
-          sql: `INSERT INTO quests (campaign_id, character_id, quest_type, title, premise, description, status, priority, stages)
-                VALUES (?, ?, 'main', ?, ?, ?, 'active', 'critical', ?)`,
-          args: [
-            campaignId, characterId,
-            plan.main_quest.title,
-            plan.main_quest.summary || plan.main_quest.hook || '',
-            plan.main_quest.stakes || null,
-            toJSON(plan.main_quest.acts) || '[]'
-          ]
+        await insertQuestRow((q) => tx.execute(q), {
+          campaignId, characterId, type: 'main', priority: 'critical',
+          title: plan.main_quest.title,
+          premise: plan.main_quest.summary || plan.main_quest.hook || '',
+          description: plan.main_quest.stakes || null,
+          stages: plan.main_quest.acts
         });
         questsCreated++;
       }
@@ -496,6 +558,7 @@ async function createPostImportRecords(campaignId, plan, characterId) {
  * @param {object} plan - The normalized campaign plan
  */
 async function createRelationalRecordsFromPlan(campaignId, plan) {
+  const execDb = (q) => db.execute(q);
   let factionsCreated = 0;
   let locationsCreated = 0;
   let npcsCreated = 0;
@@ -538,27 +601,7 @@ async function createRelationalRecordsFromPlan(campaignId, plan) {
   if (plan.locations && plan.locations.length > 0) {
     for (const loc of plan.locations) {
       try {
-        await dbRun(`
-          INSERT INTO locations (
-            campaign_id, name, description, location_type, region, tags,
-            population_size, danger_level, prosperity_level, services,
-            climate, current_state, state_description, discovery_status
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unknown')
-        `, [
-          campaignId,
-          loc.name,
-          loc.description || null,
-          loc.type || loc.location_type || 'settlement',
-          loc.region || null,
-          toJSON(loc.notable_features || loc.tags || loc.dangers) || '[]',
-          loc.population_size || loc.population || null,
-          loc.danger_level || 1,
-          loc.prosperity_level || loc.prosperity || 5,
-          toJSON(loc.services || loc.available_services) || '[]',
-          loc.climate || 'temperate',
-          loc.current_state || 'peaceful',
-          loc.state_description || null
-        ]);
+        await insertLocationRow(execDb, campaignId, loc);
         locationsCreated++;
       } catch (e) {
         if (!e.message?.includes('UNIQUE')) {
@@ -579,31 +622,7 @@ async function createRelationalRecordsFromPlan(campaignId, plan) {
         );
         if (existing) continue;
 
-        await dbRun(`
-          INSERT INTO npcs (
-            name, race, gender, age, occupation, occupation_category,
-            personality_trait_1, personality_trait_2, motivation, fear, secret, quirk,
-            current_location, typical_locations, background_notes,
-            relationship_to_party, campaign_availability
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')
-        `, [
-          npc.name,
-          npc.race || 'Unknown',
-          npc.gender || null,
-          npc.age || null,
-          npc.role || npc.occupation || null,
-          npc.occupation_category || null,
-          npc.description || npc.personality_trait_1 || null,
-          npc.personality_trait_2 || null,
-          npc.motivation || null,
-          npc.fear || null,
-          npc.secrets?.length ? (Array.isArray(npc.secrets) ? npc.secrets[0] : npc.secrets) : (npc.secret || null),
-          npc.quirk || null,
-          npc.location || npc.current_location || null,
-          npc.typical_locations || null,
-          npc.relationship_to_player || npc.background_notes || null,
-          npc.relationship_to_party || npc.role || 'neutral'
-        ]);
+        await insertNpcRow(execDb, npc);
         npcsCreated++;
       } catch (e) {
         if (!e.message?.includes('UNIQUE')) {

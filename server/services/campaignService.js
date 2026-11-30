@@ -1,4 +1,5 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
+import { deleteCampaignRows } from './campaignChapterService.js';
 
 /**
  * Campaign Service - CRUD operations for campaigns
@@ -127,7 +128,8 @@ export async function deleteCampaign(id) {
   // 7. Delete factions (faction_goals, faction_standings cascade via ON DELETE CASCADE)
   await dbRun('DELETE FROM factions WHERE campaign_id = ?', [id]);
 
-  // 8. Delete quests (quest_requirements cascade via ON DELETE CASCADE)
+  // 8. Delete the built campaign's rows, then quests (quest_requirements cascade via ON DELETE CASCADE)
+  await deleteCampaignRows(id);
   await dbRun('DELETE FROM quests WHERE campaign_id = ?', [id]);
 
   // 9. Clear self-references in locations, then delete

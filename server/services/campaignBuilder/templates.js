@@ -6,7 +6,7 @@
  * for written content.
  */
 import { assignEncounter } from '../dungeonContentService.js';
-import { DANGER_SITE_TYPES, MONSTERS, encounterCandidates } from './catalogs.js';
+import { DANGER_SITE_TYPES, MONSTERS, encounterCandidates, isSentient, monsterByKey } from './catalogs.js';
 import { createRoller } from './seededRoller.js';
 import { chapterOf } from './skeleton.js';
 
@@ -47,6 +47,9 @@ export function templateQuest(ctx, slotId) {
     reward: { tier: slot.lootTier },
     levelBand: { min: chapter.levelBand.min, max: chapter.levelBand.max },
   };
+  const dangers = chapterDangers(ctx, chapter)[place.id];
+  quest.resolution = [dangers.length ? { kind: 'place_cleared', placeId: place.id } : { kind: 'at_place', placeId: place.id }];
+  if (DANGER_SITE_TYPES.includes(place.type)) quest.defeatOutcomes = defeatsFor(dangers);
   if (slot.refusable) quest.refusalBranch = `${T} ${who} turns elsewhere, and the trouble at ${at} goes on without help.`;
   return quest;
 }
@@ -107,18 +110,40 @@ function chapterDangers(ctx, chapter) {
   return dangers;
 }
 
+/** What losing to these dangers can mean: beasts kill or drive off; people also bargain. */
+export function defeatsFor(dangers) {
+  const people = dangers.some((d) => isSentient(monsterByKey(d.monster)));
+  return people ? ['death', 'captured', 'robbed', 'driven_off', 'spared'] : ['death', 'driven_off'];
+}
+
+/** A fresh way for a refused quest to come back. */
+export function templateApproach(questSlotId, n, who) {
+  return { id: `${questSlotId}-a${n}`, description: `${T} ${who} tries another way to ask.`, status: 'open' };
+}
+
 export function templatePlace(ctx, slotId) {
   const chapter = chapterFor(ctx);
   const slot = slotIn(chapter.places, slotId);
+  const dangers = chapterDangers(ctx, chapter)[slot.id];
   return {
     ...common(chapter, slot.id),
     nameId: slot.nameId,
     type: slot.type,
     description: `${T} A place of type ${slot.type}, called ${nameOf(chapter, slot)}.`,
-    dangers: chapterDangers(ctx, chapter)[slot.id],
+    dangers,
+    ...(dangers.length ? { defeatOutcomes: defeatsFor(dangers) } : {}),
     features: [`${T} Nothing out of the ordinary.`],
   };
 }
+
+const CLOCK_TEXT = {
+  rumor: 'a rumor goes round that the trouble is getting worse',
+  spoiled_goods: 'some goods have spoiled',
+  price_change: 'prices have gone up',
+  people_leave: 'someone has packed up and left',
+  closed_door: 'a door that stood open is now shut',
+  sign_of_trouble: 'there is a fresh sign of the trouble',
+};
 
 export function templateChapter(ctx) {
   const chapter = chapterFor(ctx);
@@ -130,6 +155,11 @@ export function templateChapter(ctx) {
     personIds: chapter.people.map((p) => p.id),
     placeIds: chapter.places.map((p) => p.id),
     exit: { kind: 'quest_state', questId: chapter.quests[0].id, state: 'resolved' },
+    clock: {
+      situation: `${T} The trouble around ${nameOf(chapter, chapter.places[0])} gets worse if nobody acts.`,
+      steps: chapter.clock.steps.map((s) => ({ kind: s.kind, consequence: `${T} Around ${nameOf(chapter, chapter.places[0])}, ${CLOCK_TEXT[s.kind]}.` })),
+      consequenceExit: `${T} Nobody acted in time, and the trouble runs its course.`,
+    },
   };
 }
 

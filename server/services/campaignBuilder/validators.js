@@ -13,10 +13,10 @@
  *   characterIds  ids that may carry knowledge flags besides people (default ['pc'])
  */
 import {
-  HOSTILE_ROLES, LOOT_TIERS, chapterBudgetXp, checkBandForLevel, encounterCapXp,
+  DANGER_SITE_TYPES, HOSTILE_ROLES, LOOT_TIERS, chapterBudgetXp, checkBandForLevel, encounterCapXp,
   isSpell, lootItem, monsterByKey, satisfiesEncounter,
 } from './catalogs.js';
-import { EXIT_KINDS, SLOT_FORMATS } from './slotFormats.js';
+import { EXIT_KINDS, RESOLUTION_KINDS, SLOT_FORMATS } from './slotFormats.js';
 import { chapterOf } from './skeleton.js';
 
 const SHAPE_FAILURES = {
@@ -51,6 +51,10 @@ const OWN_FAILURES = {
     item_over_tier: 'a reward item is rarer than the reward tier',
     band_mismatch: 'levelBand differs from the chapter',
     check_out_of_band: 'a check difficulty is outside the chapter band',
+    resolution_unresolved: 'a resolution step names nothing the engine can check',
+    objective_invalid: 'an objective is not one the engine can track',
+    missing_defeat_outcomes: 'a quest at a dangerous place does not say what losing can mean',
+    defeat_outcomes_not_allowed: 'a quest at a safe place declares defeat outcomes',
   },
   person: {
     ...VALUE,
@@ -80,12 +84,15 @@ const OWN_FAILURES = {
   },
   place: {
     ...VALUE,
+    ...COUNT,
     name_not_dealt: 'nameId is not the name dealt to this slot',
     type_mismatch: 'type differs from the skeleton',
     monster_not_in_bestiary: 'a danger is not a bestiary key',
     danger_over_encounter_cap: 'one danger is over the single-fight cap',
     danger_over_budget: 'the dangers here exceed the whole chapter budget',
     check_out_of_band: 'a check difficulty is outside the chapter band',
+    missing_defeat_outcomes: 'the place has dangers and does not say what losing can mean',
+    defeat_outcomes_not_allowed: 'the place has no dangers but declares defeat outcomes',
   },
   chapter: {
     ...COUNT,
@@ -97,6 +104,7 @@ const OWN_FAILURES = {
     exit_not_checkable: 'the exit is not a story fact the engine can check',
     exit_is_refusal: 'refusing is not a way out of a chapter',
     exit_unresolved: 'the exit names an id that is not in this chapter',
+    clock_mismatch: 'the clock steps are not the ones the skeleton rolled',
     piece_missing: 'a slot has no filled piece',
     piece_invalid: 'a filled piece fails its own validator',
     danger_over_budget: 'all dangers together exceed the chapter budget',
@@ -260,7 +268,43 @@ export function validateQuest(quest, ctx) {
     fail('band_mismatch', 'levelBand', `levelBand must be ${chapter.levelBand.min}-${chapter.levelBand.max}`);
   }
   checkDifficulties(quest, chapter, fail);
+  checkQuestEngine(quest, chapter, fail);
   return result(failures);
+}
+
+/** What the engine will track for this quest: its steps, objectives and defeats. */
+function checkQuestEngine(quest, chapter, fail) {
+  const inChapter = (slots, id) => isText(id) && hasId(slots, id);
+  const seen = new Set();
+  asList(quest.objectives).filter(isObject).forEach((o, i) => {
+    const at = `objectives[${i}]`;
+    if (!isText(o.id) || !isText(o.kind)) return; // its own shape failure names it
+    if (seen.has(o.id)) fail('objective_invalid', at, `two objectives are called "${o.id}"`);
+    seen.add(o.id);
+    if (isText(o.placeId) && !hasId(chapter.places, o.placeId)) fail('objective_invalid', at, `"${o.placeId}" is not a place id in this chapter`);
+    if (o.kind === 'item' && !lootItem(o.item)) fail('objective_invalid', at, 'an item objective needs an item from the loot banks');
+    if (o.kind === 'person' && !inChapter(chapter.people, o.personId)) fail('objective_invalid', at, 'a person objective needs a person in this chapter');
+    if (o.kind === 'alarm' && !Number.isInteger(o.deadlineRounds)) fail('objective_invalid', at, 'an alarm objective needs deadlineRounds');
+    if (isText(o.onLostBecomes) && !monsterByKey(o.onLostBecomes)) fail('objective_invalid', at, `"${o.onLostBecomes}" is not a bestiary key`);
+  });
+  asList(quest.resolution).filter(isObject).forEach((step, i) => {
+    const ref = Object.hasOwn(RESOLUTION_KINDS, step.kind) ? RESOLUTION_KINDS[step.kind] : null;
+    if (!ref) return;
+    const ok = {
+      placeId: () => inChapter(chapter.places, step.placeId),
+      personId: () => inChapter(chapter.people, step.personId),
+      item: () => !!lootItem(step.item),
+      objectiveId: () => seen.has(step.objectiveId),
+    }[ref]();
+    const extra = Object.values(RESOLUTION_KINDS).some((r) => r !== ref && !isAbsent(step[r]));
+    if (!ok || extra) fail('resolution_unresolved', `resolution[${i}]`, `${step.kind} needs a ${ref} from this chapter, and nothing else`);
+  });
+  const place = chapter.places.find((p) => p.id === quest.placeId);
+  if (place) {
+    const dangerous = DANGER_SITE_TYPES.includes(place.type);
+    if (dangerous && isAbsent(quest.defeatOutcomes)) fail('missing_defeat_outcomes', 'defeatOutcomes', 'say what losing a fight on this quest can mean');
+    if (!dangerous && !isAbsent(quest.defeatOutcomes)) fail('defeat_outcomes_not_allowed', 'defeatOutcomes');
+  }
 }
 
 // ── Person ─────────────────────────────────────────────────────────────────
@@ -359,13 +403,26 @@ export function validatePlace(place, ctx) {
     if (dangerXp(danger) > perEncounterCapXp) fail('danger_over_encounter_cap', `dangers[${i}]`, `${dangerXp(danger)} XP; one fight here may be ${perEncounterCapXp}`);
   });
   if (placeXp(place) > xp) fail('danger_over_budget', 'dangers', `${placeXp(place)} XP of dangers; the chapter budget is ${xp}`);
+  if (Array.isArray(place.dangers)) {
+    if (place.dangers.length && isAbsent(place.defeatOutcomes)) fail('missing_defeat_outcomes', 'defeatOutcomes', 'say what losing a fight here can mean');
+    if (!place.dangers.length && !isAbsent(place.defeatOutcomes)) fail('defeat_outcomes_not_allowed', 'defeatOutcomes');
+  }
   checkDifficulties(place, chapter, fail);
   return result(failures);
 }
 
 // ── Chapter ────────────────────────────────────────────────────────────────
 
-function checkExit(exit, chapter, fail) {
+/** Flags the engine sets by itself, so an exit may wait on them. */
+export function engineFlags(chapter, quests) {
+  return [
+    ...chapter.places.map((p) => `cleared:${p.id}`),
+    ...asList(quests).flatMap((q) => asList(q?.objectives).filter((o) => isText(o?.id))
+      .flatMap((o) => [`objective:${o.id}:achieved`, `objective:${o.id}:lost`])),
+  ];
+}
+
+function checkExit(exit, chapter, fail, quests = []) {
   if (!isObject(exit) || !isText(exit.kind)) return;
   if (/refus/i.test(exit.kind) || (isText(exit.state) && /refus/i.test(exit.state))) {
     fail('exit_is_refusal', 'exit');
@@ -381,6 +438,11 @@ function checkExit(exit, chapter, fail) {
   const stateOk = rule.states ? rule.states.includes(exit.state) : isAbsent(exit.state);
   if (!isText(id) || !stateOk || extraRef) {
     fail('exit_not_checkable', 'exit', `${exit.kind} needs ${rule.ref}${rule.states ? ` and a state of ${rule.states.join(' or ')}` : ' and no state'}, and nothing else`);
+    return;
+  }
+  if (rule.ref === 'item' || rule.ref === 'flag') {
+    const known = rule.ref === 'item' ? !!lootItem(id) : engineFlags(chapter, quests).includes(id);
+    if (!known) fail('exit_unresolved', `exit.${rule.ref}`, `"${id}" is not ${rule.ref === 'item' ? 'in the loot banks' : 'a flag the engine sets'}`);
     return;
   }
   const slots = { questId: chapter.quests, placeId: chapter.places, personId: chapter.people }[rule.ref];
@@ -426,7 +488,13 @@ export function validateChapter(chapterPiece, ctx, pieces = {}) {
     }
   }
 
-  checkExit(chapterPiece.exit, chapter, fail);
+  checkExit(chapterPiece.exit, chapter, fail, quests);
+
+  const steps = chapterPiece.clock?.steps;
+  if (Array.isArray(steps) && steps.length) {
+    const rolled = chapter.clock.steps.map((s) => s.kind).join();
+    if (steps.map((s) => s?.kind).join() !== rolled) fail('clock_mismatch', 'clock.steps', `the clock was rolled as: ${rolled}`);
+  }
 
   const hostiles = people.filter((p) => HOSTILE_ROLES.includes(p?.role) && monsterByKey(p.statBlock));
   const totalXp = places.reduce((sum, p) => sum + placeXp(p), 0)

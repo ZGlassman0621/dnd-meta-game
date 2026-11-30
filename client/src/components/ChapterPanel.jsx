@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+
+const button = {
+  padding: '0.3rem 0.7rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.8rem',
+  border: '1px solid rgba(96, 165, 250, 0.4)', background: 'rgba(96, 165, 250, 0.1)', color: '#93c5fd'
+};
+const box = {
+  padding: '0.6rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.08)',
+  fontSize: '0.82rem', color: '#b8c0cc', flexShrink: 0
+};
+const STATE_WORD = { offered: 'offered', accepted: 'accepted', refused: 'refused', resolved: 'done', failed: 'failed' };
+
+/**
+ * The chapter in play (campaign play slice): what the player may decide with a
+ * button, and public facts only. `live` is the view the last turn returned;
+ * without one it fetches its own.
+ */
+export default function ChapterPanel({ campaignId, live = null, disabled = false, compact = false }) {
+  const [view, setView] = useState(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(!compact);
+
+  useEffect(() => {
+    if (!campaignId) return undefined;
+    let stale = false;
+    fetch(`/api/campaign/${campaignId}/chapter`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (!stale) setView(data); })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [campaignId]);
+  useEffect(() => { if (live) setView(live); }, [live]);
+
+  if (view?.buildKind !== 'rows') return null;
+  if (view.buildState !== 'ready') {
+    return <div style={box}>{view.buildState === 'failed' ? `This campaign could not be built: ${view.buildError || 'no reason recorded'}` : 'This campaign is still being built.'}</div>;
+  }
+  const chapter = view.chapter;
+  if (!chapter) return <div style={box}>Every chapter of this campaign has ended.</div>;
+
+  const act = async (path) => {
+    setError('');
+    try {
+      const r = await fetch(`/api/campaign/${campaignId}/${path}`, { method: 'POST' });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) setError(data.error || 'That could not be done.');
+      else setView(data.view);
+    } catch {
+      setError('That could not be done.');
+    }
+  };
+
+  return (
+    <div style={box}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <strong style={{ color: '#e5e7eb' }}>Chapter {chapter.number}: {chapter.title}</strong>
+        {chapter.here && <span>You are at {chapter.here}</span>}
+        <span title={chapter.clock.situation}>Situation {chapter.clock.done}/{chapter.clock.total}</span>
+        {chapter.status === 'advance_available' && (
+          <button type="button" style={button} disabled={disabled} onClick={() => act('chapter/advance')}>Move on from this chapter</button>
+        )}
+        {compact && <button type="button" style={button} onClick={() => setOpen(!open)}>{open ? 'Hide quests' : 'Quests'}</button>}
+      </div>
+      {chapter.ended && <p style={{ margin: '0.4rem 0 0' }}>{chapter.ended}</p>}
+      {error && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>{error}</p>}
+      {open && (
+        <div style={{ marginTop: '0.5rem' }}>
+          <p style={{ margin: '0 0 0.5rem' }}>{chapter.summary}</p>
+          {chapter.quests.map(q => (
+            <div key={q.id} style={{ marginBottom: '0.5rem' }}>
+              <strong>{q.title}</strong> ({STATE_WORD[q.state]}): {q.state === 'offered' && q.openApproach ? q.openApproach : q.summary}
+              {q.objectives.map((o, i) => <div key={i} style={{ paddingLeft: '1rem' }}>{o.description} ({o.state})</div>)}
+              {chapter.status === 'current' && (q.state === 'offered' || q.state === 'refused') && (
+                <span style={{ display: 'inline-flex', gap: '0.4rem', marginLeft: '0.5rem' }}>
+                  <button type="button" style={button} disabled={disabled} onClick={() => act(`quest/${q.id}/accept`)}>Accept</button>
+                  {q.refusable && q.state === 'offered' && (
+                    <button type="button" style={button} disabled={disabled} onClick={() => act(`quest/${q.id}/decline`)}>Decline</button>
+                  )}
+                </span>
+              )}
+            </div>
+          ))}
+          {chapter.clock.consequences.map((c, i) => <div key={i}>• {c}</div>)}
+          {!compact && chapter.people.map(p => (
+            <div key={p.name}>{p.name}, {p.role.replace('_', ' ')}{p.state === 'alive' ? '' : ` (${p.state})`}{p.facts.length ? `: ${p.facts.join(' ')}` : ''}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the player may choose in a fight, hidden after one, or as a captive. The engine decides what comes of it. */
+export function ChoiceButtons({ inFight, playersTurn, captive, canAmbush, disabled, onChoose }) {
+  const choices = captive
+    ? [['escape_captivity', 'Try to escape', 'I try to escape my captors.'], ['pay_ransom', 'Offer a ransom', 'I offer a ransom for my freedom.']]
+    : inFight
+      ? [['run', 'Run', 'I run for it.'], ['hide', 'Hide', 'I break away and hide.'], ['call_help', 'Call for help', 'I call for help.'], ['surrender', 'Surrender', 'I surrender.']]
+      : canAmbush ? [['ambush', 'Ambush them', 'I ambush the enemies I hid from.']] : [];
+  if (!choices.length) return null;
+  return (
+    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+      {choices.map(([intent, label, text]) => (
+        <button key={intent} type="button" style={button} disabled={disabled || (inFight && !playersTurn)} onClick={() => onChoose(intent, text)}>{label}</button>
+      ))}
+    </div>
+  );
+}

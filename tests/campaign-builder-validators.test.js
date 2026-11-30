@@ -58,6 +58,9 @@ const quest = (slot, extra = {}) => ({
   reward: { tier: 'common', items: ['Potion of Healing'] },
   levelBand: { min: 3, max: 4 },
   checks: [{ check: 'Stealth', dc: 15, purpose: 'to get in' }],
+  resolution: [{ kind: 'place_cleared', placeId: dungeon.id }],
+  objectives: [{ id: 'o1', kind: 'alarm', placeId: dungeon.id, description: 'Before the alarm.', deadlineRounds: 10 }],
+  defeatOutcomes: ['death', 'captured'],
   ...extra,
 });
 const good = {
@@ -77,11 +80,12 @@ const good = {
   merchant: { slotId: merchant.id, ...at, nameId: merchant.nameId, role: 'merchant', alignment: 'True Neutral', motivation: 'Coin.', agendaTier: 'surface', facts: [], placeId: town.id, statBlock: 'archmage', spells: ['Mage Hand', 'fireball'] },
   enemy: { slotId: enemy.id, ...at, nameId: enemy.nameId, role: 'enemy', alignment: 'Chaotic Evil', motivation: 'Hunger.', agendaTier: 'surface', facts: [], placeId: dungeon.id, statBlock: 'acolyte' },
   town: { slotId: town.id, ...at, nameId: town.nameId, type: 'town', description: 'A town.', dangers: [], features: [] },
-  dungeon: { slotId: dungeon.id, ...at, nameId: dungeon.nameId, type: 'dungeon', description: 'A hole.', dangers: [{ monster: 'acolyte', count: 1 }, { monster: 'giant rat', count: 3 }], features: ['A well.'], checks: [{ check: 'Strength', dc: 10, purpose: 'the door' }] },
+  dungeon: { slotId: dungeon.id, ...at, nameId: dungeon.nameId, type: 'dungeon', description: 'A hole.', dangers: [{ monster: 'acolyte', count: 1 }, { monster: 'giant rat', count: 3 }], defeatOutcomes: ['death', 'driven_off'], features: ['A well.'], checks: [{ check: 'Strength', dc: 10, purpose: 'the door' }] },
   chapter: {
     slotId: chapter.id, ...at, title: 'A chapter', summary: 'Things happen.',
     questIds: [q1.id, q2.id], personIds: chapter.people.map((p) => p.id), placeIds: [town.id, dungeon.id],
     exit: { kind: 'quest_state', questId: q1.id, state: 'resolved' },
+    clock: { situation: 'It worsens.', steps: chapter.clock.steps.map((s) => ({ kind: s.kind, consequence: 'It shows.' })), consequenceExit: 'Too late.' },
   },
 };
 const pieces = () => clone({ quests: [good.main, good.side], people: [good.patron, good.rival, good.merchant, good.enemy], places: [good.town, good.dungeon] });
@@ -102,6 +106,7 @@ assert(validateSkeleton(skeleton, campaign).pass, 'the skeleton passes');
 for (const exit of [
   { kind: 'quest_state', questId: q2.id, state: 'failed' }, { kind: 'place_reached', placeId: dungeon.id },
   { kind: 'person_state', personId: enemy.id, state: 'dead' }, { kind: 'person_state', personId: enemy.id, state: 'fled' },
+  { kind: 'item_held', item: 'Potion of Healing' }, { kind: 'flag_set', flag: `cleared:${dungeon.id}` }, { kind: 'flag_set', flag: 'objective:o1:lost' },
 ]) assert(VALIDATE.chapter({ ...good.chapter, exit }).pass, `exit ${JSON.stringify(exit)} is allowed`);
 assert(validateQuest(quest(q1, { approaches: [{ id: 'a1', description: 'Asked.', status: 'refused' }, { id: 'a2', description: 'Asked again, differently.' }] }), ctx).pass, 're-approach: a refused approach plus a new one passes');
 
@@ -150,6 +155,22 @@ const CASES = [
   ['quest.band_mismatch', 'main', put('levelBand', { min: 1, max: 2 })],
   ['quest.check_out_of_band', 'main', put('checks.0.dc', 25)],
   ['quest.check_out_of_band', 'main', put('checks.0.dc', 4)],
+  ['quest.missing_field', 'main', put('resolution', undefined)],
+  ['quest.too_few', 'main', put('resolution', [])],
+  ['quest.value_not_allowed', 'main', put('resolution', [{ kind: 'refused' }])],
+  ['quest.resolution_unresolved', 'main', put('resolution', [{ kind: 'place_cleared', placeId: 'c1-l1' }])],
+  ['quest.resolution_unresolved', 'main', put('resolution', [{ kind: 'objective_achieved', objectiveId: 'nope' }])],
+  ['quest.resolution_unresolved', 'main', put('resolution', [{ kind: 'item_held', item: 'Sword of Plot' }])],
+  ['quest.resolution_unresolved', 'main', put('resolution', [{ kind: 'at_place', placeId: dungeon.id, personId: enemy.id }])],
+  ['quest.objective_invalid', 'main', put('objectives.0.placeId', 'c1-l1')],
+  ['quest.objective_invalid', 'main', put('objectives.0.deadlineRounds', undefined)],
+  ['quest.objective_invalid', 'main', put('objectives.0.kind', 'item')],
+  ['quest.objective_invalid', 'main', put('objectives.0.onLostBecomes', 'Big Rat')],
+  ['quest.objective_invalid', 'main', (p) => p.objectives.push(clone(p.objectives[0]))],
+  ['quest.missing_defeat_outcomes', 'main', put('defeatOutcomes', undefined)],
+  ['quest.value_not_allowed', 'main', put('defeatOutcomes', ['everyone laughs'])],
+  ['quest.too_few', 'main', put('defeatOutcomes', [])],
+  ['quest.defeat_outcomes_not_allowed', 'main', put('placeId', town.id)],
 
   ['person.missing_field', 'patron', put('motivation', undefined)],
   ['person.missing_field', 'patron', put('secret.text', undefined)],
@@ -218,6 +239,9 @@ const CASES = [
   ['place.danger_over_encounter_cap', 'dungeon', put('dangers', [{ monster: 'acolyte', count: Math.floor(cap / 50) + 1 }])],
   ['place.danger_over_budget', 'dungeon', put('dangers', overBudget)],
   ['place.check_out_of_band', 'dungeon', put('checks.0.dc', 30)],
+  ['place.too_few', 'dungeon', put('defeatOutcomes', [])],
+  ['place.missing_defeat_outcomes', 'dungeon', put('defeatOutcomes', undefined)],
+  ['place.defeat_outcomes_not_allowed', 'town', put('defeatOutcomes', ['death'])],
 
   ['chapter.missing_field', 'chapter', put('summary', undefined)],
   ['chapter.missing_field', 'chapter', put('exit', undefined)],
@@ -243,6 +267,9 @@ const CASES = [
   ['chapter.exit_is_refusal', 'chapter', put('exit', { kind: 'refusal', questId: q1.id })],
   ['chapter.exit_unresolved', 'chapter', put('exit', { kind: 'quest_state', questId: 'c1-q1', state: 'resolved' })],
   ['chapter.exit_unresolved', 'chapter', put('exit', { kind: 'place_reached', placeId: 'Nearby Village' })],
+  ['chapter.exit_unresolved', 'chapter', put('exit', { kind: 'item_held', item: 'Sword of Plot' })],
+  ['chapter.exit_unresolved', 'chapter', put('exit', { kind: 'flag_set', flag: 'the mood is right' })],
+  ['chapter.clock_mismatch', 'chapter', (p) => p.clock.steps.push({ kind: 'rumor', consequence: 'One too many.' })],
 ];
 const produced = new Set();
 for (const [code, name, change, useCtx = ctx] of CASES) {
@@ -278,6 +305,7 @@ expect('chapter.required_encounter_missing', withPieces((p) => { delete p.people
   const share = Math.ceil(overBudget.length / 2);
   const r = withPieces((p) => {
     p.places[0].dangers = overBudget.slice(0, share);
+    p.places[0].defeatOutcomes = ['death'];
     p.places[1].dangers.push(...overBudget.slice(0, share));
   });
   expect('chapter.danger_over_budget', r);

@@ -828,6 +828,16 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
     sessionId, characterId, hours, reason: `rest_${type}`
   });
 
+  // Situation clock: one step for the player's long rest. The day it may cross
+  // is not counted again (scheduleService skips reason 'rest_long').
+  if (type === 'long' && pcTarget && !clk.flashback) {
+    try {
+      const camp = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
+      const { onTimePassed } = await import('./campaignChapterService.js');
+      await onTimePassed(camp?.campaign_id, 1);
+    } catch (e) { console.error('[restTimeService] situation clock failed:', e.message); }
+  }
+
   // Cold (FF_COLD_EXPOSURE), best-effort — never breaks the rest.
   // Sheltered rest (building/cave) recovers frost 1/hour for the actors
   // who actually rested. An unsheltered rest with a cold scene runs

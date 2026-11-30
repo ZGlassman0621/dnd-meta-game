@@ -134,6 +134,13 @@ export async function recordDeathEvent(sessionId, encounterSeq, enemy, killedBy 
 export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, target, opts = {}) {
   const enemy = await findActiveEnemy(sessionId, encounterSeq, enemyName);
   if (!enemy || !target?.id) return null;
+  // Defeat outcomes: a group that does not want the player dead leaves them
+  // alone once they are down.
+  try {
+    const { sparesTheDowned } = await import('./defeatOutcomeService.js');
+    const spared = await sparesTheDowned(sessionId, encounterSeq, enemy, target);
+    if (spared) return { type: 'enemy_attack', success: false, reason: spared };
+  } catch { /* best-effort; a lookup failure never blocks an attack */ }
   // Combat item 5: enemy action economy — budgets enforced here so
   // every enemy attack path (ENEMY_ATTACK, OA, Ready) shares them.
   // Reactions bypass budgets (their reaction was already spent by
@@ -218,6 +225,9 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
     // Hide v2 (audit item 4): attacks against a hidden creature are
     // disadvantaged — the Invisible condition's other half.
     if (targetEntry.hidden) hasDisadvantage = true;
+    // Defeat outcomes: a party that failed to get away is exposed until
+    // the player's next turn.
+    if (targetEntry.exposed) hasAdvantage = true;
   } catch { /* best-effort; action state never blocks an attack */ }
   // Combat item 3, Tier 3 (enemy Hide — Zach's veto of party-only
   // Hide): a hidden enemy's next attack is at advantage, consumed
@@ -296,7 +306,12 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
   let hpResult = null;
   if (damage > 0) {
     // S2: the engine judged the crit; at 0 HP it counts as two failed death saves.
-    if (target.type === 'player') hpResult = await applyHpChange(target.id, -damage, `enemy attack: ${enemy.name}`, { crit: isCrit });
+    if (target.type === 'player') hpResult = await applyHpChange(target.id, -damage, `enemy attack: ${enemy.name}`, { crit: isCrit }).then(async (hp) => {
+      if (!hp?.droppedToZero) return hp;
+      const { maybeKnockOut } = await import('./defeatOutcomeService.js');
+      const ko = await maybeKnockOut(sessionId, encounterSeq, enemy, target.id).catch(() => null);
+      return ko ? { ...hp, ...ko } : hp;
+    });
     else if (target.type === 'companion') {
       // Companions store HP in companion_current_hp (there is no
       // companions.current_hp — writing it threw, the marker handler

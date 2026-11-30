@@ -112,6 +112,16 @@ import { formatTurnAdvanceNote } from '../services/combatMarkerService.js';
 // Combat resolution (2026-11-23): registers ENEMY_FLEE / ENEMY_SURRENDER /
 // COMBAT_SETTLE, and records how a fight ended.
 import { encounterEnemies, fightOutcome } from '../services/combatResolutionService.js';
+// Campaign play slice: campaignChapterService registers PLACE_ENTERED and owns
+// the chapter in play; defeatOutcomeService decides how a fight may end.
+import {
+  advanceChapter, chapterPromptBlock, chapterView, currentChapter, evaluateChapter, isRowBuilt,
+  refreshChapterBlock, startingPlace, takeClockNews,
+} from '../services/campaignChapterService.js';
+import {
+  bringBackReturning, captivity, checkRunningFight, COMBAT_INTENTS, ENDING_TEXT, finishFight, handleIntent, settleIntentRoll,
+} from '../services/defeatOutcomeService.js';
+import { lastingCostLines } from '../services/lastChanceService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
@@ -148,7 +158,7 @@ import { detectConditionChanges, formatConditionsForAI } from '../data/condition
 // Phase 0 (clock unification): all clock reads/writes go through scheduleService.
 import { advanceDays as advanceClockDays, setClockDate, getClock } from '../services/scheduleService.js';
 import { safeParse } from '../utils/safeParse.js';
-import { campaignForCharacter, campaignRequiredBody, requireSessionCampaign } from '../utils/campaignGate.js';
+import { buildRefusal, campaignForCharacter, campaignRequiredBody, requireSessionCampaign } from '../utils/campaignGate.js';
 import { validateDmMarkers } from '../services/markerSchemas.js';
 import { verifyDmResponse, verifyDeclaredReactionCast } from '../services/ruleVerifiers.js';
 import { getOffer as getReactionOffer, parseOfferAnswer, resolveOffer as resolveReactionOffer, offerPrompt, extractPlayerReactions, takeResumeActed } from '../services/reactionOfferService.js';
@@ -385,7 +395,7 @@ router.get('/campaign-context/:characterId', async (req, res) => {
     let campaignPlanInfo = null;
     if (character?.campaign_id) {
       const campaign = await dbGet(
-        'SELECT id, name, description, campaign_plan, starting_location FROM campaigns WHERE id = ?',
+        'SELECT id, name, description, campaign_plan, starting_location, build_kind, build_state FROM campaigns WHERE id = ?',
         [character.campaign_id]
       );
       if (campaign) {
@@ -393,8 +403,14 @@ router.get('/campaign-context/:characterId', async (req, res) => {
           campaignId: campaign.id,
           campaignName: campaign.name,
           campaignDescription: campaign.description,
-          startingLocation: campaign.starting_location || null
+          startingLocation: campaign.starting_location || null,
+          // What is really there: 'failed' and 'building' are never "loaded".
+          buildKind: campaign.build_kind || null,
+          buildState: campaign.build_state || (campaign.campaign_plan ? 'ready' : 'none')
         };
+        if (campaign.build_kind === 'rows') {
+          campaignPlanInfo.questTitle = (await chapterView(campaign.id))?.chapter?.title || null;
+        }
         if (campaign.campaign_plan) {
           const plan = safeParse(campaign.campaign_plan, null);
           if (plan) {
@@ -566,6 +582,9 @@ router.post('/start', async (req, res) => {
     if (campaignGate.campaignId == null) {
       return res.status(409).json(campaignRequiredBody(character.id));
     }
+    // A campaign that failed to build, or is still building, does not open Play.
+    const notBuilt = await buildRefusal(campaignGate.campaignId, character.id);
+    if (notBuilt) return res.status(409).json(notBuilt);
 
     // Held XP (return-loop-xp-fixes, G-2): a session whose XP score failed or
     // was deferred at session end is scored again now, from the session data
@@ -734,9 +753,18 @@ router.post('/start', async (req, res) => {
       console.error('Error fetching narrative queue:', e);
     }
 
+    // A row-built campaign is read from its rows, current chapter only; the old
+    // plan text is never read for it. Older campaigns read their plan as before.
+    const rowBuilt = await isRowBuilt(character.campaign_id);
+    const chapterBlock = rowBuilt ? await chapterPromptBlock(character.campaign_id) : '';
+    if (rowBuilt) {
+      startingLocation = (await startingPlace(character.campaign_id)) || startingLocation;
+      era = null;
+    }
+
     // Get campaign plan summary if character has a campaign
     let campaignPlanSummary = null;
-    if (character.campaign_id) {
+    if (character.campaign_id && !rowBuilt) {
       try {
         campaignPlanSummary = await getPlanSummaryForSession(character.campaign_id);
       } catch (e) {
@@ -878,7 +906,8 @@ router.post('/start', async (req, res) => {
     if (worldState) {
       if (npcConversations) worldState.npcConversations = npcConversations;
       if (npcEventEffects) worldState.npcEventEffects = npcEventEffects;
-      if (activeQuestsRaw) {
+      // A row-built campaign's quests are in its chapter block, live every turn.
+      if (activeQuestsRaw && !rowBuilt) {
         // Enrich active quests with faction names using already-loaded worldState
         for (const q of activeQuestsRaw) {
           if (q.source_type === 'faction' && q.source_id) {
@@ -1072,6 +1101,7 @@ router.post('/start', async (req, res) => {
       narrativeQueueItemIds,
       worldState,
       campaignPlanSummary,
+      chapterBlock,
       chronicleContext,
       chronicleSummaries,
       campaignRollup,
@@ -1194,7 +1224,11 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
     const planHasSessionContinuity = campaignPlanSummary?.session_continuity
       && (campaignPlanSummary?.campaign_metadata || campaignPlanSummary?.dm_directives);
     let gameStartDay;
-    if ((isFirstSession && !planHasSessionContinuity) || !character.game_day) {
+    const builtClock = rowBuilt ? await getClock(character.campaign_id) : null;
+    if (builtClock) {
+      // One year source: the campaign record set this clock when it was built.
+      gameStartDay = builtClock.dayOfYear;
+    } else if ((isFirstSession && !planHasSessionContinuity) || !character.game_day) {
       // Pick season-appropriate start day based on campaign description keywords
       let campaignDesc = '';
       let campLocationName = '';
@@ -1209,7 +1243,9 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
     }
     let gameStartYear = 1492; // Default fallback
 
-    if (era && era.years) {
+    if (builtClock) {
+      gameStartYear = builtClock.year;
+    } else if (era && era.years) {
       // Parse year from era.years (e.g., "1271 DR", "1350-1370 DR")
       const yearMatch = era.years.match(/^(\d+)/);
       if (yearMatch) {
@@ -1462,10 +1498,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const { sessionId } = req.params;
     // attackRoll / damage: Phase 4 hybrid combat. Optional whole numbers the
     // player rolled at their own table; see parsePlayerDiceInput.
-    const { action, leanPrompt, activeConditions, attackRoll, damage, checkRoll, checkRoll2 } = req.body;
+    const { action, leanPrompt, activeConditions, attackRoll, damage, checkRoll, checkRoll2, combatIntent } = req.body;
 
     if (!action || !action.trim()) {
       return res.status(400).json({ error: 'Action is required' });
+    }
+
+    if (combatIntent != null && !COMBAT_INTENTS.includes(combatIntent)) {
+      return res.status(400).json({ error: 'Unknown combat action' });
     }
 
     // Validated before the session lookup and long before the LLM call — a
@@ -1506,6 +1546,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // the outcome is injected as a system fact further below. Best-effort:
     // a failure here must never cost the player their turn.
     let rollOutcome = null;
+    let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
     let perceptionBankNote = null;
     try {
@@ -1558,7 +1599,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             // the player their turn.
             try {
               const ess = await import('../services/enemySpellService.js');
-              if (pendingEffectKey) {
+              if (pendingEffectKey) intentOutcome = await settleIntentRoll(parseInt(sessionId), session.character_id, pendingEffectKey, rollOutcome);
+              if (intentOutcome) {
+                // Settled: the roll was one of the player's own choices.
+              } else if (pendingEffectKey) {
                 // Display casting: a pending display resolves here
                 // first; any other key falls through to item 8, then
                 // item 7, then item 6.
@@ -1605,6 +1649,35 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const engineLines = [];
     const engineFacts = [];
     if (perceptionBankNote) engineLines.push(perceptionBankNote);
+    // Defeat outcomes: the player's declared choice (a button), or the check
+    // they were asked for, decided by the engine before the DM narrates.
+    let fightEnding = intentOutcome?.ending ? { ending: intentOutcome.ending, detail: intentOutcome.detail || null } : null;
+    if (combatIntent && !rollOutcome) {
+      intentOutcome = await handleIntent(sidN, session.character_id, combatIntent);
+      if (intentOutcome.ending) fightEnding = { ending: intentOutcome.ending, detail: intentOutcome.detail || null };
+      const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+      if (fresh) session.session_config = fresh.session_config;
+    }
+    // Asked for dice, or refused: the DM gets no say in it this turn.
+    const intentHolds = !!(combatIntent && intentOutcome && (intentOutcome.asked || intentOutcome.success === false));
+    if (intentOutcome) {
+      engineLines.push(...intentOutcome.lines);
+      engineFacts.push(...intentOutcome.facts);
+      if (intentOutcome.facts.length) actionForLlm = `${actionForLlm}\n\n${intentOutcome.facts.join('\n')}`;
+    }
+    // The situation clock moved since the player was last told (a rest, a day,
+    // a journey, downtime): the consequence is a fact the DM narrates now.
+    const playCampaignId = (await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [session.character_id]))?.campaign_id ?? null;
+    const rowCampaign = await isRowBuilt(playCampaignId);
+    let clockNews = [];
+    if (rowCampaign) {
+      const news = await takeClockNews(playCampaignId);
+      for (const n of news) {
+        engineLines.push(`⚙ ${n}`);
+        engineFacts.push(`[SITUATION CLOCK — system fact: ${n} Work it into this reply.]`);
+      }
+      clockNews = engineFacts.slice(engineFacts.length - news.length);
+    }
     // mechanical-reactions (live probe 2026-11-25): a countered cast's
     // outcome is a binding fact for THIS turn's narration — the notice
     // block alone was ignored by the model, which narrated the countered
@@ -1734,10 +1807,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
                 const pen = deathSaveRes.penalty ? ` ${signedNum(deathSaveRes.penalty)} (exhaustion)` : '';
                 const m = `Death save: d20 ${deathSaveRes.roll}${pen} vs DC 10 — ${String(deathSaveRes.outcome).replace(/_/g, ' ')} (successes ${deathSaveRes.successes}/3, failures ${deathSaveRes.failures}/3)`;
                 rollMath.push(m);
-                engineLines.push(`⚙ ${m}.${deathSaveRes.died ? ' You have died.' : deathSaveRes.stabilised ? ' You are stable.' : deathSaveRes.outcome === 'revived' ? ' You regain 1 HP and wake.' : ''}`);
+                engineLines.push(`⚙ ${m}.${deathSaveRes.died ? ' You have died.' : deathSaveRes.savedFromDeath ? ` You should have died. ${deathSaveRes.savedFromDeath.savior.name} saves you, and it will cost you: ${deathSaveRes.savedFromDeath.cost}.` : deathSaveRes.stabilised ? ' You are stable.' : deathSaveRes.outcome === 'revived' ? ' You regain 1 HP and wake.' : ''}`);
                 engineFacts.push(
                   `[DEATH SAVE — system fact: the player rolled ${deathSaveRes.roll}. Result: ${deathSaveRes.outcome}. Successes ${deathSaveRes.successes}/3, failures ${deathSaveRes.failures}/3.` +
                   (deathSaveRes.died ? ' THE PLAYER CHARACTER HAS DIED.' : '') +
+                  (deathSaveRes.savedFromDeath ? ` The player would have died, and ${deathSaveRes.savedFromDeath.savior.name} saves them at the last moment; it leaves a lasting ${deathSaveRes.savedFromDeath.cost}. Say how, with ${deathSaveRes.savedFromDeath.savior.name} and nobody else.` : '') +
                   (deathSaveRes.stabilised ? ` The player is now stable at 0 HP, still unconscious.${deathSaveRes.recovery?.pendingPlayerDie ? ' The player rolls 1d4 for the hours until they regain 1 HP.' : ''}` : '') +
                   (deathSaveRes.outcome === 'revived' ? ' The player regained 1 HP and is conscious again.' : '') + ' Narrate it.]');
               }
@@ -1753,7 +1827,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         console.warn('[combatLoop] initiative/death-save resolution failed (non-fatal):', err.message);
       }
     }
-    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll);
+    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll || intentOutcome);
 
     // ATTACK resolution (combat-real B2): a pending party attack from
     // last turn resolves from the player's reported dice — the
@@ -1887,6 +1961,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     }
 
     const messages = safeParse(session.messages, []);
+    // The chapter block is the live one every turn: quest states, the clock and
+    // a chapter advance all show at once, and the earlier chapter's text is gone.
+    if (rowCampaign && messages[0]?.role === 'system') {
+      messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, playCampaignId) };
+    }
 
     // Inject active conditions as context (v1.0.190: the server's
     // stored state is the authority — conditions persist across
@@ -1959,6 +2038,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
               ? `THE PLAYER IS AT 0 HP AND DYING. Death saves:${hp.death_save_successes || 0} success(es), ${hp.death_save_failures || 0} failure(s). The system rolls these — narrate, then stop.\n`
               : '') +
             (hp.is_dead ? `THE PLAYER CHARACTER IS DEAD.\n` : '');
+          const held = await captivity(session.character_id);
+          if (held) suffix += `THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.\n`;
+          const costs = await lastingCostLines(session.character_id);
+          if (costs.length) suffix += `LASTING COSTS the player character carries: ${costs.join(' ')}\n`;
         }
       } catch {
         // Silent-fail — a vitals read must never cost the player their turn.
@@ -2198,6 +2281,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const apiSystemPromptBase = leanPrompt ? applyLeanTransforms(systemPrompt) : systemPrompt;
       const observationVerbInjection = detectObservationVerbs(action) ? OBSERVATION_AS_CHECK_BLOCK : '';
       const apiSystemPrompt = apiSystemPromptBase + observationVerbInjection;
+      if (clockNews.length) actionForLlm = `${actionForLlm}\n\n${clockNews.join('\n')}`;
       // feat-addition-14: a held feat the player names in this action gets
       // its marker directive next to the action (recency); the clean action
       // is what persists (the swap-back below matches actionForLlm).
@@ -2321,7 +2405,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // instead of the fight going narrative.
     try {
       const anyAttack = (pipelineResult.handlerResults || []).some((hr) => ['ATTACK', 'COMBAT_START', 'SPELL_CAST'].includes(hr?.schemaKey));
-      if (!anyAttack && !preRollConsumed && !attackOutcome && !healRes && !fallbackAttack && ATTACK_INTENT_RE.test(action)
+      if (!anyAttack && !intentOutcome && !preRollConsumed && !attackOutcome && !healRes && !fallbackAttack && ATTACK_INTENT_RE.test(action)
           && (await pendingPlayerRolls(sidN)).length === 0 && await isPlayersTurn(sidN)) {
         fallbackAttack = await synthesizePlayerAttack(sidN, session.character_id, action);
         if (fallbackAttack) {
@@ -2776,6 +2860,22 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
     }
 
+    // Defeat outcomes: a fight the player's own choice already ended.
+    if (fightEnding) combatEnd = true;
+    for (const hr of pipelineResult.handlerResults) {
+      if (hr.ok && hr.schemaKey === 'COMBAT_ESCAPE' && hr.result?.ending) fightEnding = { ending: hr.result.ending, detail: null };
+    }
+    // What the engine checks after the player's action: the place's morale, an
+    // alarm running out, a save from death, a defeat, a stalemate.
+    const runFightChecks = async () => {
+      if (combatEnd) return;
+      const check = await checkRunningFight(sidN, session.character_id);
+      engineLines.push(...check.lines);
+      for (const f of check.facts) result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${f}` });
+      if (check.ending) { fightEnding = { ending: check.ending, detail: check.detail }; combatEnd = true; }
+    };
+    try { await runFightChecks(); } catch (err) { console.error('[defeat] fight check failed (non-fatal):', err.message); }
+
     // Item 3, Tier 1: COMBAT_END clears the turn-state row, so the
     // per-message turn block stops firing after combat and a later
     // combat starts from a clean ledger (initializeTurnOrder also
@@ -2821,7 +2921,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (loopSeq && loopStateNow && !holdLoop) {
         // Settling a concentration save (a reaction to damage) or a bonus-action
         // heal (Second Wind) leaves the player's turn open: their action is still to come.
-        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && (await pendingPlayerRolls(sidN)).length === 0;
+        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
         const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
         const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
         const npcHistory = result.messages.filter((m) => m.role !== 'system');
@@ -2885,6 +2985,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         // no enemy left active — dead, fled, surrendered or settled —
         // whichever turn resolved it.
         if (!combatEnd && (await encounterEnemies(sidN, loopSeq)).length && await activeEnemyCount(sidN, loopSeq) === 0) combatEnd = true;
+        if (!combatEnd) {
+          const said = engineLines.length;
+          await runFightChecks();
+          if (engineLines.length > said) cleanNarrative += `\n\n${engineLines.slice(said).join('\n')}`;
+          if (!combatEnd && await activeEnemyCount(sidN, loopSeq) === 0) combatEnd = true;
+        }
         if (combatEnd) {
           await dbRun('DELETE FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, loopSeq]).catch(() => {});
         }
@@ -2908,13 +3014,45 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try {
         const endSeq = await getCurrentEncounterSeq(sessionId);
         const escaped = (pipelineResult.handlerResults || []).some((hr) => hr?.ok && hr.schemaKey === 'COMBAT_ESCAPE' && hr.result?.success === true);
-        const outcome = endSeq ? await fightOutcome(sidN, endSeq, { escaped }) : null;
+        const outcome = endSeq ? await fightOutcome(sidN, endSeq, { escaped: escaped || fightEnding?.ending === 'escaped' }) : null;
+        // The ending is recorded once, and acts on the chapter.
+        const ended = endSeq ? await finishFight(sidN, endSeq, { ending: fightEnding?.ending || (escaped ? 'escaped' : null), detail: fightEnding?.detail || null }) : null;
+        if (outcome && ENDING_TEXT[ended?.ending] && ended.ending !== 'escaped') outcome.text = `${ENDING_TEXT[ended.ending]}; ${outcome.text}`;
         if (outcome) {
           cleanNarrative += `\n\n⚙ The fight is over: ${outcome.text}.`;
           result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [COMBAT OVER — system fact: ${outcome.text}. The fight is over; narrate its aftermath from here.]` });
         }
+        for (const line of ended?.lines || []) {
+          cleanNarrative += `\n⚙ ${line}`;
+          result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [SYSTEM FACT: ${line}]` });
+        }
       } catch (err) {
         console.warn('[combatLoop] fight outcome record failed (non-fatal):', err.message);
+      }
+    }
+
+    // Campaign play slice: what this turn did to the chapter (a place entered,
+    // a quest settled), and enemies who come back.
+    if (rowCampaign) {
+      try {
+        const news = [];
+        for (const hr of pipelineResult.handlerResults) {
+          if (!hr.ok || hr.schemaKey !== 'PLACE_ENTERED' || !hr.result) continue;
+          if (hr.result.success) news.push(`You are at ${hr.result.place}.`, ...(hr.result.lines || []));
+          else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
+        }
+        news.push(...(await evaluateChapter(playCampaignId)).lines);
+        for (const line of news) {
+          cleanNarrative += `\n⚙ ${line}`;
+          result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [SYSTEM FACT: ${line}]` });
+        }
+        const back = combatEnd ? null : await bringBackReturning(sidN, session.character_id);
+        if (back) {
+          cleanNarrative += `\n\n${back.line}`;
+          result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${back.fact}` });
+        }
+      } catch (err) {
+        console.error('[chapter] turn update failed (non-fatal):', err.message);
       }
     }
 
@@ -3195,7 +3333,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       rollMath: rollMath.length ? rollMath : undefined,
       rollPrompts: rollPrompts.length ? rollPrompts : undefined,
       turnState: turnStateOut || undefined,
-      npcTurns: npcTurnLog.length ? npcTurnLog : undefined
+      npcTurns: npcTurnLog.length ? npcTurnLog : undefined,
+      // Campaign play slice: how this fight ended, and the chapter in play.
+      fightEnding: combatEnd ? (fightEnding?.ending || undefined) : undefined,
+      captive: (await captivity(session.character_id)) ? true : undefined,
+      chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined
     });
   } catch (error) {
     // Tagged errors from llm.js: the local model is not reachable, or its
@@ -4108,6 +4250,26 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       }
     }
 
+    // Campaign play slice: a chapter the clock ended moves on at session end. One
+    // that reached its own exit waits for the player. The news the player has not
+    // heard yet is queued for the next session.
+    let chapterAtEnd = null;
+    if (await isRowBuilt(character.campaign_id)) {
+      try {
+        const chapter = await currentChapter(character.campaign_id);
+        if (chapter?.exit_reason === 'consequence') {
+          const news = await takeClockNews(character.campaign_id);
+          chapterAtEnd = await advanceChapter(character.campaign_id, { by: 'session_end' });
+          if (news.length) {
+            const { addToQueue } = await import('../services/narrativeQueueService.js');
+            await addToQueue({ campaign_id: character.campaign_id, character_id: session.character_id, event_type: 'rumor_heard', title: 'What came of it', description: news.join(' ') });
+          }
+        }
+      } catch (e) {
+        console.error('[chapter] session-end advance failed (non-fatal):', e?.message);
+      }
+    }
+
     // v1.0 (2026-10-19): Deferred sweep is now handled by the session-end
     // orchestrator (endSession → sweep stage). Removed the inline sweep here
     // to avoid double-running. The orchestrator's sweep is idempotent.
@@ -4346,7 +4508,8 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       // Scene-evolution candidates from the world-clock advance (G-7).
       // Undefined when the world clock did not move or the character has
       // no campaign.
-      sceneEvolution: sceneEvolution || undefined
+      sceneEvolution: sceneEvolution || undefined,
+      chapterAdvanced: chapterAtEnd?.success ? chapterAtEnd : undefined
     });
 
     // Phase 2.3b — snapshot the campaign after the session is safely recorded.

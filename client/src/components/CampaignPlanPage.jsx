@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ChapterPanel from './ChapterPanel';
 
 function Spoiler({ label, children }) {
   const [revealed, setRevealed] = useState(false);
@@ -281,6 +282,7 @@ const GENERATION_STEPS = [
 
 export default function CampaignPlanPage({ character }) {
   const [plan, setPlan] = useState(null);
+  const [rowBuilt, setRowBuilt] = useState(false);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
@@ -339,6 +341,10 @@ export default function CampaignPlanPage({ character }) {
       const response = await fetch(`/api/campaign/${character.campaign_id}/plan`);
       const data = await response.json();
       setPlan(data);
+      if (!data) {
+        const view = await fetch(`/api/campaign/${character.campaign_id}/chapter`).then(r => (r.ok ? r.json() : null));
+        setRowBuilt(view?.buildKind === 'rows');
+      }
     } catch (error) {
       console.error('Error loading plan:', error);
     } finally {
@@ -391,6 +397,19 @@ export default function CampaignPlanPage({ character }) {
     return (
       <div style={styles.container}>
         <div style={styles.loading}>Loading campaign plan...</div>
+      </div>
+    );
+  }
+
+  // A campaign built from a chapter outline has no plan to write or show: the
+  // page is the chapter in play, public facts only.
+  if (!plan && rowBuilt) {
+    return (
+      <div style={styles.container}>
+        <div style={styles.header}>
+          <h1 style={styles.title}>Campaign</h1>
+        </div>
+        <ChapterPanel campaignId={character.campaign_id} />
       </div>
     );
   }

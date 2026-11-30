@@ -40,6 +40,9 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const [pipelineStep, setPipelineStep] = useState(null);
   const [pipelineError, setPipelineError] = useState(null);
   const [createdCampaign, setCreatedCampaign] = useState(null);
+  // Campaign play slice: a built-in chapter (no model call), or a written plan.
+  const [outlines, setOutlines] = useState([]);
+  const [outline, setOutline] = useState('');
 
   const [confirmDelete, setConfirmDelete] = useState(null);
 
@@ -95,7 +98,21 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
   useEffect(() => {
     loadCampaigns();
+    fetch('/api/campaign/outlines').then(r => (r.ok ? r.json() : [])).then(setOutlines).catch(() => {});
   }, []);
+
+  // The last step of setup: build the chosen adventure, or have the AI write a plan.
+  const buildWorld = async (campaign) => {
+    const res = await fetch(`/api/campaign/${campaign.id}/${outline ? 'build' : 'plan/generate'}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ character_id: character.id, ...(outline ? { outline } : {}) })
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Failed to build the campaign');
+    }
+  };
 
   useEffect(() => {
     if (selectedCampaign) {
@@ -201,12 +218,8 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
       // Step 4: Generate campaign plan
       if (character) {
         setPipelineStep('generating');
-        const genResponse = await fetch(`/api/campaign/${campaign.id}/plan/generate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ character_id: character.id })
-        });
-        if (!genResponse.ok) throw new Error('Failed to generate campaign plan');
+        await buildWorld(campaign);
+        onCharacterUpdated?.();
       }
 
       setPipelineStep('done');
@@ -416,6 +429,24 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
           {showNewCampaign && !pipelineStep && (
             <form className="form" onSubmit={handleCreateCampaign}>
+              {character && outlines.length > 0 && (
+                <div className="field">
+                  <label className="label">Adventure</label>
+                  <select
+                    className="select"
+                    value={outline}
+                    onChange={e => {
+                      setOutline(e.target.value);
+                      const chosen = outlines.find(o => o.key === e.target.value);
+                      if (chosen && !newCampaign.name) setNewCampaign({ ...newCampaign, name: chosen.title });
+                    }}
+                  >
+                    <option value="">Written for your character by the local AI</option>
+                    {outlines.map(o => <option key={o.key} value={o.key}>{o.title}</option>)}
+                  </select>
+                </div>
+              )}
+
               <div className="field">
                 <label className="label">Campaign Name *</label>
                 <input
@@ -575,12 +606,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                       setPipelineError(null);
                       if (createdCampaign) {
                         setPipelineStep('generating');
-                        fetch(`/api/campaign/${createdCampaign.id}/plan/generate`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ character_id: character?.id })
-                        }).then(res => {
-                          if (!res.ok) throw new Error('Retry failed');
+                        buildWorld(createdCampaign).then(() => {
                           setPipelineStep('done');
                           setSelectedCampaign(createdCampaign);
                         }).catch(err => setPipelineError(err.message));
@@ -763,7 +789,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                     </div>
                     <div className="meta">
                       <span className={`badge ${campaign.status}`}>
-                        {campaign.status}
+                        {campaign.build_state === 'failed' ? 'build failed' : campaign.build_state === 'building' ? 'building' : campaign.status}
                       </span>
                       {campaign.setting && (
                         <span className="setting">

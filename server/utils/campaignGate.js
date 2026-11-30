@@ -19,6 +19,7 @@
  * routes is refused like any other campaign-less session.
  */
 import { dbGet } from '../database.js';
+import { playGate } from '../services/campaignChapterService.js';
 
 export const CAMPAIGN_REQUIRED_CODE = 'CAMPAIGN_REQUIRED';
 export const CAMPAIGN_REQUIRED_MESSAGE = 'This character is not in a campaign. Create or join a campaign to play.';
@@ -38,6 +39,12 @@ export async function campaignForCharacter(characterId) {
   return { found: true, campaignId: row.campaign_row != null ? row.campaign_id : null };
 }
 
+/** The 409 body when the character's campaign is not a finished build, or null when Play may open. */
+export async function buildRefusal(campaignId, characterId) {
+  const gate = await playGate(campaignId);
+  return gate.open ? null : { error: gate.message, code: gate.code, characterId: characterId ?? null };
+}
+
 /** The 409 body every refusal sends: plain words, plus a code the client can key on. */
 export function campaignRequiredBody(characterId) {
   return { error: CAMPAIGN_REQUIRED_MESSAGE, code: CAMPAIGN_REQUIRED_CODE, characterId: characterId ?? null };
@@ -53,6 +60,8 @@ export async function requireSessionCampaign(req, res, next) {
     if (!session) return next();
     const { campaignId } = await campaignForCharacter(session.character_id);
     if (campaignId == null) return res.status(409).json(campaignRequiredBody(session.character_id));
+    const refusal = await buildRefusal(campaignId, session.character_id);
+    if (refusal) return res.status(409).json(refusal);
     return next();
   } catch (error) {
     console.error('[campaign gate] check failed:', error.message);

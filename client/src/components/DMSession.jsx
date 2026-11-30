@@ -14,6 +14,7 @@ import CommissionsPanel from './CommissionsPanel';
 import MerchantRelationshipsPanel from './MerchantRelationshipsPanel';
 import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
+import ChapterPanel, { ChoiceButtons } from './ChapterPanel';
 import SessionSetup from './SessionSetup';
 import SessionRewards from './SessionRewards';
 import CampaignNotesPanel from './CampaignNotesPanel';
@@ -113,6 +114,10 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
   const [combatState, setCombatState] = useState(null);
   // Combat-loop fix item 7: the engine's math for every roll this session.
   const [rollMathLog, setRollMathLog] = useState([]);
+  // Campaign play slice: the chapter view and captive state the last turn returned.
+  const [chapterLive, setChapterLive] = useState(null);
+  const [captive, setCaptive] = useState(false);
+  const [canAmbush, setCanAmbush] = useState(false);
 
   // Condition tracking state
   const [playerConditions, setPlayerConditions] = useState([]);
@@ -685,7 +690,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
   // touching the player's typed input or dice: an override sends no
   // dice and neither clears nor restores the input box. Returns true
   // when the turn completed, false when it failed or was refused.
-  const sendAction = async (e, actionOverride) => {
+  // `combatIntent` declares one of the engine's own choices (run, hide, …).
+  const sendAction = async (e, actionOverride, combatIntent = null) => {
     e?.preventDefault?.();
     const action = (actionOverride ?? inputAction).trim();
     if (!action || isLoading) return false;
@@ -723,6 +729,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           // null on any non-attack turn, which is most of them.
           attackRoll,
           damage,
+          ...(combatIntent ? { combatIntent } : {}),
           // Lean prompt — diagnostic-only (UI toggle retired v1.0.100). Read
           // fresh from localStorage so `dndLeanPrompt=1` in browser console
           // still triggers lean for prompt-design experiments. See /start
@@ -822,6 +829,10 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       if (Array.isArray(data.rollMath) && data.rollMath.length) {
         setRollMathLog(prev => [...prev, ...data.rollMath].slice(-200));
       }
+      if (data.chapter) setChapterLive(data.chapter);
+      setCaptive(!!data.captive);
+      if (data.fightEnding) setCanAmbush(data.fightEnding === 'hidden');
+      else if (data.combatStart || combatIntent === 'ambush') setCanAmbush(false);
       if (data.combatEnd) {
         setCombatState(null);
         // Auto-clear combat-end conditions
@@ -2910,6 +2921,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           </div>
         )}
 
+        <ChapterPanel campaignId={character?.campaign_id} live={chapterLive} disabled={isLoading} compact />
+
         {/* Combat Tracker (inline, above messages) */}
         {combatState && (
           <CombatTracker
@@ -2969,6 +2982,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
             </button>
           </div>
         )}
+
+        <ChoiceButtons
+          inFight={!!combatState}
+          playersTurn={combatState?.turnOrder?.[combatState.currentTurn]?.type === 'player' && !combatState.awaitingInitiative}
+          captive={captive}
+          canAmbush={canAmbush}
+          disabled={isLoading}
+          onChoose={(intent, text) => sendAction(null, text, intent)}
+        />
 
         {/* Hybrid combat dice (Phase 4). Deliberately OUTSIDE .dm-input-form:
             index.css gives `.dm-input-form input` flex:1, which would stretch

@@ -165,7 +165,11 @@ function App() {
     if (selectedCharacter?.campaign_id) {
       fetch(`/api/campaign/${selectedCharacter.campaign_id}/plan`)
         .then(res => res.json())
-        .then(data => setCampaignPlanReady(!!(data?.main_quest)))
+        .then(async data => {
+          if (data?.main_quest) return setCampaignPlanReady(true)
+          const view = await fetch(`/api/campaign/${selectedCharacter.campaign_id}/chapter`).then(r => (r.ok ? r.json() : null))
+          setCampaignPlanReady(view?.buildKind === 'rows' && view.buildState === 'ready')
+        })
         .catch(() => setCampaignPlanReady(false))
       fetch(`/api/dm-session/history/${selectedCharacter.id}`)
         .then(res => res.json())

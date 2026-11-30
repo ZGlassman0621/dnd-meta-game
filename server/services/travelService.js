@@ -155,6 +155,12 @@ export async function completeJourney(id, actualHours = null, outcomeDescription
     WHERE id = ?
   `, [outcomeDescription, actualHours || journey.estimated_hours, id]);
 
+  // Situation clock: a finished journey is a step (it does not move the world clock).
+  if (journey.status !== 'completed' && journey.campaign_id) {
+    const { onTimePassed } = await import('./campaignChapterService.js');
+    await onTimePassed(journey.campaign_id, 1);
+  }
+
   return getJourneyById(id);
 }
 
