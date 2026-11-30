@@ -203,12 +203,13 @@ function parseChatBody(text) {
  *        dropped (the systemPrompt argument is the system message)
  * @param {number} maxRetries  attempts on a connection error (Ollama
  *        restarting, model loading). Model errors are not retried.
- * @param {string} role  'dm' | 'summary' | 'extraction' | 'generation'
+ * @param {string} role  'dm' | 'summary' | 'extraction' | 'generation' | 'planner'
  * @param {number} maxTokens  reply ceiling (num_predict)
  * @param {boolean} rawResponse  true: return the text as-is (JSON callers);
  *        false: strip meta-commentary for the player
  * @param {object} options  { onApiMeta?: fn({model, role, usage, stop_reason}),
- *        sessionId? }
+ *        sessionId?, format?: JSON schema the reply must follow (thinking is
+ *        then off), temperature?, seed? }
  */
 export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', maxTokens = 2000, rawResponse = false, options = {}) {
   const model = modelFor(role);
@@ -233,6 +234,8 @@ export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', 
       num_predict: maxTokens,
     },
   };
+  if (options?.format) Object.assign(body, { format: options.format, think: false });
+  for (const k of ['temperature', 'seed']) if (options?.[k] !== undefined) body.options[k] = options[k];
 
   let lastError;
   const attempts = Math.max(1, maxRetries);

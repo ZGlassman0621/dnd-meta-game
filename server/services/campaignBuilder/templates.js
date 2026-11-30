@@ -43,7 +43,7 @@ export function templateQuest(ctx, slotId) {
     beginning: `${T} ${who} asks for help with trouble at ${at}.`,
     middle: `${T} The trouble at ${at} is found and faced.`,
     end: `${T} The trouble at ${at} is settled, one way or another.`,
-    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, status: 'open' }],
+    approaches: [{ id: `${slot.id}-a1`, description: `${T} ${who} asks in person.`, method: 'negotiation', status: 'open' }],
     reward: { tier: slot.lootTier },
     levelBand: { min: chapter.levelBand.min, max: chapter.levelBand.max },
   };
@@ -118,7 +118,7 @@ export function defeatsFor(dangers) {
 
 /** A fresh way for a refused quest to come back. */
 export function templateApproach(questSlotId, n, who) {
-  return { id: `${questSlotId}-a${n}`, description: `${T} ${who} tries another way to ask.`, status: 'open' };
+  return { id: `${questSlotId}-a${n}`, description: `${T} ${who} tries another way to ask.`, method: ['negotiation', 'aid', 'trade'][(n - 1) % 3], status: 'open' };
 }
 
 export function templatePlace(ctx, slotId) {

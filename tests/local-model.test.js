@@ -44,14 +44,14 @@ function eq(actual, expected, msg) {
 }
 
 // Settings this file changes; restored at the end so nothing leaks.
-const ENV_KEYS = ['OLLAMA_MODEL', 'OLLAMA_MODEL_DM', 'OLLAMA_MODEL_SUMMARY', 'OLLAMA_MODEL_EXTRACTION', 'OLLAMA_MODEL_GENERATION', 'OLLAMA_NUM_CTX', 'OLLAMA_THINK'];
+const ENV_KEYS = ['OLLAMA_MODEL', 'OLLAMA_MODEL_DM', 'OLLAMA_MODEL_SUMMARY', 'OLLAMA_MODEL_EXTRACTION', 'OLLAMA_MODEL_GENERATION', 'OLLAMA_MODEL_PLANNER', 'OLLAMA_NUM_CTX', 'OLLAMA_THINK'];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 for (const k of ENV_KEYS) delete process.env[k];
 
 async function run() {
   console.log('\n=== 1. Registry: one place names the models ===\n');
   eq(DEFAULT_LOCAL_MODEL, 'gemma4:12b', 'the default local model is gemma4:12b (Zach, 2026-11-10)');
-  check(ROLES.join(',') === 'dm,summary,extraction,generation', 'the four roles are dm, summary, extraction, generation');
+  check(ROLES.join(',') === 'dm,summary,extraction,generation,planner', 'the five roles are dm, summary, extraction, generation, planner');
   for (const r of ROLES) eq(modelFor(r), DEFAULT_LOCAL_MODEL, `role ${r} defaults to gemma4:12b`);
   eq(requiredModels().length, 1, 'with no overrides, one model covers every role');
   let threw = false;

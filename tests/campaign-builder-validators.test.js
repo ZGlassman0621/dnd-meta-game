@@ -54,7 +54,7 @@ const at = { year: 777, region: 'Test Vale' };
 const quest = (slot, extra = {}) => ({
   slotId: slot.id, ...at, title: 'A title', giverId: patron.id, placeId: dungeon.id,
   beginning: 'It starts.', middle: 'It grows.', end: 'It ends.',
-  approaches: [{ id: 'a1', description: 'Asked.', status: 'open' }],
+  approaches: [{ id: 'a1', description: 'Asked.', method: 'negotiation', status: 'open' }],
   reward: { tier: 'common', items: ['Potion of Healing'] },
   levelBand: { min: 3, max: 4 },
   checks: [{ check: 'Stealth', dc: 15, purpose: 'to get in' }],
@@ -108,7 +108,7 @@ for (const exit of [
   { kind: 'person_state', personId: enemy.id, state: 'dead' }, { kind: 'person_state', personId: enemy.id, state: 'fled' },
   { kind: 'item_held', item: 'Potion of Healing' }, { kind: 'flag_set', flag: `cleared:${dungeon.id}` }, { kind: 'flag_set', flag: 'objective:o1:lost' },
 ]) assert(VALIDATE.chapter({ ...good.chapter, exit }).pass, `exit ${JSON.stringify(exit)} is allowed`);
-assert(validateQuest(quest(q1, { approaches: [{ id: 'a1', description: 'Asked.', status: 'refused' }, { id: 'a2', description: 'Asked again, differently.' }] }), ctx).pass, 're-approach: a refused approach plus a new one passes');
+assert(validateQuest(quest(q1, { approaches: [{ id: 'a1', description: 'Asked.', method: 'negotiation', status: 'refused' }, { id: 'a2', description: 'Asked again, differently.', method: 'aid' }] }), ctx).pass, 're-approach: a refused approach plus a new one passes');
 
 console.log('2. Each named failure, from a piece that breaks exactly that rule');
 // [code, base piece, change, optional ctx]. The result must be that code alone.
@@ -142,7 +142,7 @@ const CASES = [
   ['quest.giver_unresolved', 'main', put('giverId', 'Captain Somebody')],
   ['quest.place_unresolved', 'main', put('placeId', 'The Broken Carriage')],
   ['quest.place_unresolved', 'main', put('placeId', 'c1-l1')],
-  ['quest.duplicate_approach', 'main', put('approaches', [{ id: 'a1', description: 'x' }, { id: 'a1', description: 'y' }])],
+  ['quest.duplicate_approach', 'main', put('approaches', [{ id: 'a1', description: 'x', method: 'aid' }, { id: 'a1', description: 'y', method: 'trade' }])],
   ['quest.no_open_approach', 'main', put('approaches.0.status', 'refused')],
   ['quest.missing_refusal_branch', 'side', put('refusalBranch', undefined)],
   ['quest.missing_refusal_branch', 'side', put('refusalBranch', '  ')],

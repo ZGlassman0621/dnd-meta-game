@@ -63,6 +63,11 @@ export function isSentient(block) {
   return Number(block?.abilities?.int) >= SENTIENT_MIN_INT;
 }
 
+// ── Approaches ─────────────────────────────────────────────────────────────
+// How a way of bringing a quest to the player goes about it (campaign-fill
+// brief, 2026-11-30). No two approaches of one quest share a method.
+export const APPROACH_METHODS = ['violence', 'deceit', 'stealth', 'negotiation', 'trade', 'investigation', 'magic', 'aid'];
+
 // ── Situation clock (Zach, 2026-11-29) ─────────────────────────────────────
 // What a step of the clock shows the player. The kinds and counts are this
 // module's own call.

@@ -21,7 +21,8 @@ await initDatabase();
 const D = await import('../server/services/defeatOutcomeService.js');
 const L = await import('../server/services/lastChanceService.js');
 const C = await import('../server/services/campaignChapterService.js');
-const { buildCampaign } = await import('../server/services/campaignBuildService.js');
+const { buildCampaign: buildWith, templateFill } = await import('../server/services/campaignBuildService.js');
+const buildCampaign = (input) => buildWith({ fill: templateFill, ...input }); // no model
 const { BREWERY } = await import('../server/data/campaignOutlines/brewery.js');
 const { applyHpChange, rollDeathSave } = await import('../server/services/characterHpService.js');
 const { resolveEnemyAttack } = await import('../server/services/enemyCombatService.js');

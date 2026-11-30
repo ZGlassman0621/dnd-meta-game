@@ -146,11 +146,14 @@ export async function declineQuest(campaignId, questRowId) {
   if (!open) return refuse('there is no open approach to refuse');
   const r = await dbRun("UPDATE quest_approaches SET status = 'refused' WHERE id = ? AND status = 'open'", [open.id]);
   if (!Number(r.changes)) return refuse('that approach was already refused');
-  const fresh = approaches.filter((a) => a.fresh).length;
-  if (fresh < MAX_FRESH_APPROACHES) {
+  const refused = approaches.filter((a) => a.status === 'refused').length + 1;
+  if (refused <= MAX_FRESH_APPROACHES) {
+    // A way of asking that is already written comes before a template one.
+    const waiting = approaches.find((a) => a.status === 'open' && a.id !== open.id);
+    if (waiting) return { success: true, quest: quest.title, state: 'offered', freshApproach: waiting.description };
     const giver = await dbGet('SELECT name FROM chapter_people WHERE id = ?', [quest.giver_person_id]);
     const next = templateApproach(quest.slot_id, approaches.length + 1, giver?.name || 'Someone');
-    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh) VALUES (?, ?, ?, 'open', 1)", [quest.id, next.id, next.description]);
+    await dbRun("INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, fresh, method) VALUES (?, ?, ?, 'open', 1, ?)", [quest.id, next.id, next.description, next.method]);
     return { success: true, quest: quest.title, state: 'offered', freshApproach: next.description };
   }
   await setQuestState(quest, 'refused', ['offered']);
@@ -544,7 +547,7 @@ export async function startingPlace(campaignId) {
 export async function deleteCampaignRows(campaignId) {
   await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
   await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
-  for (const t of ['campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
+  for (const t of ['campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
     await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
   }
   await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);

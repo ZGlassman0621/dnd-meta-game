@@ -11,7 +11,7 @@
  * A field not listed here is rejected, so a price, a date or a stray note
  * cannot ride in unseen.
  */
-import { AGENDA_TIERS, ALIGNMENTS, CHECK_NAMES, CLOCK_KINDS, DEFEAT_OUTCOMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
+import { AGENDA_TIERS, ALIGNMENTS, APPROACH_METHODS, CHECK_NAMES, CLOCK_KINDS, DEFEAT_OUTCOMES, LOOT_TIERS, PERSON_ROLES, PLACE_TYPES } from './catalogs.js';
 
 const text = (extra = {}) => ({ type: 'text', required: true, ...extra });
 const integer = (extra = {}) => ({ type: 'integer', required: true, ...extra });
@@ -74,6 +74,7 @@ export const SLOT_FORMATS = {
     approaches: list(object({
       id: text(),
       description: text(),
+      method: text({ values: APPROACH_METHODS }),
       status: text({ required: false, values: APPROACH_STATUSES }),
     }), { minItems: 1 }),
     refusalBranch: { type: 'any', required: false },

@@ -19,11 +19,13 @@
  *                 NPCs, memories, relationship and transition extraction
  *   generation  — making new content: campaign plans, quests, locations,
  *                 companions, parties, NPC voices, letters, arcs
+ *   planner     — writes the pieces of a campaign chapter at build time
+ *                 (campaignFillService.js). Never plays the DM.
  *
  * ── Settings (all optional, read from .env at call time) ─────────────────
  *   OLLAMA_URL                 Ollama address (default http://localhost:11434)
  *   OLLAMA_MODEL               default model for every role
- *   OLLAMA_MODEL_DM / _SUMMARY / _EXTRACTION / _GENERATION
+ *   OLLAMA_MODEL_DM / _SUMMARY / _EXTRACTION / _GENERATION / _PLANNER
  *                              per-role override
  *   OLLAMA_NUM_CTX             context window sent to Ollama on every call.
  *                              Ollama otherwise runs a model at a small
@@ -51,13 +53,14 @@ export const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
  */
 export const DEFAULT_CONTEXT_WINDOW = 65536;
 
-export const ROLES = Object.freeze(['dm', 'summary', 'extraction', 'generation']);
+export const ROLES = Object.freeze(['dm', 'summary', 'extraction', 'generation', 'planner']);
 
 const ROLE_ENV = {
   dm: 'OLLAMA_MODEL_DM',
   summary: 'OLLAMA_MODEL_SUMMARY',
   extraction: 'OLLAMA_MODEL_EXTRACTION',
   generation: 'OLLAMA_MODEL_GENERATION',
+  planner: 'OLLAMA_MODEL_PLANNER',
 };
 
 /**

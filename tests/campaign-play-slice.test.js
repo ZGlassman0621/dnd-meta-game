@@ -25,7 +25,9 @@ const throwsCode = async (fn, code, msg) => {
 };
 
 await initDatabase();
-const { buildCampaign, compileExit, prepareCampaign } = await import('../server/services/campaignBuildService.js');
+const { buildCampaign: buildWith, compileExit, prepareCampaign, templateFill } = await import('../server/services/campaignBuildService.js');
+/** These tests are about the rows, not the prose: templates only. The planner has its own file. */
+const buildCampaign = (input) => buildWith({ fill: templateFill, ...input });
 const C = await import('../server/services/campaignChapterService.js');
 const D = await import('../server/services/defeatOutcomeService.js');
 const { BREWERY } = await import('../server/data/campaignOutlines/brewery.js');
@@ -97,9 +99,9 @@ try {
     check(JSON.stringify(names) === JSON.stringify(["Wizard's Tower Brewing Co.", 'Beer Cellar', 'Mosaic Corridor', 'Well Room', 'The Lab', 'Storeroom']), `the brewery and its five named areas (${names.join(', ')})`);
     const locs = await dbAll('SELECT name FROM locations WHERE campaign_id = ?', [a.campaignId]);
     check(locs.length === 6, 'each place is a locations row');
-    const glow = await dbGet("SELECT p.*, n.race, n.occupation, n.secret, n.motivation FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND p.name = 'Glowkindle'", [a.campaignId]);
+    const glow = await dbGet("SELECT p.*, n.race, n.occupation, n.secret, n.motivation AS npc_motivation FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND p.name = 'Glowkindle'", [a.campaignId]);
     check(glow.role === 'patron' && glow.race === 'Gnome' && glow.occupation === 'Brewer', 'Glowkindle is a gnome brewer and the patron');
-    check(glow.secret === null && glow.motivation === null, 'an NPC row carries no secret and no motive');
+    check(glow.secret === null && glow.npc_motivation === null, 'an NPC row carries no secret and no motive');
     const q = await mainQuest(a);
     check(q.title === 'The Beer Cellar' && q.state === 'offered' && q.reward_gold_each === 25 && q.refusable === 1, 'the cellar job: offered, refusable, 25 gold each');
     check((await dbGet('SELECT status FROM quests WHERE id = ?', [q.quest_id])).status === 'offered', 'its quests row is offered, not active');
@@ -171,7 +173,7 @@ try {
 
   group('4. Exits must be something the engine can check');
   {
-    const p = prepareCampaign({ outline: BREWERY, year: 1374, region: 'R', seed: 'exits' })[0];
+    const p = (await prepareCampaign({ outline: BREWERY, year: 1374, region: 'R', seed: 'exits', fill: templateFill }))[0];
     const ch = p.chapter;
     for (const exit of [
       { kind: 'quest_state', questId: ch.quests[0].id, state: 'resolved' }, { kind: 'quest_state', questId: ch.quests[0].id, state: 'failed' },
@@ -489,7 +491,8 @@ try {
     const bad = await call('POST', `/api/campaign/${f.campaignId}/build`, { character_id: f.characterId, outline: 'nope' });
     check(bad.status === 422 && bad.body.code === 'outline_unknown', 'a refusal is named');
     const ok = await call('POST', `/api/campaign/${f.campaignId}/build`, { character_id: f.characterId, outline: 'brewery' });
-    check(ok.status === 201 && ok.body.campaign.build_state === 'ready', 'the route builds');
+    check(ok.status === 422 && ok.body.code === 'fill_mostly_templates', 'the route builds with the model, and a model that cannot write fails it');
+    await buildCampaign({ campaignId: f.campaignId, characterId: f.characterId, outlineKey: 'brewery' });
     const view = await call('GET', `/api/campaign/${f.campaignId}/chapter`);
     check(view.body.chapter.title === 'A Most Potent Brew' && view.body.chapter.places.length === 1, 'the page shows the places the party has seen');
     check((await call('POST', `/api/campaign/${f.campaignId}/quest/999999/accept`)).status === 409, 'an unknown quest is refused');

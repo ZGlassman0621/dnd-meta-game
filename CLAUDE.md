@@ -28,6 +28,7 @@ Conventions: ES modules only, no TypeScript. React function components with hook
 | `npm run dev` | Server (3000) + client (5173) |
 | `npm test` | **Full suite against a throwaway DB** |
 | `npm test <substring>` | One file, e.g. `npm test character-hp` |
+| `npm run test:campaign-fill` | Live check: the real model builds chapters (not part of `npm test`) |
 | `npm run lint` | ESLint over `server/` |
 | `npm run backup` | Verified snapshot into `backups/` |
 | `cd client && npx vite build` | Catch client compile errors |
@@ -132,7 +133,7 @@ Schemas without handlers are a legitimate end state — validation alone provide
 
 ### Which model runs — `server/services/localModels.js`, `server/services/llm.js`
 
-**Every AI call names a role, never a model.** `localModels.js` maps the four roles — `dm`, `summary`, `extraction`, `generation` — to models, all defaulting to gemma4:12b and overridable in `.env` (`OLLAMA_MODEL`, `OLLAMA_MODEL_<ROLE>`). It is the only place in `server/` that names a model; accessors read `process.env` at call time, like the feature flags. An unknown role throws.
+**Every AI call names a role, never a model.** `localModels.js` maps the five roles — `dm`, `summary`, `extraction`, `generation`, `planner` — to models, all defaulting to gemma4:12b and overridable in `.env` (`OLLAMA_MODEL`, `OLLAMA_MODEL_<ROLE>`). It is the only place in `server/` that names a model; accessors read `process.env` at call time, like the feature flags. An unknown role throws.
 
 **Every call goes through `llm.js`** to Ollama's `/api/chat`: `chat(systemPrompt, messages, maxRetries, role, maxTokens, rawResponse, options)`, plus `startSession` / `continueSession` / `generateSessionSummary` / `checkStatus`. Through `aiCallLogger.js` (`loggedChat`, `wrapLlmCall`, `wrapLlmCallWithId`) every call lands in `ai_call_log` with its model, role (`metadata.role`) and token counts. Things the request depends on — break one and the failure is quiet:
 
@@ -207,7 +208,9 @@ Unbounded prompt growth is the failure mode that would eventually end a long cam
 
 `campaigns.build_kind` says how a campaign was made: `NULL` (older), `plan` (model-written plan text) or `rows`. `build_state` is `building` / `ready` / `failed`; only `ready` or `NULL` opens Play (`playGate`, used by `server/utils/campaignGate.js`).
 
-- **Build** (`campaignBuildService.js`): outline → skeleton → templates → outline facts → validators → exits compiled to predicates → every row in **one** transaction, or none. No model call yet.
+- **Build** (`campaignBuildService.js`): outline → skeleton → templates → outline facts → **the planner writes what is left open** → validators and sense checks → exits compiled to predicates → every row in **one** transaction, or none. `fill: templateFill` builds without a model (tests).
+- **Planner** (`campaignFillService.js`, `campaignBuilder/fillPlan.js`, `senseChecks.js`): five grouped, schema-forced calls per chapter in the `planner` role, with the secrets last and alone, so no public text is written by a call that holds one. Code attaches everything mechanical. A failing field gets code repair, then at most two field repairs (the same failure twice running stops), then its template. More than 20% of slots templated, or a templated main quest, re-rolls once and then fails the build. A model that cannot be reached fails the build. Telemetry: `campaign_fill_log`. The AI call log keeps the planner's prompts but never its replies.
+- **Outline `vision`** (`campaignOutlines/vision.js`): one chapter from the New Campaign form.
 - **Play** (`campaignChapterService.js`): the DM prompt carries the current chapter only, between `CHAPTER_OPEN` and `CHAPTER_CLOSE`, refreshed every turn. The plan text is never read for a row-built campaign, and an older campaign never gets the block.
 - **State changes by engine events only**: the player's accept / decline / advance buttons, `[PLACE_ENTERED]`, a fight ending, time passing. `questService` refuses to change a chapter quest.
 - **Situation clock**: a step per player long rest, per day that otherwise passes (`scheduleService.advanceDays`; reason `rest_long` is skipped so a rest over midnight counts once) and per finished journey.

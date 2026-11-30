@@ -6,6 +6,7 @@ import { handleServerError } from '../utils/errorHandler.js';
 import { buildCampaign, BuildError } from '../services/campaignBuildService.js';
 import { acceptQuest, advanceChapter, chapterView, declineQuest, goTo } from '../services/campaignChapterService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
+import { VISION_CHOICE } from '../data/campaignOutlines/vision.js';
 
 const router = express.Router();
 
@@ -31,7 +32,7 @@ router.get('/active', async (req, res) => {
 
 // GET /api/campaign/outlines - The built-in campaigns
 router.get('/outlines', (req, res) => {
-  res.json(Object.values(CAMPAIGN_OUTLINES).map(({ key, title, description }) => ({ key, title, description })));
+  res.json([...Object.values(CAMPAIGN_OUTLINES), VISION_CHOICE].map(({ key, title, description }) => ({ key, title, description })));
 });
 
 // POST /api/campaign/:id/build - Build a campaign's chapters as rows (all or none)
@@ -44,6 +45,7 @@ router.post('/:id/build', async (req, res) => {
     res.status(201).json({ success: true, campaign });
   } catch (error) {
     if (error instanceof BuildError) return res.status(422).json({ error: error.message, code: error.code });
+    if (/^LOCAL_MODEL_/.test(error.message)) return res.status(503).json({ error: error.message.replace(/^LOCAL_MODEL_\w+: /, ''), code: error.message.split(':')[0] });
     handleServerError(res, error, 'build campaign');
   }
 });

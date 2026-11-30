@@ -3,11 +3,15 @@
  * (docs/pm/campaign-play-slice, 2026-11-29).
  *
  *   roll the skeleton → fill every slot from templates → lay the outline's facts
- *   over them → validate every piece → compile exits to engine predicates →
- *   seed everything and flip the campaign to 'ready' in ONE transaction.
+ *   over them → the planner model writes what the outline left open → validate
+ *   every piece, shape and sense → compile exits to engine predicates → seed
+ *   everything and flip the campaign to 'ready' in ONE transaction.
  *
- * No model is called. The campaign reads 'building' while this runs and 'failed'
- * (with the reason) if anything goes wrong; only 'ready' opens Play.
+ * If too much of a chapter falls back to templates, or its main quest does, the
+ * whole thing is rolled once more with a new seed; a second time fails the build.
+ * A model that cannot be reached fails it too. The campaign reads 'building'
+ * while this runs and 'failed' (with the reason) if anything goes wrong; only
+ * 'ready' opens Play.
  *
  * Secrets go to campaign_secrets and nowhere else. An NPC row carries no motive
  * and no secret; a person's public facts are the ones flagged as known to the
@@ -17,11 +21,15 @@ import db, { dbGet, dbRun } from '../database.js';
 import { rollCampaignSkeleton } from './campaignBuilder/skeleton.js';
 import { templateChapterPieces } from './campaignBuilder/templates.js';
 import { engineFlags, validateChapter, validateSkeleton } from './campaignBuilder/validators.js';
+import { senseCheckChapter } from './campaignBuilder/senseChecks.js';
 import { EXIT_KINDS } from './campaignBuilder/slotFormats.js';
 import { lootItem } from './campaignBuilder/catalogs.js';
 import { insertLocationRow, insertNpcRow, insertQuestRow } from './campaignImportService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
+import { VISION_KEY, visionOutline } from '../data/campaignOutlines/vision.js';
 import { getClock } from './scheduleService.js';
+import { BREAKER_SHARE, TEMPERATURE, fillChapter, plannerModel } from './campaignFillService.js';
+import { contextWindow } from './localModels.js';
 
 /** A build refused for a named reason. */
 export class BuildError extends Error {
@@ -57,9 +65,13 @@ export function compileExit(exit, chapter, quests = []) {
   return { kind, ref, ...(rule.states ? { state: exit.state } : {}) };
 }
 
-/** Lay an outline's facts over one chapter's template pieces (names become slot ids). */
+/**
+ * Lay an outline's facts over one chapter's template pieces (names become slot
+ * ids). `pinned` says what they fixed, so the planner leaves it alone; a fact that
+ * is itself template text fixes nothing.
+ */
 function applyFacts(pieces, chapter, facts, startPlace) {
-  if (!facts) return { people: {}, places: {} };
+  if (!facts) return { people: {}, places: {}, pinned: {} };
   const nameOf = (slot) => chapter.names.find((n) => n.id === slot.nameId).name;
   const placeId = (name) => {
     const slot = chapter.places.find((p) => nameOf(p) === name);
@@ -67,7 +79,9 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     return slot.id;
   };
   const swapPlace = ({ place, ...rest }) => (place ? { ...rest, placeId: placeId(place) } : rest);
-  const extras = { people: {}, places: {} };
+  const extras = { people: {}, places: {}, pinned: {} };
+  const pin = (id, ...fields) => { extras.pinned[id] = [...(extras.pinned[id] || []), ...fields]; };
+  const written = (fields) => Object.keys(fields).filter((k) => !String(fields[k]).startsWith('[template]'));
 
   for (const slot of chapter.places) {
     const fixed = facts.places?.[nameOf(slot)];
@@ -78,15 +92,20 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     Object.assign(piece, fields, { dangers });
     if (dangers.length) piece.defeatOutcomes = fields.defeatOutcomes || ['death', 'driven_off'];
     extras.places[slot.id] = { aliases: aliases || {} };
+    extras.pinned[slot.id] = true;
   }
   for (const slot of chapter.people) {
     const fixed = facts.people?.[nameOf(slot)];
     const piece = pieces.people.find((p) => p.slotId === slot.id);
     // Rolled people wait where the chapter starts, not in a monster room.
-    if (startPlace) piece.placeId = placeId(startPlace);
+    if (startPlace) {
+      piece.placeId = placeId(startPlace);
+      pin(slot.id, 'placeId');
+    }
     if (!fixed) continue;
     if (fixed.place) piece.placeId = placeId(fixed.place);
     piece.facts = (fixed.publicFacts || []).map((text) => ({ text, knowledgeFlags: [{ id: PC, knows: 1 }], earliestChapter: chapter.number }));
+    pin(slot.id, 'facts', ...(fixed.place ? ['placeId'] : []));
     extras.people[slot.id] = { race: fixed.race, occupation: fixed.occupation };
   }
   for (const slot of chapter.quests) {
@@ -99,6 +118,8 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     if (goldEach !== undefined) piece.reward.goldEach = goldEach;
     if (resolution) piece.resolution = resolution.map(swapPlace);
     if (objectives) piece.objectives = objectives.map(swapPlace);
+    // Who gives an outlined quest is part of the outline.
+    pin(slot.id, 'giverId', ...(place ? ['placeId'] : []), ...written(fields));
   }
   // A template side quest's way to resolve follows what its place really holds.
   for (const piece of pieces.quests) {
@@ -111,27 +132,99 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     const { clock, ...fields } = facts.chapter;
     Object.assign(pieces.chapter, fields);
     if (clock) Object.assign(pieces.chapter.clock, clock);
+    pin(chapter.id, ...written(fields), ...written(clock || {}).map((k) => `clock.${k}`));
   }
   return extras;
 }
 
-/** Roll, fill, validate and compile: everything short of the database. */
-export function prepareCampaign({ outline, year, region, seed, partySize = 1, usedNames = [] }) {
+/** The outline's own prose, as the planner should know it. */
+const pinnedProse = (facts) => {
+  if (!facts) return [];
+  const { chapter = {}, quests = {}, people = {}, places = {} } = facts;
+  return [
+    chapter.clock?.situation, quests.main?.beginning, quests.main?.end,
+    ...Object.values(people).flatMap((p) => p.publicFacts || []),
+    ...Object.entries(places).map(([name, p]) => `${name}: ${p.description}`),
+  ].filter(Boolean);
+};
+
+/** Templates only: no model and no sense checks. For tests about the rows. */
+export const templateFill = null;
+
+/**
+ * Roll, fill, validate and compile: everything short of the database.
+ * `fill` writes a chapter's open fields (the planner); templateFill leaves them.
+ */
+export async function prepareCampaign({ outline, year, region, seed, partySize = 1, usedNames = [], tone = 'heroic fantasy', fill = fillChapter, campaignId = null, characterId = null }) {
   const campaign = { levelRange: outline.levelRange, year, region };
   const skeleton = rollCampaignSkeleton({ ...campaign, seed, partySize, outline: outline.outline || {}, usedNames });
   const whole = validateSkeleton(skeleton, campaign);
   if (!whole.pass) throw new BuildError('skeleton_invalid', whole.failures.map((f) => f.code).join(', '));
-  return skeleton.chapters.map((chapter) => {
+  const prepared = [];
+  for (const chapter of skeleton.chapters) {
     const ctx = { skeleton, chapter: chapter.number, campaign };
+    const facts = outline.facts?.[chapter.number];
     const pieces = templateChapterPieces(ctx);
-    const extras = applyFacts(pieces, chapter, outline.facts?.[chapter.number], outline.startPlace);
+    const extras = applyFacts(pieces, chapter, facts, outline.startPlace);
     // An outline may set the exit outright; an exit the engine cannot check is refused by name.
     if (outline.exits?.[chapter.number]) pieces.chapter.exit = outline.exits[chapter.number];
     const exit = compileExit(pieces.chapter.exit, chapter, pieces.quests);
+    let filled = null;
+    if (fill) {
+      const style = { tone, premise: facts?.chapter?.summary || outline.premise || outline.description || outline.title, pinnedFacts: pinnedProse(facts) };
+      filled = await fill({
+        chapter, ctx, pieces, pinned: extras.pinned, extras, style, campaignId, characterId,
+        startId: startSlot(chapter, outline.startPlace).id, seed: `${seed}|fill|${chapter.number}`,
+      });
+      prepared.push({ chapter, pieces, extras, exit, filled });
+      // What the circuit breaker throws away is not judged further.
+      if (tripped(filled)) continue;
+      const sense = senseCheckChapter(pieces, { ...ctx, premise: [style.premise, ...style.pinnedFacts].join(' ') });
+      if (!sense.pass) throw new BuildError('chapter_senseless', sense.failures.map((f) => `${f.code} at ${f.slotId ?? ''} ${f.path}`).join('; '));
+    } else {
+      prepared.push({ chapter, pieces, extras, exit, filled });
+    }
     const gate = validateChapter(pieces.chapter, ctx, pieces);
     if (!gate.pass) throw new BuildError('chapter_invalid', gate.failures.map((f) => `${f.code} at ${f.slotId ?? ''} ${f.path}`).join('; '));
-    return { chapter, pieces, extras, exit };
-  });
+  }
+  return prepared;
+}
+
+const startSlot = (chapter, startPlace) => chapter.places.find((p) => chapter.names.find((n) => n.id === p.nameId).name === startPlace) || chapter.places[0];
+
+/** Too bland to keep: too many slots on templates, or the main quest is. */
+export const tripped = (filled) => !!filled && (filled.templatedShare > BREAKER_SHARE || filled.mainQuestTemplated);
+
+/** Telemetry: names, counts and timings. Never text a model wrote. */
+async function logFill(campaignId, buildSeed, chapterNumber, filled) {
+  const { model, digest } = await plannerModel();
+  const insert = (kind, r) => dbRun(
+    `INSERT INTO campaign_fill_log (campaign_id, build_seed, chapter, kind, purpose, slot_type, slot_id, field, source, attempts, detail_json,
+       seed, temperature, num_ctx, model, model_digest, ms, prompt_tokens, output_tokens)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [campaignId, buildSeed, chapterNumber, kind, r.purpose ?? null, r.slotType, r.slotId ?? null, r.field ?? null, r.source ?? null, r.attempts ?? null,
+      JSON.stringify(r.detail || {}), r.seed ?? null, kind === 'call' ? TEMPERATURE : null, kind === 'call' ? contextWindow() : null, model, digest,
+      r.ms ?? null, r.promptTokens ?? null, r.outputTokens ?? null]);
+  for (const c of filled.calls) await insert('call', { ...c, detail: { promptChars: c.promptChars } });
+  for (const f of filled.fills) {
+    const { firstFailures, failures, codeFixes, repairs, templated } = f;
+    await insert('fill', { ...f, detail: { firstFailures, failures, codeFixes, repairs, templated } });
+  }
+}
+
+/** Prepare with the circuit breaker: one re-roll with a new seed, then a loud failure. */
+async function prepareFilled(input) {
+  for (const seed of [input.seed, `${input.seed}-r2`]) {
+    // Logged as each chapter is written, so a build that fails still leaves its telemetry.
+    const fill = input.fill && (async (job) => {
+      const filled = await input.fill(job);
+      await logFill(input.campaignId, seed, job.chapter.number, filled).catch((e) => console.warn('[campaign build] fill log failed:', e.message));
+      return filled;
+    });
+    const prepared = await prepareCampaign({ ...input, seed, fill });
+    if (!prepared.some((p) => tripped(p.filled))) return { prepared, seed };
+  }
+  throw new BuildError('fill_mostly_templates', 'the model could not write this campaign: too much of it fell back to templates, twice');
 }
 
 /** A fact the player character knows, due by this chapter. */
@@ -162,11 +255,11 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
     });
     placeIds[slot.id] = await insert(
       `INSERT INTO chapter_places (campaign_id, chapter_id, location_id, slot_id, name, type, description, features_json,
-         dangers_json, aliases_json, defeat_outcomes_json, flee_after_kills)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         dangers_json, aliases_json, defeat_outcomes_json, flee_after_kills, checks_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, locationId, slot.id, name, piece.type, piece.description, JSON.stringify(piece.features),
         JSON.stringify(piece.dangers.map((d) => ({ ...d, wave: d.wave ?? 1 }))), JSON.stringify(extras.places[slot.id]?.aliases || {}),
-        JSON.stringify(piece.defeatOutcomes || []), piece.fleeAfterKills ?? null]);
+        JSON.stringify(piece.defeatOutcomes || []), piece.fleeAfterKills ?? null, JSON.stringify(piece.checks || [])]);
   }
 
   const personIds = {};
@@ -182,10 +275,10 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
     await exec({ sql: "UPDATE npcs SET complexity_tier = ?, agenda_status = 'hidden' WHERE id = ?", args: [slot.agendaTier, npcId] });
     npcIds[slot.id] = npcId;
     personIds[slot.id] = await insert(
-      `INSERT INTO chapter_people (campaign_id, chapter_id, npc_id, slot_id, name, role, place_id, stat_block, recruitable, public_facts_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO chapter_people (campaign_id, chapter_id, npc_id, slot_id, name, role, place_id, stat_block, recruitable, public_facts_json, motivation)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, npcId, slot.id, nameOf(slot), slot.role, placeIds[piece.placeId], piece.statBlock || null,
-        slot.recruitable ? 1 : 0, JSON.stringify(publicFacts(piece, chapter.number))]);
+        slot.recruitable ? 1 : 0, JSON.stringify(publicFacts(piece, chapter.number)), piece.secret ? null : piece.motivation]);
     if (piece.secret) {
       await exec({
         sql: 'INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json) VALUES (?, ?, ?, ?, ?)',
@@ -204,8 +297,8 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
     const rowId = await insert(
       `INSERT INTO chapter_quests (campaign_id, chapter_id, quest_id, slot_id, kind, title, beginning, middle, ending, refusable,
          refusal_branch, giver_person_id, place_id, resolution_json, objectives_json, defeat_outcomes_json, reward_tier,
-         reward_items_json, reward_gold_each)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         reward_items_json, reward_gold_each, checks_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, questId, slot.id, slot.kind, piece.title, piece.beginning, piece.middle, piece.end,
         slot.refusable ? 1 : 0, piece.refusalBranch || null, personIds[piece.giverId], placeIds[piece.placeId],
         JSON.stringify(piece.resolution.map((r) => ({
@@ -218,12 +311,12 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
         JSON.stringify((piece.objectives || []).map((o) => ({
           ...o, place: placeIds[o.placeId], person: o.personId ? personIds[o.personId] : null, state: 'open',
         }))),
-        JSON.stringify(piece.defeatOutcomes || []), piece.reward.tier, JSON.stringify(piece.reward.items || []), piece.reward.goldEach || 0]);
+        JSON.stringify(piece.defeatOutcomes || []), piece.reward.tier, JSON.stringify(piece.reward.items || []), piece.reward.goldEach || 0, JSON.stringify(piece.checks || [])]);
     questIds[slot.id] = rowId;
     for (const a of piece.approaches) {
       await exec({
-        sql: 'INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status) VALUES (?, ?, ?, ?)',
-        args: [rowId, a.id, a.description, a.status || 'open'],
+        sql: 'INSERT INTO quest_approaches (chapter_quest_id, slot_id, description, status, method) VALUES (?, ?, ?, ?, ?)',
+        args: [rowId, a.id, a.description, a.status || 'open', a.method || null],
       });
     }
   }
@@ -233,7 +326,7 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
   const ref = row ? row[exit.ref]
     : exit.kind === 'flag_set' && exit.ref.startsWith('cleared:') ? `cleared:${placeIds[exit.ref.slice('cleared:'.length)]}`
       : exit.ref;
-  const start = chapter.places.find((p) => nameOf(p) === startPlace) || chapter.places[0];
+  const start = startSlot(chapter, startPlace);
   await exec({
     sql: 'UPDATE campaign_chapters SET exit_json = ?, current_place_id = ? WHERE id = ?',
     args: [JSON.stringify({ ...exit, ref }), placeIds[start.id], chapterId],
@@ -246,18 +339,18 @@ async function seedChapter(exec, { campaignId, characterId, region, prepared, fi
  * Build a campaign that already exists as a row. Throws BuildError on a refusal
  * and records any failure on the campaign.
  */
-export async function buildCampaign({ campaignId, characterId, outlineKey = null, outline = null, year = null, region = null, seed = null }) {
-  const plan = outline || CAMPAIGN_OUTLINES[outlineKey];
-  if (!plan) throw new BuildError('outline_unknown', `"${outlineKey}" is not a built-in campaign`);
+export async function buildCampaign({ campaignId, characterId, outlineKey = null, outline = null, year = null, region = null, seed = null, fill = fillChapter }) {
+  if (!outline && outlineKey !== VISION_KEY && !CAMPAIGN_OUTLINES[outlineKey]) throw new BuildError('outline_unknown', `"${outlineKey}" is not a built-in campaign`);
   const campaign = await dbGet('SELECT * FROM campaigns WHERE id = ?', [campaignId]);
   if (!campaign) throw new BuildError('campaign_missing', 'no such campaign');
   if (campaign.campaign_plan) throw new BuildError('campaign_has_plan', 'this campaign already has a written plan');
   if (campaign.build_state === 'ready') throw new BuildError('already_built', 'this campaign is already built');
-  const character = await dbGet('SELECT id, campaign_id FROM characters WHERE id = ?', [characterId]);
+  const character = await dbGet('SELECT id, campaign_id, name, level FROM characters WHERE id = ?', [characterId]);
   if (!character) throw new BuildError('character_missing', 'no such character');
   if (Number(character.campaign_id) !== Number(campaignId)) throw new BuildError('character_not_in_campaign', 'the character has to join the campaign first');
   if (building.has(Number(campaignId))) throw new BuildError('already_building', 'this campaign is being built right now');
 
+  const plan = outline || CAMPAIGN_OUTLINES[outlineKey] || visionOutline(campaign, character);
   building.add(Number(campaignId));
   try {
     // One year source: the campaign record. With no year given it takes the
@@ -269,7 +362,11 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
     await dbRun("UPDATE campaigns SET build_kind = 'rows', build_state = 'building', build_error = NULL, build_seed = ?, year = ?, region = ? WHERE id = ?",
       [theSeed, theYear, theRegion, campaignId]);
     const companions = await dbGet("SELECT COUNT(*) AS n FROM companions WHERE recruited_by_character_id = ? AND status = 'active'", [characterId]);
-    const prepared = prepareCampaign({ outline: plan, year: theYear, region: theRegion, seed: theSeed, partySize: 1 + Number(companions?.n || 0) });
+    const { prepared, seed: usedSeed } = await prepareFilled({
+      outline: plan, year: theYear, region: theRegion, seed: theSeed, partySize: 1 + Number(companions?.n || 0),
+      usedNames: plan.key === VISION_KEY ? [character.name] : [], tone: campaign.tone || undefined, fill, campaignId, characterId,
+    });
+    if (usedSeed !== theSeed) await dbRun('UPDATE campaigns SET build_seed = ? WHERE id = ?', [usedSeed, campaignId]);
 
     const tx = await db.transaction('write');
     try {
