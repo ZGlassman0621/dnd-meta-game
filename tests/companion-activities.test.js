@@ -22,6 +22,7 @@ import {
   sendOnActivity, getAwayCompanions, getActiveActivities,
   cancelActivity, recallCompanion, checkAndResolveActivities
 } from '../server/services/companionActivityService.js';
+import { purgeTestRows } from './helpers/purgeFixtures.js';
 
 let passed = 0;
 let failed = 0;
@@ -327,29 +328,16 @@ async function runTests() {
 async function cleanup() {
   console.log('\n--- Cleanup ---');
 
-  // Order matters: delete ROWS THAT POINT AT companions first, then
-  // companions, then rows that companions pointed at. Some FKs don't
-  // cascade (notably narrative_queue.related_companion_id), so we have
-  // to clear them before the companions row goes away.
+  // entity_schedule has no foreign key, so nothing leads to it: clear it by hand.
   await dbRun("DELETE FROM entity_schedule WHERE entity_type = 'companion' AND entity_id IN (SELECT id FROM companions WHERE recruited_by_character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%'))");
-  await dbRun("DELETE FROM companion_backstories WHERE companion_id IN (SELECT id FROM companions WHERE recruited_by_character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%'))");
-  await dbRun("DELETE FROM narrative_queue WHERE related_companion_id IN (SELECT id FROM companions WHERE recruited_by_character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%'))");
-  await dbRun("DELETE FROM narrative_queue WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%')");
 
-  // Now safe to delete companions
-  await dbRun("DELETE FROM companions WHERE recruited_by_character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%')");
-
-  // Delete npc_relationships
-  await dbRun("DELETE FROM npc_relationships WHERE npc_id IN (SELECT id FROM npcs WHERE name LIKE 'TEST_%')");
-
-  // Delete NPCs
-  await dbRun("DELETE FROM npcs WHERE name LIKE 'TEST_%'");
-
-  // Delete characters
-  await dbRun("DELETE FROM characters WHERE name LIKE 'TEST_%'");
-
-  // Delete campaigns
-  await dbRun("DELETE FROM campaigns WHERE name LIKE 'TEST_%'");
+  // This sweep reaches other files' rows too, including what a crashed run left.
+  // The helper clears whatever depends on them before the rows themselves.
+  await purgeTestRows([
+    { table: 'npcs', where: "name LIKE 'TEST_%'" },
+    { table: 'characters', where: "name LIKE 'TEST_%'" },
+    { table: 'campaigns', where: "name LIKE 'TEST_%'" },
+  ]);
 
   console.log('  Cleaned up TEST_ rows');
 }

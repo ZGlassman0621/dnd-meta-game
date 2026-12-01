@@ -193,6 +193,8 @@ function eq(name, a, b) { check(name, JSON.stringify(a) === JSON.stringify(b)); 
     const has = (...xs) => xs.every((x) => names.has(x));
     if (has('id', 'name', 'inventory', 'class_resources_json')) {
       const state = disc.recordDealt(disc.defaultLootState(), ['Flame Tongue']);
+      // A fixed id: clear what a run that died here left, or the retry cannot insert.
+      await dbRun("DELETE FROM characters WHERE id = ? AND name = 'Loot Test'", [9001]);
       await dbRun(
         "INSERT INTO characters (id, name, class, level, current_hp, max_hp, current_location, experience_to_next_level, inventory, class_resources_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [9001, 'Loot Test', 'Fighter', 1, 10, 10, '', 300, JSON.stringify([{ name: 'Flame Tongue', quantity: 1, identified: false, revealedOne: false, cursed: false }]), JSON.stringify({ loot: state })]

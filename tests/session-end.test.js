@@ -10,6 +10,7 @@
 import { initDatabase, dbRun, dbGet } from '../server/database.js';
 import { endSession, getEndStatus } from '../server/services/sessionEndService.js';
 import { isSkipResponse, promptDowntimeOptIn, parseDowntimeAssignments, scheduleDowntime } from '../server/services/downtimeService.js';
+import { purgeTestRows } from './helpers/purgeFixtures.js';
 
 let passed = 0;
 let failed = 0;
@@ -51,7 +52,8 @@ async function ensureTables() {
 async function cleanup() {
   await dbRun(`DELETE FROM session_end_runs WHERE session_id LIKE 'TEST_%'`);
   await dbRun(`DELETE FROM entity_schedule WHERE entity_name LIKE 'TEST_%'`);
-  await dbRun(`DELETE FROM characters WHERE name LIKE 'TEST_%'`);
+  // Other files' heroes too: the helper clears whatever depends on them first.
+  await purgeTestRows([{ table: 'characters', where: "name LIKE 'TEST_%'" }]);
 }
 
 async function main() {

@@ -11,6 +11,7 @@
  */
 
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js';
+import { purgeTestRows } from './helpers/purgeFixtures.js';
 import {
   processLivingWorldTick, getWorldState, getCharacterWorldView
 } from '../server/services/livingWorldService.js';
@@ -131,18 +132,13 @@ async function createHighDispositionNpcRelationship() {
 async function cleanup() {
   console.log('\n--- Cleanup ---');
   try {
-    await dbRun("DELETE FROM companion_activities WHERE character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM companions WHERE recruited_by_character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM npc_relationships WHERE character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM narrative_queue WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM event_effects WHERE event_id IN (SELECT id FROM world_events WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%'))");
-    await dbRun("DELETE FROM world_events WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM faction_standings WHERE character_id IN (SELECT id FROM characters WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM faction_goals WHERE faction_id IN (SELECT id FROM factions WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%'))");
-    await dbRun("DELETE FROM factions WHERE campaign_id IN (SELECT id FROM campaigns WHERE name LIKE 'TEST_%')");
-    await dbRun("DELETE FROM npcs WHERE name LIKE 'TEST_%'");
-    await dbRun("DELETE FROM characters WHERE name LIKE 'TEST_%'");
-    await dbRun("DELETE FROM campaigns WHERE name LIKE 'TEST_%'");
+    // This sweep reaches other files' rows too: the helper clears whatever
+    // depends on them (factions, world events, companions and so on) first.
+    await purgeTestRows([
+      { table: 'npcs', where: "name LIKE 'TEST_%'" },
+      { table: 'characters', where: "name LIKE 'TEST_%'" },
+      { table: 'campaigns', where: "name LIKE 'TEST_%'" },
+    ]);
     console.log('  Cleanup complete.');
   } catch (err) {
     console.error('  Cleanup error:', err.message);

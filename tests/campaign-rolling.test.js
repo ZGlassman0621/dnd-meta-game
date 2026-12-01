@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { initDatabase, dbAll, dbGet, dbRun } from '../server/database.js';
 import { safeParse } from '../server/utils/safeParse.js';
 import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture } from './helpers/llmHarness.js';
-import { purgeFixtures } from './helpers/purgeFixtures.js';
+import { purgeFixtures, purgeLeftovers } from './helpers/purgeFixtures.js';
 import { answer, stubAsk } from './helpers/plannerStub.js';
 
 let passed = 0;
@@ -38,6 +38,10 @@ const { visionOutline } = await import('../server/data/campaignOutlines/vision.j
 const { deleteCampaign } = await import('../server/services/campaignService.js');
 const { default: campaignRoutes } = await import('../server/routes/campaign.js');
 const { default: currentPlayer } = await import('../server/middleware/currentPlayer.js');
+
+// A run that crashed partway never reached its own cleanup. Clear it before starting.
+const stale = await purgeLeftovers('TEST_CR');
+check(stale === 0, `nothing is left over from an earlier run (${stale} left)`);
 
 const made = [];
 let server = null;

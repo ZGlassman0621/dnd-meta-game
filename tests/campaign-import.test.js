@@ -14,6 +14,7 @@ import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js';
+import { purgeTestRows } from './helpers/purgeFixtures.js';
 import campaignRoutes from '../server/routes/campaign.js';
 import currentPlayer from '../server/middleware/currentPlayer.js';
 import characterRoutes from '../server/routes/character.js';
@@ -820,7 +821,7 @@ async function cleanup() {
   }
 
   // Cleanup any remaining TEST_ NPCs
-  await dbRun("DELETE FROM npcs WHERE name LIKE 'TEST_%'");
+  await purgeTestRows([{ table: 'npcs', where: "name LIKE 'TEST_%'" }]);
 
   console.log(`  Cleaned up ${createdCampaignIds.length} campaigns, ${createdCharacterIds.length} characters`);
 }

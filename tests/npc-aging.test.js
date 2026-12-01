@@ -8,6 +8,7 @@
  */
 
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js';
+import { purgeTestRows } from './helpers/purgeFixtures.js';
 import {
   calculateDispositionDecay,
   calculateTrustDecay,
@@ -282,10 +283,11 @@ try {
     await dbRun('DELETE FROM campaigns WHERE id = ?', [testCampaignId]);
   }
   // Broad cleanup: any TEST_ prefixed rows that may remain
-  await dbRun("DELETE FROM npc_relationships WHERE id IN (SELECT r.id FROM npc_relationships r JOIN npcs n ON r.npc_id = n.id WHERE n.name LIKE 'TEST_%')");
-  await dbRun("DELETE FROM npcs WHERE name LIKE 'TEST_%'");
-  await dbRun("DELETE FROM characters WHERE name LIKE 'TEST_%'");
-  await dbRun("DELETE FROM campaigns WHERE name LIKE 'TEST_%'");
+  await purgeTestRows([
+    { table: 'npcs', where: "name LIKE 'TEST_%'" },
+    { table: 'characters', where: "name LIKE 'TEST_%'" },
+    { table: 'campaigns', where: "name LIKE 'TEST_%'" },
+  ]);
   console.log('  Cleanup complete.');
 } catch (err) {
   console.error('  Cleanup error:', err.message);
