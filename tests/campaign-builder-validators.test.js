@@ -70,12 +70,14 @@ const good = {
   patron: {
     slotId: patron.id, ...at, nameId: patron.nameId, role: 'patron', alignment: 'Lawful Neutral', motivation: 'Profit.', agendaTier: 'significant',
     secret: { secretSlotId: secretOf(patron).id, text: 'Owes the wrong people.', knowledgeFlags: [{ id: patron.id, knows: 1 }, { id: 'pc', knows: 0 }], earliestChapter: 3 },
+    mask: { topic: 'the ledgers', behavior: 'Goes quiet.' },
     facts: [{ text: 'Owns the mill.', knowledgeFlags: [{ id: 'pc', knows: 1 }, { id: rival.id, knows: 1 }], earliestChapter: 2 }],
     placeId: town.id,
   },
   rival: {
     slotId: rival.id, ...at, nameId: rival.nameId, role: 'rival', alignment: 'Neutral Evil', motivation: 'Spite.', agendaTier: 'minor',
     secret: { secretSlotId: secretOf(rival).id, text: 'Wants the mill.', knowledgeFlags: [{ id: rival.id, knows: 1 }], earliestChapter: 2 },
+    mask: { topic: 'the war', behavior: 'Looks away.' },
     facts: [], placeId: town.id,
   },
   merchant: { slotId: merchant.id, ...at, nameId: merchant.nameId, role: 'merchant', alignment: 'True Neutral', motivation: 'Coin.', agendaTier: 'surface', facts: [], placeId: town.id, statBlock: 'archmage', spells: ['Mage Hand', 'fireball'] },
@@ -127,7 +129,7 @@ const filler = [...MONSTERS].filter((m) => m.xp <= cap).sort((a, b) => b.xp - a.
 const overBudget = Array.from({ length: Math.floor(budget / filler.xp) + 1 }, () => ({ monster: filler.key, count: 1 }));
 const CASES = [
   ['quest.approach_refused', 'main', put('approaches', [{ id: 'a1', description: 'x', method: 'trade', status: 'refused' }, { id: 'a2', description: 'y', method: 'trade', status: 'open' }])],
-  ['quest.refused_line', 'main', () => {}, { ...ctx, refusedLines: ['hunt'] }],
+  ['quest.refused_line', 'main', () => {}, { ...ctx, refusedLines: ['kill'] }],
   ['quest.approach_refused_line', 'main', put('approaches.0.demands', ['steal']), { ...ctx, refusedLines: ['steal'] }],
   ['quest.resolution_untagged', 'main', put('contentTags', ['aid'])],
   ['quest.too_few', 'main', put('contentTags', [])],
@@ -201,6 +203,10 @@ const CASES = [
   ['person.role_mismatch', 'patron', put('role', 'mentor')],
   ['person.agenda_tier_mismatch', 'patron', put('agendaTier', 'minor')],
   ['person.place_unresolved', 'patron', put('placeId', 'Zhentil Keep (Prison)')],
+  ['person.mask_missing', 'patron', put('mask', undefined)],
+  ['person.mask_forbidden', 'merchant', put('mask', { topic: 'the war', behavior: 'Looks away.' })],
+  ['person.mask_unusable', 'patron', put('mask.topic', 'it')],
+  ['person.fact_flag_unresolved', 'patron', put('facts.0.sub', [{ text: 'x', knowledgeFlags: [flag('c1-p1', 1)], earliestChapter: 2 }])],
   ['person.secret_missing', 'patron', put('secret', undefined)],
   ['person.secret_forbidden', 'merchant', put('secret', { secretSlotId: 's', text: 'x', knowledgeFlags: [flag(merchant.id, 1)], earliestChapter: 2 })],
   ['person.secret_slot_mismatch', 'patron', put('secret.secretSlotId', secretOf(rival).id)],

@@ -106,6 +106,7 @@ import {
   MIXED_ANCESTRY_FORGO_ORIGIN_FEAT_MESSAGE,
 } from '../services/mixedAncestryService.js';
 import { SPELL_DATA_ENTRIES } from '../data/spellCatalogData.js';
+import { forRecords } from '../services/campaignKnowledgeService.js';
 
 // Creator-next Stage 2 validation (2026-11-05, Stage 2 validation
 // wiring) — called by POST / and PUT /:id below, ONLY when the body
@@ -8572,7 +8573,7 @@ router.post('/:id/generate-campaign-notes', async (req, res) => {
 
       // Parse messages to extract key narrative moments
       try {
-        const messages = JSON.parse(session.messages || '[]');
+        const messages = forRecords(JSON.parse(session.messages || '[]'));
         // Get the last few assistant messages (narrative) for context
         const narrativeMessages = messages
           .filter(m => m.role === 'assistant')

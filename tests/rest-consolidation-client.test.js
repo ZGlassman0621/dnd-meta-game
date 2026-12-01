@@ -81,7 +81,7 @@ group('(a) takeRest re-pointed: the buttons trigger the DM narration, not a rout
     'takeRest refreshes spell slots after the DM turn');
   check(takeRest.includes("fetch(`/api/dm-session/active/${character.id}`)"),
     'takeRest re-reads the game date from the session instead of bumping it');
-  check(dmSrc.includes('const sendAction = async (e, actionOverride, combatIntent = null)'),
+  check(dmSrc.includes('const sendAction = async (e, actionOverride, combatIntent = null, sceneIntent = null)'),
     'sendAction accepts a canned-action override for the rest buttons');
   check(dmSrc.includes('actionOverride ? null'),
     'a canned rest action sends no dice with it');

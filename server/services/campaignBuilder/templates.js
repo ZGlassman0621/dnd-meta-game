@@ -7,6 +7,7 @@
  */
 import { assignEncounter } from '../dungeonContentService.js';
 import { DANGER_SITE_TYPES, MONSTERS, encounterCandidates, fightTag, isSentient, monsterByKey, openTags } from './catalogs.js';
+import { templateMask } from './masks.js';
 import { createRoller } from './seededRoller.js';
 import { chapterOf } from './skeleton.js';
 
@@ -78,6 +79,7 @@ export function templatePerson(ctx, slotId) {
       knowledgeFlags: [{ id: slot.id, knows: 1 }, ...(ctx.characterIds || ['pc']).map((id) => ({ id, knows: 0 }))],
       earliestChapter: secret.earliestChapter,
     };
+    person.mask = templateMask();
   }
   return person;
 }
@@ -123,9 +125,8 @@ export function defeatsFor(dangers) {
 export function settledAt(placeId, dangers, refusedLines = [], tags = null) {
   const lines = refusedLines || [];
   const tag = fightTag(dangers);
-  const byForce = dangers.length > 0 && !lines.includes(tag);
-  // With every line refused nothing is open, and the validator names it.
-  const own = tags || (byForce ? [tag] : [openTags(lines)[0] || 'aid']);
+  const byForce = dangers.length > 0 && openTags(lines).includes(tag);
+  const own = tags || (byForce ? [tag] : [openTags(lines)[0]]);
   return {
     resolution: [{ kind: byForce ? 'place_cleared' : 'at_place', placeId }],
     contentTags: [...new Set([...own, ...(byForce ? [tag] : [])])],

@@ -19,6 +19,7 @@
  */
 import db, { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
+import { MORAL_TAGS } from './campaignBuilder/catalogs.js';
 
 const APART = ['dismissed', 'departed', 'left'];
 const DEAD_COMPANION = ['dead', 'deceased'];
@@ -32,7 +33,7 @@ export const EVENT_TYPES = Object.freeze({
   quest_accepted: { audience: 'public', basis: 'agreed' },
   approach_refused: { audience: 'public', basis: 'agreed' },
   quest_refused: { audience: 'public', basis: 'agreed' },
-  line_refused: { audience: 'public', basis: 'agreed' }, // one content tag of a quest refused for good
+  line_refused: { audience: 'public', basis: 'agreed' }, // one moral content tag of a quest refused for good
   quest_lapsed: { audience: 'public', basis: 'fact' }, // never answered before the chapter ended
   quest_resolved: { audience: 'public', basis: 'fact' },
   quest_failed: { audience: 'public', basis: 'fact' },
@@ -52,7 +53,10 @@ export const EVENT_TYPES = Object.freeze({
   promise_made: { audience: 'person', basis: 'agreed' },
   promise_kept: { audience: 'person', basis: 'fact' },
   secret_planted: { audience: 'secret', basis: 'fact' },
-  secret_surfaced: { audience: 'person', basis: 'told' },
+  secret_surfaced: { audience: 'person', basis: 'told' }, // to everybody present, by name in audience_json
+  secret_pressed: { audience: 'person', basis: 'fact' }, // and nothing given: they know the player is asking
+  fact_told: { audience: 'person', basis: 'told' },
+  fact_witnessed: { audience: 'person', basis: 'fact' },
   thread_opened: { audience: 'secret', basis: 'fact' },
   thread_carried: { audience: 'secret', basis: 'fact' },
   thread_resolved: { audience: 'secret', basis: 'fact' },
@@ -96,10 +100,14 @@ export async function refusedMethods(campaignId, questRowId) {
   return [...new Set(events.filter((e) => Number(e.subject_id) === Number(questRowId)).map((e) => e.detail.axis).filter(Boolean))];
 }
 
-/** Content tags the player has refused in this campaign, oldest first. Nothing clears one. */
+/**
+ * Moral content tags the player has refused in this campaign, oldest first. Nothing
+ * clears one. A line of any other tag, written before only moral ones counted, stays
+ * in the ledger as history and is not read.
+ */
 export async function refusedLines(campaignId) {
   const events = await readLedger(campaignId, { types: ['line_refused'] });
-  return [...new Set(events.map((e) => e.detail.tag).filter(Boolean))];
+  return [...new Set(events.map((e) => e.detail.tag).filter((t) => MORAL_TAGS.includes(t)))];
 }
 
 /** npc ids the ledger says are dead. */
@@ -140,7 +148,7 @@ async function syncQuests(campaignId, chapter, put) {
       // The player refused it for good only when no way of asking is left; otherwise the chapter ended first.
       const lapsed = approaches.some((a) => a.status === 'open');
       await put(lapsed ? 'quest_lapsed' : 'quest_refused', `quest:${q.id}:${lapsed ? 'lapsed' : 'refused'}`, about);
-      if (!lapsed) for (const tag of safeParse(q.content_tags_json, [])) await put('line_refused', `quest:${q.id}:line:${tag}`, { ...about, detail: { ...about.detail, tag } });
+      if (!lapsed) for (const tag of safeParse(q.content_tags_json, []).filter((t) => MORAL_TAGS.includes(t))) await put('line_refused', `quest:${q.id}:line:${tag}`, { ...about, detail: { ...about.detail, tag } });
     }
     if (q.state === 'resolved') await put('quest_resolved', `quest:${q.id}:resolved`, { ...about, detail: { ...about.detail, goldEach: q.reward_gold_each } });
     if (q.state === 'failed') {
@@ -266,17 +274,17 @@ export async function syncLedger(campaignId) {
 }
 
 /**
- * A secret came out: to the player ('pc') or to an npc id. Recorded as an event;
- * the secret's text is neither read nor written. The reveal job will call this:
- * nothing in play surfaces a secret yet.
+ * A secret came out: to the player ('pc'), to an npc id, or to a list of them at
+ * once. Recorded as an event; the secret's text is neither read nor written.
  */
-export async function recordSecretSurfaced(campaignId, secretId, to) {
+export async function recordSecretSurfaced(campaignId, secretId, to, how = null) {
+  const audience = Array.isArray(to) ? to : [to];
   const secret = await dbGet(`SELECT s.id, p.npc_id, p.name FROM campaign_secrets s
     LEFT JOIN chapter_people p ON p.chapter_id = s.chapter_id AND p.slot_id = s.person_slot_id WHERE s.id = ? AND s.campaign_id = ?`, [secretId, campaignId]);
   if (!secret) return { success: false, reason: 'no such secret in this campaign' };
   const chapter = await dbGet("SELECT number FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') LIMIT 1", [campaignId]);
-  const recorded = await recordEvent(campaignId, 'secret_surfaced', `secret:${secret.id}:surfaced:${to}`, {
-    chapter: chapter?.number ?? null, knownTo: [to], subjectKind: 'secret', subjectId: secret.id, npcId: secret.npc_id, detail: { to },
+  const recorded = await recordEvent(campaignId, 'secret_surfaced', `secret:${secret.id}:surfaced:${audience.join('+')}`, {
+    chapter: chapter?.number ?? null, knownTo: audience, subjectKind: 'secret', subjectId: secret.id, npcId: secret.npc_id, detail: { to: audience, ...(how ? { how } : {}) },
   });
   return { success: true, recorded };
 }
@@ -333,7 +341,7 @@ const SAY = {
   quest_failed: (e) => `The job "${e.subject_name}" failed: ${WHY[e.detail.why] || 'it went wrong'}.`,
   quest_refused: (e) => `The player refused the job "${e.subject_name}" for good.`,
   quest_lapsed: (e) => `The job "${e.subject_name}" was never answered.`,
-  line_refused: (e) => `The player will not be asked to ${e.detail.tag}: they refused "${e.subject_name}", which asked it.`,
+  line_refused: (e) => (!MORAL_TAGS.includes(e.detail.tag) ? null : `The player will not be asked to ${e.detail.tag}: they refused "${e.subject_name}", which asked it.`),
   approach_refused: (e) => (e.detail.axis ? `The player refused to be drawn into "${e.subject_name}" by ${e.detail.axis}.` : null),
   person_died: (e) => `${e.subject_name} is dead.`,
   person_fled: (e) => `${e.subject_name} fled and is still out there.`,

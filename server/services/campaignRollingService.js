@@ -19,7 +19,6 @@ import { BuildError, prepareChapter, seedChapter, withBreaker } from './campaign
 import { fillChapter } from './campaignFillService.js';
 import { rollCampaignSkeleton, rollChapterAgain } from './campaignBuilder/skeleton.js';
 import { addSpine, planThreads, settleChapter, validateThreads, wantsFor } from './campaignBuilder/spine.js';
-import { openTags } from './campaignBuilder/catalogs.js';
 import { deadAsLiving } from './campaignBuilder/senseChecks.js';
 import { validateSkeleton } from './campaignBuilder/validators.js';
 import { companyNpcIds, dataLine, deadNpcIds, ledgerSlice, recordEvent, refusedLines, syncLedger } from './campaignLedgerService.js';
@@ -100,7 +99,6 @@ async function threadLine(campaignId, t, use) {
 export async function prepareNext({ campaign, number, skeleton, outline, seed, fill, tone, characterId, skeletonSeed = null }) {
   const campaignId = campaign.id;
   const lines = await refusedLines(campaignId);
-  if (!openTags(lines).length) throw new BuildError('every_line_refused', 'the player has refused every kind of job there is, so there is none left to write');
   const character = await dbGet('SELECT name, level FROM characters WHERE id = ?', [characterId]);
   const company = await companyNpcIds(characterId);
   const dead = await deadNpcIds(campaignId);

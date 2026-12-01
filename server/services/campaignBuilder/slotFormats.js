@@ -28,12 +28,16 @@ const COMMON = {
 const CHECKS = list(object({ check: text({ values: CHECK_NAMES }), dc: integer(), purpose: text() }), { required: false });
 
 /** knowledgeFlags is judged by the validator, which names a missing or malformed flag precisely. */
-export const FACT_FIELDS = {
+const KNOWN = {
   text: text(),
   knowledgeFlags: { type: 'any', required: false },
   earliestChapter: integer({ min: 1 }),
 };
-export const SECRET_FIELDS = { secretSlotId: text(), ...FACT_FIELDS };
+/** A fact may carry facts of its own, each with its own flags (one level deep). */
+export const FACT_FIELDS = { ...KNOWN, sub: list(object(KNOWN), { required: false }) };
+export const SECRET_FIELDS = { secretSlotId: text(), ...KNOWN };
+/** The public half of a secret: the subject avoided, and what is noticed when it comes up. */
+export const MASK_FIELDS = { topic: text(), behavior: text() };
 
 export const APPROACH_STATUSES = ['open', 'refused'];
 
@@ -118,6 +122,7 @@ export const SLOT_FORMATS = {
     motivation: text(),
     agendaTier: text({ values: AGENDA_TIERS }),
     secret: object(SECRET_FIELDS, { required: false }),
+    mask: object(MASK_FIELDS, { required: false }),
     facts: list(object(FACT_FIELDS)),
     placeId: text(),
     statBlock: text({ required: false }),

@@ -2,11 +2,12 @@
  * What the planner model is asked for, and how its answers become pieces
  * (campaign-fill brief, 2026-11-30). Pure: no model, no database.
  *
- * Five grouped calls per chapter, in this order: the chapter record, places,
- * people, quests, secrets. Each carries the skeleton entries it fills, one line
- * for each sibling already written, and a short style card. Secrets come LAST and
- * alone: every public text is written by a call that neither holds a secret nor
- * knows who has one.
+ * Six grouped calls per chapter, in this order: the chapter record, places,
+ * people, quests, masks, secrets. Each carries the skeleton entries it fills, one
+ * line for each sibling already written, and a short style card. Secrets come LAST
+ * and alone: every public text is written by a call that neither holds a secret nor
+ * knows who has one. A mask (what somebody visibly avoids) is written just before,
+ * by a call that knows who has a secret but holds none: no payload exists yet.
  *
  * The model never writes an id of its own, a name, tier, reward, date, budget,
  * resolution step or defeat outcome. Code attaches those.
@@ -19,7 +20,7 @@ import { createRoller } from './seededRoller.js';
 import { purposeProblem } from './senseChecks.js';
 import { defeatsFor, openMethods, settledAt } from './templates.js';
 
-export const GROUPS = ['chapter', 'place', 'person', 'quest', 'secret'];
+export const GROUPS = ['chapter', 'place', 'person', 'quest', 'mask', 'secret'];
 export const PIECES_OF = { quest: 'quests', person: 'people', place: 'places' };
 const T = '[template]';
 const PC = 'pc';
@@ -131,6 +132,7 @@ function schemasFor(type, chapter, slot, L, mentions) {
       checks: checks(L),
     };
   }
+  if (type === 'mask') return { mask: obj({ topic: str(), behavior: str() }) };
   const others = L.people.filter((id) => id !== slot.holderId);
   return { secret: obj({ text: str(), ...(others.length ? { knownTo: arr(oneOf(others), 0, 2) } : {}) }) };
 }
@@ -161,7 +163,9 @@ export function fieldsFor(chapter, pieces, pinned, L) {
   for (const type of ['place', 'person', 'quest']) {
     for (const slot of chapter[PIECES_OF[type]]) add(type, slot, slot.id, pieces[PIECES_OF[type]].find((p) => p.slotId === slot.id));
   }
-  for (const slot of chapter.secrets) add('secret', slot, slot.holderId, pieces.people.find((p) => p.slotId === slot.holderId));
+  for (const type of ['mask', 'secret']) {
+    for (const slot of chapter.secrets) add(type, slot, slot.holderId, pieces.people.find((p) => p.slotId === slot.holderId));
+  }
   return fields;
 }
 
@@ -273,7 +277,8 @@ function askFor(f, chapter) {
   if (f.field === 'statBlock' && f.slot.returning) return 'the stat block that fits them now';
   if (f.field === 'clock.steps') return `what the player notices as it gets worse, one sentence each, in this order: ${chapter.clock.steps.map((s) => CLOCK_ASK[s.kind]).join('; ')}`;
   if (f.field === 'approaches') return `${f.slot.refusable ? 'the ways the giver brings this job to the player, the next used when the last is refused' : 'how the giver brings this job to the player'}, each with the method it uses and what it demands of the player besides the job (demands may be empty)`;
-  if (f.field === 'secret') return `${f.slot.tier === 'significant' ? 'a significant secret that would change how others see them' : 'a private reason behind what they do'}, and who else knows it (knownTo may be empty)`;
+  if (f.field === 'mask') return 'a subject they will not talk about (topic: two to five words, a thing, place, person or time), and what others notice when it comes up (behavior). Say nothing of why';
+  if (f.field === 'secret') return `${f.piece.mask && !String(f.piece.mask.topic).startsWith(T) ? `what lies behind their never speaking of "${f.piece.mask.topic}": ` : ''}${f.slot.tier === 'significant' ? 'a significant secret that would change how others see them' : 'a private reason behind what they do'}, and who else knows it (knownTo may be empty)`;
   if (f.field === 'placeId') return f.type === 'quest' ? 'where it happens' : 'where they are found';
   return FIELD_ASK[f.field];
 }
@@ -288,6 +293,7 @@ const GROUP_NOTE = {
   place: 'A feature may say which other place it leads to.',
   person: 'Write only what is openly known about them.',
   quest: 'The main quest is the heart of the chapter. A side quest is a separate matter. A quest is settled at its own place: by beating the monsters there when it has any, otherwise by going there. Write it so that this settles it. Name no pay of your own: the engine pays.',
+  mask: 'Give each a different subject. Only what anyone could see: no reason, no cause, nothing that happened.',
   secret: 'Each must be new: do not repeat the wording or the subject of anything written above.',
 };
 
@@ -302,6 +308,7 @@ export function groupRequest(type, fields, env) {
       place: () => `place ${id}, ${slotName(chapter, id)}`,
       person: () => `person ${id}, ${slotName(chapter, id)}`,
       quest: () => `${fs[0].slot.kind} quest ${id}`,
+      mask: () => `${id}, ${slotName(chapter, id)}`,
       secret: () => `${id}, ${slotName(chapter, id)}`,
     }[type]();
     return `- ${what}: ${fs.map((f) => `${f.field} = ${askFor(f, chapter)}`).join('. ')}.`;
@@ -317,7 +324,7 @@ export function groupRequest(type, fields, env) {
 }
 
 // Kept out of a repair prompt: what code attaches, and anything that shows who has a secret.
-const NOT_SHOWN = ['slotId', 'year', 'region', 'template', 'nameId', 'agendaTier', 'secret', 'defeatOutcomes', 'resolution', 'levelBand', 'reward'];
+const NOT_SHOWN = ['slotId', 'year', 'region', 'template', 'nameId', 'agendaTier', 'secret', 'mask', 'defeatOutcomes', 'resolution', 'levelBand', 'reward'];
 
 /** The messages and schema to write one field again; everything else is frozen. */
 export function repairRequest(f, failures, env) {
@@ -373,7 +380,7 @@ export function useTemplate(f, floor, env) {
       earliestChapter: env.chapter.number,
     }] : [];
   } else if (f.field !== 'checks') { // a template has no checks
-    const from = f.type === 'chapter' ? floor.chapter : floor[PIECES_OF[f.type === 'secret' ? 'person' : f.type]].find((p) => p.slotId === f.slotId);
+    const from = f.type === 'chapter' ? floor.chapter : floor[PIECES_OF[['mask', 'secret'].includes(f.type) ? 'person' : f.type]].find((p) => p.slotId === f.slotId);
     const floorValue = getAt(from, f.field); // a template has no stat block, so this may be nothing
     v = floorValue === undefined ? undefined : JSON.parse(JSON.stringify(floorValue));
   }

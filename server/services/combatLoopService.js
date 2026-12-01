@@ -419,7 +419,7 @@ export function partyAttackRefusalText(r) {
  * Run NPC turns until it is the player's turn again.
  *
  *   playerTurnDone — advance past the player first (their action resolved).
- *   callDm(directive, systemPrompt) -> Promise<string> (the DM's raw reply)
+ *   callDm(directive, systemPrompt, combatant) -> Promise<string> (the DM's raw reply)
  *   shouldPause() -> Promise<bool>: true stops the loop where it is (a
  *     reaction offer to the player is waiting).
  *   dispatch(rawText) -> Promise<{ handlerResults }> (the normal pipeline,
@@ -462,7 +462,7 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
             cue = await dyingPartyCue(sess?.character_id);
           } catch { cue = null; }
         }
-        raw = String(await callDm(npcTurnDirective(entry, state, playerName, cue), systemPrompt) || '');
+        raw = String(await callDm(npcTurnDirective(entry, state, playerName, cue), systemPrompt, entry) || '');
       } catch (e) {
         console.error('[combatLoop] NPC turn call failed:', e.message);
         return { turns, advanced, state, ended: false, stoppedOn: 'dm-call-failed' };

@@ -16,7 +16,8 @@
  *             It never advances twice, and never because something was refused.
  *
  * Every change here goes into the event ledger (campaignLedgerService), which is
- * what later chapters are built from. Secrets (campaign_secrets) are never read here.
+ * what later chapters are built from. A secret's payload is never read here: its mask
+ * is public, and what has been revealed comes through campaignKnowledgeService.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -24,6 +25,9 @@ import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
 import { getClock } from './scheduleService.js';
 import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignLedgerService.js';
+import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } from './campaignKnowledgeService.js';
+import { checkReveals } from './campaignRevealService.js';
+import { maskLine } from './campaignBuilder/masks.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -273,7 +277,10 @@ export async function evaluateChapter(campaignId) {
   const chapter = await currentChapter(campaignId);
   const lines = [];
   if (!chapter || chapter.status !== 'current') {
-    if (chapter) await syncLedger(campaignId);
+    if (chapter) {
+      await checkReveals(campaignId);
+      await syncLedger(campaignId);
+    }
     return { lines };
   }
   for (const quest of await questsOf(chapter.id)) {
@@ -297,6 +304,7 @@ export async function evaluateChapter(campaignId) {
     const r = await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'condition' WHERE id = ? AND status = 'current'", [chapter.id]);
     if (Number(r.changes)) lines.push(`Chapter ${chapter.number} can end here. Advance when you are ready.`);
   }
+  await checkReveals(campaignId);
   await syncLedger(campaignId);
   return { lines };
 }
@@ -443,6 +451,7 @@ export async function movePartyTo(chapter, place) {
   await dbRun('UPDATE chapter_places SET entered = 1 WHERE id = ?', [place.id]);
   await dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [place.name, chapter.character_id]);
   await dbRun("UPDATE locations SET discovery_status = 'visited', times_visited = COALESCE(times_visited, 0) + 1 WHERE id = ?", [place.location_id]);
+  await witnessPlace(chapter.campaign_id, place.id, (await presence(chapter.campaign_id)).company.map((c) => c.npcId));
 }
 
 registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
@@ -542,8 +551,13 @@ export async function chapterView(campaignId) {
       objectives: safeParse(q.objectives_json, []).map((o) => ({ description: o.description, state: o.state })),
     });
   }
+  // What the player has been told or shown since: theirs to read.
+  const facts = await factsOf(campaignId);
+  const learned = facts.filter((f) => f.on === 'person' && ['fact', 'secret'].includes(f.kind) && f.audience === 'flagged' && f.text && knows(f, PC, facts));
+  const present = await presence(campaignId);
   return {
     ...base, totalChapters: total, finished: false,
+    present: [...present.people, ...present.company].map((p) => p.name),
     promisesAsked: await promisesAsked(campaignId),
     chapter: {
       number: chapter.number, title: chapter.title, summary: chapter.summary, status: chapter.status, exitReason: chapter.exit_reason,
@@ -553,7 +567,7 @@ export async function chapterView(campaignId) {
       ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
       quests,
       places: (await knownPlaces(chapter)).map((p) => ({ id: p.id, name: p.name, visited: !!p.entered, cleared: !!p.cleared })),
-      people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: safeParse(p.public_facts_json, []) })),
+      people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: [...safeParse(p.public_facts_json, []), ...learned.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text)] })),
     },
   };
 }
@@ -563,8 +577,15 @@ export const CHAPTER_CLOSE = '=== END CURRENT CHAPTER ===';
 
 const checkLines = (json, where) => safeParse(json, []).map((c) => `- ${c.check}, difficulty ${c.dc}, ${where}: ${c.purpose}`);
 
-/** The DM's block for the chapter in play: this chapter only, and nothing secret. */
-export async function chapterPromptBlock(campaignId) {
+const SHUT = 'behavior only. Why is not in this record, and is not yours to decide: show the avoidance, give no reason, invent none, and hint at none, in speech, thought or narration';
+
+/**
+ * The DM's block for the chapter in play: this chapter only, and no payload that is
+ * locked. With `voices` (npc ids), it is cut to what every one of those speaking this
+ * turn knows; what they do not know is not in it. A session's `opening` is remembered by everybody
+ * met after it, so it leaves out what only the player has learned.
+ */
+export async function chapterPromptBlock(campaignId, { voices = [], opening = false } = {}) {
   if (!(await isRowBuilt(campaignId))) return '';
   const build = await campaignBuild(campaignId);
   const clock = await getClock(campaignId);
@@ -576,12 +597,22 @@ export async function chapterPromptBlock(campaignId) {
   const places = await placesOf(chapter.id);
   const people = await peopleInChapter(chapter.id);
   const placeName = (id) => places.find((p) => Number(p.id) === Number(id))?.name || 'somewhere';
+  const here = await presence(campaignId);
+  const { usable, learned } = await promptFacts(campaignId, { voices, here });
+  const speaking = [...people.map((p) => ({ npcId: Number(p.npc_id), name: p.name })), ...here.company].filter((p, i, all) => voices.includes(p.npcId) && all.findIndex((x) => x.npcId === p.npcId) === i);
+  const cut = voices.length > 0;
+  const may = (kind, on, id) => usable.filter((f) => f.kind === kind && f.on === on && f.subjectId === Number(id));
   const lines = [CHAPTER_OPEN, year, `CHAPTER ${chapter.number}: ${chapter.title}. ${chapter.summary} (levels ${chapter.level_min}-${chapter.level_max}, ${build.region})`];
   lines.push(`The party is at: ${placeName(chapter.current_place_id)}.`);
 
   lines.push('QUESTS (the player accepts and declines with their own buttons; the engine changes every state. Never treat a quest as taken or refused because of what was said):');
   for (const q of await questsOf(chapter.id)) {
     const open = (await approachesOf(q.id)).find((a) => a.status === 'open');
+    // Whoever did not give a job knows only that it is about.
+    if (cut && !people.some((p) => p.id === q.giver_person_id && voices.includes(Number(p.npc_id)))) {
+      lines.push(`- ${q.title} [${q.state}]: ${q.beginning}`);
+      continue;
+    }
     lines.push(`- ${q.title} [${q.state}]: ${q.beginning} Then: ${q.middle} At the end: ${q.ending} At ${placeName(q.place_id)}; given by ${people.find((p) => p.id === q.giver_person_id)?.name || 'nobody'}.`
       + (q.state === 'offered' && open ? ` How it is offered now: ${open.description}` : '')
       + (q.state === 'refused' && q.refusal_branch ? ` Refused: ${q.refusal_branch}` : ''));
@@ -590,9 +621,23 @@ export async function chapterPromptBlock(campaignId) {
     }
   }
   lines.push('PEOPLE (what is publicly known; invent no secrets for them):');
-  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}${p.motivation ? ` Wants: ${p.motivation}` : ''}`);
+  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
+  const masks = await masksFor(campaignId, cut ? voices : [...people.filter((p) => p.state !== 'dead').map((p) => Number(p.npc_id)), ...here.company.map((c) => c.npcId)]);
+  if (masks.length) lines.push(`WHAT THEY WILL NOT TALK ABOUT (${SHUT}):`, ...masks.map((m) => `- ${maskLine(m.name, { topic: m.mask_topic, behavior: m.mask_behavior }, Number(m.presses))}`));
+  if (cut) {
+    const who = speaking.map((p) => p.name).join(' and ') || 'Those speaking';
+    lines.push(`SPEAKING NOW: ${who}. They know what is in this record and what they have seen and heard, and nothing else. Asked about anything else, they do not know, and say so in their own way.`);
+    if (learned.length) lines.push(`WHAT ${who.toUpperCase()} ALSO KNOW:`, ...learned.map((f) => `- ${f.subject}: ${f.text}`));
+  } else if (learned.length && !opening) {
+    lines.push('WHAT THE PLAYER HAS LEARNED (nobody else knows it unless they were there):', ...learned.map((f) => `- ${f.subject}: ${f.text}`));
+  }
   lines.push('PLACES:');
   for (const p of places) {
+    if (cut && Number(p.id) !== Number(chapter.current_place_id)) {
+      // Of somewhere else, only what those speaking know of it.
+      lines.push(`- ${p.name} (${p.type})${may('fact', 'place', p.id).map((f) => ` ${f.text}`).join('')}`);
+      continue;
+    }
     const wave = nextWave(p);
     const danger = p.cleared ? ' [cleared]' : wave
       ? ` Waiting here: ${wave.dangers.map((d) => `${d.count} ${dangerName(p, d.monster)}`).join(', ')}${wave.left > 1 ? `, with more to follow (${wave.left} waves left)` : ''}. Start that fight with COMBAT_START naming them; the engine sets the numbers.`
@@ -616,12 +661,12 @@ export async function chapterPromptBlock(campaignId) {
 }
 
 /** Swap the chapter block inside a system prompt for the current one. */
-export async function refreshChapterBlock(systemPrompt, campaignId) {
+export async function refreshChapterBlock(systemPrompt, campaignId, scope = {}) {
   const text = String(systemPrompt || '');
   const from = text.indexOf(CHAPTER_OPEN);
   const to = text.indexOf(CHAPTER_CLOSE);
   if (from < 0 || to < from) return text;
-  return text.slice(0, from) + await chapterPromptBlock(campaignId) + text.slice(to + CHAPTER_CLOSE.length);
+  return text.slice(0, from) + await chapterPromptBlock(campaignId, scope) + text.slice(to + CHAPTER_CLOSE.length);
 }
 
 /** Where a session opens in a row-built campaign, in the prompt's own shape. */
@@ -637,7 +682,7 @@ export async function startingPlace(campaignId) {
 export async function deleteCampaignRows(campaignId) {
   await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
   await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
-  for (const t of ['chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
+  for (const t of ['fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
     await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
   }
   await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);

@@ -16,6 +16,7 @@ import { chapterOf } from './skeleton.js';
 export const SENSE_FAILURES = Object.freeze({
   'sense.purpose_mismatch': 'a check is for one thing and rolls another',
   'sense.public_hints_secret': 'a public field hints at a secret',
+  'sense.mask_hints_secret': 'the mask over a secret gives some of it away',
   'sense.people_too_similar': 'two people in the chapter are nearly the same',
   'sense.approach_methods_repeat': 'two approaches of one quest go about it the same way',
   'sense.dead_slot': 'nothing else in the chapter refers to this slot',
@@ -192,6 +193,7 @@ export function publicTexts(pieces) {
     asList(l.features).forEach((f, i) => add(l, `features[${i}]`, f));
     asList(l.checks).forEach((k, i) => add(l, `checks[${i}].purpose`, k?.purpose));
   }
+  for (const p of asList(pieces?.people).filter((x) => x?.mask)) for (const f of ['topic', 'behavior']) add(p, `mask.${f}`, p.mask[f]);
   return out;
 }
 
@@ -202,6 +204,8 @@ export const FACT_SECRECY_WORDING = /\bsecret(?:s|ly|ive)?\b(?! (?:door|passage|
 function hintFailures(pieces, drop) {
   const failures = [];
   const texts = publicTexts(pieces).filter((t) => !isTemplate(t.text));
+  const masks = asList(pieces?.people).filter((p) => p?.mask && !isTemplate(p.mask.topic))
+    .map((p) => ({ slotId: p.slotId, path: 'mask', text: `${p.mask.topic ?? ''} ${p.mask.behavior ?? ''}` }));
   const people = new Set(asList(pieces?.people).map((p) => p?.slotId));
   for (const t of texts) {
     const word = people.has(t.slotId) && t.text.match(t.path === 'motivation' ? SECRECY_WORDING : FACT_SECRECY_WORDING);
@@ -211,7 +215,7 @@ function hintFailures(pieces, drop) {
     const text = holder?.secret?.text;
     if (!isText(text) || isTemplate(text)) continue;
     const key = keyWords(text, drop);
-    for (const t of texts) {
+    for (const t of texts.filter((x) => !x.path.startsWith('mask'))) {
       const same = shared(key, keyWords(t.text, drop));
       if (same.length < HINT_WORDS) continue;
       // The secret is written last, from public text alone, so the secret is
@@ -219,6 +223,16 @@ function hintFailures(pieces, drop) {
       failures.push({
         code: 'sense.public_hints_secret', slotId: t.slotId, path: t.path, words: same,
         message: `${t.path} of ${t.slotId} already uses these words in public: ${same.join(', ')}`,
+        repair: { slotId: holder.slotId, field: 'secret' },
+      });
+    }
+    // The mask was written before the payload and without it, so the payload moves away.
+    for (const m of masks) {
+      const same = shared(key, keyWords(m.text, drop));
+      if (same.length < HINT_WORDS) continue;
+      failures.push({
+        code: 'sense.mask_hints_secret', slotId: m.slotId, path: 'mask', words: same,
+        message: `the mask of ${m.slotId} already uses these words in public: ${same.join(', ')}`,
         repair: { slotId: holder.slotId, field: 'secret' },
       });
     }

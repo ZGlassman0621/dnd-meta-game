@@ -122,6 +122,9 @@ import {
   bringBackReturning, captivity, checkRunningFight, COMBAT_INTENTS, ENDING_TEXT, finishFight, handleIntent, settleIntentRoll,
 } from '../services/defeatOutcomeService.js';
 import { lastingCostLines } from '../services/lastChanceService.js';
+// Secrets and knowledge: who speaks this turn, what they know, and what has come out.
+import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
+import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
@@ -756,7 +759,7 @@ router.post('/start', async (req, res) => {
     // A row-built campaign is read from its rows, current chapter only; the old
     // plan text is never read for it. Older campaigns read their plan as before.
     const rowBuilt = await isRowBuilt(character.campaign_id);
-    const chapterBlock = rowBuilt ? await chapterPromptBlock(character.campaign_id) : '';
+    const chapterBlock = rowBuilt ? await chapterPromptBlock(character.campaign_id, { opening: true }) : '';
     if (rowBuilt) {
       startingLocation = (await startingPlace(character.campaign_id)) || startingLocation;
       era = null;
@@ -1077,6 +1080,10 @@ router.post('/start', async (req, res) => {
     } catch (e) {
       console.error('[npc-complexity] backfill block failed:', e?.message || e);
     }
+
+    // The engine holds secrets in a row-built campaign, and reveals them. Nobody picked
+    // for the session brings one into the prompt from their own row.
+    if (rowBuilt && Array.isArray(customNpcs)) for (const n of customNpcs) if (n) Object.assign(n, { secret: null, hidden_agenda: null });
 
     // Build session config with the custom Forgotten Realms context
     const sessionConfig = {
@@ -1498,7 +1505,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const { sessionId } = req.params;
     // attackRoll / damage: Phase 4 hybrid combat. Optional whole numbers the
     // player rolled at their own table; see parsePlayerDiceInput.
-    const { action, leanPrompt, activeConditions, attackRoll, damage, checkRoll, checkRoll2, combatIntent } = req.body;
+    const { action, leanPrompt, activeConditions, attackRoll, damage, checkRoll, checkRoll2, combatIntent, sceneIntent } = req.body;
 
     if (!action || !action.trim()) {
       return res.status(400).json({ error: 'Action is required' });
@@ -1599,7 +1606,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             // the player their turn.
             try {
               const ess = await import('../services/enemySpellService.js');
-              if (pendingEffectKey) intentOutcome = await settleIntentRoll(parseInt(sessionId), session.character_id, pendingEffectKey, rollOutcome);
+              if (pendingEffectKey) {
+                intentOutcome = await settleIntentRoll(parseInt(sessionId), session.character_id, pendingEffectKey, rollOutcome)
+                  || await settlePressRoll(parseInt(sessionId), pendingEffectKey, rollOutcome);
+              } else await noteCheck(session.character_id, rollOutcome);
               if (intentOutcome) {
                 // Settled: the roll was one of the player's own choices.
               } else if (pendingEffectKey) {
@@ -1658,8 +1668,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
       if (fresh) session.session_config = fresh.session_config;
     }
+    // Pressing somebody, or searching (campaign-secrets-knowledge): the player's buttons.
+    if (sceneIntent && !rollOutcome && !intentOutcome) {
+      intentOutcome = await handleSceneIntent(sidN, session.character_id, sceneIntent);
+      const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+      if (fresh) session.session_config = fresh.session_config;
+    }
+    const revealedNow = [...(intentOutcome?.factIds || [])];
     // Asked for dice, or refused: the DM gets no say in it this turn.
-    const intentHolds = !!(combatIntent && intentOutcome && (intentOutcome.asked || intentOutcome.success === false));
+    const intentHolds = !!((combatIntent || sceneIntent) && intentOutcome && (intentOutcome.asked || intentOutcome.success === false));
     if (intentOutcome) {
       engineLines.push(...intentOutcome.lines);
       engineFacts.push(...intentOutcome.facts);
@@ -1677,6 +1694,19 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         engineFacts.push(`[SITUATION CLOCK — system fact: ${n} Work it into this reply.]`);
       }
       clockNews = engineFacts.slice(engineFacts.length - news.length);
+      // What came out since the player was last told: a confession, proof found, a death.
+      const out = await takeRevealNews(playCampaignId);
+      engineLines.push(...out.lines);
+      engineFacts.push(...out.facts);
+      clockNews.push(...out.facts);
+      revealedNow.push(...out.factIds);
+    }
+    // Who is speaking this turn. A bare number answers a roll: the voices stay whose they were.
+    let scene = null;
+    if (rowCampaign) {
+      scene = await openScene(playCampaignId, sidN, /^[\d\s,+and]+$/i.test(action) ? 'I say' : action);
+      const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+      if (fresh) session.session_config = fresh.session_config;
     }
     // mechanical-reactions (live probe 2026-11-25): a countered cast's
     // outcome is a binding fact for THIS turn's narration — the notice
@@ -1964,7 +1994,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // The chapter block is the live one every turn: quest states, the clock and
     // a chapter advance all show at once, and the earlier chapter's text is gone.
     if (rowCampaign && messages[0]?.role === 'system') {
-      messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, playCampaignId) };
+      messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, playCampaignId, { voices: scene.voices }) };
     }
 
     // Inject active conditions as context (v1.0.190: the server's
@@ -2248,6 +2278,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Silent-fail — falls back to pre-compaction messages.
     }
 
+    // Whoever speaks remembers what was said in their hearing. What is sent is cut to
+    // that; what is kept is whole.
+    // (Storing the summarized copy applied the summary again every turn, and each time
+    // dropped messages no summary had taken in.)
+    const wholeHistory = augmentedMessages.filter((m) => m.role !== 'system');
+    if (scene?.voices.length) {
+      // Their own memory, word for word. A summary is of everybody's, so it is not used.
+      const heard = (await heardBy(playCampaignId, augmentedMessages, scene.voices)).filter((m) => m.role !== 'system');
+      messagesToSend = [...augmentedMessages.filter((m) => m.role === 'system'), ...heard.slice(-MAX_HEARD)];
+    }
     // Reactive context-window compression as a safety net. With rolling
     // summaries in place this should rarely fire — but we keep it for
     // cases where summarization lags behind (e.g. rapid-fire turns).
@@ -2256,7 +2296,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     if (compressionCheck.needsCompression) {
       console.log(`Context compression triggered (${compressionCheck.urgency}): ${compressionCheck.totalTokens} estimated tokens`);
       try {
-        messagesToSend = await compressMessageHistory(messagesToSend, parseInt(sessionId));
+        // A summary of everything is no one person's memory: whoever speaks gets the newest of what they heard.
+        messagesToSend = scene?.voices.length
+          ? [...messagesToSend.filter((m) => m.role === 'system'), ...messagesToSend.filter((m) => m.role !== 'system').slice(-20)]
+          : await compressMessageHistory(forRecords(messagesToSend), parseInt(sessionId));
         console.log(`Compressed to ${messagesToSend.length} messages`);
       } catch (compressError) {
         console.error('Context compression failed, using full history:', compressError.message);
@@ -2290,6 +2333,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const fr = await dbGet('SELECT feats FROM characters WHERE id = ?', [session.character_id]);
         actionForLlm += featActionDirective(fr?.feats, action);
       } catch { /* the directive is best-effort */ }
+      if (scene) {
+        const note = await sceneDirective(playCampaignId, scene);
+        if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
+      }
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
       // returns { result: <continueSession return>, logId } so the marker
       // dispatch pass below can amend the row with markers_detected,
@@ -2325,8 +2372,38 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       result = {
         narrative: turnResult.response,
-        messages: turnResult.messages
+        messages: [turnResult.messages[0], ...wholeHistory, ...turnResult.messages.slice(-2)]
       };
+    }
+    const turnFrom = result.messages.length - 2;
+
+    // A player working on somebody gets what that person would say, not a secret the
+    // model made up because it was given none (campaign-secrets-knowledge).
+    const fightOn = !!(await getCurrentEncounterSeq(sessionId).then((seq) => (seq ? getTurnState(sidN, seq) : null)).catch(() => null));
+    if (scene && !revealedNow.length && !fightOn) {
+      try {
+        const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
+        const guarded = await guardReply(playCampaignId, {
+          scene, action, reply: result.narrative, strip: stripMarkers,
+          given: `${system}\n${messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')}\n${actionForLlm}`,
+          again: async (note) => {
+            const redo = await wrapLlmCallWithId(
+              {
+                character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
+                prompt_builder: 'dmPromptBuilder', call_purpose: 'gameplay_turn_redo',
+                system_prompt: system, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {},
+              },
+              (chatOptions) => llm.continueSession(system, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId })
+            );
+            return redo.result.response;
+          },
+        });
+        if (guarded.redo) {
+          console.log(`[knowledge] reply ${guarded.code}: ${guarded.redo === 1 ? 'written again' : 'the mask was played'}`);
+          result.narrative = guarded.reply;
+          result.messages[result.messages.length - 1] = { role: 'assistant', content: guarded.reply };
+        }
+      } catch (err) { console.warn('[knowledge] reply guard failed (non-fatal):', err.message); }
     }
 
     // Strip the dice directive back out of the history about to be persisted.
@@ -2348,7 +2425,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Combat-loop fix: the engine facts (initiative, death save) rode the
     // action like the dice directive; store the clean action, and keep the
     // facts as system notes so the DM's history still has them.
-    if (engineFacts.length && Array.isArray(result.messages)) {
+    if (Array.isArray(result.messages)) {
       for (let i = result.messages.length - 1; i >= 0; i--) {
         const m = result.messages[i];
         if (m?.role === 'user' && m.content === actionForLlm) { result.messages[i] = { ...m, content: action }; break; }
@@ -2937,15 +3014,25 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             // A turn that paused for a reaction already ran: skip it on resume.
             ...(await takeResumeActed(sidN))],
           shouldPause: async () => !!(await getReactionOffer(sidN)),
-          callDm: async (directive, sysPrompt) => {
+          callDm: async (directive, fullPrompt, combatant) => {
+            // Each acts on what they know: a person of the chapter or a companion on theirs, anybody else on what is public.
+            let sysPrompt = fullPrompt;
+            let history = npcHistory;
+            if (rowCampaign) {
+              const around = await presence(playCampaignId);
+              const name = String(combatant?.name || '').toLowerCase();
+              const voices = [[...around.people, ...around.company].find((p) => p.name.toLowerCase() === name)?.npcId ?? 0];
+              sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
+              history = await heardBy(playCampaignId, npcHistory, voices);
+            }
             const w = await wrapLlmCallWithId(
               {
                 character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
                 prompt_builder: 'combatLoopService', call_purpose: 'combat_npc_turn',
                 system_prompt: sysPrompt, user_message: directive,
-                conversation_history: npcHistory, metadata: { lean_prompt: !!leanPrompt },
+                conversation_history: history, metadata: { lean_prompt: !!leanPrompt },
               },
-              (chatOptions) => llm.continueSession(sysPrompt, npcHistory, directive, 'dm', { ...chatOptions, sessionId })
+              (chatOptions) => llm.continueSession(sysPrompt, history, directive, 'dm', { ...chatOptions, sessionId })
             );
             const reply = w.result?.response || '';
             npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
@@ -3044,6 +3131,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
         }
         news.push(...(await evaluateChapter(playCampaignId)).lines);
+        if (scene) await heardInReply(playCampaignId, stripMarkers(result.narrative || ''), scene, scene.here);
+        const out = await takeRevealNews(playCampaignId);
+        revealedNow.push(...out.factIds);
+        news.push(...out.lines.map((l) => l.replace(/^⚙ /, '')));
         for (const line of news) {
           cleanNarrative += `\n⚙ ${line}`;
           result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [SYSTEM FACT: ${line}]` });
@@ -3188,6 +3279,9 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // ─────────── THE SINGLE MESSAGES WRITE (Phase 2.1) ───────────
     // Every handler-derived system note has now been folded into
     // result.messages, so the LLM-facing history persists exactly once.
+    if (scene) {
+      try { await tagTurn(playCampaignId, result.messages, turnFrom, scene, revealedNow); } catch (err) { console.error('[knowledge] turn tags failed:', err.message); }
+    }
     // This replaces five separate UPDATEs of the same column — one eager write
     // before dispatch plus four conditional re-writes after it — which on the
     // Turso path meant up to five sequential round trips per turn to store
@@ -3286,7 +3380,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Re-read the session so we have the latest rolling_summary_through_index
       const freshSession = await dbGet('SELECT * FROM dm_sessions WHERE id = ?', [sessionId]);
       if (freshSession && shouldRoll(freshSession, result.messages)) {
-        rollSummary(parseInt(sessionId), freshSession, result.messages).catch(err => {
+        rollSummary(parseInt(sessionId), freshSession, forRecords(result.messages)).catch(err => {
           console.warn(`[rolling-summary] background roll failed: ${err.message}`);
         });
       }
@@ -3890,7 +3984,7 @@ router.post('/:sessionId/rest-narrative', requireSessionCampaign, async (req, re
     const messages = safeParse(session.messages, []);
 
     // Get the last 10 non-system messages for context
-    const recentMessages = messages
+    const recentMessages = forRecords(messages)
       .filter(m => m.role !== 'system')
       .slice(-10);
 
@@ -3964,8 +4058,11 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       return res.status(400).json({ error: e.message });
     }
 
-    const messages = safeParse(session.messages, []);
+    const messages = forRecords(safeParse(session.messages, []));
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
+    if (messages[0]?.role === 'system' && await isRowBuilt(character.campaign_id)) {
+      messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, character.campaign_id, { voices: [0] }) };
+    }
     const roster = downtimePath === 'full'
       ? await downtimeRoster(session.character_id, character.campaign_id)
       : [];
@@ -4953,7 +5050,7 @@ router.post('/:sessionId/extract-npcs', requireSessionCampaign, async (req, res)
       return res.status(404).json({ error: 'Session not found' });
     }
 
-    const messages = safeParse(session.messages, []);
+    const messages = forRecords(safeParse(session.messages, []));
     if (messages.length < 3) {
       return res.json({ extracted: [], message: 'Session too short to extract NPCs' });
     }
@@ -5084,7 +5181,7 @@ router.post('/character/:characterId/extract-all-npcs', async (req, res) => {
       try {
         // Make internal call to extract NPCs
         const fullSession = await dbGet('SELECT * FROM dm_sessions WHERE id = ?', [session.id]);
-        const messages = safeParse(fullSession.messages, []);
+        const messages = forRecords(safeParse(fullSession.messages, []));
 
         if (messages.length < 3) continue;
 

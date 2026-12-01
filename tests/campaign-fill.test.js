@@ -147,6 +147,8 @@ try {
     check(sense(broken((p) => { p.people[0].secret.text = 'Burned the granary ledger.'; p.people[1].motivation = 'Owns a granary.'; })).pass, `one shared word is not a hint (threshold ${Sense.HINT_WORDS})`);
     check(sense(broken((p) => { const n = good.chapter.names.slice(0, 3).map((x) => x.name).join(' '); p.people[0].secret.text = `Owes money to ${n}.`; p.people[1].motivation = `Likes ${n}.`; })).pass, 'names of the chapter do not count');
     check(sense(broken((p) => { p.people[0].secret.text = '[template] Burned the granary ledger.'; p.people[0].motivation = 'Wants the granary ledger back.'; })).pass, 'a template secret says nothing to hint at');
+    only(broken((p) => { p.people[0].secret.text = 'Burned the granary ledger.'; p.people[0].mask = { topic: 'the granary', behavior: 'Burns red at the ledger.' }; }), 'sense.mask_hints_secret', 'a mask sharing two words with its payload');
+    check(sense(broken((p) => { p.people[0].secret.text = 'Burned the granary ledger.'; p.people[0].mask = { topic: 'the granary', behavior: 'Looks away.' }; })).pass, 'a mask may share one: its subject');
     for (const text of ['Only Glowkindle knows why.', 'Keeps a secret from the town.', 'Is hiding from the law.', 'Pretends to be poor.', 'Nobody knows what drives them.', 'Secretly wants out.']) {
       only(broken((p) => { p.people[1].motivation = text; }), 'sense.public_hints_secret', `"${text}" in a motivation`);
     }
@@ -182,7 +184,7 @@ try {
     const worded = (text) => Sense.senseCheckChapter(broken((p) => { p.places[0].description = text; }), { ...good.ctx, premise: STYLE.premise, prose });
     check(codesOf(worded('It is a long, low room of black oak standing on forty piling.')).join() === 'sense.document_prose' && worded('A black oak room on pilings.').pass, 'eight words in a row of the source document are its wording; fewer are not');
 
-    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot', 'sense.document_prose', 'sense.dead_as_living']);
+    const made_ = new Set(['sense.purpose_mismatch', 'sense.public_hints_secret', 'sense.people_too_similar', 'sense.approach_methods_repeat', 'sense.dead_slot', 'sense.document_prose', 'sense.dead_as_living', 'sense.mask_hints_secret']);
     check(Object.keys(Sense.SENSE_FAILURES).every((c) => made_.has(c)) && made_.size === Object.keys(Sense.SENSE_FAILURES).length, `all ${made_.size} sense failures are produced here`);
     for (const junk of [null, undefined, {}, { people: 5, quests: 'x', places: [null] }, { people: [null, {}], quests: [{}], places: [{}], chapter: 3 }]) {
       let r2 = null;
@@ -196,23 +198,25 @@ try {
   group('3. Grouped calls, and what they carry');
   {
     const { requests, out, chapter, pieces } = good;
-    check(requests.map((r) => r.purpose).join() === 'group_chapter,group_place,group_person,group_quest,group_secret', `five grouped calls in order (${requests.length})`);
+    check(requests.map((r) => r.purpose).join() === 'group_chapter,group_place,group_person,group_quest,group_mask,group_secret', `six grouped calls in order (${requests.length})`);
     check(out.fills.every((f) => f.source === 'model' && !f.templated.length) && out.templatedShare === 0 && !out.leftover.length, 'nothing fell back to a template');
     check(!JSON.stringify(pieces).includes('[template]') && pieces.people.every((p) => p.template === undefined), 'and no template text or flag is left');
     const props = JSON.stringify(requests.map((r) => r.schema));
     for (const field of ['agendaTier', 'nameId', 'reward', 'tier', 'refusable', 'year', 'region', 'levelBand', 'earliestChapter', 'knowledgeFlags', 'resolution', 'defeatOutcomes', 'slotId', 'secretSlotId', 'goldEach', 'exit']) {
       check(!props.includes(`"${field}":`), `the model is never asked for ${field}`);
     }
-    const [c, l, p, q, s] = requests;
+    const [c, l, p, q, m, s] = requests;
     check(requests.every((r) => r.user.includes(STYLE.premise) && r.user.includes('Test Vale') && r.user.includes('1374') && r.user.includes('NAMES IN USE')), 'every call carries the style card');
     const people = chapter.people.map((x) => ({ slot: x, name: chapter.names.find((n) => n.id === x.nameId).name }));
     check(people.every(({ slot, name }) => p.user.split('\n').some((line) => line.includes(name) && line.includes(slot.gender === 'female' ? 'she/her' : 'he/him') && line.includes(slot.role))), 'each person comes with species, pronouns and role');
     check(requests.slice(0, 4).every((r) => !/secret|agenda|significant/i.test(r.user + r.system)), 'no call before the last says anyone has a secret');
+    check(Object.keys(m.schema.properties).length === chapter.secrets.length && !/secret|agenda|significant/i.test(m.user + m.system), 'masks are asked for after everything else public, before any secret exists');
+    check(chapter.secrets.every((x) => s.user.includes(pieces.people.find((z) => z.slotId === x.holderId).mask.topic)), 'each secret is written to fit its mask');
     check(JSON.stringify(s.schema).includes('knownTo') && Object.keys(s.schema.properties).length === chapter.secrets.length, 'secrets are asked for last, alone, for their holders only');
     check(!c.user.includes('[template]') && !q.user.includes('[template]'), 'template text is never shown to the model');
     check(q.user.includes(pieces.people[0].motivation.slice(0, 20)) && !q.user.includes(pieces.people[0].facts[0].text), 'a written sibling is one clause, not its record');
     check(pieces.places.filter((x) => x.dangers.length).every((x) => q.user.includes(x.dangers.map((d) => `${d.count} ${d.monster}`).join(', '))), 'whoever writes a quest is told what waits at its place');
-    check(requests.every((r) => Number.isInteger(r.seed)) && new Set(requests.map((r) => r.seed)).size === 5, 'each call has its own seed');
+    check(requests.every((r) => Number.isInteger(r.seed)) && new Set(requests.map((r) => r.seed)).size === 6, 'each call has its own seed');
     check((await run()).requests.map((r) => r.seed).join() === requests.map((r) => r.seed).join(), 'the same build seed gives the same call seeds');
     check((await run(undefined, 'fill-2')).requests[0].seed !== requests[0].seed, 'and another gives others');
     const start = chapter.places[0].id;
@@ -245,7 +249,7 @@ try {
     });
     const a = r.pieces.places.find((p) => p.slotId === ids.a);
     const cap = r.chapter.encounterBudget.perEncounterCapXp;
-    check(r.requests.length === 5, `five calls, no repairs (${r.requests.length})`);
+    check(r.requests.length === 6, `six calls, no repairs (${r.requests.length})`);
     check(a.dangers.length === 1 && a.dangers[0].count * monsterByKey('giant rat').xp <= cap, `the danger count is cut to the single-fight cap (${a.dangers[0].count})`);
     check(a.checks[0].check === 'Perception' && a.checks[0].dc === 15, 'the check follows its purpose, and the difficulty the band');
     const text = r.pieces.places.map((p) => p.description).join(' ');
@@ -261,7 +265,7 @@ try {
       if (req.purpose === 'group_place') for (const x of Object.values(v)) if (x.dangers) x.dangers = ['giant rat', 'skeleton', 'kobold', 'goblin warrior', 'wolf', 'zombie'].filter(monsterByKey).map((monster) => ({ monster, count: 8 }));
     });
     const xp = r.pieces.places.flatMap((p) => p.dangers).reduce((n, d) => n + monsterByKey(d.monster).xp * d.count, 0);
-    check(r.requests.length === 5 && xp <= r.chapter.encounterBudget.xp && !r.out.leftover.length, `the chapter budget is kept by arithmetic (${xp} of ${r.chapter.encounterBudget.xp} XP)`);
+    check(r.requests.length === 6 && xp <= r.chapter.encounterBudget.xp && !r.out.leftover.length, `the chapter budget is kept by arithmetic (${xp} of ${r.chapter.encounterBudget.xp} XP)`);
     check(r.pieces.places.filter((p) => ['dungeon', 'cave'].includes(r.chapter.places.find((s) => s.id === p.slotId).type)).every((p) => p.dangers.length), 'and no dungeon is emptied by it');
   }
 
@@ -363,7 +367,7 @@ try {
   }
   {
     const s = fillSummary(good.out.fills, good.out.calls);
-    check(s.types.person.slots === 4 && s.types.person.firstPass === 4 && s.types.place.templated === 0 && s.calls === 5 && s.ms === 25 && s.outputTokens === 100, 'the telemetry adds up');
+    check(s.types.person.slots === 4 && s.types.person.firstPass === 4 && s.types.place.templated === 0 && s.calls === 6 && s.ms === 30 && s.outputTokens === 120, 'the telemetry adds up');
   }
 
   // ── Outlines ─────────────────────────────────────────────────────────────
@@ -472,11 +476,11 @@ try {
       const f = await fixture(prefix);
       await dbRun("UPDATE campaigns SET description = 'A lighthouse has gone dark and the keeper is missing.', tone = 'gritty', region = 'Sword Coast' WHERE id = ?", [f.campaignId]);
       const before = llm.calls.length;
-      script(outline === 'brewery' ? 4 : 5);
+      script(outline === 'brewery' ? 5 : 6);
       const r = await call('POST', `/api/campaign/${f.campaignId}/build`, { character_id: f.characterId, outline });
       const calls = llm.calls.slice(before);
       check(r.status === 201 && (await state(f)).build_state === 'ready' && (await C.playGate(f.campaignId)).open, `${outline}: builds, seeds and opens Play (${r.status} ${r.body?.error || ''})`);
-      check(calls.length === (outline === 'brewery' ? 4 : 5) && calls.every((c) => c.body.format && c.body.think === false && c.body.options.num_ctx === 65536 && c.body.options.temperature === TEMPERATURE && Number.isInteger(c.body.options.seed) && c.body.options.num_predict > 0), 'every call: schema, thinking off, context size, temperature, seed');
+      check(calls.length === (outline === 'brewery' ? 5 : 6) && calls.every((c) => c.body.format && c.body.think === false && c.body.options.num_ctx === 65536 && c.body.options.temperature === TEMPERATURE && Number.isInteger(c.body.options.seed) && c.body.options.num_predict > 0), 'every call: schema, thinking off, context size, temperature, seed');
       if (outline === VISION_KEY) check(calls.every((c) => c.lastUserMessage.includes('lighthouse has gone dark') && c.lastUserMessage.includes('gritty')), 'the description and the tone are in every call');
       const log = await dbAll('SELECT * FROM campaign_fill_log WHERE campaign_id = ?', [f.campaignId]);
       const callRows = log.filter((x) => x.kind === 'call');

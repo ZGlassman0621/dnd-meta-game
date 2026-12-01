@@ -29,7 +29,7 @@ await initDatabase();
 const F = await import('../server/services/campaignBuilder/outlineFormat.js');
 const X = await import('../server/services/adventureExtractService.js');
 const Library = await import('../server/services/adventureLibraryService.js');
-const { CONTENT_TAGS, BESTIARY_KEYS, monsterByKey, openTags } = await import('../server/services/campaignBuilder/catalogs.js');
+const { CONTENT_TAGS, BESTIARY_KEYS, MORAL_TAGS, monsterByKey, openTags } = await import('../server/services/campaignBuilder/catalogs.js');
 const { SLOT_FORMATS } = await import('../server/services/campaignBuilder/slotFormats.js');
 const { buildCampaign, templateFill } = await import('../server/services/campaignBuildService.js');
 const { fillChapter } = await import('../server/services/campaignFillService.js');
@@ -391,11 +391,18 @@ try {
     for (let i = 0; i < 2; i++) await C.declineQuest(f.campaignId, q.id, { ask });
     check((await L.refusedLines(f.campaignId)).length === 0, 'refusing a way of asking records no line');
     const last = await C.declineQuest(f.campaignId, q.id, { ask });
-    check(last.state === 'refused' && (await L.refusedLines(f.campaignId)).join() === 'hunt', 'refusing the job records what it asked: hunt');
+    check(last.state === 'refused' && (await L.refusedLines(f.campaignId)).length === 0 && (await L.readLedger(f.campaignId, { types: ['line_refused'] })).length === 0, 'refusing a job to hunt records no line: hunting is no moral matter');
     const methods = await L.refusedMethods(f.campaignId, q.id);
     check(methods.length === 3 && (await L.refusedMethods(f.campaignId, q.id + 1)).length === 0, 'the three methods are closed for that job alone');
     await C.acceptQuest(f.campaignId, q.id);
-    check((await L.refusedLines(f.campaignId)).join() === 'hunt', 'taking it up after all clears nothing');
+    const moral = await fixture('TEST_SI_MORAL');
+    await buildCampaign({ campaignId: moral.campaignId, characterId: moral.characterId, outlineKey: 'brewery', seed: 'moral', fill: templateFill, ...era });
+    const bad = await dbGet("SELECT * FROM chapter_quests WHERE campaign_id = ? AND kind = 'main'", [moral.campaignId]);
+    await dbRun('UPDATE chapter_quests SET content_tags_json = ? WHERE id = ?', [JSON.stringify(['steal', 'escort', 'aid']), bad.id]);
+    for (let i = 0; i < 3; i++) await C.declineQuest(moral.campaignId, bad.id, { ask });
+    check((await L.refusedLines(moral.campaignId)).join() === 'steal', 'of a job to steal, escort and aid, only stealing is a line');
+    await C.acceptQuest(moral.campaignId, bad.id);
+    check((await L.refusedLines(moral.campaignId)).join() === 'steal', 'taking it up after all clears nothing');
     const none = await fixture('TEST_SI_ACCEPT');
     await buildCampaign({ campaignId: none.campaignId, characterId: none.characterId, outlineKey: 'brewery', seed: 'accept', fill: templateFill, ...era });
     await C.acceptQuest(none.campaignId, (await dbGet('SELECT id FROM chapter_quests WHERE campaign_id = ?', [none.campaignId])).id);
@@ -408,34 +415,36 @@ try {
     await C.advanceChapter(lapse.campaignId, { fill: (job) => fillChapter({ ...job, ask: lapsed.ask }) });
     check((await L.refusedLines(lapse.campaignId)).length === 0 && lapsed.requests.length >= 5, 'nor does one never answered');
 
-    await C.tickSituationClock(f.campaignId, { steps: 99 });
+    await C.tickSituationClock(moral.campaignId, { steps: 99 });
     const pushed = stubAsk((v, r) => {
       if (r.purpose !== 'group_quest') return undefined;
       const first = Object.keys(v)[0];
-      v[first].contentTags = ['hunt'];
-      for (const way of Object.values(v[first].approaches)) way.demands = ['hunt'];
+      v[first].contentTags = ['steal'];
+      for (const way of Object.values(v[first].approaches)) way.demands = ['steal'];
       return v;
     });
-    const on = await C.advanceChapter(f.campaignId, { fill: (job) => fillChapter({ ...job, ask: pushed.ask }) });
-    const ch = await C.currentChapter(f.campaignId);
+    const on = await C.advanceChapter(moral.campaignId, { fill: (job) => fillChapter({ ...job, ask: pushed.ask }) });
+    const ch = await C.currentChapter(moral.campaignId);
     check(on.success && ch.number === 2, `the next chapter is built (${on.reason || ''})`);
     const repairs = pushed.requests.filter((r) => r.purpose === 'field_repair').map((r) => r.user).join('\n');
     check(repairs.includes('quest.refused_line') && repairs.includes('quest.approach_refused_line'), 'a later job that asks for it, or asks by it, is refused by the validators by name');
     const quests = await dbAll('SELECT * FROM chapter_quests WHERE chapter_id = ?', [ch.id]);
     const ways = await dbAll('SELECT a.* FROM quest_approaches a JOIN chapter_quests x ON x.id = a.chapter_quest_id WHERE x.chapter_id = ?', [ch.id]);
-    check(quests.length && quests.every((x) => safeParse(x.content_tags_json, []).length && !safeParse(x.content_tags_json, []).includes('hunt')) && ways.every((w) => !w.demands_json.includes('hunt')), 'no job of the next chapter asks for it');
+    check(quests.length && quests.every((x) => safeParse(x.content_tags_json, []).length && !safeParse(x.content_tags_json, []).includes('steal')) && ways.every((w) => !w.demands_json.includes('steal')), 'no job of the next chapter asks for it');
     check(ways.some((w) => methods.includes(w.method)), 'though a method refused before is used again');
     const groupQuest = pushed.requests.find((r) => r.purpose === 'group_quest');
-    check(!JSON.stringify(groupQuest.schema).includes('"hunt"') && JSON.stringify(groupQuest.schema).includes('"kill"'), 'the model could not even choose it');
-    check(groupQuest.user.includes('The player will not be asked to hunt'), 'and the record tells it why');
-    const clears = quests.filter((x) => safeParse(x.resolution_json, []).some((s) => s.kind === 'place_cleared'));
-    check(clears.every((x) => safeParse(x.content_tags_json, []).includes('kill')), 'no job is settled by clearing beasts');
+    check(!JSON.stringify(groupQuest.schema).includes('"steal"') && JSON.stringify(groupQuest.schema).includes('"hunt"') && JSON.stringify(groupQuest.schema).includes('"escort"'), 'the model could not even choose it');
+    check(groupQuest.user.includes('The player will not be asked to steal') && !groupQuest.user.includes('asked to escort'), 'and the record tells it why');
 
-    for (const tag of CONTENT_TAGS) await L.recordEvent(f.campaignId, 'line_refused', `test:line:${tag}`, { chapter: 2, subjectName: 'x', detail: { tag } });
-    check(openTags(await L.refusedLines(f.campaignId)).length === 0, 'with every line refused');
-    await C.tickSituationClock(f.campaignId, { steps: 99 });
-    const stuck = await C.advanceChapter(f.campaignId, { fill: (job) => fillChapter({ ...job, ask: stubAsk().ask }) });
-    check(!stuck.success && stuck.code === 'every_line_refused' && (await C.currentChapter(f.campaignId)).number === 2, 'there is no job left to write: the build fails by name, and the chapter waits');
+    // Every line there could be, the nine that used to count among them.
+    for (const tag of CONTENT_TAGS) await L.recordEvent(moral.campaignId, 'line_refused', `test:line:${tag}`, { chapter: 2, subjectName: 'x', detail: { tag } });
+    const lines = await L.refusedLines(moral.campaignId);
+    check(lines.length === 7 && lines.every((t) => MORAL_TAGS.includes(t)) && openTags(lines).length === 9 && (await L.readLedger(moral.campaignId, { types: ['line_refused'] })).length > 7, 'lines of the other nine stay in the ledger and are not read');
+    check(CONTENT_TAGS.filter((t) => !openTags(CONTENT_TAGS).includes(t)).sort().join() === [...MORAL_TAGS].sort().join(), 'only the seven can ever be closed');
+    await C.tickSituationClock(moral.campaignId, { steps: 99 });
+    const stuck = await C.advanceChapter(moral.campaignId, { fill: (job) => fillChapter({ ...job, ask: stubAsk().ask }) });
+    const after = await dbAll('SELECT content_tags_json FROM chapter_quests WHERE chapter_id = ?', [(await C.currentChapter(moral.campaignId)).id]);
+    check(stuck.success && after.every((x) => safeParse(x.content_tags_json, []).every((t) => !MORAL_TAGS.includes(t))), `with all seven refused there is still a chapter 3 to write (${stuck.reason || ''})`);
   }
 
   // ── Routes ───────────────────────────────────────────────────────────────

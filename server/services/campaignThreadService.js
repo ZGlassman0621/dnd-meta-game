@@ -14,7 +14,6 @@
  *               the person dies
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
-import { safeParse } from '../utils/safeParse.js';
 import { HOSTILE_ROLES } from './campaignBuilder/catalogs.js';
 import { rollArcs } from './campaignBuilder/spine.js';
 import { companyNpcIds, dataLine, deadNpcIds, readLedger, recordEvent } from './campaignLedgerService.js';
@@ -97,13 +96,10 @@ export async function syncThreads(campaignId, { number, total, characterId }) {
   }
 }
 
-/** The npc id of somebody living who also knows this secret, or null. Reads its knowledge flags, not its text. */
+/** The npc id of somebody living who also knows this secret, or null. Reads who is flagged as knowing it, not its text. */
 async function whoElseKnows(secretId, dead) {
-  const row = await dbGet("SELECT chapter_id, person_slot_id, json_extract(payload_json, '$.secret.knowledgeFlags') AS flags FROM campaign_secrets WHERE id = ?", [secretId]);
-  const slots = safeParse(row?.flags, []).filter((f) => f?.knows === 1 && f.id !== 'pc' && f.id !== row.person_slot_id).map((f) => f.id);
-  if (!slots.length) return null;
-  const people = await dbAll(`SELECT npc_id FROM chapter_people WHERE chapter_id = ? AND slot_id IN (${slots.map(() => '?').join(', ')})`, [row.chapter_id, ...slots]);
-  return people.map((p) => Number(p.npc_id)).find((id) => !dead.includes(id)) ?? null;
+  const rows = await dbAll("SELECT k.knower FROM fact_knowers k JOIN campaign_facts f ON f.id = k.fact_id WHERE f.secret_id = ? AND f.kind = 'secret' AND k.knower != 'pc' ORDER BY k.rowid", [secretId]);
+  return rows.map((r) => Number(r.knower)).find((id) => !dead.includes(id)) ?? null;
 }
 
 /**

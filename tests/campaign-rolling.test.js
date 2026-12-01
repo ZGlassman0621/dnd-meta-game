@@ -306,7 +306,7 @@ try {
     const { result, requests, prompts } = await advance(g);
     check(result.success && result.next === 2, `chapter 2 is built (${result.reason || ''})`);
     const ch = await C.currentChapter(g.campaignId);
-    check(ch.number === 2 && ch.status === 'current' && (await buildRow(g)).state === 'ready' && requests.filter((r) => r.purpose.startsWith('group_')).length === 5, 'and in play, written by the five grouped calls');
+    check(ch.number === 2 && ch.status === 'current' && (await buildRow(g)).state === 'ready' && requests.filter((r) => r.purpose.startsWith('group_')).length === 6, 'and in play, written by the six grouped calls');
 
     const two = await people(g, 2);
     check(!two.some((p) => p.npc_id === villain.npc_id || p.name === villain.name), 'the dead antagonist the skeleton wanted is not in it');
@@ -397,9 +397,8 @@ try {
     const heir = await brewery('TEST_CR_HEIR', 'fold-0');
     const told = await dbGet("SELECT s.*, p.npc_id FROM campaign_secrets s JOIN chapter_people p ON p.chapter_id = s.chapter_id AND p.slot_id = s.person_slot_id WHERE s.campaign_id = ? ORDER BY s.id LIMIT 1", [heir.campaignId]);
     const other = (await people(heir)).find((p) => p.slot_id !== told.person_slot_id);
-    const payload = safeParse(told.payload_json, {});
-    payload.secret.knowledgeFlags.push({ id: other.slot_id, knows: 1 });
-    await dbRun('UPDATE campaign_secrets SET payload_json = ? WHERE id = ?', [JSON.stringify(payload), told.id]);
+    const toldFact = await dbGet("SELECT id FROM campaign_facts WHERE secret_id = ? AND kind = 'secret'", [told.id]);
+    await dbRun("INSERT INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [toldFact.id, heir.campaignId, String(other.npc_id)]);
     await kill(told.npc_id);
     await C.tickSituationClock(heir.campaignId, { steps: 99 });
     const passedOn = await advance(heir);

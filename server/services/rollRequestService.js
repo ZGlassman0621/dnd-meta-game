@@ -1088,6 +1088,13 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
           }
         } catch { /* condition lookup is best-effort; fall through */ }
       }
+      // Pressing somebody about what they avoid is the engine's to judge
+      // (campaign-secrets-knowledge): its number replaces the DM's.
+      if (kind === 'skill') {
+        const { pressFromCheck } = await import('./campaignRevealService.js');
+        const press = await pressFromCheck({ sessionId: context.sessionId, characterId: context.characterId, skill: name, playerAction: context.playerAction });
+        if (press) return { type: 'roll_request', success: press.success, pending: !!press.success, press: true, ...(press.success ? {} : { reason: press.lines[0] }) };
+      }
       // Help for ability checks: a stored HELP_CHECK grants
       // advantage here and is spent on this roll — placed AFTER
       // the auto-fail branch above, so a roll that never happens

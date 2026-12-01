@@ -128,3 +128,43 @@ export function ChoiceButtons({ inFight, playersTurn, captive, canAmbush, disabl
     </div>
   );
 }
+
+/**
+ * Press somebody here about a subject, or search the place. The engine asks for the
+ * player's roll either way: what it says never shows whether anything was behind it.
+ */
+export function PressControls({ campaignId, live, disabled, onSend }) {
+  const [first, setFirst] = useState(null);
+  useEffect(() => {
+    if (!campaignId || live) return;
+    fetch(`/api/campaign/${campaignId}/chapter`).then(r => (r.ok ? r.json() : null)).then(setFirst).catch(() => {});
+  }, [campaignId, live]);
+  const view = live || first;
+  const present = view?.present || [];
+  const [name, setName] = useState('');
+  const [topic, setTopic] = useState('');
+  const who = present.includes(name) ? name : present[0] || '';
+  const field = { padding: '0.3rem 0.5rem', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#e5e7eb' };
+  if (!view?.chapter) return null;
+  const press = (skill, how) => {
+    const about = topic.trim();
+    if (!who || !about) return;
+    setTopic('');
+    onSend(`I ${how} ${who} about ${about}.`, { kind: 'press', name: who, topic: about, skill });
+  };
+  return (
+    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem', alignItems: 'center' }}>
+      {present.length > 0 && (
+        <>
+          <select style={field} value={who} onChange={e => setName(e.target.value)} disabled={disabled}>
+            {present.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <input style={{ ...field, minWidth: '12rem' }} value={topic} maxLength={120} placeholder="about what?" onChange={e => setTopic(e.target.value)} disabled={disabled} />
+          <button type="button" style={button} disabled={disabled || !topic.trim()} onClick={() => press('Persuasion', 'press')}>Persuade</button>
+          <button type="button" style={button} disabled={disabled || !topic.trim()} onClick={() => press('Intimidation', 'lean on')}>Intimidate</button>
+        </>
+      )}
+      <button type="button" style={button} disabled={disabled} onClick={() => onSend('I search this place.', { kind: 'search' })}>Search here</button>
+    </div>
+  );
+}

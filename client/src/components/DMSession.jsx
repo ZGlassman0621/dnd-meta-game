@@ -14,7 +14,7 @@ import CommissionsPanel from './CommissionsPanel';
 import MerchantRelationshipsPanel from './MerchantRelationshipsPanel';
 import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
-import ChapterPanel, { ChoiceButtons } from './ChapterPanel';
+import ChapterPanel, { ChoiceButtons, PressControls } from './ChapterPanel';
 import SessionSetup from './SessionSetup';
 import SessionRewards from './SessionRewards';
 import CampaignNotesPanel from './CampaignNotesPanel';
@@ -690,8 +690,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
   // touching the player's typed input or dice: an override sends no
   // dice and neither clears nor restores the input box. Returns true
   // when the turn completed, false when it failed or was refused.
-  // `combatIntent` declares one of the engine's own choices (run, hide, …).
-  const sendAction = async (e, actionOverride, combatIntent = null) => {
+  // `combatIntent` declares one of the engine's own choices (run, hide, …);
+  // `sceneIntent` a press or a search.
+  const sendAction = async (e, actionOverride, combatIntent = null, sceneIntent = null) => {
     e?.preventDefault?.();
     const action = (actionOverride ?? inputAction).trim();
     if (!action || isLoading) return false;
@@ -730,6 +731,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           attackRoll,
           damage,
           ...(combatIntent ? { combatIntent } : {}),
+          ...(sceneIntent ? { sceneIntent } : {}),
           // Lean prompt — diagnostic-only (UI toggle retired v1.0.100). Read
           // fresh from localStorage so `dndLeanPrompt=1` in browser console
           // still triggers lean for prompt-design experiments. See /start
@@ -2991,6 +2993,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           disabled={isLoading}
           onChoose={(intent, text) => sendAction(null, text, intent)}
         />
+        {!combatState && !captive && (
+          <PressControls campaignId={character?.campaign_id} live={chapterLive} disabled={isLoading} onSend={(text, intent) => sendAction(null, text, null, intent)} />
+        )}
 
         {/* Hybrid combat dice (Phase 4). Deliberately OUTSIDE .dm-input-form:
             index.css gives `.dm-input-form input` flex:1, which would stretch

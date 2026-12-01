@@ -1,0 +1,317 @@
+/**
+ * Who knows what (docs/pm/campaign-secrets-knowledge, 2026-11-30).
+ *
+ * A fact is known to somebody when it is public, or when they are flagged as knowing
+ * it; a fact under another is known only with its parent. A locked one (a secret's
+ * payload) is in nobody's prompt, whoever knows it.
+ *
+ * How somebody comes to know:
+ *   seeded     at build: your own facts; your place's; what the outline says
+ *   told       the player said it to you, or somebody said it to the player
+ *   witnessed  you were there when it was said, or you came to the place
+ *   revealed   an engine reveal, with you present (campaignRevealService.js)
+ *
+ * One model call plays everybody, so a prompt is cut to who is SPEAKING this turn
+ * (their voices): what any of them does not know is left out of it. Left out, not
+ * marked: nobody can play round a fact they can see.
+ */
+import db, { dbAll, dbGet, dbRun } from '../database.js';
+import { safeParse } from '../utils/safeParse.js';
+import { keyWords, namesIn } from './campaignBuilder/senseChecks.js';
+import { recordEvent } from './campaignLedgerService.js';
+import { revealedTexts } from './campaignPayloadService.js';
+import { judgeReply, plainReply } from './campaignBuilder/replyGuard.js';
+
+export const PC = 'pc';
+/** Facts from play one prompt may carry; the oldest go first. Builder's number. */
+export const MAX_LEARNED = 24;
+/** Share of a fact's key words, and the least number of them, that count as saying it. Builder's numbers. */
+export const SAID_SHARE = 0.6;
+export const SAID_MIN = 2;
+/** The same for a revealed payload, where a wrong yes only hides a line from a summary. */
+const PAYLOAD_SHARE = 0.34;
+
+const num = (v) => (v === PC ? PC : Number(v));
+
+// ── Facts ──────────────────────────────────────────────────────────────────
+
+/** Seeding one chapter's facts. `exec` is the build's transaction. Returns the new fact's id. */
+export async function seedFact(exec, { campaignId, chapterId, on, id, name, kind = 'fact', audience, text = null, secretId = null, parentId = null, knowers = [] }) {
+  const factId = Number((await exec({
+    sql: 'INSERT INTO campaign_facts (campaign_id, chapter_id, parent_id, subject_kind, subject_id, subject_name, kind, audience, text, secret_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    args: [campaignId, chapterId, parentId, on, id, name, kind, audience, text, secretId],
+  })).lastInsertRowid);
+  for (const k of new Set(knowers.map(String))) {
+    await exec({ sql: "INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", args: [factId, campaignId, k] });
+  }
+  return factId;
+}
+
+/** Every fact of a campaign with its knowers. A revealed secret comes with its text; a locked one has none. */
+export async function factsOf(campaignId) {
+  const rows = await dbAll('SELECT * FROM campaign_facts WHERE campaign_id = ? ORDER BY id', [campaignId]);
+  const knowers = await dbAll('SELECT fact_id, knower, source FROM fact_knowers WHERE campaign_id = ? ORDER BY rowid', [campaignId]);
+  const texts = await revealedTexts(campaignId, rows.filter((f) => f.kind === 'secret' && f.audience !== 'locked').map((f) => f.secret_id));
+  const by = new Map(rows.map((f) => [Number(f.id), {
+    id: Number(f.id), parentId: f.parent_id === null ? null : Number(f.parent_id), chapterId: Number(f.chapter_id),
+    on: f.subject_kind, subjectId: Number(f.subject_id), subject: f.subject_name, kind: f.kind, audience: f.audience,
+    secretId: f.secret_id === null ? null : Number(f.secret_id),
+    text: f.kind === 'secret' ? (f.audience === 'locked' ? null : texts[Number(f.secret_id)] ?? null) : f.text,
+    knowers: new Map(),
+  }]));
+  for (const k of knowers) by.get(Number(k.fact_id))?.knowers.set(num(k.knower), k.source);
+  return [...by.values()];
+}
+
+/** Does somebody know this fact? `facts` is the whole list, for its parent. */
+export function knows(fact, who, facts) {
+  if (!fact) return false;
+  if (fact.parentId !== null && !knows(facts.find((f) => f.id === fact.parentId), who, facts)) return false;
+  return fact.audience === 'public' || fact.knowers.has(num(who));
+}
+
+/** May this fact be in a prompt at all? */
+const open = (fact, facts) => fact.audience !== 'locked' && !!fact.text && (fact.parentId === null || open(facts.find((f) => f.id === fact.parentId), facts));
+
+/** Flag these people as knowing a fact. Returns those who did not before. */
+export async function learn(campaignId, fact, who, source, { chapter = null, by = null } = {}) {
+  const fresh = [];
+  for (const w of new Set(who.map(num))) {
+    const r = await dbRun('INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, ?)', [fact.id, campaignId, String(w), source]);
+    if (!Number(r.changes)) continue;
+    fresh.push(w);
+    if (source === 'told' || source === 'witnessed') {
+      await recordEvent(campaignId, source === 'told' ? 'fact_told' : 'fact_witnessed', `fact:${fact.id}:${w}`, {
+        chapter, knownTo: [w], subjectKind: 'fact', subjectId: fact.id, subjectName: fact.subject, npcId: fact.on === 'person' ? fact.subjectId : null, detail: { by },
+      });
+    }
+  }
+  return fresh;
+}
+
+/** What one person knows, as plain facts. A public fact is everybody's. */
+export async function knownTo(campaignId, who) {
+  const facts = await factsOf(campaignId);
+  return facts.filter((f) => open(f, facts) && knows(f, who, facts));
+}
+
+// ── Who is here ────────────────────────────────────────────────────────────
+
+/** The party's place and who is in it: people of the chapter, and the player's company. */
+export async function presence(campaignId) {
+  const chapter = await dbGet("SELECT * FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') ORDER BY number LIMIT 1", [campaignId]);
+  if (!chapter) return { chapter: null, placeId: null, people: [], company: [], ids: [] };
+  const company = (await dbAll(`SELECT c.npc_id, c.status, n.name, n.nickname, COALESCE(n.lifecycle_status, 'alive') AS life FROM companions c JOIN npcs n ON n.id = c.npc_id
+    WHERE c.recruited_by_character_id = ? AND c.status = 'active'`, [chapter.character_id]))
+    .filter((c) => c.life !== 'deceased').map((c) => ({ npcId: Number(c.npc_id), name: c.name, nickname: c.nickname }));
+  const people = (await dbAll(`SELECT p.*, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id
+    WHERE p.chapter_id = ? AND p.place_id = ? ORDER BY p.id`, [chapter.id, chapter.current_place_id]))
+    .filter((p) => p.life !== 'deceased' && !p.fled && !company.some((c) => c.npcId === Number(p.npc_id)))
+    .map((p) => ({ npcId: Number(p.npc_id), name: p.name, rowId: Number(p.id) }));
+  return { chapter, placeId: chapter.current_place_id === null ? null : Number(chapter.current_place_id), people, company, ids: [...people, ...company].map((p) => p.npcId) };
+}
+
+// ── Who is speaking ────────────────────────────────────────────────────────
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SPEAK = 'ask|tell|say to|speak to|speak with|talk to|talk with|whisper to|reply to|answer|press|question|turn to|greet|beg|warn|confront|face|show|thank|persuade|threaten|intimidate|interrogate|plead with|look at|convince|bribe';
+const TALK = /["“”?]|\b(?:you|your|him|her|them|he|she|they)\b|\b(?:ask|tell|say|answer|reply|press|insist|explain|demand)/i;
+
+/**
+ * Whose voices this turn is: whoever the player speaks to, else whoever they name,
+ * else the one they were speaking with, when they are plainly still talking. Nobody
+ * (an empty list) is the DM narrating the world.
+ */
+export function voicesIn(action, { people = [], company = [] }, last = []) {
+  const text = String(action || '');
+  const here = [...people, ...company];
+  const chapter = { names: here.map((p) => ({ name: p.name })) };
+  const spoken = (p) => [p.name, p.nickname].filter(Boolean).some((n) => namesIn(text, n, chapter, 'person'));
+  const named = here.filter(spoken);
+  const addressed = named.filter((p) => {
+    const names = [p.name, p.name.split(/\s+/)[0], p.nickname].filter(Boolean).map(escape).join('|');
+    return new RegExp(`\\b(?:${SPEAK})s?\\s+(?:the\\s+|to\\s+)?(?:${names})\\b`, 'i').test(text)
+      || new RegExp(`(?:^|["“,.!?]\\s*)(?:${names})\\s*[,?!:]`, 'i').test(text);
+  });
+  if (addressed.length) return addressed.map((p) => p.npcId);
+  if (named.length) return named.map((p) => p.npcId);
+  const still = last.filter((id) => here.some((p) => p.npcId === id));
+  return still.length && TALK.test(text) ? still : [];
+}
+
+// ── What was said ──────────────────────────────────────────────────────────
+
+/** Does this text say this fact? Judged on the fact's own key words, never on meaning. */
+export function says(text, factText, share = SAID_SHARE, drop = new Set()) {
+  const key = keyWords(factText, drop);
+  if (key.size < SAID_MIN) return false;
+  const said = keyWords(text);
+  const same = [...key].filter((w) => said.has(w)).length;
+  return same >= SAID_MIN && same >= Math.ceil(key.size * share);
+}
+
+const isTold = (f) => f.kind === 'fact' || f.kind === 'secret';
+
+/** The player says what they know to whoever they are talking to: those now know it, and everybody there heard it. */
+export async function playerTells(campaignId, action, voices, here) {
+  if (!voices.length) return [];
+  const facts = await factsOf(campaignId);
+  const told = [];
+  for (const f of facts) {
+    if (!isTold(f) || f.audience === 'public' || !open(f, facts) || !knows(f, PC, facts)) continue;
+    if (here.ids.every((id) => knows(f, id, facts)) || !says(action, f.text, SAID_SHARE, keyWords(f.subject))) continue;
+    const opts = { chapter: here.chapter?.number ?? null, by: PC };
+    await learn(campaignId, f, voices, 'told', opts);
+    await learn(campaignId, f, here.ids, 'witnessed', opts);
+    told.push(f.id);
+  }
+  return told;
+}
+
+/** Somebody speaking says what they know: the player is told, and everybody there heard it. */
+export async function heardInReply(campaignId, narrative, scene, here) {
+  if (!scene.voices.length) return [];
+  const facts = await factsOf(campaignId);
+  const told = [];
+  for (const id of scene.facts) {
+    const f = facts.find((x) => x.id === id);
+    if (!f || f.kind !== 'fact' || f.audience === 'public' || knows(f, PC, facts) || !says(narrative, f.text, SAID_SHARE, keyWords(f.subject))) continue;
+    const opts = { chapter: here.chapter?.number ?? null, by: scene.voices[0] };
+    await learn(campaignId, f, [PC], 'told', opts);
+    await learn(campaignId, f, here.ids, 'witnessed', opts);
+    told.push(id);
+  }
+  return told;
+}
+
+/** The party comes to a place: they see what there is to see. */
+export async function witnessPlace(campaignId, placeRowId, company) {
+  const facts = await dbAll("SELECT id FROM campaign_facts WHERE campaign_id = ? AND subject_kind = 'place' AND subject_id = ? AND audience = 'flagged'", [campaignId, placeRowId]);
+  const rows = facts.flatMap((f) => [PC, ...company].map((w) => ({
+    sql: "INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'witnessed')", args: [f.id, campaignId, String(w)],
+  })));
+  if (rows.length) await db.batch(rows, 'write');
+}
+
+// ── What a prompt may hold ─────────────────────────────────────────────────
+
+/**
+ * The facts one prompt may carry. With voices: what ALL of them know. Without: what
+ * is public and what the player knows. A revealed payload needs more: the player
+ * knows it, and somebody else who knows it is here (or speaking).
+ */
+export async function promptFacts(campaignId, { voices = [], here }) {
+  const facts = await factsOf(campaignId);
+  const all = (f, who) => who.every((w) => knows(f, w, facts));
+  const usable = facts.filter((f) => open(f, facts) && (
+    f.kind === 'secret'
+      ? knows(f, PC, facts) && (voices.length ? all(f, voices) && voices.some((v) => here.ids.includes(v)) : here.ids.some((id) => knows(f, id, facts)))
+      : voices.length ? all(f, voices) : knows(f, PC, facts)
+  ));
+  const learned = usable.filter((f) => f.audience !== 'public' && isTold(f) && f.on !== 'place');
+  return { facts, usable, learned: learned.slice(-MAX_LEARNED) };
+}
+
+/** Locked secrets' masks, by npc id: what each of these people visibly avoids. */
+export async function masksFor(campaignId, npcIds) {
+  if (!npcIds.length) return [];
+  return dbAll(`SELECT s.id, s.npc_id, s.mask_topic, s.mask_behavior, s.presses, n.name FROM campaign_secrets s JOIN npcs n ON n.id = s.npc_id
+    WHERE s.campaign_id = ? AND s.state = 'locked' AND s.mask_topic IS NOT NULL AND s.npc_id IN (${npcIds.map(() => '?').join(', ')}) ORDER BY s.id`, [campaignId, ...npcIds]);
+}
+
+// ── One turn's scene ───────────────────────────────────────────────────────
+
+/** Work out a turn's voices, and what the player told them, before its prompt is built. */
+export async function openScene(campaignId, sessionId, action) {
+  const here = await presence(campaignId);
+  const cfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
+  const last = cfg.sceneVoices && Number(cfg.sceneVoices.placeId) === here.placeId ? cfg.sceneVoices.npcIds : [];
+  const voices = voicesIn(action, here, last);
+  const keep = voices.length ? voices : last;
+  if (JSON.stringify(cfg.sceneVoices || null) !== JSON.stringify({ placeId: here.placeId, npcIds: keep })) {
+    await dbRun("UPDATE dm_sessions SET session_config = json_set(COALESCE(session_config, '{}'), '$.sceneVoices', json(?)) WHERE id = ?", [JSON.stringify({ placeId: here.placeId, npcIds: keep }), sessionId]);
+  }
+  await playerTells(campaignId, action, voices, here);
+  const { learned } = await promptFacts(campaignId, { voices, here });
+  return { here, voices, facts: learned.map((f) => f.id) };
+}
+
+/**
+ * The engine's word on this turn, sent beside the player's own and kept nowhere. The
+ * live probe (2026-11-30): with no payload to leak, the model under pressure made one
+ * up, and answered what it did not know. Rules far up a long prompt did not stop it.
+ */
+export async function sceneDirective(campaignId, { voices, here }) {
+  const masks = await masksFor(campaignId, voices.length ? voices : here.ids);
+  const shut = 'what lies behind it is not in your record and is not yours to decide';
+  if (!voices.length) {
+    return masks.length
+      ? `[ENGINE, for this reply: show only what can be seen and heard. Nobody's private thoughts, memories or past are told, and nothing is found (no letter, note, clue or flashback) about what anybody keeps back: ${shut}. If the player asks you for it, say it is not something they can see.]`
+      : '';
+  }
+  const { learned } = await promptFacts(campaignId, { voices, here });
+  const names = [...here.people, ...here.company].filter((p) => voices.includes(p.npcId)).map((p) => p.name).join(' and ');
+  if (!names) return '';
+  const lines = [`[ENGINE, for this reply: ${names} may speak. They know what the chapter record gives them and what was said in front of them, and nothing else. Asked about somebody else, the past, or anything that happened, they answer from that alone, in its exact names. Where it has no answer they do not know: they say so in their own way, and neither guess nor make one up.`];
+  if (learned.length) lines.push(`Only if the player asks about it, they may say what they know of this, in these names: ${learned.slice(-8).map((f) => `${f.subject}: ${f.text}`).join(' ')}`);
+  if (masks.length) {
+    lines.push(`${masks.map((m) => `${m.name} will not talk about ${String(m.mask_topic).replace(/^\[template\]\s*/, '')}, or about anything they keep back`).join('; ')}. Asked, pressed, threatened, pitied or promised silence, they turn it aside, refuse, or leave, as their behavior in the record says. Show that; do not list what they leave unsaid. They confess nothing, not even a part or a hint: no name, number, place, deed, reason, or cause for shame or fear. You do not tell their thoughts: ${shut}. If the player is plainly working on them, write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation") and stop there.`);
+  } else lines.push('They know nothing of what anybody else keeps back, and do not guess at it.');
+  return `${lines.join(' ')}]`;
+}
+
+/**
+ * The reply to a player who is working on somebody, judged: does it tell what nobody
+ * gave the model? Asked for once more when it does; a second time, the mask is played
+ * as it is written. `again(note)` makes the call. Returns { reply, redo, code }.
+ */
+export async function guardReply(campaignId, { scene, action, reply, given, strip, again }) {
+  const masks = (await masksFor(campaignId, scene.voices.length ? scene.voices : scene.here.ids)).map((m) => ({ topic: m.mask_topic, behavior: m.mask_behavior }));
+  const cast = scene.here.chapter ? await dbAll('SELECT npc_id, name FROM chapter_people WHERE chapter_id = ?', [scene.here.chapter.id]) : [];
+  const around = [...scene.here.people, ...scene.here.company];
+  const names = around.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and ');
+  // What was just revealed is theirs to tell: this turn is not judged.
+  const speaking = scene.voices.length > 0;
+  const judge = (text) => judgeReply({ action, reply: strip(text), given, masks, speaking, others: cast.filter((c) => !scene.voices.includes(Number(c.npc_id))).map((c) => c.name) });
+  const wrong = judge(reply);
+  if (!wrong) return { reply, code: null, redo: 0 };
+  const why = wrong.names ? `it named ${wrong.names.join(', ')}, which is in no record` : wrong.code === 'reply.tells_thoughts' ? 'it told private thoughts or memories' : 'it told something kept back, which you do not know and made up';
+  const second = await again(`[ENGINE: your last reply to this is thrown away, because ${why}. Write it again, in at most three sentences: only what can be seen and heard, with nothing confessed, remembered, listed or made up${speaking && !masks.length ? '; they do not know' : ''}.]`);
+  if (second && !judge(second)) return { reply: second, code: wrong.code, redo: 1 };
+  return { reply: plainReply({ names, masks, speaking }), code: wrong.code, redo: 2 };
+}
+
+// ── What a prompt may remember ─────────────────────────────────────────────
+// Messages carry a tag `k`: { p: npc ids there, v: was it talk, f: fact ids it may hold, s: those it says }.
+
+/** Tag this turn's messages. `revealed`: fact ids the engine revealed in it. */
+export async function tagTurn(campaignId, messages, from, scene, revealed = []) {
+  const facts = await factsOf(campaignId);
+  for (let i = Math.max(1, from); i < messages.length; i++) {
+    const m = messages[i];
+    if (!m || m.role === 'system' || m.k) continue;
+    const payloads = facts.filter((f) => f.kind === 'secret' && f.audience !== 'locked' && f.text && (revealed.includes(f.id) || says(m.content, f.text, PAYLOAD_SHARE))).map((f) => f.id);
+    const said = facts.filter((f) => isTold(f) && f.audience !== 'public' && f.kind !== 'secret' && f.text && f.on !== 'place' && says(m.content, f.text, SAID_SHARE, keyWords(f.subject))).map((f) => f.id);
+    const inPrompt = scene.voices.length ? scene.facts : scene.facts.filter((id) => facts.find((f) => f.id === id)?.kind === 'secret');
+    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said] };
+  }
+}
+
+/** Messages of their own a speaker's prompt carries. Builder's number. */
+export const MAX_HEARD = 40;
+
+/** The history as these voices lived it: talk out of their hearing is left out, and whatever else holds what they do not know. */
+export async function heardBy(campaignId, messages, voices) {
+  if (!voices.length || !messages.some((m) => m?.k)) return messages;
+  const facts = await factsOf(campaignId);
+  const known = new Set(facts.filter((f) => voices.every((v) => knows(f, v, facts))).map((f) => f.id));
+  return messages.filter((m) => !m?.k || voices.every((v) => m.k.p.includes(v)) || (!m.k.v && m.k.f.every((id) => known.has(id))));
+}
+
+const KEPT = '[Here something was said that not everybody knows. The game engine keeps what it was, and who knows it; leave it out of any record.]';
+
+/**
+ * Messages for anything that writes a lasting record. A summary is read in every later
+ * scene, whoever is speaking, so what not everybody knows is the engine's to keep.
+ */
+export const forRecords = (messages) => (Array.isArray(messages) ? messages : []).map((m) => (m?.k?.s?.length ? { role: m.role, content: KEPT } : m));

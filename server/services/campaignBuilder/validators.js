@@ -11,7 +11,7 @@
  *   chapter       the chapter number
  *   campaign      { year, region }: the campaign inputs (default: the skeleton's)
  *   characterIds  ids that may carry knowledge flags besides people (default ['pc'])
- *   refusedLines  content tags the player has refused, in any chapter
+ *   refusedLines  moral content tags the player has refused, in any chapter
  *   gone          { npcIds, placeRowIds }: the dead and the destroyed, by row id
  */
 import {
@@ -19,6 +19,7 @@ import {
   isSpell, lootItem, monsterByKey, satisfiesEncounter,
 } from './catalogs.js';
 import { EXIT_KINDS, RESOLUTION_KINDS, SLOT_FORMATS } from './slotFormats.js';
+import { maskUsable } from './masks.js';
 import { chapterOf } from './skeleton.js';
 
 const SHAPE_FAILURES = {
@@ -79,6 +80,9 @@ const OWN_FAILURES = {
     secret_holder_not_flagged: 'the holder is not flagged as knowing their own secret',
     secret_too_early: 'the secret may surface before its reveal budget',
     secret_past_end: 'the secret surfaces after the last chapter',
+    mask_missing: 'a secret has no mask',
+    mask_forbidden: 'somebody with no secret has a mask',
+    mask_unusable: 'the mask names no subject the player could ask about',
     fact_without_flags: 'a fact has no knowledge flags',
     fact_flag_malformed: 'a knowledge flag is not { id, knows: 0 or 1 }',
     fact_flag_duplicate: 'two knowledge flags name the same id',
@@ -375,6 +379,9 @@ export function validatePerson(person, ctx) {
     const secretSlot = chapter.secrets.find((s) => s.id === slot.secretSlotId) || null;
     if (secretSlot && isAbsent(person.secret)) fail('secret_missing', 'secret', `a ${slot.agendaTier} tier needs a secret`);
     if (!secretSlot && !isAbsent(person.secret)) fail('secret_forbidden', 'secret');
+    if (secretSlot && isAbsent(person.mask)) fail('mask_missing', 'mask');
+    if (!secretSlot && !isAbsent(person.mask)) fail('mask_forbidden', 'mask');
+    if (secretSlot && isText(person.mask?.topic) && isText(person.mask?.behavior) && !maskUsable(person.mask)) fail('mask_unusable', 'mask.topic');
     if (secretSlot && isObject(person.secret)) {
       const { secretSlotId, knowledgeFlags: flags } = person.secret;
       if (isText(secretSlotId) && secretSlotId !== secretSlot.id) fail('secret_slot_mismatch', 'secret.secretSlotId', `this person's secret slot is ${secretSlot.id}`);
@@ -385,7 +392,7 @@ export function validatePerson(person, ctx) {
     }
   }
   asList(person.facts).forEach((fact, i) => {
-    if (isObject(fact)) checkKnowledge('fact', fact, `facts[${i}]`, { chapter, ctx, earliest: chapter.number, fail });
+    if (isObject(fact)) for (const [entry, path] of [[fact, `facts[${i}]`], ...asList(fact.sub).filter(isObject).map((s, j) => [s, `facts[${i}].sub[${j}]`])]) checkKnowledge('fact', entry, path, { chapter, ctx, earliest: chapter.number, fail });
   });
 
   if (isText(person.statBlock)) {

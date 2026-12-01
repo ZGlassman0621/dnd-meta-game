@@ -14,6 +14,7 @@
 
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { loggedChat } from './aiCallLogger.js';
+import { forRecords } from './campaignKnowledgeService.js';
 import { estimateTokens } from '../utils/contextManager.js';
 import { tryExtractLLMJson } from '../utils/llmJson.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -89,7 +90,7 @@ export async function generateSessionChronicle(sessionId) {
 
   let messages;
   try {
-    messages = JSON.parse(session.messages || '[]');
+    messages = forRecords(JSON.parse(session.messages || '[]'));
   } catch (e) {
     console.error(`[Chronicle] Failed to parse messages for session ${sessionId}`);
     return null;

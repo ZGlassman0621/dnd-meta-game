@@ -20,10 +20,11 @@
  * An adventure from the library is the same thing with more fixed: its facts are
  * constraints the planner writes within, never text the DM reads.
  *
- * Secrets go to campaign_secrets and nowhere else. An NPC row carries no motive
- * and no secret. A person's motivation is public text, on their chapter row for
- * everybody alike; their public facts are the ones flagged as known to the player
- * character and due by this chapter.
+ * A secret's payload goes to campaign_secrets and nowhere else, beside its public
+ * mask. An NPC row carries no motive and no secret. What else there is to know goes
+ * to campaign_facts with a flag for each who knows it: facts the player character is
+ * flagged as knowing are public; the rest are their own people's until play gives
+ * them away.
  */
 import db, { dbGet, dbRun } from '../database.js';
 import { rollCampaignSkeleton, splitBands } from './campaignBuilder/skeleton.js';
@@ -32,6 +33,9 @@ import { settledAt, templateChapterPieces } from './campaignBuilder/templates.js
 import { engineFlags, validateChapter, validateSkeleton } from './campaignBuilder/validators.js';
 import { deadAsLiving, senseCheckChapter } from './campaignBuilder/senseChecks.js';
 import { EXIT_KINDS } from './campaignBuilder/slotFormats.js';
+import { dealReveals, maskFor, templateMask } from './campaignBuilder/masks.js';
+import { createRoller } from './campaignBuilder/seededRoller.js';
+import { seedFact } from './campaignKnowledgeService.js';
 import { lootItem, monsterByKey } from './campaignBuilder/catalogs.js';
 import { insertLocationRow, insertNpcRow, insertQuestRow } from './campaignImportService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
@@ -85,7 +89,7 @@ export function compileExit(exit, chapter, quests = []) {
  * is itself template text fixes nothing.
  */
 function applyFacts(pieces, chapter, facts, startPlace) {
-  if (!facts) return { people: {}, places: {}, pinned: {} };
+  if (!facts) return { people: {}, places: {}, pinned: {}, reveals: {} };
   const nameOf = (slot) => chapter.names.find((n) => n.id === slot.nameId).name;
   const placeId = (name) => {
     const slot = chapter.places.find((p) => nameOf(p) === name);
@@ -98,7 +102,7 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     return slot.id;
   };
   const swapNames = ({ place, person, ...rest }) => ({ ...rest, ...(place ? { placeId: placeId(place) } : {}), ...(person ? { personId: personId(person) } : {}) });
-  const extras = { people: {}, places: {}, pinned: {} };
+  const extras = { people: {}, places: {}, pinned: {}, reveals: {} };
   const pin = (id, ...fields) => { extras.pinned[id] = [...(extras.pinned[id] || []), ...fields]; };
   const written = (fields) => Object.keys(fields).filter((k) => !String(fields[k]).startsWith('[template]'));
 
@@ -127,12 +131,34 @@ function applyFacts(pieces, chapter, facts, startPlace) {
     if (fixed.place) piece.placeId = placeId(fixed.place);
     if (fixed.publicFacts) {
       piece.facts = fixed.publicFacts.map((text) => ({ text, knowledgeFlags: [{ id: PC, knows: 1 }], earliestChapter: chapter.number }));
+    }
+    if (fixed.facts) {
+      // Facts with flags of their own, by name: { text, knownTo: ['pc', names], sub? }.
+      const flagged = ({ text, knownTo = [], sub }) => ({
+        text, earliestChapter: chapter.number, ...(sub ? { sub: sub.map(flagged) } : {}),
+        knowledgeFlags: [...new Set([slot.id, ...knownTo.map((k) => (k === PC ? PC : personId(k)))])].map((id) => ({ id, knows: 1 })).concat(knownTo.includes(PC) ? [] : [{ id: PC, knows: 0 }]),
+      });
+      piece.facts = [...(fixed.publicFacts ? piece.facts : []), ...fixed.facts.map(flagged)];
+      if (!fixed.publicFacts) pin(slot.id, 'facts');
+    }
+    if (fixed.publicFacts) {
       pin(slot.id, 'facts');
     }
     if (fixed.place) pin(slot.id, 'placeId');
     if (fixed.secret) {
-      piece.secret.text = fixed.secret.text;
-      pin(slot.id, 'secret');
+      // The payload came first, so its mask is made by rule: no model is shown one to write the other.
+      const { text, mask, knownTo, evidence, deathbed, confess } = fixed.secret;
+      piece.secret.text = text;
+      if (knownTo) piece.secret.knowledgeFlags = [slot.id, ...knownTo.map(personId)].map((id) => ({ id, knows: 1 })).concat({ id: PC, knows: 0 });
+      piece.mask = mask || (text.startsWith('[template]') ? templateMask() : maskFor(text, {
+        names: [...chapter.places.map((s) => ({ name: nameOf(s), kind: 'place' })), ...chapter.people.filter((s) => s !== slot).map((s) => ({ name: nameOf(s), kind: 'person' }))],
+        seed: chapter.people.indexOf(slot),
+      }));
+      pin(slot.id, 'secret', 'mask');
+      extras.reveals[slot.id] = {
+        ...(evidence !== undefined ? { evidence: evidence && (evidence.place ? { kind: 'place', placeId: placeId(evidence.place), dc: evidence.dc ?? 15 } : { kind: 'item', item: evidence.item }) } : {}),
+        ...(deathbed !== undefined ? { deathbed } : {}), ...(confess !== undefined ? { confess } : {}),
+      };
     }
     extras.people[slot.id] = { race: fixed.race, occupation: fixed.occupation };
   }
@@ -268,6 +294,12 @@ export async function prepareChapter({ skeleton, number, outline, year, region, 
     const sense = senseCheckChapter(pieces, { ...ctx, premise: [style.premise, ...style.pinnedFacts, ...(style.outline || [])].join(' '), dead: style.dead || [], prose: style.prose || [] });
     if (!sense.pass) throw new BuildError('chapter_senseless', sense.failures.map((f) => `${f.code} at ${f.slotId ?? ''} ${f.path}`).join('; '));
   }
+  // What may bring each secret out besides being told: dealt by seed, or fixed by the outline.
+  const roller = createRoller(seed);
+  for (const secretSlot of chapter.secrets) {
+    const slot = chapter.people.find((p) => p.id === secretSlot.holderId);
+    extras.reveals[slot.id] = dealReveals({ slot, secretSlot, chapter, pieces, roller, fixed: extras.reveals[slot.id] });
+  }
   const gate = validateChapter(pieces.chapter, ctx, pieces);
   if (!gate.pass) throw new BuildError('chapter_invalid', gate.failures.map((f) => `${f.code} at ${f.slotId ?? ''} ${f.path}`).join('; '));
   return prepared;
@@ -323,10 +355,10 @@ export async function withBreaker({ seed, fill, campaignId, what = 'this campaig
   throw new BuildError('fill_mostly_templates', `the model could not write ${what}: too much of it fell back to templates, twice`);
 }
 
+const pcKnows = (f) => f.knowledgeFlags.some((k) => k.id === PC && k.knows === 1);
+const due = (person, number) => person.facts.filter((f) => f.earliestChapter <= number);
 /** A fact the player character knows, due by this chapter. */
-const publicFacts = (person, number) => person.facts
-  .filter((f) => f.earliestChapter <= number && f.knowledgeFlags.some((k) => k.id === PC && k.knows === 1))
-  .map((f) => f.text);
+const publicFacts = (person, number) => due(person, number).filter(pcKnows).map((f) => f.text);
 
 /** Write one prepared chapter as rows, in play at once. Runs inside the caller's transaction. */
 export async function seedChapter(exec, { campaignId, characterId, region, prepared }) {
@@ -384,12 +416,24 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, npcId, slot.id, nameOf(slot), slot.role, placeIds[piece.placeId], piece.statBlock || null,
         slot.recruitable ? 1 : 0, JSON.stringify([...(back?.facts || []), ...publicFacts(piece, chapter.number)]), piece.motivation]);
-    if (piece.secret) {
-      await exec({
-        sql: 'INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json) VALUES (?, ?, ?, ?, ?)',
-        args: [campaignId, chapterId, slot.id, slot.agendaTier, JSON.stringify({ secret: piece.secret })],
-      });
+  }
+  const knownBy = (f) => f.knowledgeFlags.filter((k) => k.knows === 1).map((k) => (k.id === PC ? PC : npcIds[k.id])).filter(Boolean);
+  const basedAt = (placeSlotId) => chapter.people.filter((s) => pieces.people.find((p) => p.slotId === s.id).placeId === placeSlotId).map((s) => npcIds[s.id]);
+  const base = { campaignId, chapterId };
+  for (const slot of chapter.people) {
+    const piece = pieces.people.find((p) => p.slotId === slot.id);
+    const me = { ...base, on: 'person', id: npcIds[slot.id], name: nameOf(slot) };
+    for (const text of extras.people[slot.id]?.returning?.facts || []) await seedFact(exec, { ...me, audience: 'public', text });
+    for (const f of due(piece, chapter.number)) {
+      const parentId = await seedFact(exec, { ...me, text: f.text, audience: pcKnows(f) ? 'public' : 'flagged', knowers: [npcIds[slot.id], ...knownBy(f)] });
+      // A fact under another keeps flags of its own: it is never public with its parent.
+      for (const s of f.sub || []) await seedFact(exec, { ...me, parentId, text: s.text, audience: 'flagged', knowers: [npcIds[slot.id], ...knownBy(s)] });
     }
+    await seedFact(exec, { ...me, kind: 'motivation', audience: 'flagged', text: piece.motivation, knowers: [npcIds[slot.id], ...basedAt(piece.placeId)] });
+  }
+  for (const slot of chapter.places) {
+    const piece = pieces.places.find((p) => p.slotId === slot.id);
+    for (const text of piece.features) await seedFact(exec, { ...base, on: 'place', id: placeIds[slot.id], name: nameOf(slot), audience: 'flagged', text, knowers: [...basedAt(slot.id), ...(slot.id === prepared.startId ? [PC] : [])] });
   }
 
   const questIds = {};
@@ -424,6 +468,22 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
         args: [rowId, a.id, a.description, a.status || 'open', a.method || null, JSON.stringify(a.demands || [])],
       });
     }
+  }
+
+  for (const slot of chapter.people) {
+    const { secret, mask } = pieces.people.find((p) => p.slotId === slot.id);
+    if (!secret) continue;
+    const { evidence, deathbed, confess } = extras.reveals[slot.id];
+    const secretId = await insert(
+      `INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json, mask_topic, mask_behavior, npc_id, evidence_json, confess_json, deathbed)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [campaignId, chapterId, slot.id, slot.agendaTier, JSON.stringify({ secret }), mask.topic, mask.behavior, npcIds[slot.id],
+        evidence ? JSON.stringify(evidence.kind === 'place' ? { kind: 'place', place: placeIds[evidence.placeId], dc: evidence.dc } : evidence) : null,
+        confess ? JSON.stringify({ kind: confess.kind, quest: questIds[confess.questId] }) : null, deathbed ? 1 : 0]);
+    const about = { ...base, on: 'person', id: npcIds[slot.id], name: nameOf(slot), secretId };
+    await seedFact(exec, { ...about, kind: 'mask', audience: 'flagged', text: `Avoids the subject of ${mask.topic}. ${mask.behavior}`, knowers: [npcIds[slot.id]] });
+    // Who knows it is written down here; what it is, is not.
+    await seedFact(exec, { ...about, kind: 'secret', audience: 'locked', knowers: knownBy(secret) });
   }
 
   // The exit's slot ids become row ids; flags become the row-id form the engine sets.

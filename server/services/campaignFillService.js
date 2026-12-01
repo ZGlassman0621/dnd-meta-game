@@ -119,7 +119,7 @@ export async function fillChapter({ chapter, ctx, pieces, pinned = {}, extras = 
   };
   const fix = (first) => {
     for (const n of codeRepair(pieces, env, owned)) {
-      const stat = [...stats.values()].find((s) => s.slotId === n.slotId && s.slotType !== 'secret');
+      const stat = [...stats.values()].find((s) => s.slotId === n.slotId && !['mask', 'secret'].includes(s.slotType));
       stat?.codeFixes.push(n.code);
       if (first && FIX_WAS_FAILURE[n.code]) stat?.firstFailures.add(FIX_WAS_FAILURE[n.code]);
     }
@@ -128,8 +128,8 @@ export async function fillChapter({ chapter, ctx, pieces, pinned = {}, extras = 
   /** The field a failure is put right in, or null when the model wrote none that could. */
   function targetOf(failure) {
     const other = failure.repair && byKey.get(`${failure.repair.slotId}|${failure.repair.field}`);
-    // A secret an outline fixed cannot be written again: the public field is.
-    if (other || (failure.repair && failure.code !== 'sense.public_hints_secret')) return other || null;
+    // A secret an outline fixed cannot be written again: the public field, or the mask, is.
+    if (other || (failure.repair && !['sense.public_hints_secret', 'sense.mask_hints_secret'].includes(failure.code))) return other || null;
     if (failure.code === 'sense.dead_slot') {
       // A quest nobody offers: choose its giver again. Anyone or anywhere else: whoever was asked to name it.
       const own = byKey.get(`${failure.slotId}|giverId`);
@@ -212,11 +212,12 @@ export async function fillChapter({ chapter, ctx, pieces, pinned = {}, extras = 
     env.done.push(type);
     if (!group.length) continue;
 
-    const inSecret = (x) => x.path === 'secret' || x.path.startsWith('secret.');
+    const partOf = (x) => (/^secret\b/.test(x.path) ? 'secret' : /^mask\b/.test(x.path) ? 'mask' : 'person');
+    const onPerson = ['person', 'mask', 'secret'].includes(type);
     const check = () => {
       if (type === 'chapter') return validateChapter(pieces.chapter, ctx, pieces).failures.filter((x) => x.slotId === chapter.id && targetOf(x)?.type === 'chapter');
-      return pieces[PIECES_OF[type === 'secret' ? 'person' : type]].flatMap((p) => VALIDATE[type === 'secret' ? 'person' : type](p, ctx).failures)
-        .filter((x) => inSecret(x) === (type === 'secret'));
+      return pieces[PIECES_OF[onPerson ? 'person' : type]].flatMap((p) => VALIDATE[onPerson ? 'person' : type](p, ctx).failures)
+        .filter((x) => !onPerson || partOf(x) === type);
     };
     settleMechanics(pieces, env);
     noteFirst(check());

@@ -69,20 +69,26 @@ export function isSentient(block) {
 export const APPROACH_METHODS = ['violence', 'deceit', 'stealth', 'negotiation', 'trade', 'investigation', 'magic', 'aid'];
 
 // ── Content tags (campaign-seed-ingestion brief, 2026-11-30) ────────────────
-// What a quest asks the player to DO, however it is asked. Refusing a quest for
-// good records its tags as lines; later quests may not ask for one of those.
-// 'kill' is people (anything that can bargain); 'hunt' is beasts and monsters.
+// What a quest asks the player to DO, however it is asked. 'kill' is people
+// (anything that can bargain); 'hunt' is beasts and monsters.
 export const CONTENT_TAGS = [
   'kill', 'hunt', 'capture', 'threaten', 'deceive', 'steal', 'betray', 'spy', 'sabotage',
   'aid', 'protect', 'escort', 'retrieve', 'deliver', 'investigate', 'negotiate',
 ];
 
+/**
+ * The tags of a moral kind (PM decision, campaign-secrets-knowledge brief). Refusing
+ * a quest for good records these as lines, and later quests may not ask for one.
+ * Refusing any other tag records nothing: the rest never close.
+ */
+export const MORAL_TAGS = ['kill', 'threaten', 'deceive', 'steal', 'betray', 'spy', 'sabotage'];
+
 /** Plainest first: what a template quest is tagged with when nothing else says. */
 const PLAINEST_TAGS = ['aid', 'investigate', 'retrieve', 'deliver', 'protect', 'escort', 'negotiate', 'hunt', 'spy', 'capture', 'sabotage', 'threaten', 'deceive', 'steal', 'betray', 'kill'];
 
-/** Tags the player has not refused, plainest first. Empty when every line has been refused. */
+/** Tags a job may still ask for, plainest first. Never empty: only a moral tag can be refused. */
 export function openTags(refusedLines = []) {
-  return PLAINEST_TAGS.filter((t) => !(refusedLines || []).includes(t));
+  return PLAINEST_TAGS.filter((t) => !MORAL_TAGS.includes(t) || !(refusedLines || []).includes(t));
 }
 
 /** What clearing a place of these dangers asks of the player. */

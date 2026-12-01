@@ -1,6 +1,6 @@
 {
   "name": "dnd-meta-game",
-  "version": "1.0.236",
+  "version": "1.0.237",
   "description": "D&D Meta Game - AI-powered solo D&D campaign management system",
   "type": "module",
   "scripts": {
@@ -18,6 +18,7 @@
     "test:leak": "node tests/live/local-model-live.mjs",
     "test:campaign-fill": "node tests/live/campaign-fill-live.mjs",
     "test:campaign-rolling": "node tests/live/campaign-rolling-live.mjs",
+    "test:campaign-secrets": "node tests/live/campaign-secrets-live.mjs",
     "test:adventure-ingest": "node tests/live/adventure-ingest-live.mjs",
     "test:campaign-plan": "node tests/live/campaign-plan-live.mjs",
     "lint": "eslint server/",
