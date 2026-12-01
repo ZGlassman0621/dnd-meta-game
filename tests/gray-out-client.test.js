@@ -72,8 +72,8 @@ const repoRoot = process.cwd();
 const readRepo = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gray-out-client-test-'));
 
-const CLASS_NOTE = 'Coming after the MVP — NPCs can still be this class.';
-const SUBCLASS_NOTE = 'Coming after the MVP — NPCs can still be this subclass.';
+const CLASS_NOTE = 'Not yet open to players';
+const SUBCLASS_NOTE = 'Not yet open to players';
 const DEFERRED_CLASSES = ['magus', 'blackguard', 'scholar'];
 
 // --- Recording react stand-in (written to tmpDir, aliased in) ---
@@ -354,7 +354,7 @@ group('(b) Stage2 class picker (true render)');
   // remaining explanation is the Class Tip clause.
   check(!src.includes('deferredClasses'),
     'Stage2 source carries no deferred-classes banner assembly (R2-7: banner deleted)');
-  check(src.includes("Grayed-out classes can't be chosen yet."),
+  check(src.includes('Dimmed classes are not yet open to you.'),
     'Stage2 Class Tip carries the R2-7 clause explaining the gray-out');
 
   let bundle = null;
@@ -369,7 +369,7 @@ group('(b) Stage2 class picker (true render)');
     // esbuild escapes the em-dash as \u2014 in bundle text, so the
     // note is pinned on its two ASCII halves (the render checks
     // below assert the exact runtime string).
-    check(bundle.includes('Coming after the MVP') && bundle.includes('NPCs can still be this class'),
+    check(bundle.includes(CLASS_NOTE) && !bundle.includes('Coming after the MVP'),
       'bundled Stage2 contains the Q7 class note');
     const Stage2 = await importBundle(path.join(tmpDir, 'stage2.bundle.mjs'));
     const tree = renderComponent(Stage2, stage2Props(stage2BaseState));
@@ -426,7 +426,7 @@ group('(c) LevelUpPage subclass picker (true render)');
   if (bundle) {
     check(bundle.includes('pcCreatable'), 'bundled LevelUpPage contains the flag read');
     // esbuild escapes the em-dash as \u2014 in bundle text (see (b)).
-    check(bundle.includes('Coming after the MVP') && bundle.includes('NPCs can still be this subclass'),
+    check(bundle.includes(SUBCLASS_NOTE) && !bundle.includes('Coming after the MVP'),
       'bundled LevelUpPage contains the Q7 subclass note');
     const LevelUpPage = await importBundle(path.join(tmpDir, 'levelup.bundle.mjs'));
     const fighterTree = renderComponent(LevelUpPage,

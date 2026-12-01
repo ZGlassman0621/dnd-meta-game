@@ -45,7 +45,7 @@ group('Item 2 — dragonmarks explained before any pick');
   ok(all.find((m) => m.mark === 'Mark of Shadow').house === 'Phiarlan and House Thuranni', 'Mark of Shadow names both houses (Phiarlan and Thuranni)');
   ok(dragonmarkHouses([{ name: 'High Elf', description: 'x' }, { name: 'Mark of X', description: 'no house here' }]).length === 1
     && dragonmarkHouses([{ name: 'Mark of X', description: 'no house here' }])[0].house === null, 'non-mark variants are skipped; a mark with no house in its text keeps house null (nothing invented)');
-  ok(/dragonmarkHouses\(sortedVariants\)\.length > 0 &&/.test(stage1) && /are dragonmarks, from Eberron/.test(stage1), 'Stage 1 shows the dragonmark help line under the Variant picker whenever the species carries marks');
+  ok(/dragonmarkHouses\(sortedVariants\)\.length > 0 &&/.test(stage1) && /are dragonmarks: a dragonmark is/.test(stage1), 'Stage 1 shows the dragonmark help line under the Variant picker whenever the species carries marks');
   ok(/\{selectedVariant && \(/.test(stage1) && /selectedVariant\.description/.test(stage1), 'the selected variant\'s description and traits still show below the picker');
 }
 
@@ -106,7 +106,10 @@ group('Items 7–8 — Story & Appearance copy');
   ok(!/Flavor for the DM/.test(stage5), 'the "Flavor for the DM" sentence is gone from all seven appearance helpers');
   ok(story.includes('How you act: your habits, mannerisms, and the things people notice first. The DM uses this to shape how the world reacts to you.'), 'the "How you act" helper reads as intended');
   ok(!/never a mechanic|nothing in the rules reads it|edit mode|Required at Review|Free text/.test(story), 'no system wording (mechanic / edit mode / Required at Review / Free text) left in the story helpers');
-  ok((story.match(/Optional; you can change it later\./g) || []).length === 16, 'every optional field says it plainly (7 appearance + 9 story fields)');
+  ok((story.match(/Optional; you can change it later\./g) || []).length === 9, 'every optional story field says it plainly (9 fields)');
+  ok((story.match(/Needed before your character is created; you can change it later\./g) || []).length === 7
+    && !/starterField\('(age|height|weight|physical_build|eye_color|hair_color|skin_color)'[^\n]*Optional/.test(story),
+    'the seven appearance fields Review requires never call themselves optional');
   ok((story.match(/Choose one before you finish\. You can change it later\./g) || []).length === 3, 'Alignment, Faith and Lifestyle say they are needed before finishing');
   ok(/describe who your character is/.test(stage5) && !/pre-picked: the fork starts empty/.test(stage5), 'the page lede is rewritten');
   ok(/Your equipment choice is final once you create your character\. Everything else on this page/.test(stage5), 'the footer help is rewritten');

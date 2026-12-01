@@ -42,7 +42,7 @@ import { SKILLS, TOOLS, skillKey } from '../../data/references.js'
  */
 
 /** The MVP-deferred note, client copy of the server's MVP_DEFERRED_NOTE. */
-export const MVP_DEFERRED_NOTE = 'Coming after the MVP — NPCs can still be this species.'
+export const MVP_DEFERRED_NOTE = 'Not yet open to players'
 
 const INTERIM_ORIGINS = [
   { setting: 'Forgotten Realms', label: 'Forgotten Realms', outsideFR: false },
@@ -243,7 +243,7 @@ export function dragonmarkHouses(variants) {
     .filter(v => v && /^Mark of /.test(String(v.name || '')))
     .map(v => {
       // "House Medani's mark" or "House Phiarlan's (and Thuranni's) mark".
-      const m = String(v.description || '').match(/^House ([A-Z][A-Za-z-]*)'s (?:\(and ([A-Z][A-Za-z-]*)'s\) )?mark/)
+      const m = String(v.description || '').match(/^House ([A-Z][A-Za-z-]*)['’]s (?:\(and ([A-Z][A-Za-z-]*)['’]s\) )?mark/)
       return { mark: v.name, house: m ? (m[2] ? `${m[1]} and House ${m[2]}` : m[1]) : null }
     })
 }

@@ -232,7 +232,7 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
               {equippedBy.map((eq, i) => (
                 <span
                   key={i}
-                  title={`Equipped by ${eq.holder} (${eq.slot})`}
+                  title={eq.slot === 'armor' ? `Worn by ${eq.holder}` : `In ${eq.holder}’s ${eq.slot === 'offHand' ? 'off hand' : 'main hand'}`}
                   style={{
                     background: `${eq.color}22`,
                     border: `1px solid ${eq.color}`,
@@ -281,7 +281,7 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
         <button
           onClick={() => handleDiscard(itemName)}
           disabled={discarding === itemName}
-          title="Discard item"
+          title="Discard this item"
           style={{
             background: 'transparent',
             border: 'none',

@@ -83,7 +83,7 @@
     "subraces": [
       {
         "name": "Black Dragonborn",
-        "description": "Chromatic dragon ancestry. Black dragons are cruel, cunning, and typically evil, lurking in swamps and marshlands.",
+        "description": "Of chromatic blood. Black dragons are cruel, cunning, and most often wicked, lurking in swamps and marshlands.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -96,7 +96,7 @@
       },
       {
         "name": "Blue Dragonborn",
-        "description": "Chromatic dragon ancestry. Blue dragons are vain, territorial, and typically evil, ruling desert domains with lightning.",
+        "description": "Of chromatic blood. Blue dragons are vain, territorial, and most often wicked, ruling desert domains with lightning.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -109,7 +109,7 @@
       },
       {
         "name": "Brass Dragonborn",
-        "description": "Metallic dragon ancestry. Brass dragons are talkative, friendly, and typically good, enjoying conversation in desert climates.",
+        "description": "Of metallic blood. Brass dragons are talkative, friendly, and most often good, glad of conversation in desert lands.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -122,7 +122,7 @@
       },
       {
         "name": "Bronze Dragonborn",
-        "description": "Metallic dragon ancestry. Bronze dragons are honorable, just, and typically good, often found near coastlines protecting sailors.",
+        "description": "Of metallic blood. Bronze dragons are honorable, just, and most often good, found near coasts where they guard sailors.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -135,7 +135,7 @@
       },
       {
         "name": "Copper Dragonborn",
-        "description": "Metallic dragon ancestry. Copper dragons are pranksters, jokesters, and typically good, dwelling in rocky hills and mountains.",
+        "description": "Of metallic blood. Copper dragons are pranksters and jesters, most often good, who dwell in rocky hills and mountains.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -148,7 +148,7 @@
       },
       {
         "name": "Gold Dragonborn",
-        "description": "Metallic dragon ancestry. Gold dragons are wise, noble, and typically good - the most powerful and majestic of metallic dragons.",
+        "description": "Of metallic blood. Gold dragons are wise, noble, and most often good, the mightiest and most majestic of their metallic kin.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -161,7 +161,7 @@
       },
       {
         "name": "Green Dragonborn",
-        "description": "Chromatic dragon ancestry. Green dragons are manipulative, deceitful, and typically evil, lurking in ancient forests.",
+        "description": "Of chromatic blood. Green dragons are scheming, deceitful, and most often wicked, lurking in ancient forests.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -174,7 +174,7 @@
       },
       {
         "name": "Red Dragonborn",
-        "description": "Chromatic dragon ancestry. Red dragons are proud, greedy, and typically evil - the most fearsome of the chromatic dragons.",
+        "description": "Of chromatic blood. Red dragons are proud, greedy, and most often wicked, the most feared of their chromatic kin.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -187,7 +187,7 @@
       },
       {
         "name": "Silver Dragonborn",
-        "description": "Metallic dragon ancestry. Silver dragons are kind, protective, and typically good, often living among humanoids in disguise.",
+        "description": "Of metallic blood. Silver dragons are kind, protective, and most often good, often living among other folk in disguise.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -200,7 +200,7 @@
       },
       {
         "name": "White Dragonborn",
-        "description": "Chromatic dragon ancestry. White dragons are savage, bestial, and typically evil, hunting in frozen arctic wastelands.",
+        "description": "Of chromatic blood. White dragons are savage, bestial, and most often wicked, hunting in frozen wastelands.",
         "abilityScoreIncrease": {
           "str": 2,
           "cha": 1
@@ -434,7 +434,7 @@
   },
   "halfling": {
     "name": "Halfling",
-    "description": "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller races.",
+    "description": "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
     "size": "Small",
     "speed": 25,
     "abilityScoreIncrease": {

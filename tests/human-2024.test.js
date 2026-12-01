@@ -222,6 +222,8 @@ group('(c) HTTP — size validates on POST/PUT, persists, clears, resets');
   check(putOnly.status === 200 && putOnly.json?.size === 'Small', 'size-only PUT is a real update');
 
   // Species change resets an impossible stored size; a possible one stays.
+  // A draft: a finished character's species is settled (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [smallId]);
   const toElf = await putCharacter(smallId, { race: 'elf' });
   check(toElf.status === 200, `PUT race elf accepted (got ${toElf.status})`);
   check(toElf.json?.size == null, `race change to elf clears the Small size (got ${JSON.stringify(toElf.json?.size)})`);

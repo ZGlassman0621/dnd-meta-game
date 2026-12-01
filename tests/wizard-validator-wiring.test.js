@@ -147,6 +147,9 @@ async function makeCharacter({ name, cls, level, subclass = null, intScores = nu
   const created = await req('POST', '/api/character', { name, class: cls, race: 'human' });
   assert(created.status === 201, `fixture POST creates ${name} (${cls}) — got ${created.status}`);
   const id = created.json.id;
+  // A finished character's class is settled (creation lock), so this
+  // set-up PUT runs while the row is still a draft.
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   const put = await req('PUT', `/api/character/${id}`, {
     level,
     experience: getXPToNextLevel(level - 1) || 0,
@@ -157,6 +160,7 @@ async function makeCharacter({ name, cls, level, subclass = null, intScores = nu
     class_levels: J(classLevels || [{ class: cls, level, subclass }]),
   });
   assert(put.status === 200, `fixture PUT sets ${name} to level ${level} — got ${put.status}: ${JSON.stringify(put.json?.error || '')}`);
+  await db.dbRun("UPDATE characters SET creation_phase = 'active' WHERE id = ?", [id]);
   // Spellbook (2026-11-07): a wizard fixture needs a book, or the
   // PUT/level-up membership checks refuse every prepared list. Seed
   // it directly (bypasses the route, like seedStoredPrepared) — a

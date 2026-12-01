@@ -91,7 +91,7 @@ export const PHBSPECIES2 = [
   {
     id: "halfling",
     name: "Halfling",
-    description: "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller races.",
+    description: "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
     size: "Small",
     speeds: { walk: 25 },
     languages: ["Common", "Halfling"],

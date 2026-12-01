@@ -207,7 +207,7 @@ group('R2-5 mixed Versatile aligned with the single-human rule');
   ok(versatileThemeConflict('Lucky', '') === null, 'versatileThemeConflict: no theme feat never conflicts');
   // The mixed exemption is gone from the Tip and the checks read both slots.
   ok(!stage1.includes('does not need to differ from your theme'), 'the mixed Tip no longer exempts the duplicate');
-  ok(stage1.includes('This feat must be different from the one your theme gives you.'), 'the mixed Tip states the aligned rule');
+  ok(stage1.includes('This must be a different feat from the one your theme gives you.'), 'the mixed Tip states the aligned rule');
   ok(stage3.includes('state.mixedAncestry?.versatileFeat'), 'Stage 3 reads the mixed Versatile pick too');
   ok(stage3.includes('versatileThemeConflict(state.mixedAncestry?.versatileFeat, featKey)'), 'Stage 3 judges the mixed slot with the shared helper');
   ok(shell.includes('versatileThemeConflict(state.mixedAncestry?.versatileFeat, state.originFeat)'), 'the shell save gate judges the mixed slot too');
@@ -226,18 +226,18 @@ group('R2-6 internal-line sweep — named removals + rewrites');
   // (JSX text spells the apostrophe as &apos;; JS string literals as \'.)
   ok(stage2.includes("Couldn&apos;t load the subclass list"), 'S3 subclass list rewrite');
   ok(stage2.includes('No subclasses listed for'), 'S4 no-registry-entry rewrite');
-  ok(stage2.includes("Couldn\\'t load the fighting-style list"), 'S5 fighting-style rewrite');
+  ok(stage2.includes("The fighting styles couldn\\'t be shown"), 'S5 fighting-style rewrite');
   ok(stage2.includes("Couldn\\'t load the cantrip list"), 'S6 cantrip rewrite');
   ok(stage2.includes('No cantrips listed for this class yet.'), 'S7 no-cantrips rewrite');
   ok(stage2.includes('it will appear here once it is added.'), 'S8 subclass-grants rewrite');
   ok(stage3.includes("Couldn&apos;t load the theme list"), 'S9 theme list rewrite');
   ok(stage3.includes('no description listed for this feat yet.'), 'S10 feat-effect rewrite');
   ok(stage4.includes("Couldn&apos;t load the spell list"), 'S11 spell list rewrite');
-  ok(stage4.includes('Showing the built-in spell list while the server is unreachable'), 'S12 bundled-catalog rewrite');
+  ok(stage4.includes('The full spell list couldn’t be shown'), 'S12 bundled-catalog rewrite');
   ok(stage5.includes("Couldn&apos;t load the starting packages"), 'S13 packages rewrite');
-  ok(stage1.includes("Couldn&apos;t load the Mixed Ancestry trait tables"), 'S14 trait-tables rewrite');
+  ok(stage1.includes("The Mixed Ancestry traits couldn&apos;t be shown"), 'S14 trait-tables rewrite');
   ok(stage1.includes("doesn&apos;t say which base traits this variant replaces"), 'S15 variant-replaces rewrite');
-  ok(shell.includes("Couldn&apos;t reach the server"), 'S16 shell banner rewrite');
+  ok(shell.includes("Some lists couldn&apos;t be shown"), 'S16 shell banner rewrite');
   ok(stage6.includes('No traits listed for this species yet.'), 'S17 traits rewrite');
   // Borderline "served / none served" phrasing, in plain terms.
   ok(stage4.includes("Theme increase: ${formatAsi(themeASI) || 'not listed yet'}"), 'Stage 4 theme-increase phrasing rewritten');
@@ -285,7 +285,7 @@ group('R2-7 deferred-classes banner deleted, Tip clause carries it');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes("Grayed-out classes can't be chosen yet."), 'the Class Tip carries the gray-out clause');
+  ok(stage2.includes('Dimmed classes are not yet open to you.'), 'the Class Tip carries the gray-out clause');
   ok(stage2.includes('disabled={c.pcCreatable === false}'), 'the gray-out itself stays (disabled options)');
 }
 

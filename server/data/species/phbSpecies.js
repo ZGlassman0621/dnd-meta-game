@@ -30,7 +30,7 @@ export const PHBSPECIES = [
     variants: [
       {
         name: "Black Dragonborn",
-        description: "Chromatic dragon ancestry. Black dragons are cruel, cunning, and typically evil, lurking in swamps and marshlands.",
+        description: "Of chromatic blood. Black dragons are cruel, cunning, and most often wicked, lurking in swamps and marshlands.",
         traits: ["Draconic Ancestry - Black Dragon (Acid)", "Breath Weapon - 5 by 30 ft. line (Dex. save), Acid damage", "Damage Resistance - Acid"],
         grants: { resistances: ["acid"] },
         speeds: null,
@@ -40,7 +40,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Blue Dragonborn",
-        description: "Chromatic dragon ancestry. Blue dragons are vain, territorial, and typically evil, ruling desert domains with lightning.",
+        description: "Of chromatic blood. Blue dragons are vain, territorial, and most often wicked, ruling desert domains with lightning.",
         traits: ["Draconic Ancestry - Blue Dragon (Lightning)", "Breath Weapon - 5 by 30 ft. line (Dex. save), Lightning damage", "Damage Resistance - Lightning"],
         grants: { resistances: ["lightning"] },
         speeds: null,
@@ -50,7 +50,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Brass Dragonborn",
-        description: "Metallic dragon ancestry. Brass dragons are talkative, friendly, and typically good, enjoying conversation in desert climates.",
+        description: "Of metallic blood. Brass dragons are talkative, friendly, and most often good, glad of conversation in desert lands.",
         traits: ["Draconic Ancestry - Brass Dragon (Fire)", "Breath Weapon - 5 by 30 ft. line (Dex. save), Fire damage", "Damage Resistance - Fire"],
         grants: { resistances: ["fire"] },
         speeds: null,
@@ -60,7 +60,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Bronze Dragonborn",
-        description: "Metallic dragon ancestry. Bronze dragons are honorable, just, and typically good, often found near coastlines protecting sailors.",
+        description: "Of metallic blood. Bronze dragons are honorable, just, and most often good, found near coasts where they guard sailors.",
         traits: ["Draconic Ancestry - Bronze Dragon (Lightning)", "Breath Weapon - 5 by 30 ft. line (Dex. save), Lightning damage", "Damage Resistance - Lightning"],
         grants: { resistances: ["lightning"] },
         speeds: null,
@@ -70,7 +70,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Copper Dragonborn",
-        description: "Metallic dragon ancestry. Copper dragons are pranksters, jokesters, and typically good, dwelling in rocky hills and mountains.",
+        description: "Of metallic blood. Copper dragons are pranksters and jesters, most often good, who dwell in rocky hills and mountains.",
         traits: ["Draconic Ancestry - Copper Dragon (Acid)", "Breath Weapon - 5 by 30 ft. line (Dex. save), Acid damage", "Damage Resistance - Acid"],
         grants: { resistances: ["acid"] },
         speeds: null,
@@ -80,7 +80,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Gold Dragonborn",
-        description: "Metallic dragon ancestry. Gold dragons are wise, noble, and typically good - the most powerful and majestic of metallic dragons.",
+        description: "Of metallic blood. Gold dragons are wise, noble, and most often good, the mightiest and most majestic of their metallic kin.",
         traits: ["Draconic Ancestry - Gold Dragon (Fire)", "Breath Weapon - 15 ft. cone (Dex. save), Fire damage", "Damage Resistance - Fire"],
         grants: { resistances: ["fire"] },
         speeds: null,
@@ -90,7 +90,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Green Dragonborn",
-        description: "Chromatic dragon ancestry. Green dragons are manipulative, deceitful, and typically evil, lurking in ancient forests.",
+        description: "Of chromatic blood. Green dragons are scheming, deceitful, and most often wicked, lurking in ancient forests.",
         traits: ["Draconic Ancestry - Green Dragon (Poison)", "Breath Weapon - 15 ft. cone (Con. save), Poison damage", "Damage Resistance - Poison"],
         grants: { resistances: ["poison"] },
         speeds: null,
@@ -100,7 +100,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Red Dragonborn",
-        description: "Chromatic dragon ancestry. Red dragons are proud, greedy, and typically evil - the most fearsome of the chromatic dragons.",
+        description: "Of chromatic blood. Red dragons are proud, greedy, and most often wicked, the most feared of their chromatic kin.",
         traits: ["Draconic Ancestry - Red Dragon (Fire)", "Breath Weapon - 15 ft. cone (Dex. save), Fire damage", "Damage Resistance - Fire"],
         grants: { resistances: ["fire"] },
         speeds: null,
@@ -110,7 +110,7 @@ export const PHBSPECIES = [
       },
       {
         name: "Silver Dragonborn",
-        description: "Metallic dragon ancestry. Silver dragons are kind, protective, and typically good, often living among humanoids in disguise.",
+        description: "Of metallic blood. Silver dragons are kind, protective, and most often good, often living among other folk in disguise.",
         traits: ["Draconic Ancestry - Silver Dragon (Cold)", "Breath Weapon - 15 ft. cone (Con. save), Cold damage", "Damage Resistance - Cold"],
         grants: { resistances: ["cold"] },
         speeds: null,
@@ -120,7 +120,7 @@ export const PHBSPECIES = [
       },
       {
         name: "White Dragonborn",
-        description: "Chromatic dragon ancestry. White dragons are savage, bestial, and typically evil, hunting in frozen arctic wastelands.",
+        description: "Of chromatic blood. White dragons are savage, bestial, and most often wicked, hunting in frozen wastelands.",
         traits: ["Draconic Ancestry - White Dragon (Cold)", "Breath Weapon - 15 ft. cone (Con. save), Cold damage", "Damage Resistance - Cold"],
         grants: { resistances: ["cold"] },
         speeds: null,

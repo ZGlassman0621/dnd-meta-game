@@ -73,8 +73,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const [arcaneError, setArcaneError] = useState(null)
   const [arcaneResult, setArcaneResult] = useState(null)
   const [arcaneBusy, setArcaneBusy] = useState(false)
-  const [statusBusy, setStatusBusy] = useState(false)
-  const [statusError, setStatusError] = useState(null)
 
   // Spellbook replacement + backup (2026-11-07): the 2024 PHB
   // sidebar — a lost book is re-transcribed from the prepared spells
@@ -1110,15 +1108,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
       })
       const data = await response.json()
       if (!response.ok) {
-        setMemorizeError(data?.error || `Banking the swap failed (HTTP ${response.status})`)
+        setMemorizeError(data?.error || 'The swap couldn’t be planned. Please try again.')
         return
       }
       await refreshCharacterRow()
-      setMemorizeResult(`Banked: swap ${data.banked?.oldSpell || memorizeOld} for ${data.banked?.newSpell || memorizeNew}. It applies at your next short rest in play.${data.replaced ? ' (This replaced your earlier banked swap.)' : ''}`)
+      setMemorizeResult(`Planned: swap ${data.banked?.oldSpell || memorizeOld} for ${data.banked?.newSpell || memorizeNew}. It applies at your next short rest in play.${data.replaced ? ' (This replaced your earlier planned swap.)' : ''}`)
       setMemorizeOld('')
       setMemorizeNew('')
     } catch (err) {
-      setMemorizeError(`Banking the swap failed: ${err.message}`)
+      setMemorizeError('The swap couldn’t be planned. Please try again.')
     } finally {
       setMemorizeBusy(false)
     }
@@ -1138,7 +1136,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
         return
       }
       await refreshCharacterRow()
-      setMemorizeResult(data.cleared ? 'Banked swap cleared — nothing will change at your next short rest.' : 'No swap was banked.')
+      setMemorizeResult(data.cleared ? 'Planned swap cancelled — nothing will change at your next short rest.' : 'No swap was planned.')
     } catch (err) {
       setMemorizeError(`Clearing the bank failed: ${err.message}`)
     } finally {
@@ -1199,16 +1197,16 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
       })
       const data = await response.json()
       if (!response.ok) {
-        setArcaneError(data?.error || `Banking the recovery failed (HTTP ${response.status})`)
+        setArcaneError(data?.error || 'The recovery couldn’t be planned. Please try again.')
         return
       }
       await refreshCharacterRow()
       const levels = (data.banked?.slots || arcanePicks).join(', ')
-      setArcaneResult(`Banked: recover slots of levels ${levels}. It applies at your next short rest in play.${data.replaced ? ' (This replaced your earlier banked recovery.)' : ''}`)
+      setArcaneResult(`Planned: recover slots of levels ${levels}. It applies at your next short rest in play.${data.replaced ? ' (This replaced your earlier planned recovery.)' : ''}`)
       setArcanePicks([])
       setArcanePickLevel('')
     } catch (err) {
-      setArcaneError(`Banking the recovery failed: ${err.message}`)
+      setArcaneError('The recovery couldn’t be planned. Please try again.')
     } finally {
       setArcaneBusy(false)
     }
@@ -1228,39 +1226,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
         return
       }
       await refreshCharacterRow()
-      setArcaneResult(data.cleared ? 'Banked recovery cleared — nothing will change at your next short rest.' : 'No recovery was banked.')
+      setArcaneResult(data.cleared ? 'Planned recovery cancelled — nothing will change at your next short rest.' : 'No recovery was planned.')
     } catch (err) {
       setArcaneError(`Clearing the bank failed: ${err.message}`)
     } finally {
       setArcaneBusy(false)
-    }
-  }
-
-  // DM lever for the book status (stolen / destroyed / recovered).
-  // This flips the status ONLY — setting 'intact' is a DM override,
-  // not the rules flow. The rules flow is "Replace the spellbook"
-  // in the Spellbook section (re-transcribe the prepared spells at
-  // 1h + 10 gp per level, or restore from the backup book).
-  const setSpellbookStatus = async (status) => {
-    setStatusBusy(true)
-    setStatusError(null)
-    try {
-      const response = await fetch(`/api/character/${character.id}/spellbook-status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status })
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        setStatusError(data?.error || `Status change failed (HTTP ${response.status})`)
-        return
-      }
-      setCharacter(data.character)
-      onCharacterUpdated?.(data.character)
-    } catch (err) {
-      setStatusError(`Status change failed: ${err.message}`)
-    } finally {
-      setStatusBusy(false)
     }
   }
 
@@ -1998,7 +1968,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 cursor: 'pointer',
                 letterSpacing: '0.03em'
               }}
-              title="Manage what each NPC calls this character"
+              title="How the world knows you, and what those close to you may call you, too"
             >
               ✎ Manage names & nicknames
             </button>
@@ -2028,7 +1998,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
             <button
               className="button level-up-button"
               onClick={() => onLevelUp()}
-              title="Level up your character!"
+              title="You have grown stronger. Claim your new level."
             >
               Level Up!
             </button>
@@ -2037,7 +2007,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
             className="button"
             onClick={startEditing}
             style={{ background: '#9b59b6' }}
-            title="Edit flavor details like personality, backstory, appearance"
+            title="Revise your personality, history, appearance, and other personal details."
           >
             Edit Details
           </button>
@@ -2046,7 +2016,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               className="button"
               onClick={() => onEditInCreator(character)}
               style={{ background: '#2e86c1' }}
-              title="Edit in creator — definition only; level, XP, inventory, and gold are preserved"
+              title="Edit this character. Species, class, and subclass cannot be changed. Level, experience, belongings, and gold stay as they are."
             >
               Edit in creator
             </button>
@@ -2155,7 +2125,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           cursor: 'pointer',
                           fontWeight: '600'
                         }}
-                        title="Grant 500 XP"
                       >
                         +500 XP
                       </button>
@@ -2795,7 +2764,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                     padding: '2px 8px', fontSize: '0.75rem', cursor: remaining > 0 ? 'pointer' : 'not-allowed',
                                     opacity: remaining > 0 ? 1 : 0.5
                                   }}
-                                  title="Use a spell slot"
+                                  title="Spend a spell slot"
                                 >Use</button>
                                 <button
                                   onClick={() => restoreSpellSlot(Number(level))}
@@ -2926,7 +2895,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   background: 'transparent', border: 'none', color: '#e74c3c',
                                   cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
                                 }}
-                                title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Spellbook is lost — prepared spells cannot be changed' : 'Unprepare spell'}
+                                title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Your spellbook is lost' : 'Unprepare this spell'}
                               >×</button>
                             </div>
                           )
@@ -2940,7 +2909,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     {!showPrepareSpells && (
                       <button
                         disabled={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost'}
-                        title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Spellbook is lost — prepared spells cannot be changed until it is recovered or replaced' : undefined}
+                        title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Your spellbook is lost' : undefined}
                         onClick={() => {
                           setPendingPrepared([...preparedSpells])
                           setShowPrepareSpells(true)
@@ -3102,7 +3071,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 {wizardLevel >= 1 && (
                   <section className="sheet-section">
                     <h3>Spellbook ({knownSpells.length}/{spellbookSizeForLevel(wizardLevel)} spells)
-                      <Tip text="Your spellbook: the spells you OWN. It starts with 6 first-level spells and grows by 2 every wizard level. You prepare spells FROM this book — the prepare picker above only offers book spells. Copy a new spell into it for 50 gold and 2 hours per spell level, from a spellbook you find in play. If the book is lost, your prepared spells still work, but you cannot change them, copy new spells, or swap one on a short rest until it is recovered or replaced." />
+                      <Tip text="The spells you own. Your book begins with 6 first-level spells and gains 2 with every wizard level. You can prepare only what is written in it. Copy a new spell from a spellbook you come across, for 50 gold and 2 hours per spell level. If the book is lost, your prepared spells still work, but you cannot change them, copy new spells, or swap one on a Short Rest until it is recovered or replaced." />
                     </h3>
                     {spellbookState.status === 'lost' ? (
                       <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.75rem' }}>
@@ -3141,18 +3110,18 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           }}>
                             <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                               Replace the spellbook
-                              <Tip text="Your old book is gone. A new book holds only what you transcribe into it: the spells you have PREPARED, at 1 hour and 10 gold per spell level — unprepared spells from the old book are lost. If you kept a backup spellbook, restoring from it costs nothing more (you already paid to copy those spells in) and the new book is the whole backup. You can transcribe a few spells at a time: a spell you transcribe lands in the new book at once, but you still cannot prepare spells or copy new ones in while the book is lost — it becomes usable when every prepared spell is transcribed. The blank book itself costs the price of the materials you pick — standard is 50 gold — charged once on the first transcription. The server takes the gold and moves the clock when you confirm — nothing is charged for looking." />
+                              <Tip text="Your old book is gone. A new one holds only what you write into it: the spells you have prepared, at 1 hour and 10 gold per spell level. Unprepared spells from the old book are lost. If you kept a backup, restoring from it costs nothing more, for that copying is already paid, and the whole backup becomes your new book. You may write a few spells at a time. Each enters the new book at once, but you cannot prepare or copy in spells until every prepared spell is written. The blank book costs the price of its materials (50 gold for a standard one), paid once with the first spell. Gold and time are spent only when you confirm." />
                             </div>
                             <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
                               The spells below are from the lost book — they are gone until this replacement brings them back.
                             </p>
                             {(spellbookState.backup || []).length > 0 && (
                               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-                                <label style={{ fontSize: '0.85rem', cursor: 'pointer' }} title="Transcribe the spells you have prepared into a new book — 1 hour and 10 gold per spell level, per spell. Unprepared spells from the old book are lost.">
+                                <label style={{ fontSize: '0.85rem', cursor: 'pointer' }} title="Write your prepared spells into a new book, each at 1 hour and 10 gold per spell level. Unprepared spells from the old book are lost.">
                                   <input type="radio" checked={replaceSource === 'memory'} onChange={() => setReplaceSource('memory')} />
                                   {' '}From memory — transcribe my prepared spells
                                 </label>
-                                <label style={{ fontSize: '0.85rem', cursor: 'pointer' }} title="Restore the whole backup spellbook as your new book — no gold, no time, the copying was already paid for. Prepared spells that are not in the backup are dropped from your prepared list, and the panel names them before you confirm.">
+                                <label style={{ fontSize: '0.85rem', cursor: 'pointer' }} title="Make your backup your new spellbook, whole. It costs no gold or time, for the copying is already paid. Any prepared spell missing from the backup leaves your prepared list, and you will see it named before you confirm.">
                                   <input type="radio" checked={replaceSource === 'backup'} onChange={() => setReplaceSource('backup')} />
                                   {' '}From my backup spellbook — restore the whole backup
                                 </label>
@@ -3178,13 +3147,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                       <button
                                         type="button"
                                         onClick={() => setReplaceSelected([...replacePreview.entries.map((e) => e.name), ...replacePreview.unknownLevels])}
-                                        title="Pick every spell still to transcribe, so one confirm transcribes them all."
+                                        title="Choose every spell still unwritten, to write them all at once when you confirm."
                                         style={{ background: 'transparent', border: '1px solid #555', color: '#aaa', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
                                       >Select all remaining</button>
                                       <button
                                         type="button"
                                         onClick={() => setReplaceSelected([])}
-                                        title="Clear the picked spells — nothing is transcribed until you confirm."
+                                        title="Clear your choices. Nothing is written until you confirm."
                                         style={{ background: 'transparent', border: '1px solid #555', color: '#aaa', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
                                       >Clear</button>
                                     </div>
@@ -3192,7 +3161,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                       {replacePreview.entries.map(e => {
                                         const checked = replaceSelected.some((s) => String(s).toLowerCase() === String(e.name).toLowerCase())
                                         return (
-                                          <label key={e.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }} title={`Transcribe ${capitalize(e.name)} into the new book — ${e.gold} gp + ${e.hours} h. It lands in the book at once, but the book stays lost until every prepared spell is transcribed.`}>
+                                          <label key={e.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }}>
                                             <span><input type="checkbox" checked={checked} onChange={() => setReplaceSelected((prev) => checked ? prev.filter((s) => String(s).toLowerCase() !== String(e.name).toLowerCase()) : [...prev, e.name])} /> {capitalize(e.name)} <span style={{ color: '#888' }}>level {e.level}</span></span>
                                             <span>{e.gold} gp + {e.hours} h</span>
                                           </label>
@@ -3201,9 +3170,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                       {replacePreview.unknownLevels.map(name => {
                                         const checked = replaceSelected.some((s) => String(s).toLowerCase() === String(name).toLowerCase())
                                         return (
-                                          <label key={name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }} title={`Transcribe ${capitalize(name)} into the new book — the server prices this one, this sheet cannot. It lands in the book at once, but the book stays lost until every prepared spell is transcribed.`}>
+                                          <label key={name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }} title={`The cost of writing ${capitalize(name)} is reckoned when you confirm.`}>
                                             <span><input type="checkbox" checked={checked} onChange={() => setReplaceSelected((prev) => checked ? prev.filter((s) => String(s).toLowerCase() !== String(name).toLowerCase()) : [...prev, name])} /> {capitalize(name)}</span>
-                                            <span style={{ color: '#888' }}>priced by the server</span>
+                                            <span style={{ color: '#888' }}>cost shown when you confirm</span>
                                           </label>
                                         )
                                       })}
@@ -3211,7 +3180,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                     {replaceChargesBookCost ? (
                                       <>
                                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
-                                          <label style={{ fontSize: '0.85rem' }} title="The blank book itself — pick what it is made of; the price is fixed for the materials. Charged once, on the first transcription into a new book. Standard is 50 gold.">
+                                          <label style={{ fontSize: '0.85rem' }} title="Choose what your new book is made of. Each material has its price (50 gold for a standard book), paid once, with the first spell you write.">
                                             Blank spellbook:{' '}
                                             <select value={replaceBookMaterials} onChange={(e) => setReplaceBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                               {Object.entries(SPELLBOOK_MATERIALS).map(([key, row]) => (
@@ -3272,7 +3241,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button
                                 disabled={replaceBusy || (replaceSource === 'memory' && (replaceSelected.length === 0 || !Number.isFinite(replaceSelectedTotalGold) || (Number(character.gold_gp) || 0) < replaceSelectedTotalGold))}
                                 onClick={() => replaceSpellbook('selected')}
-                                title={replaceSource === 'backup' ? 'Restore the whole backup spellbook as your new book — no gold, no time.' : 'Transcribe just the spells you picked into the new book. The panel stays open so the next few can follow.'}
+                                title={replaceSource === 'backup' ? undefined : 'Write only the spells you have chosen into the new book.'}
                                 style={{
                                   background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
                                   padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
@@ -3283,7 +3252,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 <button
                                   disabled={replaceBusy || !Number.isFinite(replaceAllTotalGold) || (Number(character.gold_gp) || 0) < replaceAllTotalGold}
                                   onClick={() => replaceSpellbook('all')}
-                                  title="Transcribe every prepared spell still to transcribe at once — the old all-at-once replacement, including any spells this sheet cannot price."
+                                  title="Write every remaining prepared spell at once, including any whose cost is not yet shown."
                                   style={{
                                     background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
                                     padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
@@ -3374,7 +3343,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           }}>
                             <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                               Copy a spell
-                              <Tip text="Copy a spell into your book from a spellbook you find in play or from a spell scroll in your inventory: 50 gold and 2 hours per spell level, taken by the server when you confirm — the gold leaves your purse and the game clock moves. The spell must be on the Wizard list, of a level you can cast, and not already in your book. A scroll copy consumes the scroll — pick a row named Spell Scroll of Fireball below; a scroll named only by its level, like Spell Scroll (1st Level), holds no spell and cannot be copied from. A Hedge Mage keeps the scroll (Nothing to Waste)." />
+                              <Tip text="Copy a spell into your book from a spellbook you come across or a spell scroll you carry, for 50 gold and 2 hours per spell level, spent when you confirm. The spell must be a Wizard spell, of a level you can cast, and not already in your book. Copying from a scroll consumes it. Choose a scroll that names its spell, such as Spell Scroll of Fireball; one marked only with a level, such as Spell Scroll (1st Level), holds no spell to copy. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                             </div>
                             {!spellSlots && (
                               <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
@@ -3385,7 +3354,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <div style={{ marginBottom: '0.5rem' }}>
                                 <div style={{ fontWeight: '600', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
                                   From a spell scroll in your inventory
-                                  <Tip text="A scroll copy consumes the scroll — the spell goes into your book at the same 50 gold and 2 hours per spell level. Pick the scroll and the spell is fixed by it; a Hedge Mage keeps the scroll instead (Nothing to Waste)." />
+                                  <Tip text="Copying from a scroll consumes it. The spell enters your book at the usual 50 gold and 2 hours per spell level. The scroll you choose decides the spell. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                                 </div>
                                 {scrollCopyCandidates.length === 0 ? (
                                   <p style={{ color: '#888', fontSize: '0.8rem' }}>Your scrolls hold no spell you can copy yet — a scroll named only by its level holds no spell, and a spell already in your book or above a level you can cast is not offered.</p>
@@ -3516,7 +3485,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     <div style={{ marginTop: '1rem' }}>
                       <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                         Backup spellbook
-                        <Tip text="A second book holding copies of spells from your own book — 1 hour and 10 gold per spell level to copy a spell into it, while your main book is intact. The first copy also pays for the blank backup book itself — the price of the materials you pick, standard is 50 gold. Many wizards keep one: if the main book is lost, restoring from the backup costs nothing more and the new book is the whole backup. The backup itself is never consumed by a restore — you keep it." />
+                        <Tip text="A second book holding copies of your own spells. While your main book is safe, copying a spell into it takes 1 hour and 10 gold per spell level. Your first copy also buys the blank book, priced by its materials (50 gold for a standard one). Should your main book be lost, restoring from the backup costs nothing more, and the whole backup becomes your new book. Restoring never uses up the backup; you keep it." />
                       </div>
                       {(spellbookState.backup || []).length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.5rem' }}>
@@ -3546,7 +3515,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         <>
                           {backupIsFirstCopy && (
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
-                              <label style={{ fontSize: '0.85rem' }} title="The blank backup book itself — pick what it is made of; the price is fixed for the materials. Charged once, on the first copy into a new backup book. Standard is 50 gold.">
+                              <label style={{ fontSize: '0.85rem' }} title="Choose what your backup book is made of. Each material has its price (50 gold for a standard book), paid once, with the first spell you copy.">
                                 Blank backup book:{' '}
                                 <select value={backupBookMaterials} onChange={(e) => setBackupBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                   {Object.entries(SPELLBOOK_MATERIALS).map(([key, row]) => (
@@ -3557,7 +3526,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             </div>
                           )}
                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
-                            <label style={{ fontSize: '0.85rem' }} title="A spell from your own book to copy into the backup. It must already be in your main book, and not already in the backup. Copying costs 1 hour and 10 gold per spell level.">
+                            <label style={{ fontSize: '0.85rem' }} title="Choose a spell from your main book that your backup lacks. Copying takes 1 hour and 10 gold per spell level.">
                               Copy into backup{' '}
                               <select value={backupSelected?.name || ''} onChange={e => { const found = backupCopy.candidates.find(c => c.name === e.target.value); setBackupSelected(found || null); setBackupError(null) }} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                 <option value="">— spell from your book —</option>
@@ -3569,7 +3538,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               disabled={!backupSelected || backupBusy || (backupCopyTotalGold != null && (Number(character.gold_gp) || 0) < backupCopyTotalGold)}
                               onClick={copySpellIntoBackup}
-                              title="Copy this spell into the backup spellbook. The server takes the gold and moves the clock when you confirm — 1 hour and 10 gold per spell level, plus the blank backup book on the first copy."
+                              title="Gold and time are spent when you confirm. Your first copy also pays for the blank backup book."
                               style={{
                                 background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
                                 padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
@@ -3585,7 +3554,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           )}
                           {backupCopy.unknownLevels.length > 0 && (
                             <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
-                              The server also prices these book spells, which this sheet cannot price: {backupCopy.unknownLevels.map(capitalize).join(', ')}.
+                              The cost of these spells is shown when you confirm: {backupCopy.unknownLevels.map(capitalize).join(', ')}.
                             </p>
                           )}
                           {backupError && (
@@ -3602,7 +3571,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     <div style={{ marginTop: '1rem' }}>
                       <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                         Always prepared — Spell Mastery &amp; Signature Spells
-                        <Tip text="Two spells each, always prepared, that never count against your prepared limit. Spell Mastery opens at wizard level 18; Signature Spells at level 20. Picks must already be in your spellbook, and a spell cannot be both. They are prepared by the feature — they are not added to your prepared list above." />
+                        <Tip text="Two spells from each feature stay ever ready and never count against your prepared limit. Each must be in your spellbook, and no spell can serve both features. They do not join your prepared list above." />
                       </div>
                       {wizardLevel < SPELL_MASTERY_LEVEL ? (
                         <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
@@ -3672,8 +3641,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     {/* Memorize Spell (L5, banked Short Rest swap) */}
                     <div style={{ marginTop: '1rem' }}>
                       <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
-                        Memorize Spell — bank a Short Rest swap
-                        <Tip text="Bank a swap now; it applies at your NEXT short rest in play, when the DM narrates the rest. Banking changes nothing yet — no HP, no slots, no prepared list — and a long rest leaves the bank waiting. The DM's short rest heals only through hit dice (there is no flat half-HP heal any more), and the swap is checked again at the rest, so if the book changed since banking a refused swap simply clears the bank. Always-prepared spells (Spell Mastery / Signature Spells) can never be swapped out. Banking a second swap replaces the first." />
+                        Memorize Spell — plan a Short Rest swap
+                        <Tip text="Plan a change of prepared spells ahead of your rest. Spells kept ready by Spell Mastery or Signature Spells can never be traded away. A new choice replaces the old. If your book changes so the trade is no longer allowed, it is dropped when you rest." />
                       </div>
                       {wizardLevel < 5 ? (
                         <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
@@ -3687,17 +3656,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         <>
                           {spellbookState.pendingMemorizeSwap && (
                             <p style={{ fontSize: '0.85rem', color: '#6c63ff', marginBottom: '0.5rem' }}>
-                              Banked: swap {capitalize(spellbookState.pendingMemorizeSwap.oldSpell)} for {capitalize(spellbookState.pendingMemorizeSwap.newSpell)} — applies at your next short rest in play.{' '}
+                              Planned: swap {capitalize(spellbookState.pendingMemorizeSwap.oldSpell)} for {capitalize(spellbookState.pendingMemorizeSwap.newSpell)} — applies at your next short rest in play.{' '}
                               <button
                                 disabled={memorizeBusy}
                                 onClick={clearMemorizeBank}
-                                title="Clear the banked swap. Nothing changes at your next short rest — your prepared spells stay exactly as they are. You can bank a different swap afterwards."
+                                title="Abandon the planned swap. Your prepared spells stay as they are, and you may choose another."
                                 style={{ background: 'none', border: 'none', color: '#e74c3c', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
-                              >Clear bank</button>
+                              >Cancel the plan</button>
                             </p>
                           )}
                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
-                            <label style={{ fontSize: '0.85rem' }} title="The prepared spell to swap out. Always-prepared spells (Spell Mastery / Signature Spells) are never offered here — they cannot be swapped out.">
+                            <label style={{ fontSize: '0.85rem' }} title="The prepared spell to give up. Spells kept ready by Spell Mastery or Signature Spells cannot be given up, so they are not listed.">
                               Swap out{' '}
                               <select value={memorizeOld} onChange={e => setMemorizeOld(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                 <option value="">— prepared spell —</option>
@@ -3706,7 +3675,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 ))}
                               </select>
                             </label>
-                            <label style={{ fontSize: '0.85rem' }} title="The spell from your book to swap in. Only book spells you have not already prepared are offered — a spell already prepared cannot be swapped in, and cantrips cannot be swapped in.">
+                            <label style={{ fontSize: '0.85rem' }} title="The spell from your book to ready in its place. Only spells not yet prepared are listed. Cantrips cannot be swapped in.">
                               for{' '}
                               <select value={memorizeNew} onChange={e => setMemorizeNew(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                 <option value="">— spell from the book —</option>
@@ -3718,16 +3687,16 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               disabled={!memorizeOld || !memorizeNew || memorizeBusy}
                               onClick={bankMemorizeSwap}
-                              title="Bank this swap. Nothing changes yet — the swap applies at your next short rest in play, when the DM narrates the rest. Banking a second swap replaces the first."
+                              title="A new choice replaces any swap already waiting."
                               style={{
                                 background: '#6c63ff', color: '#fff', border: 'none', borderRadius: '4px',
                                 padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                 opacity: (!memorizeOld || !memorizeNew || memorizeBusy) ? 0.5 : 1
                               }}
-                            >{memorizeBusy ? 'Banking…' : 'Bank swap for next short rest'}</button>
+                            >{memorizeBusy ? 'Planning…' : 'Plan swap for next short rest'}</button>
                           </div>
                           <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
-                            Banking only stores the pick. The swap applies at your next short rest in play — the DM&apos;s short rest heals through hit dice only, and a long rest leaves the bank waiting.
+                            Nothing changes yet. The swap happens at your next Short Rest; a Long Rest leaves your plan waiting.
                           </p>
                           {memorizeError && (
                             <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{memorizeError}</p>
@@ -3744,25 +3713,25 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       <div style={{ marginTop: '1rem' }}>
                         <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                           Arcane Recovery — recover spent slots on a Short Rest
-                          <Tip text="Once per long rest, when you finish a short rest, recover spent spell slots adding up to half your wizard level (rounded up) in combined slot levels — never a slot of 6th level or higher. Bank the pick now; it applies at your NEXT short rest in play, when the DM narrates the rest. Banking changes nothing yet — no HP, no slots, no prepared list — and a long rest leaves the bank waiting while it refreshes the feature for use again. Losing your spellbook doesn't stop this — it recovers slots you already spent, it doesn't change your prepared spells. Banking a second recovery replaces the first." />
+                          <Tip text="Once per Long Rest, when you finish a Short Rest, recover spent spell slots whose levels together come to no more than half your wizard level (rounded up). No slot of 6th level or higher can return this way. A new choice replaces the old." />
                         </div>
                         <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
                           Recover up to {arcaneBudget} slot level{arcaneBudget === 1 ? '' : 's'} at wizard level {wizardLevel}.
                         </p>
                         {spellbookState.arcaneRecoveryUsed && (
-                          <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }} title="You already recovered slots on a short rest since your last long rest. The feature comes back after your next long rest — a banked recovery cannot be placed until then.">
+                          <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }} title="You have drawn on this since your last Long Rest. Finish another before planning a new recovery.">
                             Arcane Recovery used — returns after your next long rest.
                           </p>
                         )}
                         {!spellbookState.arcaneRecoveryUsed && spellbookState.pendingArcaneRecovery && (
                           <p style={{ fontSize: '0.85rem', color: '#6c63ff', marginBottom: '0.5rem' }}>
-                            Banked: recover slots of levels {spellbookState.pendingArcaneRecovery.slots.join(', ')} — applies at your next short rest in play.{' '}
+                            Planned: recover slots of levels {spellbookState.pendingArcaneRecovery.slots.join(', ')} — applies at your next short rest in play.{' '}
                             <button
                               disabled={arcaneBusy}
                               onClick={clearArcaneRecoveryBank}
-                              title="Clear the banked recovery. Nothing changes at your next short rest — your spent slots stay spent. You can bank a different recovery afterwards."
+                              title="Abandon the planned recovery. Your spent slots stay spent, and you may choose again."
                               style={{ background: 'none', border: 'none', color: '#e74c3c', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
-                            >Clear bank</button>
+                            >Cancel the plan</button>
                           </p>
                         )}
                         {!spellSlots ? (
@@ -3772,7 +3741,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         ) : (
                           <>
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
-                              <label style={{ fontSize: '0.85rem' }} title="A spent slot level to recover. Only levels with at least one spent slot are offered — a level with nothing spent has nothing to recover — and 6th-level slots and higher are never offered, because Arcane Recovery cannot recover them. Each pick spends its level from your budget.">
+                              <label style={{ fontSize: '0.85rem' }} title="The level of slot to recover. Only levels with a spent slot are listed, never 6th or higher. Each choice counts its level against your allowance.">
                                 Recover{' '}
                                 <select value={arcanePickLevel} onChange={e => setArcanePickLevel(e.target.value)} disabled={arcanePickerDisabled} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
                                   <option value="">— spent slot level —</option>
@@ -3784,7 +3753,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button
                                 disabled={!arcanePickLevel || arcanePickerDisabled}
                                 onClick={addArcanePick}
-                                title="Add this slot level to the recovery. Each pick spends its level from your budget — a 2nd-level slot spends 2 of it — and a pick that would go over budget is refused, not trimmed."
+                                title="Add this slot. It counts its level against your allowance, so a 2nd-level slot counts as 2. A choice beyond your allowance is refused, not trimmed."
                                 style={{
                                   background: '#6c63ff', color: '#fff', border: 'none', borderRadius: '4px',
                                   padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
@@ -3794,13 +3763,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button
                                 disabled={arcanePicks.length === 0 || arcanePickerDisabled}
                                 onClick={bankArcaneRecovery}
-                                title="Bank this recovery. Nothing changes yet — the slots come back at your next short rest in play, when the DM narrates the rest. Banking a second recovery replaces the first."
+                                title="A new choice replaces any recovery already waiting."
                                 style={{
                                   background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
                                   padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                   opacity: (arcanePicks.length === 0 || arcanePickerDisabled) ? 0.5 : 1
                                 }}
-                              >{arcaneBusy ? 'Banking…' : 'Bank recovery for next short rest'}</button>
+                              >{arcaneBusy ? 'Planning…' : 'Plan recovery for next short rest'}</button>
                             </div>
                             {arcanePicks.length > 0 && (
                               <p style={{ fontSize: '0.85rem', marginBottom: '0.5rem' }}>
@@ -3809,14 +3778,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   <button
                                     key={i}
                                     onClick={() => removeArcanePick(i)}
-                                    title={`Remove this ${spellLevelLabel(level)}-level slot from the recovery. Nothing is banked until you press the bank button.`}
+                                    title={`Remove this ${spellLevelLabel(level)}-level slot from your choice. Nothing is set until you confirm.`}
                                     style={{ background: 'none', border: '1px solid #888', color: '#eee', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', padding: '0.1rem 0.4rem', marginRight: '0.25rem' }}
                                   >× {spellLevelLabel(level)}</button>
                                 ))}
                               </p>
                             )}
                             <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
-                              Banking only stores the pick. The slots come back at your next short rest in play, and a long rest leaves the bank waiting while it refreshes the feature. Losing your spellbook doesn&apos;t stop this — it recovers slots you already spent, it doesn&apos;t change your prepared spells.
+                              Nothing changes yet. The slots return at your next Short Rest; a Long Rest leaves your plan waiting and renews the feature. Losing your spellbook doesn&apos;t stop this — it recovers slots you already spent, it doesn&apos;t change your prepared spells.
                             </p>
                           </>
                         )}
@@ -3829,28 +3798,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       </div>
                     )}
 
-                    {/* DM status lever */}
-                    <div style={{ marginTop: '1rem', borderTop: '1px solid #444', paddingTop: '0.75rem' }}>
-                      <div style={{ fontSize: '0.85rem', fontWeight: '600', marginBottom: '0.25rem' }}>
-                        DM: spellbook status
-                        <Tip text="A DM lever for when the book is stolen, destroyed, or recovered outside the discard flow. This flips the status ONLY — setting it back to intact is a DM override, not the rules flow: it does not transcribe a replacement book. The rules flow is 'Replace the spellbook' above, while the book is lost." />
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                        <button
-                          disabled={statusBusy || spellbookState.status === 'lost'}
-                          onClick={() => setSpellbookStatus('lost')}
-                          style={{ background: 'transparent', color: '#e74c3c', border: '1px solid #e74c3c', borderRadius: '4px', padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem' }}
-                        >Mark book lost</button>
-                        <button
-                          disabled={statusBusy || spellbookState.status === 'intact'}
-                          onClick={() => setSpellbookStatus('intact')}
-                          style={{ background: 'transparent', color: '#27ae60', border: '1px solid #27ae60', borderRadius: '4px', padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem' }}
-                        >Mark book recovered</button>
-                      </div>
-                      {statusError && (
-                        <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginTop: '0.5rem' }}>{statusError}</p>
-                      )}
-                    </div>
                   </section>
                 )}
 
@@ -3956,7 +3903,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   background: 'transparent', border: 'none', color: '#e74c3c',
                                   cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
                                 }}
-                                title="Forget spell"
+                                title="Forget this spell"
                               >×</button>
                             </div>
                           )
@@ -4104,7 +4051,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                       removeCantrip(cantripName)
                                     }
                                   }}
-                                  title="Remove cantrip"
+                                  title="Forget this cantrip"
                                 >
                                   ×
                                 </button>
@@ -4829,7 +4776,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               className="qty-btn"
                               onClick={() => updateItemQuantity(itemName, -1)}
-                              title="Decrease quantity"
+                              title="Carry one fewer"
                             >
                               −
                             </button>
@@ -4837,7 +4784,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               className="qty-btn"
                               onClick={() => updateItemQuantity(itemName, 1)}
-                              title="Increase quantity"
+                              title="Carry one more"
                             >
                               +
                             </button>
@@ -4850,7 +4797,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 removeItemFromInventory(itemName)
                               }
                             }}
-                            title="Remove item"
+                            title="Remove from your belongings"
                           >
                             ×
                           </button>
@@ -4899,7 +4846,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               className="qty-btn"
                               onClick={() => updateItemQuantity(itemName, -1)}
-                              title="Decrease quantity"
+                              title="Carry one fewer"
                             >
                               −
                             </button>
@@ -4907,7 +4854,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <button
                               className="qty-btn"
                               onClick={() => updateItemQuantity(itemName, 1)}
-                              title="Increase quantity"
+                              title="Carry one more"
                             >
                               +
                             </button>
@@ -4920,7 +4867,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 removeItemFromInventory(itemName)
                               }
                             }}
-                            title="Remove item"
+                            title="Remove from your belongings"
                           >
                             ×
                           </button>

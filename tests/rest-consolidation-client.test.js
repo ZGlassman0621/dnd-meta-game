@@ -101,8 +101,8 @@ group('(a) takeRest re-pointed: the buttons trigger the DM narration, not a rout
     'the Short Rest and Long Rest buttons are still in the UI');
   check(dmSrc.includes("onClick={() => takeRest('short')}") && dmSrc.includes("onClick={() => takeRest('long')}"),
     'the buttons still call takeRest');
-  check(dmSrc.includes('Ask the DM for a short rest') && dmSrc.includes('Ask the DM for a long rest'),
-    'the button titles say the DM narrates and applies the rest');
+  check(dmSrc.includes('Pause for a Short Rest (1 hour)') && dmSrc.includes('Settle in for a Long Rest (8 hours)'),
+    'the rest buttons say what each rest gives');
 }
 
 // (b) Deletion guard — no client file still fetches the deleted route.
@@ -207,7 +207,7 @@ group('(d) DMSession real bundle (named imports resolve)');
       'bundled DMSession contains the DM message route the rest flow rides');
     check(dmBundle.includes('Short Rest') && dmBundle.includes('Long Rest'),
       'bundled DMSession contains the rest buttons');
-    check(dmBundle.includes('Ask the DM for a short rest'),
+    check(dmBundle.includes('Pause for a Short Rest (1 hour)'),
       'bundled DMSession contains the re-pointed short-rest title');
     check(dmBundle.includes('We settle in for a long rest (8 hours)'),
       'bundled DMSession contains the long-rest action text');

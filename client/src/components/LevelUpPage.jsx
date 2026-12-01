@@ -861,7 +861,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     className={`class-option multiclass${option.pcCreatable === false ? ' deferred' : ''}`}
                     onClick={option.pcCreatable === false ? undefined : () => handleClassSelect(option)}
                     title={option.class.toLowerCase() === 'wizard'
-                      ? `Start a wizard's spellbook: you will pick ${option.choices.newSpellsKnown} first-level Wizard spells on the next step — a 1st-level wizard's book holds ${option.choices.newSpellsKnown} spells — or start with an empty book and copy spells in from spellbooks you find in play.`
+                      ? `Begin a wizard’s spellbook. Next, choose ${option.choices.newSpellsKnown} first-level Wizard spells, the number a 1st-level wizard’s book holds, or begin with it empty and copy in spells from spellbooks you come across.`
                       : undefined}
                   >
                     <span className="class-name">{option.displayName || option.class}</span>
@@ -872,7 +872,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
               </div>
               {deferredMulticlassOptions.length > 0 && (
                 <p className="section-note">
-                  {deferredMulticlassOptions.map(o => o.displayName || o.class).join(', ')} {deferredMulticlassOptions.length > 1 ? 'are' : 'is'} not available for player characters yet — {deferredMulticlassOptions[0].pcCreatableNote || 'Coming after the MVP.'}
+                  {deferredMulticlassOptions.map(o => o.displayName || o.class).join(', ')} — {deferredMulticlassOptions[0].pcCreatableNote || 'Not yet open to players'}
                 </p>
               )}
             </div>
@@ -1009,7 +1009,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 </select>
                 {deferredSubclassOptions.length > 0 && (
                   <p className="subclass-note">
-                    {deferredSubclassOptions.map(s => s.name).join(' and ')} {deferredSubclassOptions.length > 1 ? 'are' : 'is'} not available for player characters yet — {deferredSubclassOptions[0].pcCreatableNote || 'Coming after the MVP.'}
+                    {deferredSubclassOptions.map(s => s.name).join(' and ')} — {deferredSubclassOptions[0].pcCreatableNote || 'Not yet open to players'}
                   </p>
                 )}
                 {selectedSubclass && (
@@ -1494,7 +1494,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     play. The wizard cannot prepare wizard spells
                     until the book holds some. */}
                 {isWizard(selectedClassOption.class) && selectedClassOption.type === 'multiclass' && (
-                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: '#ccc', fontSize: '0.9rem', marginBottom: '0.75rem', cursor: 'pointer' }} title="Start with an empty spellbook — pick no spells now. Your wizard cannot prepare wizard spells until spells are copied in from spellbooks you find in play.">
+                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: '#ccc', fontSize: '0.9rem', marginBottom: '0.75rem', cursor: 'pointer' }} title="With an empty book, you cannot prepare wizard spells until you copy some in from spellbooks you come across.">
                     <input type="checkbox" checked={startEmptyBook} onChange={(e) => { setStartEmptyBook(e.target.checked); if (e.target.checked) setSelectedNewSpells([]) }} style={{ marginTop: '0.2rem' }} />
                     <span>Start with an empty spellbook — pick no spells now</span>
                   </label>

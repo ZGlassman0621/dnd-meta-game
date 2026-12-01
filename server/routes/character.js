@@ -1,4 +1,5 @@
 import express from 'express';
+import { creationLockRefusal } from '../services/creationLockService.js';
 import db, { dbAll, dbGet, dbRun } from '../database.js';
 import { assignWorldId } from '../services/worldIdService.js';
 import * as questService from '../services/questService.js';
@@ -3812,7 +3813,7 @@ router.put('/:id', async (req, res) => {
     let storedRow = null;
     let storedThemeFeatKey = null;
     try {
-      storedRow = await dbGet('SELECT race, subrace, mixed_ancestry_json, size, class, subclass, class_levels, level, invocations, known_cantrips, feats FROM characters WHERE id = ?', [req.params.id]);
+      storedRow = await dbGet('SELECT creation_phase, race, subrace, mixed_ancestry_json, size, class, subclass, class_levels, level, invocations, known_cantrips, feats FROM characters WHERE id = ?', [req.params.id]);
       storedMixed = parseMixedAncestry(storedRow?.mixed_ancestry_json ?? null);
     } catch { /* pre-migration column: no stored record */ }
     // Stored theme feat (item 19): a resumed PUT re-sending only
@@ -3828,6 +3829,7 @@ router.put('/:id', async (req, res) => {
     if (!mixedPut.ok) return validationError(res, mixedPut.errors.join('; '));
     const effectiveMixed = mixedBodyPresent ? mixedPut.normalized : storedMixed;
     const mixedCompletePut = mixedBodyPresent && !!(mixedPut.normalized && mixedPut.normalized.parents.length === 2);
+
 
     // Creator-next Stage 2 validation (2026-11-05): only for bodies
     // carrying the creator-next marker. Fail-fast, before the
@@ -4735,6 +4737,22 @@ router.put('/:id', async (req, res) => {
       existing = await dbGet('SELECT max_hp FROM characters WHERE id = ?', [req.params.id]);
     }
 
+    // Creation lock (2026-11-30): a finished character's species, class
+    // and subclass are settled. Judged after the other refusals, so each keeps its
+    // own words, and before the first write.
+    // A complete mixed record in the body owns race / subrace (the
+    // creator sends a placeholder race beside it).
+    const putLockRefusal = creationLockRefusal(storedRow, {
+      mixed: mixedBodyPresent ? mixedPut.normalized : undefined,
+      race: mixedCompletePut ? undefined : req.body.race,
+      subrace: mixedCompletePut ? undefined : req.body.subrace,
+      class: req.body.class,
+      subclass: req.body.subclass,
+      classLevels: req.body.class_levels,
+      creationPhase: req.body.creation_phase,
+    });
+    if (putLockRefusal) return res.status(400).json({ error: putLockRefusal });
+
     const updates = [];
     const values = [];
 
@@ -5253,6 +5271,17 @@ router.post('/:id/commit', async (req, res) => {
       }
     }
     const mixedComplete = !!(effectiveMixed && Array.isArray(effectiveMixed.parents) && effectiveMixed.parents.length === 2);
+    // Creation lock (2026-11-30): see creationLockService. The fields
+    // are the ones this route would write below.
+    const commitLockRefusal = creationLockRefusal(row, {
+      mixed: mixedBodyPresent ? effectiveMixed : undefined,
+      race: mixedComplete ? undefined : (body.race ?? undefined),
+      subrace: mixedComplete ? undefined : body.subrace,
+      class: body.class ?? body.classId ?? undefined,
+      subclass: (body.subclass !== undefined || body.subclassName !== undefined)
+        ? (body.subclass ?? body.subclassName ?? null) : undefined,
+    });
+    if (commitLockRefusal) return res.status(400).json({ error: commitLockRefusal });
     const forgoOn = forgoOriginFeatFrom(effectiveMixed);
     // --- Merged body + validation (nothing written before this passes). ---
     const merged = buildCommitMergedBody(row, stage4Ctx, effectiveMixed, body, forgoOn, mixedComplete);
@@ -5654,8 +5683,8 @@ router.post('/:id/discard-item', async (req, res) => {
     // row flips a wizard's spellbook status to 'lost' — prepared
     // changes are refused from then on (the existing prepared list
     // stays castable). The status field is authoritative: a
-    // gold-fork wizard has no row to discard, so their status only
-    // changes via the spellbook-status route. Discarding one of
+    // gold-fork wizard has no row to discard, so nothing in play
+    // marks theirs lost. Discarding one of
     // several Spellbooks leaves the status alone — a book remains.
     let spellbookJsonUpdate = null;
     if (discardedName === 'spellbook'
@@ -6368,38 +6397,6 @@ router.post('/:id/spellbook-backup', async (req, res) => {
     });
   } catch (error) {
     handleServerError(res, error, 'copy spell into backup spellbook');
-  }
-});
-
-// Set a wizard's spellbook status (2026-11-07): the manual/DM
-// lever for loss outside the discard surface (stolen, destroyed,
-// or a gold-fork wizard whose book was taken). 'lost' refuses
-// prepared changes; 'intact' restores them. This is a status flip
-// only — the rules-based replacement flow (transcribing prepared
-// spells into a new book) is the spellbook-replace route, NOT this
-// route: setting 'intact' without a replacement is a DM override,
-// not a rules flow.
-router.post('/:id/spellbook-status', async (req, res) => {
-  try {
-    const { status } = req.body || {};
-    if (status !== 'lost' && status !== 'intact') {
-      return res.status(400).json({ error: `status must be 'lost' or 'intact', got '${status}'` });
-    }
-    const character = await dbGet('SELECT id, class, level, class_levels, spellbook_json FROM characters WHERE id = ?', [req.params.id]);
-    if (!character) return res.status(404).json({ error: 'Character not found' });
-    const statusWizLevel = wizardLevelFromClassLevels(safeParse(character.class_levels, null))
-      ?? (String(character.class || '').toLowerCase() === 'wizard' ? Number(character.level) || 1 : null);
-    if (!statusWizLevel) {
-      return res.status(400).json({ error: 'spellbook status applies to wizards only' });
-    }
-    const statusState = parseSpellbookState(character.spellbook_json);
-    const statusNext = { ...statusState, status };
-    await dbRun('UPDATE characters SET spellbook_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [serializeSpellbookState(statusNext), req.params.id]);
-    const updated = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
-    return res.json({ success: true, character: updated, spellbook: statusNext });
-  } catch (error) {
-    handleServerError(res, error, 'set spellbook status');
   }
 });
 

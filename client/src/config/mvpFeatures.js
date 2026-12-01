@@ -30,3 +30,10 @@
  * cannot strand a character mid-wizard.
  */
 export const PRELUDE_ENABLED = false;
+
+/**
+ * The "AI Behavior" buttons (roster and app bar). A developer
+ * diagnostic page, hidden from players (tooltip rewrite A-1 / D-1,
+ * 2026-11-30). The page itself is intact.
+ */
+export const AI_BEHAVIOR_ENABLED = false;

@@ -157,7 +157,7 @@ export const MVP_DEFERRED_SPECIES = new Set([
   'simic-hybrid', 'vedalken', 'changeling', 'kalashtar', 'shifter', 'orc',
 ]);
 
-export const MVP_DEFERRED_NOTE = 'Coming after the MVP — NPCs can still be this species.';
+export const MVP_DEFERRED_NOTE = 'Not yet open to players';
 
 /**
  * Is this species pick creatable as a player character in the MVP?

@@ -187,7 +187,7 @@ Session-end HP heuristics are retired (`hpChange = 0`). All three `Math.max(1, .
 
 ### Session end — `POST /:sessionId/end`
 
-Also order-sensitive. `daysElapsed` comes from `calculateGameTimeAdvance(rewardsAnalysis)`, then:
+Also order-sensitive. `daysElapsed` is measured, not scored: `sessionEndDays` (`server/services/restTimeService.js`) counts the whole days between the session's start date and the world clock as `[TIME_ADVANCE]` and `[REST]` markers left it, so a session that marked no time advances 0 days. A flashback leaves the world clock put and uses the session's own `elapsedHours` (minimum 1 day). If the clock cannot be read, the same `elapsedHours` floor applies. Then:
 
 1. `UPDATE characters SET game_day` — advances the campaign clock.
 2. **Living-world tick**, `processLivingWorldTick(campaign_id, daysElapsed)`. **Must run after step 1**: the tick derives its own clock from `MAX(game_day) FROM characters`, so ticking first would advance the world against the day the session *started* on and every deadline would resolve a session late. `tests/session-end-world-tick.test.js` asserts this via the weather stamp.
@@ -260,7 +260,7 @@ There is no sign-in. The account system (register, bcrypt, JWT, per-request Bear
 
 **Gameplay** — `weatherService.js`, `survivalService.js`, `craftingService.js`, `merchant*Service.js`, `mythicService.js`, `pietyService.js`, `notorietyService.js`, `baseThreatService.js`, `partyBaseService.js`
 
-**Character creator (MVP)**: `client/src/components/creator-next/` (six stages), committed through `POST /api/character/:id/commit` in `server/routes/character.js`
+**Character creator (MVP)**: `client/src/components/creator-next/` (six stages), committed through `POST /api/character/:id/commit` in `server/routes/character.js`. A finished character's species, class and subclass are locked on both save paths (`server/services/creationLockService.js`); level-up is its own route and is not covered
 
 **Prelude (post-MVP; the code exists but is out of MVP scope)**: `server/routes/prelude.js`, `preludeSessionService.js`, `preludeMarkerDetection.js`, `preludeArcService.js`, `preludeCanonService.js`
 

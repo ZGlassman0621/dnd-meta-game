@@ -417,7 +417,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
           D <span className="amp">&amp;</span> D
           <span style={{ color: 'var(--ink-3)', fontStyle: 'normal', marginLeft: 6 }}>· Character Creator</span>
         </div>
-        <div className="crumbs">Stages 1–6 built</div>
+        <div className="crumbs">{mode === 'edit' ? 'Editing your character' : 'A new character'}</div>
         <div className="spacer" />
         {onExit && (
           <button type="button" className="btn ghost" onClick={onExit}>Exit</button>
@@ -428,7 +428,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
         <div className="frame">
           {serverUnreachable && (
             <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 12 }}>
-              Couldn&apos;t reach the server — showing the saved species list for now. Subclasses and themes need the server; check your connection and refresh.
+              Some lists couldn&apos;t be shown, including subclasses and themes. Reload the page to try again.
             </div>
           )}
           <Stepper step={step} setStep={jumpTo} mode="manual" steps={STAGE_LABELS} />
@@ -457,6 +457,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
                 featCantrips={miCantrips}
                 characterLevel={characterLevel ?? 1}
                 classLevels={classLevels}
+                mode={mode}
               />
             </>
           )}
@@ -495,7 +496,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
               background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c',
               color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15
             }}>
-              Couldn't save: {saveError} (Your input is preserved — try Continue again, or Save and exit.)
+              Couldn't save: {saveError} (Your choices are kept — try Continue again, or Save and exit.)
             </div>
           )}
           <WizardFoot
@@ -504,7 +505,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             canBack={step > 0 && !saving}
             canNext={!saving}
             onSave={onExit}
-            nextLabel={saving ? 'Saving…' : step === 5 ? 'Commit character' : 'Continue'}
+            nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}
             isLast={step === 5}
           />
         </div>

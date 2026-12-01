@@ -246,7 +246,9 @@ group('(c) routes');
   const learnFighter = await req('POST', `/api/character/invocations/${(await req('POST', '/api/character', { name: 'Inv F2', class: 'fighter', race: 'human' })).json.id}/learn`, { invocations: [{ key: 'eldritch_mind' }] });
   check(learnFighter.status === 400, `Learn on a non-warlock: 400 (got ${learnFighter.status})`);
 
-  // A class change away from warlock clears invocations and pact.
+  // A class change away from warlock clears invocations and pact. Only a
+  // draft can change class (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [w5]);
   await req('PUT', `/api/character/${w5}`, { class: 'fighter', class_levels: JSON.stringify([{ class: 'fighter', level: 5 }]) });
   const cleared5 = await row(w5);
   check(S.parseInvocations(cleared5.invocations).length === 0 && cleared5.pact === null, 'a class change away from warlock clears invocations and pact');

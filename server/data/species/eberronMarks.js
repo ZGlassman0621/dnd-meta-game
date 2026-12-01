@@ -68,7 +68,7 @@ export const EBERRONMARKS = [
     variants: [
       {
         name: "Mark of Finding",
-        description: "House Tharashk's mark, carried by humans (and half-orcs). Alone among the dragonmarks, Finding is carried by two races.",
+        description: "House Tharashk’s mark, carried by humans (and half-orcs). Alone among the dragonmarks, Finding is borne by two peoples.",
         traits: [...HUMAN_MARK_BASE, "Hunter's Intuition - When you make a Wisdom (Perception) or Wisdom (Survival) check, you can roll a d4 and add the number rolled to the ability check", "Finder's Magic - You can cast the Hunter's Mark spell with this trait; starting at 3rd level, you can also cast the Locate Object spell with it; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Wisdom is your spellcasting ability"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,

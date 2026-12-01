@@ -24,11 +24,11 @@ export default function RollMathPanel({ entries, onClear }) {
       borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,0.45)', fontSize: '0.78rem', color: '#ddd'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', borderBottom: open ? '1px solid rgba(255,255,255,0.08)' : 'none' }}>
-        <span style={{ color: '#fbbf24', fontWeight: 'bold', flex: 1 }}>Roll math</span>
+        <span style={{ color: '#fbbf24', fontWeight: 'bold', flex: 1 }}>Your rolls</span>
         {open && (
-          <button onClick={onClear} title="Clear the math log" style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '0.75rem' }}>Clear</button>
+          <button onClick={onClear} title="Wipe the record of rolls" style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '0.75rem' }}>Clear</button>
         )}
-        <button onClick={() => setOpen((o) => !o)} title={open ? 'Hide' : 'Show the roll math'} style={{ background: 'none', border: 'none', color: '#fbbf24', cursor: 'pointer', fontSize: '0.8rem' }}>
+        <button onClick={() => setOpen((o) => !o)} title={open ? 'Hide' : 'See how your rolls add up'} style={{ background: 'none', border: 'none', color: '#fbbf24', cursor: 'pointer', fontSize: '0.8rem' }}>
           {open ? '▾' : `▸ ${entries.length}`}
         </button>
       </div>

@@ -664,7 +664,7 @@ group('(c) Commit body + granted spells');
 group('(d) Component static guards');
 {
   const src = readRepo('client/src/components/creator-next/Stage6ReviewCommit.jsx');
-  for (const section of ['Who is this?', 'Ability scores', 'Derived numbers', 'Species traits', 'Languages &amp; proficiencies', 'Spells', 'Features', 'Equipment &amp; gold', 'Story']) {
+  for (const section of ['Who is this?', 'Ability scores', 'Your numbers', 'Species traits', 'Languages &amp; proficiencies', 'Spells', 'Features', 'Equipment &amp; gold', 'Story']) {
     check(src.includes(section), `Review renders the "${section}" section`);
   }
   check(src.includes('formatOriginLine(state)'), 'head line uses the Origin: setting — region — explanation line');
@@ -673,12 +673,12 @@ group('(d) Component static guards');
   check(src.includes('onJump={onJump}'), 'sections carry an Edit jump (onJump)');
   check(src.includes("label={`Go to ${g.stage}`}"), 'validation groups carry a jump button each');
   check(src.includes('{tip && <Tip text={tip} />}'), 'a section renders a tooltip only when it is given one (tooltip-rewrite)');
-  check(src.includes('Editing changes definition only and preserves earned progression'),
+  check(src.includes('Your level, experience, belongings, and gold stay as they are.'),
     'edit mode shows the Page 1 preservation rule in one line before commit');
-  check(src.includes('no second character is created'), 'edit mode names the no-second-row rule in the UI');
-  check(src.includes('Commit character'), 'commit button reads "Commit character"');
-  check(src.includes('Save edits'), 'edit-mode commit button reads "Save edits"');
-  check(src.includes('commit: {commitError}'), 'a commit refusal shows the field-named error and stays on Review');
+  check(src.includes('These changes apply to this character.'), 'edit mode says the changes apply to this character');
+  check(src.includes('Create character'), 'the finishing button reads "Create character"');
+  check(src.includes('Save changes'), 'edit-mode finishing button reads "Save changes"');
+  check(src.includes('That didn&apos;t work: {commitError}'), 'a commit refusal shows the field-named error and stays on Review');
   check(src.includes('setCommitError(') && src.includes('onCommitted(row)'),
     'commit failure sets the error (stays on Review); success calls onCommitted with the row');
   check(src.includes("disabled={!validation.canCommit || committing}"),
@@ -764,8 +764,8 @@ group('(e) Shell wiring + static guards');
     'shell imports Stage6ReviewCommit');
   check(shell.includes('step === 5') && shell.includes('<Stage6ReviewCommit'),
     'shell renders Stage 6 at step === 5');
-  check(shell.includes("nextLabel={saving ? 'Saving…' : step === 5 ? 'Commit character' : 'Continue'}"),
-    'WizardFoot label is Commit character at step 5');
+  check(shell.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}"),
+    'WizardFoot label is Create character / Save changes at step 5');
   check(shell.includes('isLast={step === 5}'), 'WizardFoot isLast is true at step 5');
   check(shell.includes('if (step === 5)') && shell.includes('await commitRef.current?.()'),
     'shell Continue at step 5 IS the commit (via commitRef)');
@@ -775,7 +775,7 @@ group('(e) Shell wiring + static guards');
   check(shell.includes('onCommitted={onCommitted}'), 'shell passes onCommitted to Stage 6');
   check(shell.includes("4: 'Equipment or gold, appearance, and story text.'"),
     'STAGE_NOTES key 4 is preserved (Stage 5 scope line)');
-  check(shell.includes("Couldn't save: {saveError}") && shell.includes('Your input is preserved'),
+  check(shell.includes("Couldn't save: {saveError}") && shell.includes('Your choices are kept'),
     'shell still renders the save refusal + preserved-input note (stage2-validation-wiring pin)');
   check(shell.includes("resolveOpeningDraft({ resumeCharacterId, draft: loadStage1LocalDraft() })"),
     'shell still resolves the opening draft the same way (fresh-create-blank pin)');

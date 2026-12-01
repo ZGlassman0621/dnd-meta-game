@@ -182,6 +182,8 @@ group('(b) Item 5: PUT race change — deferred refuses, human passes, unknown s
   const created = await req('POST', '/api/character', { name: 'Batch Put Guard', class: 'fighter', race: 'human' });
   check(created.status === 201, `PUT-guard fixture POST creates 201 (got ${created.status})`);
   const id = created.json?.id;
+  // A draft: a finished character's species is settled (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   const deferred = await req('PUT', `/api/character/${id}`, { race: 'tabaxi' });
   check(deferred.status === 400 && typeof deferred.json?.error === 'string' && deferred.json.error.includes('Tabaxi'),
     `PUT race tabaxi refuses 400 naming Tabaxi (got ${deferred.status}: ${JSON.stringify(deferred.json?.error)})`);
@@ -706,7 +708,7 @@ group('(m) Items 10/11: magus multiclass free; warden/scholar L3 casting');
   const magusOpt = info.json?.classOptions?.find((o) => o.type === 'multiclass' && String(o.class).toLowerCase() === 'magus');
   check(magusOpt !== undefined, 'level-up-info offers magus as a multiclass option (flagged, not removed)');
   check(magusOpt?.pcCreatable === false, 'level-up-info flags magus pcCreatable false (MVP gray-out)');
-  check(typeof magusOpt?.pcCreatableNote === 'string' && magusOpt.pcCreatableNote.includes('Coming after the MVP'),
+  check(typeof magusOpt?.pcCreatableNote === 'string' && magusOpt.pcCreatableNote.includes('Not yet open to players'),
     'level-up-info flags magus with the MVP note');
   if (magusOpt) {
     check(magusOpt.choices?.needsSubclass === true && magusOpt.subclassLevel === 1,

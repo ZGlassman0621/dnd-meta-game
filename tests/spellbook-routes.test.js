@@ -50,6 +50,15 @@ const server = await new Promise((resolve) => {
 });
 const base = `http://127.0.0.1:${server.address().port}`;
 const J = (v) => JSON.stringify(v);
+// Writes the stored book status directly: a fixture, standing in for a
+// book lost or found during play.
+async function setBookStatus(id, status) {
+  const { parseSpellbookState, serializeSpellbookState } = await import(fromRepo('server/services/spellbookService.js'));
+  const row = await db.dbGet('SELECT spellbook_json FROM characters WHERE id = ?', [id]);
+  await db.dbRun('UPDATE characters SET spellbook_json = ? WHERE id = ?',
+    [serializeSpellbookState({ ...parseSpellbookState(row.spellbook_json), status }), id]);
+}
+
 async function req(method, url, body) {
   // Connection: close — undici reuses a pooled keep-alive socket even
   // after the server closed it during a long in-process applyRest, and
@@ -130,11 +139,13 @@ async function makeCharacter({ name, cls, level, subclass = null, intScores = nu
     experience: getXPToNextLevel(level - 1) || 0,
     max_hp: 20,
     current_hp: 20,
-    subclass,
     ...(intScores ? { ability_scores: J(intScores) } : {}),
-    class_levels: J(classLevels || [{ class: cls, level, subclass }]),
   });
   assert(put.status === 200, `fixture PUT sets ${name} to level ${level} — got ${put.status}: ${errOf(put)}`);
+  // Subclass and class levels are settled on a finished character
+  // (creation lock), so the fixture writes the row directly.
+  await db.dbRun('UPDATE characters SET subclass = ?, class_levels = ? WHERE id = ?',
+    [subclass, J(classLevels || [{ class: cls, level, subclass }]), id]);
   // A wizard fixture needs a book, or the PUT/level-up membership
   // checks refuse every prepared list. Seed it directly (bypasses
   // the route, like seedStoredPrepared) — level-appropriate, covering
@@ -198,7 +209,7 @@ group('(a) PUT membership + book-content guard (wizard L5, Int +3)');
   // it, so the book was rewritable while prepared changes were
   // refused.
   const lostBook = await makeCharacter({ name: 'WizLostBook', cls: 'wizard', level: 5, intScores: INT3_SCORES });
-  await req('POST', `/api/character/${lostBook}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lostBook, 'lost');
   const lostRewrite = await req('PUT', `/api/character/${lostBook}`, { known_spells: J(['Magic Missile']) });
   check(lostRewrite.status === 400 && errOf(lostRewrite).includes('knownSpells') && errOf(lostRewrite).includes('lost'),
     `a bare PUT rewriting the book while lost refuses (got ${lostRewrite.status}: ${errOf(lostRewrite)})`);
@@ -211,12 +222,11 @@ group('(a) PUT membership + book-content guard (wizard L5, Int +3)');
 // ===========================================================================
 // (b) Lost book refuses prepared changes; existing list stays castable
 // ===========================================================================
-group('(b) lost book (status route)');
+group('(b) lost book');
 {
   const wiz5 = await makeCharacter({ name: 'WizLost', cls: 'wizard', level: 5, intScores: INT3_SCORES });
   await seedStoredPrepared(wiz5, COUNTED_8);
-  const lost = await req('POST', `/api/character/${wiz5}/spellbook-status`, { status: 'lost' });
-  check(lost.status === 200 && lost.json?.spellbook?.status === 'lost', `status route sets lost 200 (got ${lost.status}: ${errOf(lost)})`);
+  await setBookStatus(wiz5, 'lost');
   check((await readSpellbookState(wiz5)).status === 'lost', 'lost status reads back from spellbook_json');
   const change = await req('PUT', `/api/character/${wiz5}`, { prepared_spells: J(COUNTED_4) });
   check(change.status === 400 && errOf(change).includes('lost'),
@@ -225,16 +235,15 @@ group('(b) lost book (status route)');
     'the refused change left the existing prepared list castable and unchanged');
   const plain = await req('PUT', `/api/character/${wiz5}`, { name: 'WizLost Renamed' });
   check(plain.status === 200, 'a plain PUT with no prepared list is unaffected by a lost book');
-  const badStatus = await req('POST', `/api/character/${wiz5}/spellbook-status`, { status: 'stolen' });
-  check(badStatus.status === 400, `an unknown status value refuses 400 (got ${badStatus.status})`);
-  const back = await req('POST', `/api/character/${wiz5}/spellbook-status`, { status: 'intact' });
-  check(back.status === 200 && (await readSpellbookState(wiz5)).status === 'intact', 'status route restores intact (DM override, not the rules replacement flow)');
+  // The DM status lever is gone (Zach, 2026-11-30): no route sets the
+  // status by hand. Discarding the last Spellbook loses a book and the
+  // replacement flow makes a new one.
+  const gone = await req('POST', `/api/character/${wiz5}/spellbook-status`, { status: 'intact' });
+  check(gone.status === 404, `the spellbook-status route no longer exists (got ${gone.status})`);
+  check((await readSpellbookState(wiz5)).status === 'lost', 'the call to the removed route changed nothing');
+  await setBookStatus(wiz5, 'intact');
   const changeBack = await req('PUT', `/api/character/${wiz5}`, { prepared_spells: J(COUNTED_4) });
   check(changeBack.status === 200, 'prepared changes work again once the book is intact');
-  const cleric = await makeCharacter({ name: 'ClericStatus', cls: 'cleric', level: 5, intScores: INT3_SCORES });
-  const clericStatus = await req('POST', `/api/character/${cleric}/spellbook-status`, { status: 'lost' });
-  check(clericStatus.status === 400 && errOf(clericStatus).includes('wizards only'),
-    'the status route refuses a non-wizard');
 }
 
 // ===========================================================================
@@ -282,7 +291,7 @@ group('(c) level-up +2 book adds');
   // prepared CHANGES, and leveling up does not change the list.
   const lost = await makeCharacter({ name: 'WizAddLost', cls: 'wizard', level: 1, intScores: INT3_SCORES });
   await seedStoredPrepared(lost, COUNTED_4);
-  await req('POST', `/api/character/${lost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lost, 'lost');
   await giveXp(lost, 1);
   const lostOk = await levelUp(lost, { newSpells: ['Detect Magic', 'Feather Fall'] });
   check(lostOk.status === 200, `level-up with a lost book still succeeds — the prepared list is untouched (got ${lostOk.status}: ${errOf(lostOk)})`);
@@ -560,7 +569,7 @@ group('(g) copy-spell');
   check(Number((await readCharacter(poor)).gold_gp) === 10, 'insufficient-gold refusal left gold at 10');
   // A lost book cannot be copied into.
   const lost = await copyWizard('WizCopyLost');
-  await req('POST', `/api/character/${lost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lost, 'lost');
   const lostCopy = await req('POST', `/api/character/${lost}/copy-spell`, { spellName: 'Counterspell', source: 'A found spellbook' });
   check(lostCopy.status === 400 && errOf(lostCopy).includes('lost'),
     `copying into a lost book refuses (got ${lostCopy.status}: ${errOf(lostCopy)})`);
@@ -710,7 +719,7 @@ group('(g) copy-spell');
   const repWiz = await copyWizard('WizCopyReplaced');
   await seedBook(repWiz, REPLACE_BOOK12);
   await seedStoredPrepared(repWiz, REPLACE_PREPARED9);
-  await req('POST', `/api/character/${repWiz}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(repWiz, 'lost');
   const repDone = await req('POST', `/api/character/${repWiz}/spellbook-replace`, {});
   check(repDone.status === 200 && (await readSpellbookJson(repWiz)).replaced === 'prepared',
     `the fixture replacement sets the marker (got ${repDone.status}: ${errOf(repDone)})`);
@@ -891,7 +900,7 @@ group('(i) Memorize Spell — bank + DM short rest');
     `banking below wizard L5 refuses (got ${lowBank.status}: ${errOf(lowBank)})`);
 
   const lost = await restWizard('WizRestLost');
-  await req('POST', `/api/character/${lost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lost, 'lost');
   const lostBank = await bank(lost, { oldSpell: 'Sleep', newSpell: 'Misty Step' });
   check(lostBank.status === 400 && errOf(lostBank).includes('lost'),
     `banking with a lost book refuses (got ${lostBank.status}: ${errOf(lostBank)})`);
@@ -946,7 +955,7 @@ group('(i) Memorize Spell — bank + DM short rest');
   const lostAfter = await restWizard('WizRestLostAfter');
   const sessionLostAfter = await makeSession(lostAfter);
   await bank(lostAfter, { oldSpell: 'Sleep', newSpell: 'Misty Step' });
-  await req('POST', `/api/character/${lostAfter}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lostAfter, 'lost');
   check(JSON.stringify(await readBank(lostAfter)) === JSON.stringify({ oldSpell: 'Sleep', newSpell: 'Misty Step' }),
     'flipping the book to lost preserves the bank (serialize round-trip)');
   const lostAfterRest = await rt.applyRest({ sessionId: sessionLostAfter, characterId: lostAfter, type: 'short', dice: 2 });
@@ -1138,7 +1147,7 @@ group('(l) spellbook-replace (transcribe prepared)');
   // 160 gp transcription + 50 gp for the blank book (V5, standard
   // price) = 210 gp + 16h; the new book is exactly the prepared list.
   const wiz5 = await replaceWizard('WizReplace');
-  await req('POST', `/api/character/${wiz5}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(wiz5, 'lost');
   const hourBefore = await clockHour(wiz5);
   const replaced = await req('POST', `/api/character/${wiz5}/spellbook-replace`, {});
   check(replaced.status === 200, `replacing a lost book succeeds 200 (got ${replaced.status}: ${errOf(replaced)})`);
@@ -1176,20 +1185,13 @@ group('(l) spellbook-replace (transcribe prepared)');
   const again = await req('POST', `/api/character/${wiz5}/spellbook-replace`, {});
   check(again.status === 400 && errOf(again).includes('not lost'), 'replacing an intact book refuses');
 
-  // The status lever is only an override: flipping lost -> intact
-  // does NOT re-transcribe — the old book contents stay exactly as
-  // they were, unprepared spells included.
+  // Losing the replaced book again and replacing it transcribes the
+  // prepared list.
   const lever = await replaceWizard('WizReplaceLever');
-  await req('POST', `/api/character/${lever}/spellbook-status`, { status: 'lost' });
-  const flipped = await req('POST', `/api/character/${lever}/spellbook-status`, { status: 'intact' });
-  check(flipped.status === 200, 'the status lever flips back to intact');
-  check(JSON.stringify(await readBook(lever)) === JSON.stringify(REPLACE_BOOK12),
-    'the lever left the old book contents untouched (all 12, unprepared included)');
-  check((await readSpellbookJson(lever)).replaced === undefined, 'the lever sets no replaced marker');
-  await req('POST', `/api/character/${lever}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lever, 'lost');
   const leverReplaced = await req('POST', `/api/character/${lever}/spellbook-replace`, {});
   check(leverReplaced.status === 200 && JSON.stringify(await readBook(lever)) === JSON.stringify(REPLACE_PREPARED9),
-    'losing it again and replacing transcribes the prepared list');
+    'losing it and replacing transcribes the prepared list');
 
   // Stale bank: bank a swap, lose the book, replace — the bank is
   // gone and the swap never applies on the next DM short rest.
@@ -1217,7 +1219,7 @@ group('(l) spellbook-replace (transcribe prepared)');
     [J({ d6: 5 }), '{}', bankWiz]);
   const banked = await req('POST', `/api/character/${bankWiz}/memorize-bank`, { oldSpell: 'Sleep', newSpell: 'Burning Hands' });
   check(banked.status === 200, `banking a swap succeeds (got ${banked.status}: ${errOf(banked)})`);
-  await req('POST', `/api/character/${bankWiz}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(bankWiz, 'lost');
   const bankReplaced = await req('POST', `/api/character/${bankWiz}/spellbook-replace`, {});
   check(bankReplaced.status === 200, 'the replacement succeeds with a bank live');
   check(bankReplaced.json?.replacement?.bankCleared === true, 'the replacement reports the bank cleared');
@@ -1236,7 +1238,7 @@ group('(l) spellbook-replace (transcribe prepared)');
   // NO waived tier (the old `bookCost: 0` pin is deleted, not
   // converted — Zach's table has no 0 tier).
   const lavish = await replaceWizard('WizReplaceLavish', 1000);
-  await req('POST', `/api/character/${lavish}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lavish, 'lost');
   const lav = await req('POST', `/api/character/${lavish}/spellbook-replace`, { bookMaterials: 'dragonhide' });
   check(lav.status === 200, `a dragonhide replacement succeeds (got ${lav.status}: ${errOf(lav)})`);
   check(lav.json?.replacement?.goldSpent === 660 && lav.json?.replacement?.goldRemaining === 340,
@@ -1246,14 +1248,14 @@ group('(l) spellbook-replace (transcribe prepared)');
   check((await readSpellbookJson(lavish)).bookCost === 500 && (await readSpellbookJson(lavish)).bookMaterials === 'dragonhide',
     'the cost + materials KEY are stored with the book');
   const gilt = await replaceWizard('WizReplaceGilt');
-  await req('POST', `/api/character/${gilt}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(gilt, 'lost');
   const giltR = await req('POST', `/api/character/${gilt}/spellbook-replace`, { bookMaterials: 'gilt-edged' });
   check(giltR.status === 200 && giltR.json?.replacement?.goldSpent === 410 && giltR.json?.replacement?.goldRemaining === 90,
     `a gilt-edged book charges 160 transcription + 250 (got ${giltR.status}: ${errOf(giltR)})`);
   check(giltR.json?.replacement?.bookCostCharged === 250 && (await readSpellbookJson(gilt)).bookMaterials === 'gilt-edged',
     'the gilt-edged tier charges + stores its table price + key');
   const badCost = await replaceWizard('WizReplaceBadCost');
-  await req('POST', `/api/character/${badCost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(badCost, 'lost');
   const bad = await req('POST', `/api/character/${badCost}/spellbook-replace`, { bookMaterials: 'unicorn-hide' });
   check(bad.status === 400 && errOf(bad).includes('unicorn-hide'),
     `an unknown materials key refuses naming the key (got ${bad.status}: ${errOf(bad)})`);
@@ -1266,7 +1268,7 @@ group('(l) spellbook-replace (transcribe prepared)');
   // prepared list is untouched until the prepared list is fully
   // transcribed — only then does the book complete.
   const sub = await replaceWizard('WizReplaceSubset');
-  await req('POST', `/api/character/${sub}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(sub, 'lost');
   const one = await req('POST', `/api/character/${sub}/spellbook-replace`, { spells: ['Fireball'] });
   check(one.status === 200, `transcribing one spell succeeds (got ${one.status}: ${errOf(one)})`);
   check(JSON.stringify(one.json?.replacement?.spells) === JSON.stringify(['Fireball']),
@@ -1335,7 +1337,7 @@ group('(l) spellbook-replace (transcribe prepared)');
   const bankSub = await replaceWizard('WizReplaceSubsetBank');
   const bankedSub = await req('POST', `/api/character/${bankSub}/memorize-bank`, { oldSpell: 'Sleep', newSpell: 'Burning Hands' });
   check(bankedSub.status === 200, `banking a swap before the loss succeeds (got ${bankedSub.status}: ${errOf(bankedSub)})`);
-  await req('POST', `/api/character/${bankSub}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(bankSub, 'lost');
   const sub1 = await req('POST', `/api/character/${bankSub}/spellbook-replace`, { spells: ['Fireball'] });
   check(sub1.status === 200 && sub1.json?.replacement?.bankCleared === true, 'the first subset call clears the stale bank');
   check(await readBank(bankSub) === null, 'the bank is gone after the first subset call');
@@ -1431,7 +1433,7 @@ group('(m) backup copy + restore from backup');
     `copying into the backup with 10 gp against an 80 gp cost refuses naming gold_gp (got ${poorCopy.status}: ${errOf(poorCopy)})`);
   check(Number((await readCharacter(poor)).gold_gp) === 10, 'insufficient-gold refusal left gold at 10');
   const lost = await backupWizard('WizBackupLost');
-  await req('POST', `/api/character/${lost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lost, 'lost');
   const lostCopy = await req('POST', `/api/character/${lost}/spellbook-backup`, { spellName: 'Fireball' });
   check(lostCopy.status === 400 && errOf(lostCopy).includes('lost'),
     `copying into the backup with a lost book refuses (got ${lostCopy.status}: ${errOf(lostCopy)})`);
@@ -1454,7 +1456,7 @@ group('(m) backup copy + restore from backup');
     check(c.status === 200, `backup copy of ${s} succeeds (got ${c.status}: ${errOf(c)})`);
   }
   check(Number((await readCharacter(rest)).gold_gp) === 360, 'six backup copies cost 140 gp (90 transcription + 50 for the blank backup book, 500 -> 360)');
-  await req('POST', `/api/character/${rest}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(rest, 'lost');
   const restHourBefore = await clockHour(rest);
   const restored = await req('POST', `/api/character/${rest}/spellbook-replace`, { source: 'backup' });
   check(restored.status === 200, `restoring from the backup succeeds (got ${restored.status}: ${errOf(restored)})`);
@@ -1476,7 +1478,7 @@ group('(m) backup copy + restore from backup');
 
   // Restore with no backup refuses; restore while intact refuses.
   const noBackup = await backupWizard('WizRestoreNone');
-  await req('POST', `/api/character/${noBackup}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(noBackup, 'lost');
   const noBackupRestore = await req('POST', `/api/character/${noBackup}/spellbook-replace`, { source: 'backup' });
   check(noBackupRestore.status === 400 && errOf(noBackupRestore).includes('no backup'),
     `restoring with no backup refuses (got ${noBackupRestore.status}: ${errOf(noBackupRestore)})`);
@@ -1501,7 +1503,7 @@ group('(m) backup copy + restore from backup');
   check(mastery.status === 200, `setting the Mastery pick succeeds (got ${mastery.status}: ${errOf(mastery)})`);
   await req('POST', `/api/character/${wiz18}/spellbook-backup`, { spellName: 'Magic Missile' });
   await req('POST', `/api/character/${wiz18}/spellbook-backup`, { spellName: 'Shield' });
-  await req('POST', `/api/character/${wiz18}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(wiz18, 'lost');
   const masteryRestored = await req('POST', `/api/character/${wiz18}/spellbook-replace`, { source: 'backup' });
   check(masteryRestored.status === 200, `restoring the L18 wizard from backup succeeds (got ${masteryRestored.status}: ${errOf(masteryRestored)})`);
   check(JSON.stringify(masteryRestored.json?.replacement?.spells) === JSON.stringify(['Magic Missile', 'Shield']),
@@ -1526,8 +1528,7 @@ group('(n) spellbook-replace refusals');
     return id;
   }
   async function lose(id) {
-    const r = await req('POST', `/api/character/${id}/spellbook-status`, { status: 'lost' });
-    assert(r.status === 200, `fixture: losing the book succeeds (got ${r.status}: ${errOf(r)})`);
+    await setBookStatus(id, 'lost');
   }
 
   const intact = await mkWizard('WizRefIntact');
@@ -1787,7 +1788,7 @@ group('(o) Arcane Recovery — bank + DM short rest');
   // --- a lost book does NOT block recovery (slot math, not a prepared change) ---
   const lost = await restWizard('WizArcLost');
   await seedUsed(lost, { '1': 1 });
-  await req('POST', `/api/character/${lost}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(lost, 'lost');
   const lostBank = await bank(lost, { slots: [1] });
   check(lostBank.status === 200, `banking with a lost book succeeds — no lost-book gate (got ${lostBank.status}: ${errOf(lostBank)})`);
   const lostSession = await makeSession(lost);
@@ -1850,7 +1851,7 @@ group('(o) Arcane Recovery — bank + DM short rest');
   check(repBank.status === 200, `banking before the replacement succeeds (got ${repBank.status}: ${errOf(repBank)})`);
   await db.dbRun('UPDATE characters SET spellbook_json = ? WHERE id = ?',
     [J({ status: 'intact', mastery: [], signature: [], pendingArcaneRecovery: { slots: [1] }, arcaneRecoveryUsed: true }), rep]);
-  await req('POST', `/api/character/${rep}/spellbook-status`, { status: 'lost' });
+  await setBookStatus(rep, 'lost');
   check(JSON.stringify(await readArcBank(rep)) === JSON.stringify({ slots: [1] }) && (await readArcFlag(rep)) === true,
     'flipping the book to lost preserves the bank + flag');
   const repReplaced = await req('POST', `/api/character/${rep}/spellbook-replace`, {});

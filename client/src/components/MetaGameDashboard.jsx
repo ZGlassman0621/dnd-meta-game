@@ -2,11 +2,11 @@ import { useState, useEffect, useCallback } from 'react'
 
 // Time ratio presets (matching server)
 const TIME_RATIOS = {
-  realtime: { label: 'Real-Time', ratio: 1, description: '1 real hour = 1 in-game hour' },
-  leisurely: { label: 'Leisurely', ratio: 4, description: '1 real hour = 4 in-game hours' },
-  normal: { label: 'Normal', ratio: 8, description: '1 real hour = 8 in-game hours' },
-  fast: { label: 'Fast', ratio: 12, description: '1 real hour = 12 in-game hours' },
-  montage: { label: 'Montage', ratio: 24, description: '1 real hour = 1 in-game day' }
+  realtime: { label: 'Real-Time', ratio: 1, description: 'For each hour that passes for you, 1 hour passes in the world.' },
+  leisurely: { label: 'Leisurely', ratio: 4, description: 'For each hour that passes for you, 4 hours pass in the world.' },
+  normal: { label: 'Normal', ratio: 8, description: 'For each hour that passes for you, 8 hours pass in the world.' },
+  fast: { label: 'Fast', ratio: 12, description: 'For each hour that passes for you, 12 hours pass in the world.' },
+  montage: { label: 'Montage', ratio: 24, description: 'For each hour that passes for you, a full day passes in the world.' }
 }
 
 function MetaGameDashboard({ character, onCharacterUpdated }) {
@@ -217,7 +217,7 @@ function MetaGameDashboard({ character, onCharacterUpdated }) {
           <button
             onClick={() => setShowTimeSettings(!showTimeSettings)}
             style={styles.iconButton}
-            title="Time settings"
+            title="Set how swiftly time passes"
           >
             {showTimeSettings ? '▲' : '⚙️'}
           </button>
@@ -367,7 +367,7 @@ function MetaGameDashboard({ character, onCharacterUpdated }) {
                       <button
                         onClick={() => removeFromQueue(item.id)}
                         style={styles.removeButton}
-                        title="Remove from queue"
+                        title="Strike this from your plans"
                       >
                         ×
                       </button>
@@ -465,7 +465,8 @@ function MetaGameDashboard({ character, onCharacterUpdated }) {
                       display: 'flex', alignItems: 'center', gap: '0.5rem',
                       padding: '0.4rem 0.7rem', borderRadius: '0.5rem',
                       backgroundColor: '#fff8e1', border: '1px solid #ffe082'
-                    }} title={`${ach.description}${ach.rewards?.xp ? ` (+${ach.rewards.xp} XP)` : ''}${ach.rewards?.gold ? ` (+${ach.rewards.gold} gp)` : ''}`}>
+                    }} title={[ach.description, [ach.rewards?.xp && `${ach.rewards.xp} experience`, ach.rewards?.gold && `${ach.rewards.gold} gold`].filter(Boolean).join(' and ')]
+                      .map((part, i) => part && (i ? `Reward: ${part}.` : part)).filter(Boolean).join(' ')}>
                       <span style={{ fontSize: '1.1rem' }}>{ach.icon || '\uD83C\uDFC6'}</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#5d4037' }}>{ach.title}</span>
                     </div>

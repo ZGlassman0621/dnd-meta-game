@@ -14,8 +14,9 @@ const TYPE_BG = {
 
 // The ENGINE runs the turns (combat-loop fix, 2026-11-23): this tracker
 // only shows the server's order and whose turn it is; there is no
-// Next Turn button to drift it.
-export default function CombatTracker({ combatState, onEndCombat }) {
+// Next Turn button to drift it. The engine also ends the fight; there is
+// no button for that either (Zach, 2026-11-30).
+export default function CombatTracker({ combatState }) {
   if (!combatState?.turnOrder?.length) return null;
 
   const { turnOrder, currentTurn, round, awaitingInitiative } = combatState;
@@ -91,7 +92,6 @@ export default function CombatTracker({ combatState, onEndCombat }) {
                 // the order for the record, dimmed and labelled.
                 opacity: combatant.out ? 0.45 : 1
               }}
-              title={combatant.out ? `${combatant.name} — ${combatant.out}` : undefined}
             >
               {/* Active indicator */}
               {isActive && (
@@ -115,26 +115,6 @@ export default function CombatTracker({ combatState, onEndCombat }) {
             </div>
           );
         })}
-      </div>
-
-      {/* Controls */}
-      <div style={{ display: 'flex', gap: '0.4rem', minWidth: 'fit-content' }}>
-        <button
-          onClick={onEndCombat}
-          style={{
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#ef4444',
-            padding: '0.3rem 0.6rem',
-            borderRadius: '4px',
-            cursor: 'pointer',
-            fontSize: '0.8rem',
-            whiteSpace: 'nowrap'
-          }}
-          title="End combat (manual fallback)"
-        >
-          End Combat
-        </button>
       </div>
     </div>
   );

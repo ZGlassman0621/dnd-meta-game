@@ -21,7 +21,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'first_blood',
     title: 'First Blood',
-    description: 'Complete your first combat encounter.',
+    description: 'See your first fight through to its end.',
     category: 'combat',
     icon: '\u2694\uFE0F',
     hidden: false,
@@ -36,7 +36,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'battle_hardened',
     title: 'Battle Hardened',
-    description: 'Complete 10 combat encounters.',
+    description: 'See 10 fights through to their end.',
     category: 'combat',
     icon: '\uD83D\uDEE1\uFE0F',
     hidden: false,
@@ -51,7 +51,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'dragon_slayer',
     title: 'Dragon Slayer',
-    description: 'Defeat a dragon in combat.',
+    description: 'Defeat a dragon in battle.',
     category: 'combat',
     icon: '\uD83D\uDC09',
     hidden: true,
@@ -65,7 +65,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'survivor',
     title: 'Survivor',
-    description: 'Survive a deadly encounter.',
+    description: 'Live through a deadly fight.',
     category: 'combat',
     icon: '\uD83D\uDCA0',
     hidden: true,
@@ -83,7 +83,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'wanderer',
     title: 'Wanderer',
-    description: 'Visit 5 different locations.',
+    description: 'Set foot in 5 different places.',
     category: 'exploration',
     icon: '\uD83E\uDDED',
     hidden: false,
@@ -98,7 +98,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'cartographer',
     title: 'Cartographer',
-    description: 'Visit 10 different locations.',
+    description: 'Set foot in 10 different places.',
     category: 'exploration',
     icon: '\uD83D\uDDFA\uFE0F',
     hidden: false,
@@ -113,7 +113,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'trailblazer',
     title: 'Trailblazer',
-    description: 'Discover a hidden location.',
+    description: 'Discover a hidden place.',
     category: 'exploration',
     icon: '\u2B50',
     hidden: false,
@@ -131,7 +131,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'diplomat',
     title: 'Diplomat',
-    description: 'Reach Friendly standing with 3 different factions.',
+    description: 'Earn Friendly standing with 3 different factions.',
     category: 'social',
     icon: '\uD83E\uDD1D',
     hidden: false,
@@ -146,7 +146,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'silver_tongue',
     title: 'Silver Tongue',
-    description: 'Reach Allied disposition with any NPC.',
+    description: 'Win anyone over to an Allied disposition.',
     category: 'social',
     icon: '\uD83D\uDDE3\uFE0F',
     hidden: false,
@@ -160,7 +160,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'faction_champion',
     title: 'Faction Champion',
-    description: 'Complete a faction quest.',
+    description: 'Complete a faction’s quest.',
     category: 'social',
     icon: '\uD83C\uDFF3\uFE0F',
     hidden: false,
@@ -178,7 +178,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'first_gold',
     title: 'First Gold',
-    description: 'Accumulate 100 gold pieces.',
+    description: 'Gather 100 gold pieces.',
     category: 'wealth',
     icon: '\uD83D\uDCB0',
     hidden: false,
@@ -192,7 +192,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'treasure_hunter',
     title: 'Treasure Hunter',
-    description: 'Find loot in 5 adventures.',
+    description: 'Find treasure on 5 adventures.',
     category: 'wealth',
     icon: '\uD83D\uDC8E',
     hidden: false,
@@ -211,7 +211,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'chapter_one',
     title: 'Chapter One',
-    description: 'Advance a quest to its next stage.',
+    description: 'Carry a quest forward to its next stage.',
     category: 'story',
     icon: '\uD83D\uDCD6',
     hidden: false,
@@ -258,7 +258,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'fellowship',
     title: 'Fellowship',
-    description: 'Recruit your first companion.',
+    description: 'Welcome your first companion.',
     category: 'companion',
     icon: '\uD83E\uDDD1\u200D\uD83E\uDD1D\u200D\uD83E\uDDD1',
     hidden: false,
@@ -272,7 +272,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'band_of_brothers',
     title: 'Band of Brothers',
-    description: 'Recruit 3 companions.',
+    description: 'Gather 3 companions.',
     category: 'companion',
     icon: '\uD83D\uDC65',
     hidden: false,
@@ -287,7 +287,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'loyal_friend',
     title: 'Loyal Friend',
-    description: 'Reach Devoted loyalty with a companion.',
+    description: 'Earn a companion’s Devoted loyalty.',
     category: 'companion',
     icon: '\u2764\uFE0F',
     hidden: false,
@@ -301,7 +301,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'keeper_of_secrets',
     title: 'Keeper of Secrets',
-    description: 'Discover a companion\'s hidden secret.',
+    description: 'Uncover a companion’s hidden secret.',
     category: 'companion',
     icon: '\uD83D\uDD10',
     hidden: true,
@@ -318,8 +318,8 @@ export const ACHIEVEMENTS = [
   // ============================================================
   {
     key: 'first_session',
-    title: 'First Session',
-    description: 'Complete your first DM session.',
+    title: 'First Adventure',
+    description: 'See your first adventure to its close.',
     category: 'session',
     icon: '\uD83C\uDFB2',
     hidden: false,
@@ -334,7 +334,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'veteran',
     title: 'Veteran',
-    description: 'Complete 10 DM sessions.',
+    description: 'See 10 adventures to their close.',
     category: 'session',
     icon: '\uD83C\uDF1F',
     hidden: false,
@@ -349,7 +349,7 @@ export const ACHIEVEMENTS = [
   {
     key: 'level_up',
     title: 'Rising Power',
-    description: 'Level up for the first time.',
+    description: 'Gain a level for the first time.',
     category: 'session',
     icon: '\u2B06\uFE0F',
     hidden: false,

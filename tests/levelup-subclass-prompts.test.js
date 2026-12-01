@@ -237,7 +237,7 @@ group('(b) level-up-info prompts at 3rd, not at the old level');
     // MVP gray-out (2026-11-08): the option stays listed but flagged,
     // never removed — the POST /level-up guard is the enforcement.
     check(opt?.pcCreatable === false, `multiclass into ${cls}: pcCreatable false (grayed out)`);
-    check(typeof opt?.pcCreatableNote === 'string' && opt.pcCreatableNote.includes('Coming after the MVP'),
+    check(typeof opt?.pcCreatableNote === 'string' && opt.pcCreatableNote.includes('Not yet open to players'),
       `multiclass into ${cls}: carries the MVP note`);
   }
   // Magus IS in the server's multiclass list (2026-11-08:
@@ -250,7 +250,7 @@ group('(b) level-up-info prompts at 3rd, not at the old level');
   // MVP gray-out (2026-11-08): the option stays listed but flagged,
   // never removed — the POST /level-up guard is the enforcement.
   check(magusOpt?.pcCreatable === false, 'multiclass into magus: pcCreatable false (grayed out)');
-  check(typeof magusOpt?.pcCreatableNote === 'string' && magusOpt.pcCreatableNote.includes('Coming after the MVP'),
+  check(typeof magusOpt?.pcCreatableNote === 'string' && magusOpt.pcCreatableNote.includes('Not yet open to players'),
     'multiclass into magus: carries the MVP note');
   for (const cls of ['cleric', 'sorcerer', 'warlock', 'wizard', 'druid']) {
     const opt = multiclassOption(fighterInfo, cls);

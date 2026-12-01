@@ -114,7 +114,7 @@ export default function MerchantRelationshipsPanel({ character, currentGameDay, 
               cursor: 'pointer',
               padding: '0 0.3rem'
             }}
-            title={rel.favorited ? 'Unfavorite' : 'Favorite this merchant'}
+            title={rel.favorited ? 'Remove from your favorites' : 'Count this merchant among your favorites'}
           >★</button>
         </div>
 

@@ -708,8 +708,8 @@ group('(i) Shell wiring + static guards');
   // the old "Server not reachable" string is gone by decision.
   check(stage5Src.includes('Couldn&apos;t load the starting packages'),
     'Stage 5 shows the visible packages-load-failure banner on fetch failure');
-  check(stage5Src.includes('Server-derived at save'), 'Stage 5 labels HP/AC/speed as server-derived at save');
-  check(stage5Src.includes("No starting-gold value in"),
+  check(stage5Src.includes('These come from your choices so far.') && !stage5Src.includes('Server-derived'), 'Stage 5 says where HP/AC/speed come from, in player words');
+  check(stage5Src.includes('has no option to take gold instead'),
     'Stage 5 says on the page when a class has no starting gold');
   check(stage5Src.includes('prunePicks') && stage5Src.includes('reachableChoiceKeys'),
     'Stage 5 prunes stale-branch picks when an alternative changes');

@@ -81,7 +81,6 @@ export default function NavigationMenu({ activeView, onNavigate, hasCharacter, o
               className={activeView === item.key ? 'is-active' : undefined}
               onClick={() => !disabled && onNavigate(item.key)}
               disabled={disabled}
-              title={lockedPlay ? PLAY_LOCKED_REASON : undefined}
               data-play-locked={lockedPlay ? 'true' : undefined}
             >
               {item.label}

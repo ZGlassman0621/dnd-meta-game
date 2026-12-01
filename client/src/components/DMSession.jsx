@@ -26,6 +26,9 @@ import { useMerchantShop } from '../hooks/useMerchantShop';
 
 // Default model for D&D sessions (used when Ollama is the provider)
 
+// Stored values ('light_rain') in plain words, for hover texts.
+const words = (s) => String(s).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
 export default function DMSession({ character, onBack, onCharacterUpdated }) {
   const [llmStatus, setLlmStatus] = useState(null);
 
@@ -900,8 +903,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
 
   // Combat-loop fix: the engine advances every turn itself (the old
   // Next Turn button and its route are gone); the tracker follows the
-  // turnState each message returns.
-  const endCombat = () => setCombatState(null);
+  // turnState each message returns, and clears on combatEnd.
 
   const discardItem = async (itemName) => {
     try {
@@ -1568,7 +1570,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       <div className="dm-session-container">
         <div className="dm-session-header">
           <button className="back-btn" onClick={onBack}>&larr; Back</button>
-          <h2>AI Dungeon Master</h2>
+          <h2>Dungeon Master</h2>
         </div>
 
         <div className="ollama-error">
@@ -1712,7 +1714,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 cursor: 'pointer',
                 fontSize: '0.9rem'
               }}
-              title="View character sheet, spells, and equipment"
+              title="Your abilities, spells, and equipment"
             >
               Character
             </button>
@@ -1728,7 +1730,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                   cursor: 'pointer',
                   fontSize: '0.9rem'
                 }}
-                title="View companion info"
+                title="Look in on your companions"
               >
                 Party ({companions.length})
               </button>
@@ -1744,7 +1746,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 cursor: 'pointer',
                 fontSize: '0.9rem'
               }}
-              title="View campaign notes and session history"
+              title="Your notes and the record of past adventures"
             >
               Notes
             </button>
@@ -1759,7 +1761,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 cursor: 'pointer',
                 fontSize: '0.9rem'
               }}
-              title="View inventory"
+              title="See what you carry"
             >
               Inventory
             </button>
@@ -1775,7 +1777,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 fontSize: '0.9rem',
                 position: 'relative'
               }}
-              title="Track conditions and status effects"
+              title="The afflictions and effects upon you"
             >
               Conditions
               {playerConditions.length > 0 && (
@@ -1809,7 +1811,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 cursor: 'pointer',
                 fontSize: '0.9rem'
               }}
-              title="View merchant commissions"
+              title="Work you have ordered from merchants"
             >
               Commissions
             </button>
@@ -1824,7 +1826,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 cursor: 'pointer',
                 fontSize: '0.9rem'
               }}
-              title="View merchants you've traded with"
+              title="Those you have traded with"
             >
               Merchants
             </button>
@@ -1980,7 +1982,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
         }}>
           {/* Quick Stats: HP, AC, Gold */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title={`HP: ${character.current_hp}/${character.max_hp}`}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               <span style={{ color: '#888' }}>HP:</span>
               <span style={{
                 color: character.current_hp <= character.max_hp * 0.25 ? '#ef4444' :
@@ -1990,11 +1992,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 {character.current_hp}/{character.max_hp}
               </span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="Armor Class">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="Armor Class: how hard you are to hit">
               <span style={{ color: '#888' }}>AC:</span>
               <span style={{ color: '#60a5fa', fontWeight: 'bold' }}>{character.armor_class || 10}</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="Gold">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               <span style={{ color: '#888' }}>Gold:</span>
               <span style={{ color: '#d4af37', fontWeight: 'bold' }}>{character.gold_gp || 0}gp</span>
             </div>
@@ -2009,7 +2011,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                     <span
                       key={condKey}
                       onClick={() => toggleCondition(condKey, 'player')}
-                      title={`${cond.name}: ${cond.description} (click to remove)`}
+                      title={`${cond.name}: ${cond.description} (Select to lift.)`}
                       style={{
                         background: `${cond.color}33`,
                         color: cond.color,
@@ -2032,7 +2034,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           {/* Weather Widget */}
           {weatherState && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-              title={`${weatherState.weather?.weather_type || 'clear'} | Wind: ${weatherState.weather?.wind_speed || 'calm'} | Visibility: ${weatherState.weather?.visibility || 'normal'}${weatherState.exposure?.severity ? `\nExposure: ${weatherState.exposure.severity}` : ''}`}
+              title={`${words(weatherState.weather?.weather_type || 'clear')} · Wind: ${words(weatherState.weather?.wind_speed || 'calm')} · Visibility: ${words(weatherState.weather?.visibility || 'normal')}${weatherState.exposure?.severity ? `\nExposure: ${words(weatherState.exposure.severity)}` : ''}`}
             >
               <span style={{ fontSize: '1rem' }}>
                 {weatherState.weather?.weather_type === 'clear' ? '\u2600\uFE0F' :
@@ -2061,7 +2063,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           {/* Survival Status */}
           {survivalState && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <span title={`Hunger: ${survivalState.hunger_level || 'fed'} (${survivalState.days_without_food || 0}d without food)`}
+              <span title={`Hunger: ${words(survivalState.hunger_level || 'fed')} · Days without food: ${survivalState.days_without_food || 0}`}
                 style={{
                   color: survivalState.hunger_level === 'fed' ? '#10b981' :
                          survivalState.hunger_level === 'hungry' ? '#f59e0b' :
@@ -2070,7 +2072,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 }}>
                 {'\uD83C\uDF56'}
               </span>
-              <span title={`Thirst: ${survivalState.thirst_level || 'hydrated'} (${survivalState.days_without_water || 0}d without water)`}
+              <span title={`Thirst: ${words(survivalState.thirst_level || 'hydrated')} · Days without water: ${survivalState.days_without_water || 0}`}
                 style={{
                   color: survivalState.thirst_level === 'hydrated' ? '#10b981' :
                          survivalState.thirst_level === 'thirsty' ? '#f59e0b' :
@@ -2124,7 +2126,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                       opacity: remaining > 0 ? 1 : 0.5
                     }}
                     onClick={() => remaining > 0 && useSpellSlot(parseInt(level))}
-                    title={remaining > 0 ? `Click to use a level ${level} slot` : `No level ${level} slots remaining`}
+                    title={remaining > 0 ? `Spend a level ${level} spell slot` : `No level ${level} spell slots remain`}
                   >
                     <span style={{ color: '#a78bfa', fontWeight: 'bold' }}>{level}:</span>
                     <span style={{
@@ -2160,7 +2162,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 alignItems: 'center',
                 gap: '0.25rem'
               }}
-              title="Ask the DM for a short rest (1 hour) — the DM narrates it and applies it: HP back through hit dice, warlock pact slots restored"
+              title="Pause for a Short Rest (1 hour). Spend Hit Dice to regain hit points. Warlocks regain their Pact Magic slots."
             >
               <span>⏰</span>
               <span>Short Rest</span>
@@ -2180,7 +2182,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 alignItems: 'center',
                 gap: '0.25rem'
               }}
-              title="Ask the DM for a long rest (8 hours) — the DM narrates it and applies it: HP and spell slots restored, all your spent hit dice back, exhaustion down one"
+              title="Settle in for a Long Rest (8 hours). Regain your hit points, spell slots, and all spent Hit Dice, and ease exhaustion by one level."
             >
               <span>🌙</span>
               <span>Long Rest</span>
@@ -2927,10 +2929,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
 
         {/* Combat Tracker (inline, above messages) */}
         {combatState && (
-          <CombatTracker
-            combatState={combatState}
-            onEndCombat={endCombat}
-          />
+          <CombatTracker combatState={combatState} />
         )}
         <RollMathPanel entries={rollMathLog} onClear={() => setRollMathLog([])} />
 
@@ -3005,7 +3004,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           marginBottom: '0.5rem', paddingLeft: '0.25rem',
           fontSize: '0.8rem', color: '#8b95a5', flexWrap: 'wrap'
         }}>
-          <span title="Optional. Roll your own dice; the DM will not re-roll or change these numbers.">
+          <span title="Cast your own dice if you wish. The numbers you give will stand, never rolled again or changed.">
             🎲 Your roll (optional):
           </span>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>

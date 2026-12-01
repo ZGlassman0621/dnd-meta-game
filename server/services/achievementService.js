@@ -16,13 +16,21 @@ import { ACHIEVEMENTS } from '../config/achievements.js';
 
 /**
  * Seed achievement definitions from config into the database.
- * Uses INSERT OR IGNORE so existing rows are untouched.
+ * Existing rows keep everything but their title and description.
  */
 export async function seedAchievements() {
   let inserted = 0;
   for (const ach of ACHIEVEMENTS) {
-    const existing = await dbGet('SELECT id FROM achievements WHERE key = ?', [ach.key]);
-    if (existing) continue;
+    const existing = await dbGet('SELECT id, title, description FROM achievements WHERE key = ?', [ach.key]);
+    if (existing) {
+      // The config owns the player-facing words: a reworded achievement
+      // reaches a database seeded earlier. Nothing else is touched.
+      if (existing.title !== ach.title || existing.description !== ach.description) {
+        await dbRun('UPDATE achievements SET title = ?, description = ? WHERE id = ?',
+          [ach.title, ach.description, existing.id]);
+      }
+      continue;
+    }
 
     await dbRun(`
       INSERT INTO achievements (key, title, description, category, icon, hidden, rewards, criteria)

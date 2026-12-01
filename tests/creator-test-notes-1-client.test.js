@@ -139,7 +139,7 @@ group('#7 deferred banner deleted, Tip clause carries it; #8 helper rewrite');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the deferred-classes banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes("Grayed-out classes can't be chosen yet."), 'the Class Tip carries the gray-out clause');
+  ok(stage2.includes('Dimmed classes are not yet open to you.'), 'the Class Tip carries the gray-out clause');
   ok(stage2.includes('disabled={c.pcCreatable === false}'), 'the gray-out itself stays (disabled options)');
   ok(!stage2.includes('Quick Build'), 'the class-screen helper no longer mentions Quick Build');
   ok(stage2.includes('Nothing here is pre-picked'), 'the rewritten helper keeps the no-pre-pick rule');

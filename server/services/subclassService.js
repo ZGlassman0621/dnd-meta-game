@@ -201,7 +201,7 @@ export const MVP_DEFERRED_SUBCLASSES = new Set([
   'monk:warrior_of_waves',
 ]);
 
-export const MVP_DEFERRED_SUBCLASS_NOTE = 'Coming after the MVP — NPCs can still be this subclass.';
+export const MVP_DEFERRED_SUBCLASS_NOTE = 'Not yet open to players';
 
 /**
  * Is this subclass pick creatable as a player character in the MVP?

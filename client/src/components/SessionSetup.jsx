@@ -63,7 +63,7 @@ export default function SessionSetup({
             </button>
           )}
         </div>
-        <h2>AI Dungeon Master</h2>
+        <h2>Dungeon Master</h2>
       </div>
 
       <div className="party">
@@ -79,14 +79,14 @@ export default function SessionSetup({
       </div>
 
       {llmStatus === null ? (
-        <p className="waiting">Checking AI status&hellip;</p>
+        <p className="waiting">Looking for your Dungeon Master&hellip;</p>
       ) : (
         <div className="setup">
           <div className="provider">
             <span>
-              <span className="k">AI</span>
+              <span className="k">DM</span>
               <span className="v">
-                {llmStatus.available ? 'Local model (Ollama)' : 'Local AI not available'}
+                {llmStatus.available ? 'Ready' : 'Cannot be reached'}
               </span>
               {dmModelId && <span className="model">{dmModelId}</span>}
             </span>
@@ -94,7 +94,7 @@ export default function SessionSetup({
               <button
                 className="seg glyph"
                 onClick={onCheckStatus}
-                title="Check the local AI again"
+                title="See whether your Dungeon Master is ready"
               >
                 ↻
               </button>
@@ -123,7 +123,7 @@ export default function SessionSetup({
                   onClick={() => onContinueCampaignChange(true)}
                 >
                   <span className="n">Continue Campaign</span>
-                  <span className="d">Keep settings, AI knows your story</span>
+                  <span className="d">Keep settings; your story is remembered</span>
                 </button>
                 <button
                   type="button"
@@ -405,7 +405,7 @@ export default function SessionSetup({
                 placeholder="What themes do you want this campaign to explore? (e.g., found family, redemption, romance, betrayal, building a legacy, healing from trauma...)"
                 rows={3}
               />
-              <p className="help">The AI will create situations and NPCs that embody these themes over time</p>
+              <p className="help">Situations and people that carry these themes will appear over time</p>
             </div>
 
           {availableNpcs.length > 0 && !campaignContext?.campaignPlan && (

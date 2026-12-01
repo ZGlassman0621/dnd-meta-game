@@ -141,7 +141,7 @@ group('(a) service flags — MVP_DEFERRED_CLASSES + isClassPcCreatable');
   for (const id of PC_CLASSES) {
     check(!classValidation.MVP_DEFERRED_CLASSES.has(id), `deferred class set does not contain PC class ${id}`);
   }
-  check(classValidation.MVP_DEFERRED_CLASS_NOTE === 'Coming after the MVP — NPCs can still be this class.',
+  check(classValidation.MVP_DEFERRED_CLASS_NOTE === 'Not yet open to players',
     `class note text (got ${JSON.stringify(classValidation.MVP_DEFERRED_CLASS_NOTE)})`);
   for (const id of PC_CLASSES) {
     check(classValidation.isClassPcCreatable(id) === true, `${id} is PC-creatable`);
@@ -166,7 +166,7 @@ group('(a2) service flags — MVP_DEFERRED_SUBCLASSES + isSubclassPcCreatable');
     check(subclassService.MVP_DEFERRED_SUBCLASSES.has(`${cls}:${key}`),
       `deferred subclass set contains ${cls}:${key}`);
   }
-  check(subclassService.MVP_DEFERRED_SUBCLASS_NOTE === 'Coming after the MVP — NPCs can still be this subclass.',
+  check(subclassService.MVP_DEFERRED_SUBCLASS_NOTE === 'Not yet open to players',
     `subclass note text (got ${JSON.stringify(subclassService.MVP_DEFERRED_SUBCLASS_NOTE)})`);
   for (const [cls, key, name] of DEFERRED_SUBCLASSES) {
     check(subclassService.isSubclassPcCreatable(cls, name) === false,
@@ -244,7 +244,7 @@ group('(c) POST /api/character class guard');
     check(typeof refused.json?.error === 'string'
       && refused.json.error.includes(`Class ${cls.charAt(0).toUpperCase() + cls.slice(1)} is not available for player characters yet`),
       `${cls} refusal names the class (got ${JSON.stringify(refused.json)})`);
-    check(typeof refused.json?.error === 'string' && refused.json.error.includes('Coming after the MVP'),
+    check(typeof refused.json?.error === 'string' && refused.json.error.includes('Not yet open to players'),
       `${cls} refusal carries the MVP note`);
     check(!('code' in (refused.json || {})), `${cls} refusal has no code field (species-guard shape)`);
     check(await characterCountByName(`Gray ${cls}`) === 0, `refused ${cls} created no row`);
@@ -311,6 +311,8 @@ group('(c3) PUT /api/character/:id guards — class, subclass, class_levels');
     `PUT class refusal names Blackguard (got ${JSON.stringify(badClass.json)})`);
   check((await characterClassByName('Put Row'))?.class === 'fighter', 'refused class PUT left the row unchanged');
 
+  // A draft: a finished character's class is settled (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   // UNWIND 2026-11-08: PUTting Monster Hunter onto a stored fighter passes.
   const okSub = await req('PUT', `/api/character/${id}`, { subclass: 'Monster Hunter' });
   check(okSub.status === 200, `PUT subclass Monster Hunter (stored fighter) accepted with 200 (got ${okSub.status})`);
@@ -348,6 +350,8 @@ group('(c4) commit refusal — Stage 6 §5 names the deferred class');
   const created = await postCharacter({ name: 'Commit Row', race: 'human', class: 'fighter' });
   check(created.status === 201, `commit fixture row created (got ${created.status})`);
   const id = created.json?.id;
+  // A draft: a finished character's class is settled (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   const magusCommit = await req('POST', `/api/character/${id}/commit`, { class: 'magus' });
   check(magusCommit.status === 400, `commit with class magus refused with 400 (got ${magusCommit.status})`);
   check(typeof magusCommit.json?.error === 'string' && magusCommit.json.error.includes('Class Magus is not available for player characters yet'),

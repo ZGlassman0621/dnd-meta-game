@@ -699,7 +699,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
             return (
               <li key={key}>
                 <span style={labelStyle}>{heading}
-                  <Tip text="You start with what you choose here. Something you already have can't be chosen again." />
+                  <Tip text="You set out with what you choose here. Anything you already have can’t be chosen again." />
                 </span>
                 {slots.map((slotVal, slot) => (
                   <select
@@ -735,7 +735,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
           return (
             <li key={key}>
               <span style={labelStyle}>{parsed.label}
-                <Tip text={parsed.from.some(alternativeCondition) ? 'You start with only the one you choose. A requirement in parentheses tells you who that choice is meant for.' : 'You start with only the one you choose.'} />
+                <Tip text={parsed.from.some(alternativeCondition) ? 'You set out with only the one you choose. Words in parentheses tell you whom that choice is meant for.' : 'You set out with only the one you choose.'} />
               </span>
               <div role="group" aria-label={parsed.label} style={{ marginLeft: 12 }}>
                 {parsed.from.map((alt, altIdx) => {
@@ -898,7 +898,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
                   type="radio" name={`starter-${key}`}
                   checked={!otherShown && shown.value === o.value}
                   onChange={() => { setOther(key, false); update({ [key]: o.value }) }}
-                /> {o.alignment && <span title="The alignment this suits best — a guide, not a limit" style={{ fontSize: 12, color: 'var(--ink-2)', border: '1px solid var(--rule, #ccc)', padding: '0 4px', marginRight: 4 }}>{ALIGNMENT_TAG_NAMES[o.alignment] || o.alignment}</span>} {o.label}
+                /> {o.alignment && <span title="The alignment this suits best. A guide, not a limit." style={{ fontSize: 12, color: 'var(--ink-2)', border: '1px solid var(--rule, #ccc)', padding: '0 4px', marginRight: 4 }}>{ALIGNMENT_TAG_NAMES[o.alignment] || o.alignment}</span>} {o.label}
               </label>
             ))}
             <label style={{ display: 'block', margin: '4px 0', fontFamily: 'var(--serif)', fontSize: 14 }}>
@@ -984,7 +984,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       )}
       {classId && packagesFailed && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-          Couldn&apos;t load the starting packages — check your connection and refresh. Your story text below still saves.
+          Couldn&apos;t load the starting packages — reload the page to try again. What you write below is still kept.
         </div>
       )}
 
@@ -1063,7 +1063,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
             )}
             {goldBaseline == null && (
               <div style={{ fontFamily: 'var(--serif)', fontSize: 15, marginTop: 6 }}>
-                No starting-gold value in {className || classId}&apos;s book.
+                {className || classId} has no option to take gold instead.
               </div>
             )}
           </div>
@@ -1080,8 +1080,8 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
         <div>Walk speed: {derived.speed == null ? '—' : `${derived.speed} ft`}</div>
       </div>
       <div className="help" style={{ fontStyle: 'normal' }}>
-        Server-derived at save: the numbers above are computed here for display only, from the same rules. The server recomputes HP, AC, and speed at submit — nothing on this page sends them as authoritative.
-        {gearChoice === 'gold' && ' On the gold fork there is no package armor yet, so armor class is shown before armor — buy armor with your gold and the sheet works it out.'}
+        These come from your choices so far.
+        {gearChoice === 'gold' && ' If you take gold, armor class is shown without armor until you buy some.'}
       </div>
 
       {/* ---- Story & appearance ---- */}
@@ -1097,13 +1097,13 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       })}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
-        {starterField('age', 'Age', 'How old you are, in years or by your people’s own reckoning. Optional; you can change it later.')}
-        {starterField('height', 'Height', 'How tall you are, in feet and inches or your people’s own measure. Optional; you can change it later.')}
-        {starterField('weight', 'Weight', 'How much you weigh. Optional; you can change it later.')}
-        {starterField('physical_build', 'Build', 'Your build: slender, stocky, wiry, broad, or in your own words. Optional; you can change it later.')}
-        {starterField('eye_color', 'Eyes', 'The color of your eyes. Optional; you can change it later.')}
-        {starterField('hair_color', 'Hair', 'Your hair’s color and style — or none at all, or something stranger. Optional; you can change it later.')}
-        {starterField('skin_color', 'Skin', 'The color and texture of your skin. Optional; you can change it later.')}
+        {starterField('age', 'Age', 'How old you are, in years or by your people’s own reckoning. Needed before your character is created; you can change it later.')}
+        {starterField('height', 'Height', 'How tall you are, in feet and inches or your people’s own measure. Needed before your character is created; you can change it later.')}
+        {starterField('weight', 'Weight', 'How much you weigh. Needed before your character is created; you can change it later.')}
+        {starterField('physical_build', 'Build', 'Your build: slender, stocky, wiry, broad, or in your own words. Needed before your character is created; you can change it later.')}
+        {starterField('eye_color', 'Eyes', 'The color of your eyes. Needed before your character is created; you can change it later.')}
+        {starterField('hair_color', 'Hair', 'Your hair’s color and style — or none at all, or something stranger. Needed before your character is created; you can change it later.')}
+        {starterField('skin_color', 'Skin', 'The color and texture of your skin. Needed before your character is created; you can change it later.')}
       </div>
 
       {starterField('personality_traits', 'Personality traits', 'How you act: your habits, mannerisms, and the things people notice first. The DM uses this to shape how the world reacts to you. Optional; you can change it later.', true, [

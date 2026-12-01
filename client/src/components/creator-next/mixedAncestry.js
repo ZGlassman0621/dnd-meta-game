@@ -212,14 +212,14 @@ export function validateMixedAncestryClient(record, tables, speciesEntries) {
     if (list) {
       const table = traitTableFor(list, p)
       if (!table) {
-        errors.push(`mixedAncestry.parents: '${p}' is not in the species registry yet`)
+        errors.push(`mixedAncestry.parents: '${p}' is not a species you can choose`)
       } else if (table.available === false) {
-        errors.push(`mixedAncestry.parents: ${table.name || p} is not available as a mixed-ancestry parent — ${table.unavailableReason || 'Coming after the MVP — NPCs can still be this species.'}`)
+        errors.push(`mixedAncestry.parents: ${table.name || p} is not available as a mixed-ancestry parent — ${table.unavailableReason || 'Not yet open to players'}`)
       }
     } else if (Array.isArray(speciesEntries)) {
       const entry = speciesEntries.find(e => normalizeMixedSpeciesId(e?.id) === p)
-      if (!entry) errors.push(`mixedAncestry.parents: '${p}' is not in the species registry yet`)
-      else if (entry.pcCreatable === false) errors.push(`mixedAncestry.parents: ${entry.name || p} is not available as a mixed-ancestry parent — ${entry.pcCreatableNote || 'Coming after the MVP — NPCs can still be this species.'}`)
+      if (!entry) errors.push(`mixedAncestry.parents: '${p}' is not a species you can choose`)
+      else if (entry.pcCreatable === false) errors.push(`mixedAncestry.parents: ${entry.name || p} is not available as a mixed-ancestry parent — ${entry.pcCreatableNote || 'Not yet open to players'}`)
     }
   }
   const parentSet = new Set(parents)
@@ -315,10 +315,10 @@ export function validateMixedAncestryClient(record, tables, speciesEntries) {
     if (!hasVersatile) {
       errors.push(`mixedAncestry.versatileFeat: '${versatileRaw.trim()}' was sent without the Human Versatile trait`)
     } else if (!isOriginFeatKey(versatileRaw.trim())) {
-      errors.push(`mixedAncestry.versatileFeat: '${versatileRaw.trim()}' is not a 2024 origin feat`)
+      errors.push(`mixedAncestry.versatileFeat: '${versatileRaw.trim()}' is not an origin feat`)
     }
   } else if (versatileRaw != null && versatileRaw !== '' && typeof versatileRaw !== 'string') {
-    errors.push('mixedAncestry.versatileFeat: must be a 2024 origin feat key or name')
+    errors.push('mixedAncestry.versatileFeat: must be an origin feat')
   }
 
   return errors

@@ -191,22 +191,25 @@ export function fightingStyleByName(styleOptions, name) {
  * needs from those notes is restated here, keyed by choice.
  */
 const SUBCLASS_CHOICE_RULES = {
-  land_type: 'You can change it whenever you finish a Long Rest.',
-  starry_constellation: 'You choose again each time you assume your Starry Form.',
-  hunters_prey: 'You can change it whenever you finish a Short or Long Rest.',
-  defensive_tactics: 'You can change it whenever you finish a Short or Long Rest.',
-  dread_allegiance: 'You can change it whenever you finish a Long Rest.',
+  land_type: 'You may change it whenever you finish a Long Rest.',
+  starry_constellation: 'You choose anew each time you take your Starry Form.',
+  hunters_prey: 'You may change it whenever you finish a Short or Long Rest.',
+  defensive_tactics: 'You may change it whenever you finish a Short or Long Rest.',
+  dread_allegiance: 'You may change it whenever you finish a Long Rest.',
   divine_affinity: 'It decides which affinity spell you gain.',
-  kensei_weapons: 'You choose two weapon types, and one more at levels 6, 11, and 17. Each must be a simple or martial weapon without the Heavy or Special property; a longbow is allowed.',
-  mastermind_gaming_set: 'You choose one gaming set.',
-  mastermind_languages: 'You choose two languages.',
+  kensei_weapons: 'Choose two weapon types, and one more at levels 6, 11, and 17. Each must be a simple or martial weapon without the Heavy or Special property; the longbow is allowed.',
+  mastermind_gaming_set: 'Choose one gaming set.',
+  mastermind_languages: 'Choose two languages.',
 }
 
 export function subclassChoiceTip(choice) {
-  const base = `Your subclass asks for this choice${choice?.level ? ` at level ${choice.level}` : ''}.`
+  const base = `Your calling asks this of you${choice?.level ? ` at level ${choice.level}` : ''}.`
   const rule = SUBCLASS_CHOICE_RULES[choice?.key]
   return rule ? `${base} ${rule}` : base
 }
+
+const ABILITY_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
+const abilityName = (id) => ABILITY_NAMES[String(id || '').toLowerCase().slice(0, 3)] || prettify(id)
 
 function prettify(id) {
   if (!id) return ''
@@ -220,8 +223,12 @@ function spellKeyOf(name) {
 
 export default function Stage2ClassCalling({
   state, set, classes = null, subclassesByClass = null, subclasses = null,
-  speciesEntry = null, featCantrips = [], characterLevel = 1, classLevels = null
+  speciesEntry = null, featCantrips = [], characterLevel = 1, classLevels = null,
+  mode = 'manual'
 }) {
+  // A finished character's class and subclass are settled (creation
+  // lock, 2026-11-30).
+  const isSettled = mode === 'edit'
   const classList = useMemo(() => {
     const src = classes || classesData
     const list = Array.isArray(src)
@@ -458,11 +465,11 @@ export default function Stage2ClassCalling({
   // live ONLY in the description tooltip, never on
   // the card — the card reads as lore + how the class plays.
   const factsTip = cls ? [
-    `Hit die d${cls.hitDie}.`,
-    cls.savingThrows?.length ? `Saving throws: ${cls.savingThrows.map(prettify).join(', ')}.` : '',
-    cls.primaryAbility?.length ? `Primary ability: ${cls.primaryAbility.map(prettify).join(', ')}.` : '',
+    `Hit Die: d${cls.hitDie}.`,
+    cls.savingThrows?.length ? `Saving throws: ${cls.savingThrows.map(abilityName).join(', ')}.` : '',
+    cls.primaryAbility?.length ? `Primary ability: ${cls.primaryAbility.map(abilityName).join(', ')}.` : '',
     cls.spellcasting
-      ? `Spellcasting (${prettify(cls.spellcasting.ability)}).`
+      ? `Casts spells through ${abilityName(cls.spellcasting.ability)}.`
       : 'No spellcasting.',
   ].filter(Boolean).join(' ') : ''
 
@@ -524,11 +531,17 @@ export default function Stage2ClassCalling({
         Pick a class. If it chooses a subclass at level 1, you pick that here too — the rest wait until you reach that level. Nothing here is pre-picked: every picker starts empty, so what you see is what you chose.
       </p>
 
+      {isSettled && (
+        <div className="help" style={{ fontStyle: 'normal' }}>
+          Your class and subclass are settled and cannot be changed.
+        </div>
+      )}
+
       <label style={labelStyle} htmlFor="stage2-class">
         Class
-        <Tip text="Your class decides how you fight, what magic you have, and what you learn as you gain levels. Grayed-out classes can't be chosen yet." />
+        <Tip text="Your training. Your class decides how you fight, what magic you wield, and what you learn as you grow in level. Dimmed classes are not yet open to you. Once your character is created, your class cannot be changed." />
       </label>
-      <select id="stage2-class" style={selectStyle} value={classId} onChange={e => pickClass(e.target.value)}>
+      <select id="stage2-class" style={selectStyle} value={classId} disabled={isSettled} onChange={e => pickClass(e.target.value)}>
         <option value="">Choose a class…</option>
         {classList.map(c => (
           <option key={c.id} value={c.id} disabled={c.pcCreatable === false}>{c.name}</option>
@@ -544,11 +557,11 @@ export default function Stage2ClassCalling({
 
       <label style={labelStyle} htmlFor="stage2-subclass">
         Subclass (calling)
-        {showSubclassPicker && <Tip text="A path within your class, with features of its own." />}
+        {showSubclassPicker && <Tip text="Your subclass is the specific calling, discipline, or source of power that shapes how you practice your craft. A subclass chosen now cannot be changed once your character is created." />}
       </label>
       {!classId ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          Pick a class first; its registry subclasses will list here.
+          Pick a class first, and its subclasses will be listed here.
         </div>
       ) : !showSubclassPicker ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -560,14 +573,14 @@ export default function Stage2ClassCalling({
         </div>
       ) : registryUnavailable ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          Couldn&apos;t load the subclass list — check your connection and refresh.
+          Couldn&apos;t load the subclass list — reload the page to try again.
         </div>
       ) : registrySubs.length === 0 ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
           {`No subclasses listed for ${cls?.name || classId} yet.`}
         </div>
       ) : (
-        <select id="stage2-subclass" style={selectStyle} value={state.subclassName || ''} onChange={e => pickSubclass(e.target.value)}>
+        <select id="stage2-subclass" style={selectStyle} value={state.subclassName || ''} disabled={isSettled} onChange={e => pickSubclass(e.target.value)}>
           <option value="">Choose a subclass…</option>
           {registrySubs.map(s => (
             <option key={s.key || s.name} value={s.name}>{s.name}</option>
@@ -587,7 +600,7 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-faith">
             God
-            <Tip text="The god you serve, or None. This is the same faith you set at Stage 5, and it changes none of your abilities." />
+            <Tip text="The god you serve, or none at all. This is the same faith you speak of when you tell your story, and it changes none of your abilities." />
           </label>
           <select id="stage2-faith" style={selectStyle} value={state.faith || ''} onChange={e => update({ faith: e.target.value })}>
             <option value="">Choose a god…</option>
@@ -610,7 +623,7 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-pact-boon">
             Eldritch Invocation
-            <Tip text="You know one Eldritch Invocation at level 1 and learn more as you gain levels. Some later invocations require a particular Pact." />
+            <Tip text="A secret of eldritch power. You know one Eldritch Invocation at level 1 and learn more as you grow in level. Some later ones require a particular Pact." />
           </label>
           <select id="stage2-pact-boon" style={selectStyle} value={state.pactBoon || ''} onChange={e => update({ pactBoon: e.target.value })}>
             <option value="">Choose an invocation…</option>
@@ -628,12 +641,12 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-fighting-style">
             Fighting style
-            <Tip text="A way of fighting you specialize in. Choose one that suits the weapons and armor you plan to use." />
+            <Tip text="The way of fighting you have drilled above all others. Choose one that suits the weapons and armor you mean to carry." />
           </label>
           {offersFightingStyle && !fightingStyles ? (
             <div className="help" style={{ fontStyle: 'normal' }}>
               {stylesFailed
-                ? 'Couldn\'t load the fighting-style list — check your connection and refresh.'
+                ? 'The fighting styles couldn\'t be shown. Reload the page to try again.'
                 : 'Loading fighting styles…'}
             </div>
           ) : (
@@ -662,7 +675,7 @@ export default function Stage2ClassCalling({
             </label>
             {!ch.options ? (
               <div className="help" style={{ fontStyle: 'normal' }}>
-                This choice is recorded in words, not from a fixed list — note it at Review.
+                There is no list to pick from for this choice.
               </div>
             ) : multi ? (
               <div>
@@ -699,7 +712,7 @@ export default function Stage2ClassCalling({
           ) : !cantripData ? (
             <div className="help" style={{ fontStyle: 'normal' }}>
               {cantripFailed
-                ? 'Couldn\'t load the cantrip list — check your connection and refresh.'
+                ? 'Couldn\'t load the cantrip list — reload the page to try again.'
                 : 'Loading cantrips…'}
             </div>
           ) : cantripOptions.length === 0 ? (

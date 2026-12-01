@@ -43,9 +43,9 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
   // refuses it, so it blocks here with the reason instead.
   if (state.versatileFeat) {
     if (mixed) {
-      blocking.push('versatileFeat: the standalone Versatile pick is only for registry-human characters — a mixed-ancestry character takes Versatile as a trait pick inside the Mixed Ancestry record instead.')
+      blocking.push('versatileFeat: only a human takes this Versatile feat — with Mixed Ancestry, take Versatile as one of your traits instead.')
     } else if (speciesEntry && speciesEntry.versatile2024 !== true) {
-      blocking.push(`versatileFeat: the Versatile pick is only available to human characters (2024 Versatile) — ${speciesEntry.name || state.race} does not have it.`)
+      blocking.push(`versatileFeat: only humans have the Versatile feat — ${speciesEntry.name || state.race} does not have it.`)
     }
     // The pick must differ from the theme's fixed origin feat — but
     // the theme is only known once Stage 3 is picked. While it is

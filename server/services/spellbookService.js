@@ -24,13 +24,12 @@
 // one new column, `spellbook_json` (TEXT, '{}' default):
 //   { status: 'intact' | 'lost', mastery: [names], signature: [names] }
 // `status` is authoritative for the physical book: package wizards
-// flip it via the discard-item hook, gold-fork wizards (no
-// Spellbook inventory row) via the spellbook-status route. Losing
-// the book refuses prepared CHANGES; the existing prepared list
+// flip it via the discard-item hook; a gold-fork wizard has no
+// Spellbook inventory row, and nothing in play marks theirs lost.
+// Losing the book refuses prepared CHANGES; the existing prepared list
 // stays castable. Replacement transcription after losing the book
 // lives in the spellbook-replace route (1h + 10 gp per spell level
-// per prepared spell); the status flip alone is a DM override, not
-// the rules flow. Two optional keys ride the same column, present
+// per prepared spell). Two optional keys ride the same column, present
 // only while set (like the banked swap below, so the blank state
 // keeps its exact old shape): `backup: [names]` — the contents of a
 // second book, filled by the spellbook-backup route — and `replaced:

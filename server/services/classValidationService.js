@@ -66,7 +66,7 @@ export const KNOWN_CLASSES = [...REGISTRY_CLASSES, 'artificer', ...NEW_BASE_CLAS
 // MVP_DEFERRED_SPECIES in speciesService.js.
 export const MVP_DEFERRED_CLASSES = new Set(['magus', 'blackguard', 'scholar']);
 
-export const MVP_DEFERRED_CLASS_NOTE = 'Coming after the MVP — NPCs can still be this class.';
+export const MVP_DEFERRED_CLASS_NOTE = 'Not yet open to players';
 
 // REMOVED classes (Zach, 2026-11-25, class-audit amendment to item 9):
 // the Keeper is out of the game. Its design documents are lost and

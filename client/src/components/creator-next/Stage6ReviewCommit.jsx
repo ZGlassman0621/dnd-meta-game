@@ -366,13 +366,13 @@ export function validateReview(state, ctx = {}) {
     push(0, field, `Stage 1 — ${b}`)
   }
   for (const n of v1.needed) {
-    push(0, n, `Stage 1 — ${n} is still needed. Fill it in on Stage 1 before committing.`)
+    push(0, n, `Stage 1 — ${n} is still needed. Fill it in on Stage 1 before you create your character.`)
   }
 
   // Stage 2 — class, subclass at level 1, fighting style where offered.
   const cls = classRecordFor(state.classId)
   if (!state.classId) {
-    push(1, 'class', 'Stage 2 — Class is still needed. Pick a class on Stage 2 before committing.')
+    push(1, 'class', 'Stage 2 — Class is still needed. Pick a class on Stage 2 before you create your character.')
   } else {
     const subclassLevel = cls?.subclassLevel ?? null
     if (subclassLevel === 1 && !state.subclassName) {
@@ -388,7 +388,7 @@ export function validateReview(state, ctx = {}) {
     const offersFightingStyle = styleLevel != null
       && classLevelFor(state.classId, characterLevel, classLevels) >= styleLevel
     if (offersFightingStyle && !state.fightingStyle) {
-      push(1, 'fightingStyle', `Stage 2 — Fighting style is still needed. ${cls?.name || prettify(state.classId)} picks a fighting style at level ${styleLevel} — pick one on Stage 2 before committing.`)
+      push(1, 'fightingStyle', `Stage 2 — Fighting style is still needed. ${cls?.name || prettify(state.classId)} picks a fighting style at level ${styleLevel} — pick one on Stage 2 before you create your character.`)
     }
     // Cantrips: the final list (class picks + granted + species
     // choices) must be complete — the server refuses a commit without
@@ -400,14 +400,14 @@ export function validateReview(state, ctx = {}) {
       const what = cantrips.actual === 0
         ? `pick ${cantrips.expected} cantrip${cantrips.expected === 1 ? '' : 's'}`
         : `${cantrips.actual} of ${cantrips.expected} cantrips are in the list`
-      push(1, 'knownCantrips', `Stage 2 — Cantrips are still needed (${what}: ${cantrips.classCount} class + ${cantrips.grantedCount} granted + ${cantrips.pendingTotal} species choice${cantrips.pendingTotal === 1 ? '' : 's'}). Pick them on Stage 2 before committing.`)
+      push(1, 'knownCantrips', `Stage 2 — Cantrips are still needed (${what}: ${cantrips.classCount} class + ${cantrips.grantedCount} granted + ${cantrips.pendingTotal} species choice${cantrips.pendingTotal === 1 ? '' : 's'}). Pick them on Stage 2 before you create your character.`)
     }
   }
 
   // Stage 3 — theme, origin feat (unless forgone), path choice.
   const theme = themeOf(themes, state.themeId)
   if (!state.themeId) {
-    push(2, 'theme', 'Stage 3 — Theme is still needed. Pick a theme on Stage 3 before committing.')
+    push(2, 'theme', 'Stage 3 — Theme is still needed. Pick a theme on Stage 3 before you create your character.')
   } else {
     const forgo = mixedAncestrySaveRecord(state.mixedAncestry)?.forgoOriginFeat === true
     if (!forgo && !state.originFeat) {
@@ -416,7 +416,7 @@ export function validateReview(state, ctx = {}) {
     // Uses the same option rule Stage 3 renders, so a theme whose list comes from the origin's
     // regions (Folk Hero, Hermit) is required here too, not only at the server.
     if (theme && themeLocationOptions(theme, state).options.length > 0 && !state.themePathChoice) {
-      push(2, 'themePathChoice', `Stage 3 — ${theme.creation_choice_label || 'Path choice'} is still needed. Pick one on Stage 3 before committing.`)
+      push(2, 'themePathChoice', `Stage 3 — ${theme.creation_choice_label || 'Path choice'} is still needed. Pick one on Stage 3 before you create your character.`)
     }
   }
 
@@ -430,7 +430,7 @@ export function validateReview(state, ctx = {}) {
   const breakdown = deriveScoreBreakdown(state, speciesEntry, theme)
   if (!breakdown.complete) {
     const missing = breakdown.rows.filter(r => !r.placed).map(r => r.name)
-    push(3, 'base_scores', `Stage 4 — Ability scores are not all placed yet (${missing.join(', ')} missing). Place them on Stage 4 before committing.`)
+    push(3, 'base_scores', `Stage 4 — Ability scores are not all placed yet (${missing.join(', ')} missing). Place them on Stage 4 before you create your character.`)
   }
   if ((state.race || isMixedAncestry(state)) && !(Array.isArray(state.languages) && state.languages.length)) {
     push(3, 'languages', 'Stage 4 — Languages are still needed. Your species languages land on Stage 4 — visit it and let them consolidate.')
@@ -449,10 +449,10 @@ export function validateReview(state, ctx = {}) {
     const knownCount = knownCountFor(state.classId)
     const prepCount = preparedCountFor(state.classId, castingMod)
     if (knownCount != null && knownCount > 0 && !(Array.isArray(state.known_spells) && state.known_spells.length)) {
-      push(3, 'known_spells', `Stage 4 — Spells known are still needed. ${cls?.name || prettify(state.classId)} knows ${knownCount} spell${knownCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before committing.`)
+      push(3, 'known_spells', `Stage 4 — Spells known are still needed. ${cls?.name || prettify(state.classId)} knows ${knownCount} spell${knownCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before you create your character.`)
     } else if ((knownCount == null || knownCount === 0) && prepCount != null && prepCount > 0
       && !(Array.isArray(state.prepared_spells) && state.prepared_spells.length)) {
-      push(3, 'prepared_spells', `Stage 4 — Spells prepared are still needed. ${cls?.name || prettify(state.classId)} prepares ${prepCount} spell${prepCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before committing.`)
+      push(3, 'prepared_spells', `Stage 4 — Spells prepared are still needed. ${cls?.name || prettify(state.classId)} prepares ${prepCount} spell${prepCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before you create your character.`)
     }
     // Wizard spellbook (2026-11-07), mirroring the server's commit
     // §11 + membership rules so Review blocks first with a Stage 4
@@ -464,12 +464,12 @@ export function validateReview(state, ctx = {}) {
       const book = Array.isArray(state.known_spells) ? state.known_spells : []
       const prep = Array.isArray(state.prepared_spells) ? state.prepared_spells : []
       if (prep.length > 0 && book.length === 0) {
-        push(3, 'known_spells', `Stage 4 — Spellbook is still needed. A wizard's prepared spells must come from the spellbook — pick ${SPELLBOOK_START_SIZE} spells for the book on Stage 4 before committing. The book is never auto-filled.`)
+        push(3, 'known_spells', `Stage 4 — Spellbook is still needed. A wizard's prepared spells must come from the spellbook — pick ${SPELLBOOK_START_SIZE} spells for the book on Stage 4 before you create your character. The book is never auto-filled.`)
       } else if (book.length > 0 && prep.length > 0) {
         const bookSet = new Set(book.map(s => String(s).toLowerCase()))
         const outside = prep.filter(p => !bookSet.has(String(p).toLowerCase()))
         if (outside.length) {
-          push(3, 'prepared_spells', `Stage 4 — ${outside.map(prettify).join(', ')} ${outside.length === 1 ? 'is' : 'are'} prepared but not in the spellbook. Prepared spells must come from the book — fix it on Stage 4 before committing.`)
+          push(3, 'prepared_spells', `Stage 4 — ${outside.map(prettify).join(', ')} ${outside.length === 1 ? 'is' : 'are'} prepared but not in the spellbook. Prepared spells must come from the book — fix it on Stage 4 before you create your character.`)
         }
       }
     }
@@ -481,9 +481,9 @@ export function validateReview(state, ctx = {}) {
   } else if (state.gear_choice === 'packages' && !state.package_id) {
     push(4, 'package_id', 'Stage 5 — Equipment package is still needed. Pick package A, B, or C on Stage 5.')
   }
-  if (!state.alignment) push(4, 'alignment', 'Stage 5 — Alignment is still needed. Pick one on Stage 5 before committing.')
-  if (!state.faith) push(4, 'faith', 'Stage 5 — Faith is still needed. Pick a deity — or None — on Stage 5 before committing.')
-  if (!state.lifestyle) push(4, 'lifestyle', 'Stage 5 — Lifestyle is still needed. Pick one on Stage 5 before committing.')
+  if (!state.alignment) push(4, 'alignment', 'Stage 5 — Alignment is still needed. Pick one on Stage 5 before you create your character.')
+  if (!state.faith) push(4, 'faith', 'Stage 5 — Faith is still needed. Pick a deity — or None — on Stage 5 before you create your character.')
+  if (!state.lifestyle) push(4, 'lifestyle', 'Stage 5 — Lifestyle is still needed. Pick one on Stage 5 before you create your character.')
   for (const [field, label] of [['age', 'Age'], ['height', 'Height'], ['weight', 'Weight'], ['eye_color', 'Eye color'], ['hair_color', 'Hair color'], ['skin_color', 'Skin color'], ['physical_build', 'Build']]) {
     if (!state[field]) push(4, field, `Stage 5 — ${label} is still needed. Physical description is required — fill it in on Stage 5.`)
   }
@@ -552,10 +552,14 @@ export async function commitCharacter({ state, characterId, mode = 'manual', onC
   if (!post.ok) {
     let detail = ''
     try { detail = (await post.json()).error || '' } catch {}
-    throw new Error(detail || `Commit failed (HTTP ${post.status})`)
+    throw new Error(detail || 'Something went wrong. Please try again.')
   }
   return post.json()
 }
+
+// Validator lines start with a field name ('mixedAncestry.parents: ') that
+// the code keys on and the player should not read.
+const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
 
 function EditJump({ onJump, stageIndex, label = 'Edit' }) {
   if (!onJump) return null
@@ -676,7 +680,7 @@ export default function Stage6ReviewCommit({
       saveStage1LocalDraft(state, row?.id || characterId)
       if (onCommitted) onCommitted(row)
     } catch (err) {
-      const message = err?.message || 'Commit failed.'
+      const message = err?.message || 'Something went wrong.'
       setCommitError(message)
       setCommitErrorStage(stageForServerError(message))
       setCommitting(false)
@@ -745,20 +749,20 @@ export default function Stage6ReviewCommit({
   return (
     <div>
       <div className="eyebrow">Stage 6 of 6</div>
-      <h1 className="h-step">Review &amp; Commit</h1>
+      <h1 className="h-step">Review</h1>
       <p className="lede" style={{ marginTop: 12, maxWidth: 640 }}>
-        The last look, with nowhere to hide a mistake. Check every section — each one jumps back to the stage that owns it — then commit once.
-        {isEdit ? ' Editing changes definition only.' : ' Committing flips this draft to an active character on the roster.'}
+        The last look, with nowhere to hide a mistake. Check every section — each one takes you back to where you chose it.
+        {isEdit ? ' Then save your changes.' : ' Then create your character.'}
       </p>
       {isEdit && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 12 }}>
-          Editing changes definition only and preserves earned progression (level, XP, inventory, gold) — except the CON-driven hit-point recalculation.
+          Your level, experience, belongings, and gold stay as they are. Species, class, and subclass cannot be changed.
         </div>
       )}
 
       {errorsByStage.length > 0 && (
         <div style={{ marginTop: 16, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)' }}>
-          <strong>Still needed before commit:</strong>
+          <strong>Still needed:</strong>
           {errorsByStage.map(g => (
             <div key={g.stageIndex} style={{ marginTop: 10 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
@@ -766,7 +770,7 @@ export default function Stage6ReviewCommit({
                 <EditJump onJump={onJump} stageIndex={g.stageIndex} label={`Go to ${g.stage}`} />
               </div>
               <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
-                {g.errors.map((e, i) => <li key={i}>{e.message.replace(/^Stage \d+ — /, '')}</li>)}
+                {g.errors.map((e, i) => <li key={i}>{playerMessage(e.message.replace(/^Stage \d+ — /, ''))}</li>)}
               </ul>
             </div>
           ))}
@@ -774,7 +778,7 @@ export default function Stage6ReviewCommit({
       )}
       {errorsByStage.length === 0 && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 16 }}>
-          Everything checks out — ready to commit.
+          Everything is filled in.
         </div>
       )}
 
@@ -832,7 +836,7 @@ export default function Stage6ReviewCommit({
       </Section>
 
       <Section
-        title="Derived numbers"
+        title="Your numbers"
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -840,7 +844,7 @@ export default function Stage6ReviewCommit({
           <div>Base armor class: {derived.ac == null ? '—' : `${derived.ac}`} {derived.acNote ? `(${derived.acNote})` : ''}</div>
           <div>Walk speed: {derived.speed == null ? '—' : `${derived.speed} ft`}{otherSpeeds.length ? ` · ${otherSpeeds.map(([k, v]) => `${prettify(k)} ${v} ft`).join(' · ')}` : ''}</div>
           <div className="help" style={{ fontStyle: 'normal', marginTop: 6 }}>
-            Armor and shield from the picked package raise armor class at submit — the base above is before armor.
+            Armor and a shield from your package add to armor class. The number above is without them.
           </div>
         </div>
       </Section>
@@ -870,7 +874,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Languages &amp; proficiencies"
-        tip="Every proficiency you have, from every source, each listed once."
+        tip="Every proficiency you possess, whatever its source, each named once."
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -882,7 +886,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Spells"
-        tip="Granted cantrips and spells never count against the ones you choose."
+        tip="Cantrips and spells granted to you never count against the ones you choose."
         onJump={onJump} stageIndex={3}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
@@ -969,15 +973,15 @@ export default function Stage6ReviewCommit({
               <div>Gold instead of equipment</div>
               <div>
                 Starting gold: {goldTotal == null
-                  ? 'worked out by the server at submit (class baseline × theme modifier)'
-                  : `${goldTotal} GP (class baseline ${goldBaseline} GP × theme modifier)`}
+                  ? 'set by your class and theme'
+                  : `${goldTotal} GP (your class’s ${goldBaseline} GP, adjusted by your theme)`}
               </div>
             </>
           )}
           {!state.gear_choice && <div>Starting gear not picked yet — choose packages or gold on Stage 5.</div>}
           {isEdit && (
             <div className="help" style={{ fontStyle: 'normal', marginTop: 6 }}>
-              Edit mode: equipment, gold, and inventory are preserved exactly — nothing here is re-derived.
+              Your equipment, gold, and belongings stay exactly as they are.
             </div>
           )}
         </div>
@@ -1001,7 +1005,7 @@ export default function Stage6ReviewCommit({
           background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c',
           color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15
         }}>
-          Couldn&apos;t commit: {commitError} (Your character is unchanged — fix it and try again.)
+          That didn&apos;t work: {commitError} (Your character is unchanged — fix it and try again.)
           {commitErrorStage != null && onJump && (
             <span>
               {' '}
@@ -1020,16 +1024,16 @@ export default function Stage6ReviewCommit({
           onClick={handleCommit}
           disabled={!validation.canCommit || committing}
         >
-          {committing ? 'Committing…' : isEdit ? 'Save edits' : 'Commit character'}
+          {committing ? (isEdit ? 'Saving…' : 'Creating…') : isEdit ? 'Save changes' : 'Create character'}
         </button>
         {!validation.canCommit && (
           <span className="help" style={{ fontStyle: 'normal' }}>
-            Commit unlocks once everything above is filled in.
+            You can finish once everything above is filled in.
           </span>
         )}
         {isEdit && (
           <span className="help" style={{ fontStyle: 'normal' }}>
-            This edits character #{characterId ?? '—'} — no second character is created.
+            These changes apply to this character.
           </span>
         )}
       </div>

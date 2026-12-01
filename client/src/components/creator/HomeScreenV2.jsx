@@ -114,7 +114,7 @@ function CharacterCard({ character, onClick, onEditCharacter }) {
           type="button"
           className="btn ghost"
           aria-label={`Edit ${character.name || 'character'} in the creator`}
-          title="Edit in creator — definition only; level, XP, inventory, and gold are preserved"
+          title="Edit this character. Species, class, and subclass cannot be changed. Level, experience, belongings, and gold stay as they are."
           onClick={(e) => { e.stopPropagation(); onEditCharacter(character) }}
           style={{ position: 'absolute', top: 10, right: 10, zIndex: 2, fontSize: 13, padding: '4px 10px' }}
         >

@@ -43,9 +43,9 @@ import { THEME_BACKSTORY_MOMENTS } from '../../data/themeBackstoryMoments.js'
 import { RACE_COLOR_TRAITS } from '../../data/raceColorTraits.js'
 import { RACE_DEMOGRAPHICS } from '../../data/raceDemographics.js'
 
-export const THEME_SOURCE_NOTE = 'Starters written for this game, not book text. Pick one, or choose Other to write your own.'
-export const SPECIES_SOURCE_NOTE = 'Suggestions compiled for this game from older sourcebooks, not 2024 book text. Pick one, or choose Other to type your own.'
-export const MOMENTS_SOURCE_NOTE = 'Moments written for this game, not book text. Tick any that fit — each one adds a line to your backstory, which you can edit freely.'
+export const THEME_SOURCE_NOTE = 'Pick one, or choose Other to write your own.'
+export const SPECIES_SOURCE_NOTE = 'Pick one, or choose Other to type your own.'
+export const MOMENTS_SOURCE_NOTE = 'Tick any that fit — each one adds a line to your backstory, which you can edit freely.'
 
 /** The starters' alignment tags, spelled as Stage 5's alignment list spells them. */
 export const ALIGNMENT_TAG_NAMES = {

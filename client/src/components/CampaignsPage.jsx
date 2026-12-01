@@ -449,7 +449,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                     value={outline}
                     onChange={e => chooseOutline(outlines.find(o => o.key === e.target.value))}
                   >
-                    <option value="">Written for your character by the local AI</option>
+                    <option value="">Written for your character</option>
                     {outlines.map(o => <option key={o.key} value={o.key}>{adventureLabel(o)}</option>)}
                   </select>
                 </div>

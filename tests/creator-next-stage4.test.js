@@ -436,11 +436,11 @@ group('(c) Proficiencies + dedup (validator unit + client rules)');
   // Static: the component states the dedup rule and renders held
   // options disabled with the "already granted" suffix, never hidden.
   const stage4Src = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
-  check(stage4Src.includes('never a free expertise'), 'Stage 4 states the no-free-expertise rule');
+  check(stage4Src.includes('A repeat never grants expertise.'), 'Stage 4 states the no-free-expertise rule');
   check(stage4Src.includes('— already granted'), 'Stage 4 marks held options "— already granted"');
   check(stage4Src.includes('disabled={held}'), 'Stage 4 renders held skill options disabled={held}');
-  check(stage4Src.includes('pick a replacement of the same type'), 'Stage 4 tells the player to pick a same-type replacement');
-  check(stage4Src.includes('does not count against the class total'), 'Stage 4: a held pick does not count against the class total');
+  check(stage4Src.includes('choose another of the same kind in its place'), 'Stage 4 tells the player to pick a same-type replacement');
+  check(stage4Src.includes('does not count toward your class’s total'), 'Stage 4: a held pick does not count against the class total');
 }
 
 // (d) Spell choices saved and gated.
@@ -996,8 +996,8 @@ group('(j) Shell + persistence + component static guards');
   check(shellSrc.includes('if (step === 5)'), 'shell step-5 branch is the commit (step > 4 stub guard is gone)');
   check(!shellSrc.includes("3: 'Scores (point-buy default)"), 'shell STAGE_NOTES[3] stub note is removed');
   check(shellSrc.includes("step === 1 || step === 2 || step === 3"), 'shell autosaves on the Stage 4 advance too');
-  check(shellSrc.includes("nextLabel={saving ? 'Saving…' : step === 5 ? 'Commit character' : 'Continue'}"),
-    'shell Continue label becomes Commit character at step 5');
+  check(shellSrc.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}"),
+    'shell Continue label becomes Create character / Save changes at step 5');
   check(stage4Src.includes('<h1 className="h-step">Abilities, Skills, &amp; Spells</h1>'),
     'Stage 4 renders the "Abilities, Skills, & Spells" heading');
   // Scores breakdown: Base + Species + Choice + Theme + Final, NO feat line.
@@ -1279,8 +1279,8 @@ group('(l) Wizard spellbook: two-list picker (Stage 4)');
     check(stage4Src.includes('spellbookSize'), 'bundled Stage 4 reads the envelope spellbookSize');
     check(stage4Src.includes('spellbookSize: spellbookSizeFor(classId)'), 'bundled fallback serves spellbookSize from the bundled catalog');
     check(stage4Src.includes('Pick your spellbook above first'), 'bundled Stage 4 tells a bookless wizard to pick the book first');
-    check(stage4Src.includes('Prepared but not in the spellbook'), 'bundled Stage 4 warns on a prepared spell outside the book');
-    check(stage4Src.includes('A wizard prepares FROM the spellbook above'), 'bundled Stage 4 prepared Tip names the book rule');
+    check(stage4Src.includes('Prepared but not in your spellbook'), 'bundled Stage 4 warns on a prepared spell outside the book');
+    check(stage4Src.includes('A wizard prepares them from the spellbook above'), 'bundled Stage 4 prepared Tip names the book rule');
     // Mutation check: delete the picker label from a temp copy — the
     // pin must fail on the mutated bundle, proving it is sensitive
     // to the picker itself and not to a comment or a stale string.

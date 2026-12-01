@@ -480,7 +480,7 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                             padding: '2px 8px', fontSize: '0.72rem',
                             cursor: equipping ? 'not-allowed' : 'pointer', opacity: equipping ? 0.5 : 1
                           }}
-                          title="Return to the party pool"
+                          title="Return it to the party’s shared stores"
                         >Unequip</button>
                       )}
                     </div>
@@ -571,7 +571,7 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                         background: 'transparent', border: 'none', color: meta.color,
                         cursor: 'pointer', padding: 0, fontSize: '0.9rem', lineHeight: 1
                       }}
-                      title="Remove condition"
+                      title="Lift this condition"
                     >×</button>
                   </span>
                 )
@@ -649,13 +649,13 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                 className="button"
                 onClick={rollDeathSave}
                 style={{ flex: 1, background: '#e74c3c' }}
-                title="Server rolls d20. 10+ = success, 20 = revive at 1 HP, 1 = 2 failures"
+                title="Their death save is rolled for them. A 10 or higher is a success. A 20 revives them with 1 hit point. A 1 counts as two failures."
               >Roll Death Save (d20)</button>
               <button
                 className="button"
                 onClick={stabilizeCompanion}
                 style={{ flex: 1, background: '#7f8c8d' }}
-                title="Record a stabilization (e.g., Medicine DC 10 made): stable at 0 HP, regains 1 HP after 1d4 hours"
+                title="Mark them stable, for instance after a successful DC 10 Medicine check. They stay at 0 hit points and regain 1 after 1d4 hours."
               >Stabilize</button>
             </div>
           </div>

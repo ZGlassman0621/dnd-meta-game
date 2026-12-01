@@ -145,7 +145,7 @@ function CompanionsPage({ character, onCharacterUpdated }) {
               className="button"
               onClick={() => setShowPartyBuilder(true)}
               disabled={!canAddMore}
-              title={!canAddMore ? `Party limit reached (${MAX_PARTY_SIZE})` : ''}
+              title={!canAddMore ? `Your party is full (${MAX_PARTY_SIZE})` : ''}
             >
               + Create Party Member
             </button>
@@ -154,7 +154,7 @@ function CompanionsPage({ character, onCharacterUpdated }) {
             className="button button-secondary"
             onClick={openRecruitModal}
             disabled={!canAddMore}
-            title={!canAddMore ? `Party limit reached (${MAX_PARTY_SIZE})` : ''}
+            title={!canAddMore ? `Your party is full (${MAX_PARTY_SIZE})` : ''}
           >
             + Recruit NPC
           </button>

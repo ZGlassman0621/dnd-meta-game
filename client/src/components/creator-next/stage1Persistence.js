@@ -461,7 +461,7 @@ export async function saveStage1Progress({ state, characterId, themes = null }) 
   if (!res.ok) {
     let detail = ''
     try { detail = (await res.json()).error || '' } catch {}
-    throw new Error(detail || `Save failed (HTTP ${res.status})`)
+    throw new Error(detail || 'Something went wrong. Please try again.')
   }
   const character = await res.json()
   return { character_id: character.id }

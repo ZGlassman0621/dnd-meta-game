@@ -154,11 +154,15 @@ async function req(method, url, body) {
 async function fighter(name, level) {
   const created = await req('POST', '/api/character', { name, class: 'Fighter', race: 'human' })
   const id = created.json.id; ids.push(id)
+  // Class levels are settled on a finished character (creation lock), so
+  // the set-up PUT runs while the row is a draft.
+  await dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id])
   await req('PUT', `/api/character/${id}`, {
     level, experience: getXPToNextLevel(level), max_hp: 28, current_hp: 28,
     ability_scores: J({ str: 15, dex: 14, con: 14, int: 10, wis: 12, cha: 10 }),
     class_levels: J([{ class: 'Fighter', level, subclass: 'Champion' }])
   })
+  await dbRun("UPDATE characters SET creation_phase = 'active' WHERE id = ?", [id])
   return id
 }
 try {

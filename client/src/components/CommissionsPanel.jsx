@@ -190,7 +190,7 @@ export default function CommissionsPanel({ character, currentGameDay, onClose, o
                   border: 'none', borderRadius: '4px', fontSize: '0.72rem',
                   cursor: actioning === o.id ? 'not-allowed' : 'pointer'
                 }}
-                title="Cancel — deposit forfeit"
+                title="Call off the order. Your deposit will not be returned."
               >
                 Cancel (forfeit {formatCoins(o.deposit_paid_cp)})
               </button>

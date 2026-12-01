@@ -114,7 +114,7 @@ for (const f of ['organizations', 'allies', 'enemies', 'other_notes']) check(sta
 check(stage5.includes('Other — write your own') && stage5.includes('Other… (type your own)'), 'both list kinds carry an Other entry');
 check(stage5.includes('if (!starters) return textField(key, label, tip, multiline, guide)'), 'no starter set → the unchanged text box');
 check(stage5.includes('data-starter-source'), 'each list shows its source line');
-check(S.THEME_SOURCE_NOTE.includes('not book text') && S.SPECIES_SOURCE_NOTE.includes('not 2024 book text') && S.MOMENTS_SOURCE_NOTE.includes('not book text'), 'source lines say the starters are not book text');
+check([S.THEME_SOURCE_NOTE, S.SPECIES_SOURCE_NOTE, S.MOMENTS_SOURCE_NOTE].every((n) => /^(Pick one|Tick any)/.test(n) && !/book|2024|compiled|written for this game/i.test(n)), 'source lines say what to do, with no provenance (immersion rule)');
 
 // ---------------------------------------------------------------- (f)
 group('(f) blank tolerance');

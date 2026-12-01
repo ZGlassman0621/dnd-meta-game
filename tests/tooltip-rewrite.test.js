@@ -160,8 +160,8 @@ group('Tooltips built at run time (bundled and called)');
   ok(SUBCLASSES.length >= 40, `every registry subclass choice is checked (${SUBCLASSES.length})`);
   const dirty = SUBCLASSES.map(subclassChoiceTip).filter((t) => BANNED.test(t) || /stored|validate/i.test(t));
   ok(dirty.length === 0, `no subclass-choice tooltip leaks a registry note (${dirty[0] || 'clean'})`);
-  ok(subclassChoiceTip({ key: 'land_type', note: 'stored in migration 103' }) === 'Your subclass asks for this choice. You can change it whenever you finish a Long Rest.', 'a choice that can change says when');
-  ok(subclassChoiceTip({ key: 'x', level: 3 }) === 'Your subclass asks for this choice at level 3.', 'a choice with no rule states its level');
+  ok(subclassChoiceTip({ key: 'land_type', note: 'stored in migration 103' }) === 'Your calling asks this of you. You may change it whenever you finish a Long Rest.', 'a choice that can change says when');
+  ok(subclassChoiceTip({ key: 'x', level: 3 }) === 'Your calling asks this of you at level 3.', 'a choice with no rule states its level');
   for (const c of ['wizard', 'artificer', 'bard']) ok(preparedCountRuleText(c) && !BANNED.test(preparedCountRuleText(c)) && !/class table/.test(preparedCountRuleText(c)), `${c}: the prepared-count rule is player-facing`);
 
   const classes = JSON.parse(fs.readFileSync(path.join(REPO, 'client/src/data/classes.json'), 'utf8'));
@@ -169,21 +169,56 @@ group('Tooltips built at run time (bundled and called)');
 
   group('Glossary — book definitions, only where a term is named');
   const { DAMAGE_TYPES, WEAPON_PROPERTIES } = await imp('client/src/data/references.js');
+  // 2026-11-30: the glossary wording is Appendix 2 of the approved rewrite,
+  // which keeps the rules and changes the framing.
   const { WEAPON_PROPERTY_RULES } = await imp('server/data/equipment2024.js');
-  const serverText = (k) => WEAPON_PROPERTY_RULES[k].replace(/ \(Book recovery rule NOT used here[^)]*\)/, '');
+  const appendix2 = fs.readFileSync(path.join(REPO, 'docs/pm/creator-lock-tooltips-merged/TOOLTIPS-REWRITE.md'), 'utf8')
+    .replace(/\r/g, '').split('## Appendix 2 —')[1].split('\n## ')[0].split('\n').filter((l) => l.startsWith('| ')).slice(1)
+    .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  const shown = (term) => (DAMAGE_TYPES[term] ? `${term[0].toUpperCase() + term.slice(1)} damage: ${DAMAGE_TYPES[term]}` : `${term[0].toUpperCase() + term.slice(1)}: ${WEAPON_PROPERTIES[term]}`);
+  ok(appendix2.length === 23 && appendix2.every(([term, text]) => shown(term.toLowerCase()) === text), 'every glossary definition is Appendix 2 word for word');
   ok(Object.keys(WEAPON_PROPERTIES).sort().join() === Object.keys(WEAPON_PROPERTY_RULES).sort().join()
-    && Object.keys(WEAPON_PROPERTIES).every((k) => WEAPON_PROPERTIES[k] === serverText(k)), 'weapon properties match the server rules text exactly');
+    && Object.keys(WEAPON_PROPERTIES).every((k) => (WEAPON_PROPERTY_RULES[k].replace(/ \(Book recovery rule NOT used here[^)]*\)/, '').match(/\d+/g) || []).join() === (WEAPON_PROPERTIES[k].match(/\d+/g) || []).join()),
+    'the same weapon properties as the server rules, with the same numbers');
   ok(Object.keys(DAMAGE_TYPES).length === 13, 'all 13 damage types are defined');
   ok(![...Object.values(DAMAGE_TYPES), ...Object.values(WEAPON_PROPERTIES)].some((d) => BANNED.test(d) || /\bbook\b/i.test(d)), 'definitions name no source');
-  ok(glossaryFor('Hellish Resistance - Resistance to fire damage') === 'Fire damage: Flames, unbearable heat.', 'a damage type is defined once');
-  ok(glossaryFor('resistance to necrotic, radiant') === 'Necrotic damage: Life-draining energy. Radiant damage: Holy energy, searing radiation.', 'a list of types defines each');
+  ok(glossaryFor('Hellish Resistance - Resistance to fire damage') === 'Fire damage: Flame and unbearable heat.', 'a damage type is defined once');
+  ok(glossaryFor('resistance to necrotic, radiant') === 'Necrotic damage: Power that drains the life away. Radiant damage: Holy power and searing light.', 'a list of types defines each');
   ok(glossaryFor('psychic resistance + the Mind Sliver cantrip').startsWith('Psychic damage:'), '"psychic resistance" counts');
   ok(glossaryFor('takes 2d6 acid on a hit').startsWith('Acid damage:'), 'dice followed by a type count');
-  ok(glossaryFor('a weapon with the Two-Handed or Versatile property').includes('Two-handed: Requires two hands to use.') && glossaryFor('a weapon with the Two-Handed or Versatile property').includes('Versatile: '), 'weapon properties are defined');
+  ok(glossaryFor('a weapon with the Two-Handed or Versatile property').includes('Two-handed: Takes both hands to wield.') && glossaryFor('a weapon with the Two-Handed or Versatile property').includes('Versatile: '), 'weapon properties are defined');
   ok(glossaryFor('a Heavy weapon').startsWith('Heavy: You have Disadvantage'), 'Heavy uses the 2024 rule');
   for (const s of ['You light a fire in the cold', 'force a save', 'Versatile — gain an origin feat', 'light armor', 'within reach', undefined, '']) ok(glossaryFor(s) === '', `no false match: ${JSON.stringify(s)}`);
   ok(glossaryFor('resistance to fire damage', 'resistance to fire') === '', 'a term defined beside it is not repeated');
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------
+group('On-page text — the creator speaks to the player (2026-11-30)');
+{
+  // Pinned phrases that broke the immersion rule on the page. Comments are
+  // stripped first; code identifiers do not match these.
+  const PHRASES = [
+    /Server-derived/i, /\bthe server\b/i, /server (served|recomputes|refuses|is back|is unreachable)/i,
+    /No starting-gold value/i, /not (2024 )?book text/i, /as written in the book/i, /the registry entry/i,
+    /registry (subclasses|does not|human)/i, /species registry/i, /in 2024\b/i, /2024 (origin feat|Versatile)/i,
+    /Coming after the MVP/i, /Stages 1–6 built/i, /at submit\b/i, /by the server/i, /edit mode —|Edit mode:|in edit mode/,
+    /finals recompute/i, /Committing flips/i, /before committing/i, /Commit character/, /from Eberron/i,
+    /not from a fixed list/i, /No gold modifier recorded/i, /Free text\./, /this browser/i, /check your connection/i,
+    /spell catalog\./i, /goliath lands/i, /Editing changes definition/i, /no second character is created/i,
+  ];
+  const sources = fs.readdirSync(DIR).filter((f) => /\.jsx?$/.test(f))
+    .map((f) => [f, stripComments(read(f)).replace(/(^|\s)\/\/ [^\n]*/g, '$1').replace(/\s+/g, ' ')]);
+  const hits = (list) => list.flatMap(([f, s]) => PHRASES.filter((p) => p.test(s)).map((p) => `${f}: ${p}`));
+  const found = hits(sources);
+  ok(sources.length > 10, `the on-page sweep reads every creator file (${sources.length})`);
+  ok(found.length === 0, `no provenance, ruleset or computing phrase on a creator page (${found.join(' | ') || 'clean'})`);
+  ok(hits([['mutation', '<div className="help">Server-derived at save: worked out by the server at submit.</div>']]).length >= 3, 'mutation: the removed Stage 5 and Stage 6 lines would fail this check');
+  const s5 = read('Stage5GearStory.jsx');
+  const seven = ['age', 'height', 'weight', 'physical_build', 'eye_color', 'hair_color', 'skin_color'];
+  const optional = (src) => seven.filter((k) => new RegExp(`starterField\\('${k}'[^\\n]*Optional`).test(src));
+  ok(optional(s5).length === 0, 'Stage 5 calls none of the seven fields Review requires optional');
+  ok(optional("{starterField('age', 'Age', 'How old you are. Optional; you can change it later.')}").length === 1, 'mutation: an "Optional" age field would fail this check');
 }
 
 // ---------------------------------------------------------------------------

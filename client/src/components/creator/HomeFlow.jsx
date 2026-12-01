@@ -269,15 +269,17 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
         </div>
         <div className="crumbs">The roster</div>
         <div className="spacer" />
-        <button
-          type="button"
-          className="nav-settings"
-          onClick={() => setAiBehaviorOpen(true)}
-          aria-label="AI Behavior debug"
-          title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
-        >
-          <span className="glyph">◇</span>AI Behavior
-        </button>
+        {AI_BEHAVIOR_ENABLED && (
+          <button
+            type="button"
+            className="nav-settings"
+            onClick={() => setAiBehaviorOpen(true)}
+            aria-label="AI Behavior debug"
+            title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
+          >
+            <span className="glyph">◇</span>AI Behavior
+          </button>
+        )}
         {settingsCharacter && (
           <button
             type="button"

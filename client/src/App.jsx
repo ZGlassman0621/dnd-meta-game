@@ -335,22 +335,23 @@ function App() {
               ← Your characters
             </button>
             <span className="spacer" />
-            <button
-              type="button"
-              className="shell-link"
-              onClick={() => setActiveView('showAIBehavior')}
-              aria-label="AI Behavior debug"
-              title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
-            >
-              <span className="glyph">◇</span>
-              AI Behavior
-            </button>
+            {AI_BEHAVIOR_ENABLED && (
+              <button
+                type="button"
+                className="shell-link"
+                onClick={() => setActiveView('showAIBehavior')}
+                aria-label="AI Behavior debug"
+                title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
+              >
+                <span className="glyph">◇</span>
+                AI Behavior
+              </button>
+            )}
             <button
               type="button"
               className="shell-link"
               onClick={() => setSettingsOpen(true)}
               aria-label="Settings"
-              title="Settings"
             >
               <span className="glyph">✦</span>
               Settings
@@ -360,15 +361,14 @@ function App() {
         <h1>D&D Meta Game</h1>
         <p className="subtitle">Adventure awaits while you're away</p>
         {llmStatus && (() => {
-          // Local AI status pill. The game runs on one local model (Ollama);
-          // the pill shows whether it is ready and which model the DM uses.
+          // Dungeon Master status pill: whether the DM is ready. No model
+          // name or server error reaches the player (immersion rule).
           // v1.0.177 — chrome (shape, type, spacing) lives in `.shell-status`;
           // only the state colours stay inline, because they are state rather
           // than theme.
-          const dmModel = llmStatus.role_models?.dm
           const accent = !llmStatus.available
-            ? { bg: 'rgba(192, 57, 43, 0.08)', border: 'rgba(192, 57, 43, 0.35)', text: '#a5291d', dot: '🔴', label: 'AI Offline' }
-            : { bg: 'rgba(30, 122, 69, 0.08)', border: 'rgba(30, 122, 69, 0.35)', text: '#186139', dot: '🟢', label: dmModel || 'Local AI' }
+            ? { bg: 'rgba(192, 57, 43, 0.08)', border: 'rgba(192, 57, 43, 0.35)', text: '#a5291d', dot: '🔴', label: 'Dungeon Master away' }
+            : { bg: 'rgba(30, 122, 69, 0.08)', border: 'rgba(30, 122, 69, 0.35)', text: '#186139', dot: '🟢', label: 'Dungeon Master ready' }
           const baseStyle = {
             background: accent.bg,
             border: `1px solid ${accent.border}`,
@@ -376,8 +376,8 @@ function App() {
             cursor: 'default'
           }
           const tooltip = llmStatus.available
-            ? `Local AI ready (Ollama). DM model: ${dmModel || 'unknown'}.`
-            : (llmStatus.error || 'Local AI not available. Start Ollama, then reload.')
+            ? 'Your Dungeon Master is ready.'
+            : 'Your Dungeon Master cannot be reached.'
           return (
             <div className="shell-status" style={baseStyle} title={tooltip}>
               <span style={{ fontSize: '0.8rem' }}>{accent.dot}</span>
@@ -628,8 +628,8 @@ function App() {
                 { key: 'showCampaignPlan', label: 'Campaign Plan', desc: 'View your campaign world, NPCs, factions, and quests', color: '#e91e63' },
                 { key: 'showPlayerJournal', label: 'Player Journal', desc: 'NPCs met, places visited, faction standings, and quests', color: '#10b981' },
                 playLocked
-                  ? { key: 'showDMSession', label: 'AI Dungeon Master', desc: `${PLAY_LOCKED_REASON} — opens the Campaign page`, color: '#7f8c8d', target: 'showCampaigns', locked: true }
-                  : { key: 'showDMSession', label: 'AI Dungeon Master', desc: 'Play through your campaign with an AI DM', color: '#2ecc71' },
+                  ? { key: 'showDMSession', label: 'Dungeon Master', desc: `${PLAY_LOCKED_REASON} — opens the Campaign page`, color: '#7f8c8d', target: 'showCampaigns', locked: true }
+                  : { key: 'showDMSession', label: 'Dungeon Master', desc: 'Play through your campaign', color: '#2ecc71' },
                 { key: 'showDowntime', label: 'Downtime & Stats', desc: 'Rest, train, generate adventures, and track progress', color: '#f39c12' },
                 { key: 'showMythicProgression', label: 'Mythic Progression', desc: 'Mythic tiers, paths, piety, epic boons, and legendary items', color: '#ff6b35' },
                 { key: 'showPartyBase', label: 'Stronghold', desc: 'Manage your base, upgrades, staff, projects, and notoriety', color: '#b45309' },

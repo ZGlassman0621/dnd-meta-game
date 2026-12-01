@@ -490,7 +490,8 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
     'no Add to Spellbook button remains');
   check(sheetSrc.includes('/copy-spell'), 'the sheet calls POST /:id/copy-spell');
   check(sheetSrc.includes('/spellbook-always-prepared'), 'the sheet calls POST /:id/spellbook-always-prepared');
-  check(sheetSrc.includes('/spellbook-status'), 'the sheet calls POST /:id/spellbook-status');
+  check(!sheetSrc.includes('/spellbook-status') && !sheetSrc.includes('DM: spellbook status'),
+    'the DM spellbook-status override is gone from the sheet (Zach, 2026-11-30)');
   // Memorize Spell, banked (rest consolidation, 2026-11-07): the sheet
   // no longer takes a rest at all — it banks the swap and the next DM
   // short rest applies it. The deleted POST /:id/rest call, the old
@@ -505,11 +506,11 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
   check(!sheetSrc.includes('`/api/character/${character.id}/rest`'), 'the sheet never calls the deleted POST /:id/rest route');
   check(!sheetSrc.includes('Take a short rest & swap'), 'the old rest-and-swap button is gone');
   check(!sheetSrc.includes('restores half your missing HP'), 'no copy still promises the deleted flat half-HP short-rest heal');
-  check(sheetSrc.includes('Bank swap for next short rest'), 'the sheet renders the bank-swap button');
-  check(sheetSrc.includes('Banked: swap'), 'the sheet shows the banked swap');
-  check(sheetSrc.includes('Clear bank'), 'the sheet offers clearing the bank');
+  check(sheetSrc.includes('Plan swap for next short rest'), 'the sheet renders the bank-swap button');
+  check(sheetSrc.includes('Planned: swap'), 'the sheet shows the banked swap');
+  check(sheetSrc.includes('Cancel the plan'), 'the sheet offers clearing the bank');
   check(sheetSrc.includes('applies at your next short rest'), 'the sheet says plainly the swap applies at the next short rest');
-  check(sheetSrc.includes('heals through hit dice only'), 'the sheet states the DM short rest heals through hit dice only');
+  check(sheetSrc.includes('The swap happens at your next Short Rest'), 'the sheet says the swap happens at the next Short Rest');
   check(sheetSrc.includes('parseSpellbookState(character.spellbook_json)'),
     'the sheet parses spellbook_json from the fetched row');
   check(sheetSrc.includes('SPELL_MASTERY_LEVEL') && sheetSrc.includes('SIGNATURE_SPELLS_LEVEL'),
@@ -520,9 +521,9 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
     'the sheet renders the copy action');
   check(sheetSrc.includes('Copied from — name the spellbook'),
     'the copy panel requires naming the source spellbook');
-  check(sheetSrc.includes('Mark book lost') && sheetSrc.includes('Mark book recovered'),
-    'the sheet surfaces the DM status lever');
-  check(sheetSrc.includes('Bank swap for next short rest') && sheetSrc.includes('Memorize Spell — bank a Short Rest swap'),
+  check(!sheetSrc.includes('Mark book lost') && !sheetSrc.includes('Mark book recovered'),
+    'the DM status lever and its two buttons are gone');
+  check(sheetSrc.includes('Plan swap for next short rest') && sheetSrc.includes('Memorize Spell — plan a Short Rest swap'),
     'the sheet renders the banked Memorize Spell surface');
   check(sheetSrc.includes('always prepared — Spell Mastery') && sheetSrc.includes('always prepared — Signature Spells'),
     'the book list marks always-prepared picks');
@@ -586,8 +587,8 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
   check(sheetSrc.includes("useState('standard')"), 'the materials pick defaults to standard (50 gp)');
   check(sheetSrc.includes('{row.label} — {row.cost} gp'), 'each dropdown option shows its label and price');
   check(sheetSrc.includes('bookCostCharged'), 'the outcome names the blank-book charge from the server response');
-  check(sheetSrc.includes('lands in the new book at once'), 'the panel Tip says a transcribed spell lands in the book at once');
-  check(sheetSrc.includes('becomes usable when every prepared spell is transcribed'), 'the panel Tip says the book becomes usable when every prepared spell is transcribed');
+  check(sheetSrc.includes('Each enters the new book at once'), 'the panel Tip says a transcribed spell lands in the book at once');
+  check(sheetSrc.includes('until every prepared spell is written'), 'the panel Tip says the book becomes usable when every prepared spell is transcribed');
   check(sheetSrc.includes('Blank backup book'), 'the backup panel shows the blank-book cost line on the first copy');
   check(sheetSrc.includes('replacedCleared'), 'the sheet surfaces a cleared replaced marker after a copy into a replaced book');
   // Scroll copying (2026-11-08): the copy panel gains a scroll
@@ -603,7 +604,7 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
   check(!sheetSrc.includes('Scrolls cannot be copied yet'), 'the old Tip saying scrolls cannot be copied is gone');
   check(sheetSrc.includes('Spell Scroll of Fireball'), 'the reworded Tip names the canonical scroll form');
   check(sheetSrc.includes('Spell Scroll (1st Level)'), 'the reworded Tip says a level-named scroll holds no spell');
-  check(sheetSrc.includes('A scroll copy consumes the scroll'), 'the reworded Tip says a scroll copy consumes the scroll');
+  check(sheetSrc.includes('Copying from a scroll consumes it'), 'the reworded Tip says a scroll copy consumes the scroll');
   check(sheetSrc.includes('Nothing to Waste'), 'the panel names the Hedge Mage exception');
   check(sheetSrc.includes("source: 'scroll'"), 'a scroll copy sends source: \'scroll\'');
   check(sheetSrc.includes('scrollName: copySelected.scrollName'), 'a scroll copy sends the exact inventory row name as scrollName');
@@ -796,7 +797,7 @@ group('(f) LevelUpPage multiclass-into-wizard seed picker caps at 6');
     'LevelUpPage reads the seed size from the shared helpers, not a magic number');
   check(levelUpSrc.includes("newSpellsKnown: className.toLowerCase() === 'wizard' ? SPELLBOOK_START_SIZE : 0"),
     'a multiclass-into-wizard option carries a 6-spell seed; every other multiclass carries 0');
-  check(levelUpSrc.includes("Start a wizard's spellbook: you will pick"),
+  check(levelUpSrc.includes('Begin a wizard’s spellbook. Next, choose'),
     'the wizard multiclass card carries a tooltip explaining the 6-spell seed');
   // The picker itself is the shared spells step: it stops offering
   // spells once the seed count is reached and blocks Review until
@@ -865,7 +866,7 @@ group('(f) LevelUpPage multiclass-into-wizard seed picker caps at 6');
     check(false, `LevelUpPage esbuild bundle failed: ${e.message}`);
   }
   if (levelUpBundle) {
-    check(levelUpBundle.includes("Start a wizard's spellbook: you will pick"),
+    check(levelUpBundle.includes('Next, choose ${option.choices.newSpellsKnown} first-level Wizard spells'),
       'bundled LevelUpPage contains the wizard-seed tooltip');
     check(levelUpBundle.includes('New Spellbook Spells'),
       'bundled LevelUpPage contains the wizard spells-step header');
@@ -1037,7 +1038,7 @@ group('(g) Arcane Recovery client: budget + bank + picker + sheet surface');
   // Sheet surface (static pins on the live CharacterSheet.jsx).
   const sheetSrc = readRepo('client/src/components/CharacterSheet.jsx');
   const arcStart = sheetSrc.indexOf('Arcane Recovery — recover spent slots on a Short Rest');
-  const arcEnd = sheetSrc.indexOf('DM status lever', arcStart);
+  const arcEnd = sheetSrc.indexOf('Eldritch Invocations — warlock', arcStart);
   const arcRegion = arcStart >= 0 && arcEnd > arcStart ? sheetSrc.slice(arcStart, arcEnd) : '';
   check(arcStart >= 0, 'the sheet renders the Arcane Recovery section inside the Spellbook block');
   check(sheetSrc.includes('/arcane-recovery-bank'), 'the sheet calls the arcane-recovery-bank endpoints');
@@ -1045,8 +1046,8 @@ group('(g) Arcane Recovery client: budget + bank + picker + sheet surface');
   check(sheetSrc.includes('clearArcaneRecoveryBank'), 'the sheet can clear a banked recovery');
   check(sheetSrc.includes('pendingArcaneRecovery'), 'the sheet reads the banked recovery back from spellbook_json');
   check(sheetSrc.includes('arcaneRecoveryUsed'), 'the sheet reads the used flag back from spellbook_json');
-  check(sheetSrc.includes('Bank recovery for next short rest'), 'the sheet renders the bank-recovery button');
-  check(sheetSrc.includes('Banked: recover slots of levels'), 'the sheet shows the banked pick');
+  check(sheetSrc.includes('Plan recovery for next short rest'), 'the sheet renders the bank-recovery button');
+  check(sheetSrc.includes('Planned: recover slots of levels'), 'the sheet shows the banked pick');
   check(sheetSrc.includes('spellbookState.pendingArcaneRecovery.slots.join'), 'the banked line lists the banked slot levels');
   check(sheetSrc.includes('Recover up to {arcaneBudget} slot level'), 'the sheet shows the budget in plain words (Recover up to N slot levels)');
   check(sheetSrc.includes('Arcane Recovery used — returns after your next long rest'),
@@ -1068,15 +1069,15 @@ group('(g) Arcane Recovery client: budget + bank + picker + sheet surface');
     'the bank button guards the total against the budget too — the server is still the authority');
   check(sheetSrc.includes('refreshCharacterRow()') && sheetSrc.includes('bankArcaneRecovery'),
     'banking re-reads the character row so the banked pick shows, and clearing does the same');
-  check(sheetSrc.includes("Losing your spellbook doesn't stop this"),
+  check(sheetSrc.includes("Losing your spellbook doesn&apos;t stop this"),
     'the sheet says plainly that a lost book does not block recovery');
   check(!arcRegion.includes("status === 'lost'"),
     'the Arcane block has no lost-book gate — the section stays available while the book is lost');
   check(!arcRegion.includes('/spell-slots/') && !arcRegion.includes('restoreSpellSlot'),
     'the Arcane block never touches the per-level +1 restore route');
-  check(arcRegion.includes('Clear bank'), 'the banked line offers clearing the bank');
+  check(arcRegion.includes('Cancel the plan'), 'the banked line offers clearing the bank');
   check(arcRegion.includes('— spent slot level —'), 'the pick select offers spent slot levels');
-  check(arcRegion.includes('Banking only stores the pick'), 'the Arcane block says banking only stores the pick');
+  check(arcRegion.includes('Nothing changes yet. The slots return'), 'the Arcane block says planning changes nothing yet');
   check(sheetSrc.includes('arcaneRecoveryUsed') && sheetSrc.includes('arcanePickerDisabled'),
     'the used flag and the picker-disabled state are wired together');
 
@@ -1178,17 +1179,17 @@ group('(g) Arcane Recovery client: budget + bank + picker + sheet surface');
   if (arcBundle) {
     check(arcBundle.includes('/arcane-recovery-bank'), 'bundled sheet contains the arcane-recovery-bank route');
     check(arcBundle.includes('Arcane Recovery used'), 'bundled sheet contains the used-state line');
-    check(arcBundle.includes('Bank recovery for next short rest'), 'bundled sheet contains the bank-recovery button');
+    check(arcBundle.includes('Plan recovery for next short rest'), 'bundled sheet contains the bank-recovery button');
     check(arcBundle.includes('Recover up to '), 'bundled sheet contains the budget line');
     check(arcBundle.includes('Add to recovery'), 'bundled sheet contains the add-pick button');
-    check(arcBundle.includes('Banked: recover slots of levels'), 'bundled sheet contains the banked-pick line');
+    check(arcBundle.includes('Planned: recover slots of levels'), 'bundled sheet contains the banked-pick line');
     // Mutation check: delete the bank-recovery label from a temp
     // copy — the pin must fail, proving it is sensitive to the
     // button itself. The temp copy lives beside the real file
     // (same directory, so its relative imports resolve) and is
     // unlinked in the finally below.
     const mutatedPath = path.join(repoRoot, 'client/src/components/CharacterSheet.arcane-mutated.jsx');
-    fs.writeFileSync(mutatedPath, sheetSrc.replace('Bank recovery for next short rest', 'BankXX recovery for next short rest'));
+    fs.writeFileSync(mutatedPath, sheetSrc.replace('Plan recovery for next short rest', 'BankXX recovery for next short rest'));
     let mutatedBundle = null;
     try {
       mutatedBundle = fs.readFileSync(bundleAbsG(mutatedPath, 'sheet-arcane-mutated.bundle.mjs'), 'utf-8');
@@ -1198,7 +1199,7 @@ group('(g) Arcane Recovery client: budget + bank + picker + sheet surface');
       try { fs.unlinkSync(mutatedPath); } catch {}
     }
     if (mutatedBundle) {
-      check(!mutatedBundle.includes('Bank recovery for next short rest'),
+      check(!mutatedBundle.includes('Plan recovery for next short rest'),
         'mutation check: the bank-button pin fails when the button label is deleted');
       check(mutatedBundle.includes('/arcane-recovery-bank'),
         'mutation check: the mutated bundle still builds (only the label went)');

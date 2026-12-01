@@ -82,8 +82,16 @@ function formatASI(asi) {
   return parts.join(', ')
 }
 
+// Validator lines start with a field name ('mixedAncestry.parents: ') that
+// the code keys on and the player should not read.
+const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
+
 export default function Stage1OriginIdentity({ state, set, mode, payload, species = [], mixedTables: mixedTablesProp = null }) {
   const isHandoff = mode === 'handoff'
+  // A finished character's species is settled (creation lock,
+  // 2026-11-30): the species, variant and Mixed Ancestry parent / trait
+  // controls are closed in edit mode. The server refuses the change too.
+  const speciesSettled = isHandoff || mode === 'edit'
   const mixed = isMixedAncestry(state)
   const mixedRecord = state.mixedAncestry || null
   const mixedParents = mixedRecord?.parents || []
@@ -233,9 +241,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       const response = await fetch('/api/upload/avatar', { method: 'POST', body: formDataToSend })
       const result = await response.json()
       if (result.success) set({ ...state, avatar: result.avatarPath, avatarPreview: previewUrl })
-      else { setAvatarError('Avatar upload failed — your preview is kept locally but not saved. Try again.'); set({ ...state, avatar: null }) }
+      else { setAvatarError('Your picture couldn’t be added. Try again.'); set({ ...state, avatar: null }) }
     } catch (err) {
-      setAvatarError('Avatar upload failed — your preview is kept locally but not saved. Try again.')
+      setAvatarError('Your picture couldn’t be added. Try again.')
       set({ ...state, avatar: null })
     }
   }
@@ -424,8 +432,13 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       )}
 
       <div className="card">
+        {mode === 'edit' && (
+          <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 12 }}>
+            Your species is settled and cannot be changed.
+          </div>
+        )}
         <Field
-          label={<span>Species<Tip text="Your people: the body, senses, and traits you were born with. Your species sets your starting traits, languages, and speed, and which ancestry feats you can choose." /></span>}
+          label={<span>Species<Tip text="Your people, and what you were born with. Your species sets your starting traits, languages, and speed, and which ancestry feats you may choose. Once your character is created, your species cannot be changed." /></span>}
         >
           <div className="chips" style={{ flexWrap: 'wrap' }}>
             {sortedSpecies.map(s => {
@@ -436,13 +449,13 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               // adapter's 10 legacy races) means creatable — only an
               // explicit false grays a chip out.
               const grayed = s.pcCreatable === false
-              const grayedNote = "You can meet this species in the world, but you can't play one yet."
+              const grayedNote = 'You may meet their kind on your travels, but you cannot yet be one.'
               return (
                 <button
                   key={s.id}
                   type="button"
                   className={`chip ${raceId === s.id ? 'on' : ''}`}
-                  disabled={isHandoff || grayed}
+                  disabled={speciesSettled || grayed}
                   onClick={() => pickSpecies(s.id)}
                   title={grayed ? grayedNote : (raceId === s.id ? undefined : s.description)}
                   aria-label={grayed ? `${s.name} — ${grayedNote}` : s.name}
@@ -456,15 +469,15 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         </Field>
 
         <Field
-          label={<span>Mixed Ancestry{!mixed && <Tip text="Born of two peoples: choose two parent species and build your heritage from the traits of both. This replaces choosing a single species." />}</span>}
+          label={<span>Mixed Ancestry{!mixed && <Tip text="Born of two peoples: choose two parent species and draw your traits from both. This takes the place of a single species." />}</span>}
         >
           <div className="chips" style={{ flexWrap: 'wrap' }}>
             <button
               type="button"
               className={`chip ${mixed ? 'on' : ''}`}
-              disabled={isHandoff}
+              disabled={speciesSettled}
               onClick={() => toggleMixed(!mixed)}
-              title={isHandoff ? 'Your species was fixed by the Prelude.' : undefined}
+              title={isHandoff ? 'Your people were settled in your Prelude.' : undefined}
             >
               {mixed ? 'Mixed Ancestry — on' : 'Mixed Ancestry'}
             </button>
@@ -481,7 +494,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 <div className="help">Loading trait tables…</div>
               )}
               {tablesError && (
-                <div className="help">Couldn&apos;t load the Mixed Ancestry trait tables — check your connection and refresh. Your picks here are kept in this browser for now.</div>
+                <div className="help">The Mixed Ancestry traits couldn&apos;t be shown. Reload the page to try again; your picks are kept.</div>
               )}
               {mixedTableList.length > 0 && (
                 <>
@@ -494,7 +507,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                         <select
                           className="select"
                           value={mixedParents[slot] || ''}
-                          disabled={isHandoff}
+                          disabled={speciesSettled}
                           onChange={e => pickMixedParent(slot, e.target.value)}
                         >
                           <option value="">Choose a parent species…</option>
@@ -523,7 +536,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                           const dupElsewhere = !picked && mixedTraitPickedElsewhere(tr)
                           const minCost = isDowngradableDarkvision(tr) ? 1 : tr.cost
                           const wouldExceed = !picked && minCost > (mixedBudgetNow?.remaining ?? 0)
-                          const disabled = isHandoff || dupElsewhere || wouldExceed
+                          const disabled = speciesSettled || dupElsewhere || wouldExceed
                           const pickedEntry = (mixedRecord?.traits || []).find(t =>
                             normalizeMixedSpeciesId(t.species) === normalizeMixedSpeciesId(pid)
                             && String(t.trait).toLowerCase() === String(tr.name).toLowerCase())
@@ -543,7 +556,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                                     <input
                                       type="checkbox"
                                       style={{ flex: '0 0 auto' }}
-                                      disabled={isHandoff}
+                                      disabled={speciesSettled}
                                       checked={pickedEntry?.form === 'darkvision60'}
                                       onChange={e => setMixedTraitForm(pid, tr, e.target.checked)}
                                     /> <span>Take as 60 ft darkvision instead (cost 1, not 2)</span>
@@ -600,14 +613,14 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     </>
                   )}
                   <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 10 }}>
-                    Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft — 30 ft unless a trait raises it (the Goliath Speed trait, 35 ft, is not available until goliath lands). Size never changes your speed.
+                    Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft — 30 ft unless a trait raises it. Size never changes your speed.
                   </div>
 
                   {hasMixedVersatileTrait(mixedRecord) && (
                     <>
                       <label style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>
                         Versatile origin feat (Mixed Ancestry trait)
-                        <Tip text="This feat must be different from the one your theme gives you." />
+                        <Tip text="This must be a different feat from the one your theme gives you." />
                       </label>
                       <select
                         className="select"
@@ -640,7 +653,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
                   {mixedErrors.length > 0 && (
                     <div className="help" style={{ color: '#c0392b', marginTop: 10 }}>
-                      {mixedErrors.join(' ')}
+                      {mixedErrors.map(playerMessage).join(' ')}
                     </div>
                   )}
                 </>
@@ -657,7 +670,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               {currentEntry.speed != null && <li>Speed: {currentEntry.speed} ft.</li>}
               {currentEntry.languages.length > 0 && <li>Languages: {speciesLanguageDisplay.join(', ')}</li>}
               {formatASI(currentEntry.abilityScoreIncrease) && (
-                <li>Ability increases, as written in the book: {formatASI(currentEntry.abilityScoreIncrease)} (shown, not yet applied — scores are Stage 4).</li>
+                <li>Ability increases: {formatASI(currentEntry.abilityScoreIncrease)} (added to your scores at Stage 4).</li>
               )}
               {currentEntry.traits.map(t => <li key={t}>{t}<Tip text={glossaryFor(t)} label="What these terms mean" /></li>)}
             </ul>
@@ -669,7 +682,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry && !mixed && speciesLanguageSlots > 0 && (
           <Field
-            label={<span>Extra language<Tip text="Your species lets you learn a language of your choice." /></span>}
+            label={<span>Extra language<Tip text="Your species grants you one more tongue of your choosing." /></span>}
           >
             {Array.from({ length: speciesLanguageSlots }, (_, slot) => (
               <select
@@ -704,7 +717,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry && Array.isArray(currentEntry.sizes) && currentEntry.sizes.length > 0 && !mixed && (
           <Field
-            label={<span>Size<Tip text="Your size decides which spaces you can fit through and which creatures you can grapple. It never changes your speed." /></span>}
+            label={<span>Size<Tip text="Your size decides which spaces you can squeeze through and which creatures you can grapple. It never changes your speed." /></span>}
           >
             <div className="chips" style={{ flexWrap: 'wrap' }}>
               {currentEntry.sizes.map(s => (
@@ -719,14 +732,14 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               ))}
             </div>
             {!state.size && (
-              <div className="help">No size picked yet — that is fine for a draft; the species&apos; usual size applies until you pick one.</div>
+              <div className="help">No size picked yet. Your species&apos; usual size applies until you pick one.</div>
             )}
           </Field>
         )}
 
         {currentEntry?.versatile2024 === true && !mixed && (
           <Field
-            label={<span>Versatile — an origin feat of your choice<Tip text="This feat is in addition to the one your theme gives you, and must be different from it." /></span>}
+            label={<span>Versatile — an origin feat of your choice<Tip text="A talent beyond the one your theme gives you. The two must be different." /></span>}
           >
             <select
               className="select"
@@ -789,7 +802,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     </select>
                     <div style={{ marginTop: 6 }}>
                       <span style={{ display: 'block', fontFamily: 'var(--serif)', fontSize: 15, margin: '14px 0 6px' }}>Cantrips (choose 2)
-                        <Tip text="These come from the feat and don't count against your class's cantrips. Whenever you gain a level, you can replace one of this feat's spells with another of the same level from the same list." />
+                        <Tip text="These cantrips are the feat’s gift and don’t count against your class’s cantrips. Whenever you gain a level, you may trade one of this feat’s spells for another of the same level from the same list." />
                       </span>
                       {/* creator-round-3 item 9: the shared spell row — checkbox beside the name, description and facts under it. */}
                       {versatileCantripOptions.map(c => {
@@ -892,7 +905,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {variants.length > 0 && (
           <Field
-            label={<span>Variant<Tip text="A branch of your species, with traits of its own." /></span>}
+            label={<span>Variant<Tip text="A branch of your people, with traits all its own." /></span>}
             locked={isHandoff}
             lockTag="From the Prelude"
           >
@@ -902,7 +915,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   key={v.name}
                   type="button"
                   className={`chip ${subrace === v.name ? 'on' : ''}`}
-                  disabled={isHandoff || speciesDeferred}
+                  disabled={speciesSettled || speciesDeferred}
                   onClick={() => set({ ...state, subrace: v.name, ancestry_feat_id: null, ancestry_feat_choices: {} })}
                   title={speciesDeferred || subrace === v.name ? undefined : v.description}
                   aria-label={speciesDeferred ? `${v.name} — ${speciesDeferredNote}` : v.name}
@@ -917,7 +930,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 (eberronMarks.js: "House Medani's mark, …"). */}
             {dragonmarkHouses(sortedVariants).length > 0 && (
               <div className="help" style={{ fontStyle: 'normal' }}>
-                The variants named &ldquo;Mark of …&rdquo; are dragonmarks, from Eberron: a dragonmark is a magical sigil
+                The variants named &ldquo;Mark of …&rdquo; are dragonmarks: a dragonmark is a magical sigil
                 that appears on the skin of certain bloodlines and grants innate magic. Each one ties you to the
                 dragonmarked house that bears it:{' '}
                 {dragonmarkHouses(sortedVariants).map(m => `${m.mark}${m.house ? ` (House ${m.house})` : ''}`).join(', ')}.
@@ -940,7 +953,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         )}
 
         <Field
-          label={<span>Where are you from?<Tip text="The world your character comes from. It stays part of who you are, even in the Forgotten Realms." /></span>}
+          label={<span>Where are you from?<Tip text="The world that shaped you. It remains part of who you are, however far into the Realms you wander." /></span>}
         >
           <select
             className="select"
@@ -977,8 +990,8 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         )}
 
         <Field
-          label={<span>Region<Tip text="Where you grew up or lived." /></span>}
-          help={regionMode === 'dropdown' ? (showRegionCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'Pick a region — or Other to type your own.') : 'Free text. Examples only, not a list to pick from.'}
+          label={<span>Region<Tip text="The land where you grew up or made your home." /></span>}
+          help={regionMode === 'dropdown' ? (showRegionCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'Pick a region — or Other to type your own.') : 'Type your own. The examples are only examples.'}
         >
           {regionMode === 'dropdown' ? (
             <>
@@ -1286,7 +1299,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           return (
             <Field
               key={choice.id}
-              label={<span>{choice.label || choice.id}<Tip text="This choice decides exactly what your ancestry feat gives you." /></span>}
+              label={<span>{choice.label || choice.id}<Tip text="This choice shapes exactly what your ancestry feat grants you." /></span>}
             >
               {count === 1 ? (
                 options === null ? renderText(0) : renderSelect(0)

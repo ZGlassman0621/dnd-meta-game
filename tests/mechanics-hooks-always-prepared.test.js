@@ -133,6 +133,9 @@ async function makeCharacter({ name, cls, level, scores = null, subclass = null,
   const created = await req('POST', '/api/character', { name, class: cls, race: 'human' });
   assert(created.status === 201, `fixture POST creates ${name} (${cls}) — got ${created.status}`);
   const id = created.json.id;
+  // A finished character's class is settled (creation lock), so this
+  // set-up PUT runs while the row is still a draft.
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   const put = await req('PUT', `/api/character/${id}`, {
     level,
     experience: getXPToNextLevel(level - 1) || 0,
@@ -142,6 +145,7 @@ async function makeCharacter({ name, cls, level, scores = null, subclass = null,
     class_levels: J(classLevels || [{ class: cls, level, subclass }]),
   });
   assert(put.status === 200, `fixture PUT sets ${name} to level ${level} — got ${put.status}: ${JSON.stringify(put.json?.error || '')}`);
+  await db.dbRun("UPDATE characters SET creation_phase = 'active' WHERE id = ?", [id]);
   return id;
 }
 

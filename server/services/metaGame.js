@@ -12,11 +12,11 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 
 // Time ratio presets (real hours : in-game hours)
 export const TIME_RATIOS = {
-  realtime: { label: 'Real-Time', ratio: 1, description: '1 real hour = 1 in-game hour' },
-  leisurely: { label: 'Leisurely', ratio: 4, description: '1 real hour = 4 in-game hours' },
-  normal: { label: 'Normal', ratio: 8, description: '1 real hour = 8 in-game hours (default)' },
-  fast: { label: 'Fast', ratio: 12, description: '1 real hour = 12 in-game hours' },
-  montage: { label: 'Montage', ratio: 24, description: '1 real hour = 1 in-game day' }
+  realtime: { label: 'Real-Time', ratio: 1, description: 'For each hour that passes for you, 1 hour passes in the world.' },
+  leisurely: { label: 'Leisurely', ratio: 4, description: 'For each hour that passes for you, 4 hours pass in the world.' },
+  normal: { label: 'Normal', ratio: 8, description: 'For each hour that passes for you, 8 hours pass in the world.' },
+  fast: { label: 'Fast', ratio: 12, description: 'For each hour that passes for you, 12 hours pass in the world.' },
+  montage: { label: 'Montage', ratio: 24, description: 'For each hour that passes for you, a full day passes in the world.' }
 };
 
 // Harptos calendar months (30 days each, plus special days)

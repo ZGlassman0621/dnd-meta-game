@@ -17,32 +17,32 @@ export const ABILITY_SCORES = {
   str: {
     name: 'Strength',
     short: 'Physical power.',
-    description: 'Melee attack and damage rolls, carrying capacity, Athletics (climbing, jumping, swimming), and forcing open doors or breaking objects.'
+    description: 'Raw might: melee attack and damage rolls, how much you can carry, Athletics (climbing, jumping, swimming), and forcing open doors or breaking objects.'
   },
   dex: {
     name: 'Dexterity',
     short: 'Reflexes and agility.',
-    description: 'Ranged attacks, AC in light armor, initiative, Acrobatics, Sleight of Hand, and Stealth.'
+    description: 'Agility and aim: ranged attacks, Armor Class in light armor, initiative, Acrobatics, Sleight of Hand, and Stealth.'
   },
   con: {
     name: 'Constitution',
     short: 'Toughness and stamina.',
-    description: 'Hit points per level, holding concentration on spells under duress, and resisting poison, disease, and exhaustion.'
+    description: 'Endurance: hit points per level, holding concentration on spells under duress, and resisting poison, disease, and exhaustion.'
   },
   int: {
     name: 'Intelligence',
     short: 'Reasoning and memory.',
-    description: 'Wizard and Artificer spellcasting; Arcana, History, Investigation, Nature, and Religion checks.'
+    description: 'Learning and reason: Wizard and Artificer spellcasting; Arcana, History, Investigation, Nature, and Religion checks.'
   },
   wis: {
     name: 'Wisdom',
     short: 'Perception and insight.',
-    description: 'Cleric, Druid, and Ranger spellcasting; Animal Handling, Insight, Medicine, Perception, and Survival.'
+    description: 'Awareness and instinct: Cleric, Druid, and Ranger spellcasting; Animal Handling, Insight, Medicine, Perception, and Survival.'
   },
   cha: {
     name: 'Charisma',
     short: 'Force of personality.',
-    description: 'Bard, Sorcerer, Warlock, and Paladin spellcasting; Deception, Intimidation, Performance, and Persuasion.'
+    description: 'Force of presence: Bard, Sorcerer, Warlock, and Paladin spellcasting; Deception, Intimidation, Performance, and Persuasion.'
   }
 };
 
@@ -209,19 +209,19 @@ export function languageChoiceCount(languages) {
 // SRD 5.2.1 (2024 rules), Damage Types table.
 
 export const DAMAGE_TYPES = {
-  acid: 'Corrosive liquids, digestive enzymes.',
-  bludgeoning: 'Blunt objects, constriction, falling.',
-  cold: 'Freezing water, icy blasts.',
-  fire: 'Flames, unbearable heat.',
-  force: 'Pure magical energy.',
-  lightning: 'Electricity.',
-  necrotic: 'Life-draining energy.',
-  piercing: 'Fangs, puncturing objects.',
-  poison: 'Toxic gas, venom.',
-  psychic: 'Mind-rending energy.',
-  radiant: 'Holy energy, searing radiation.',
-  slashing: 'Claws, cutting objects.',
-  thunder: 'Concussive sound.'
+  acid: 'Searing, corrosive liquids and the juices of a beast’s gut.',
+  bludgeoning: 'Blunt blows, crushing coils, and falls.',
+  cold: 'Freezing water and icy blasts.',
+  fire: 'Flame and unbearable heat.',
+  force: 'Raw magic itself.',
+  lightning: 'The searing crack of lightning.',
+  necrotic: 'Power that drains the life away.',
+  piercing: 'Fangs, points, and anything that punctures.',
+  poison: 'Venom and toxic fumes.',
+  psychic: 'Power that rends the mind.',
+  radiant: 'Holy power and searing light.',
+  slashing: 'Claws, blades, and anything that cuts.',
+  thunder: 'A shattering blast of sound.'
 };
 
 // --- Weapon properties -----------------------------------------------------
@@ -229,16 +229,16 @@ export const DAMAGE_TYPES = {
 // tests/tooltip-rewrite.test.js compares the two.
 
 export const WEAPON_PROPERTIES = {
-  ammunition: 'Ammunition is expended on use. Loading weapons need a free hand to load. A ranged weapon in melee has Disadvantage on attack rolls within 5 ft of a hostile creature that can see you and isn\'t Incapacitated.',
-  finesse: 'Use Strength or Dexterity (your choice) for attack and damage rolls.',
-  heavy: 'You have Disadvantage on attack rolls with a Heavy weapon if it is a Melee weapon and your Strength score isn\'t at least 13 or if it is a Ranged weapon and your Dexterity score isn\'t at least 13.',
-  light: 'Can be used for two-weapon fighting with another Light weapon.',
+  ammunition: 'Each use spends ammunition. Loading weapons need a free hand to load. A ranged weapon in melee has Disadvantage on attack rolls within 5 ft of a hostile creature that can see you and isn’t Incapacitated.',
+  finesse: 'Strike with Strength or Dexterity, as you choose, for attack and damage rolls.',
+  heavy: 'You have Disadvantage on attack rolls with a Heavy weapon if it is a Melee weapon and your Strength score isn’t at least 13, or if it is a Ranged weapon and your Dexterity score isn’t at least 13.',
+  light: 'Can be paired with another Light weapon to fight with two weapons.',
   loading: 'You can make only one attack with it per action, Bonus Action, or Reaction, regardless of Extra Attack.',
-  range: 'Short/long range in feet; attacks beyond short range (up to long) have Disadvantage.',
+  range: 'Short and long range in feet. Attacks beyond short range, up to long, have Disadvantage.',
   reach: 'Adds 5 feet to your reach with this weapon.',
-  thrown: 'Can be thrown as a ranged attack; uses the listed range.',
-  'two-handed': 'Requires two hands to use.',
-  versatile: 'Can be used one- or two-handed; the versatile damage applies when wielded in two hands.'
+  thrown: 'Can be hurled as a ranged attack, using the listed range.',
+  'two-handed': 'Takes both hands to wield.',
+  versatile: 'Wield it in one hand or two. Its Versatile damage applies in two.'
 };
 
 // --- Magic Initiate class options -----------------------------------------

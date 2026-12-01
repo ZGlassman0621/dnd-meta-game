@@ -299,7 +299,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       </label>
       {themeList === null ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          Couldn&apos;t load the theme list — check your connection and refresh.
+          Couldn&apos;t load the theme list — reload the page to try again.
         </div>
       ) : themeList.length === 0 ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -333,7 +333,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <div style={{ marginTop: 18 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Signature skills</strong>
-            <Tip text="You start proficient in both skills. If your class also offers one of them, you choose a different class skill instead." />
+            <Tip text="You begin proficient in both. If your class also offers one of them, you choose a different class skill instead." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {signatureSkillsOf(theme).length ? signatureSkillsOf(theme).join(', ') : 'Not listed for this theme yet.'}
             </div>
@@ -378,7 +378,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           {versatileDup && (
             <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15 }}>
-              Your Versatile feat ({featName || 'see above'}) is already this theme&apos;s origin feat — the Versatile feat must be a different origin feat. Change it at Stage 1 before continuing; this stage cannot be saved with the same feat in both slots.
+              Your Versatile feat ({featName || 'see above'}) is already this theme&apos;s origin feat — the Versatile feat must be a different origin feat. Change it at Stage 1 before continuing; you cannot have the same feat twice.
             </div>
           )}
 
@@ -391,9 +391,9 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Starting gold</strong>
-            <Tip text="This applies if you take gold instead of your class's gear at Stage 5." />
+            <Tip text="This applies if you take coin instead of your class’s gear when you outfit yourself." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-              {goldText || 'No gold modifier recorded for this theme.'}
+              {goldText || 'This theme doesn’t change your starting gold.'}
             </div>
           </div>
 
@@ -438,7 +438,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice">
             {locationLabel}
-            <Tip text="Where you lived this part of your life, or the order you swore to. It shapes your story; it changes none of your theme's skills, feat, or ability increase." />
+            <Tip text="A mark of this chapter of your life, such as your rank, trade, home, or order. It shapes your story but changes none of your theme’s skills, feat, or ability increase." />
           </label>
           <select id="stage3-path-choice" style={selectStyle} value={state.themePathChoice || ''} onChange={e => update({ themePathChoice: e.target.value })}>
             <option value="">Choose…</option>
@@ -459,7 +459,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice-2">
             {creationLabel2 || 'Second choice'}
-            <Tip text="Another detail of your past. It shapes your story; it changes none of your theme's skills, feat, or ability increase." />
+            <Tip text="One more detail of your past. It shapes your story but changes none of your theme’s skills, feat, or ability increase." />
           </label>
           <select id="stage3-path-choice-2" style={selectStyle} value={state.themePathData || ''} onChange={e => update({ themePathData: e.target.value })}>
             <option value="">Choose…</option>
@@ -500,11 +500,11 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
               <div style={{ marginTop: 6 }}>
                 <span style={labelStyle}>Cantrips (choose 2)
-                  <Tip text="These come from the feat and don't count against your class's cantrips." />
+                  <Tip text="These cantrips are the feat’s gift and don’t count against your class’s cantrips." />
                 </span>
                 {cantripOptions.length === 0 ? (
                   <div className="help" style={{ fontStyle: 'normal' }}>
-                    No cantrips found for this spell list in the spell catalog.
+                    No cantrips are listed for this spell list yet.
                   </div>
                 ) : (
                   // creator-round-3 item 9: the shared spell row — checkbox
@@ -527,7 +527,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
               </label>
               {level1Options.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
-                  No level-1 spells found for this spell list in the spell catalog.
+                  No level-1 spells are listed for this spell list yet.
                 </div>
               ) : (
                 <select id="stage3-mi-spell" style={selectStyle} value={choices.spell || ''} onChange={e => setFeatChoice('spell', e.target.value)}>

@@ -285,6 +285,8 @@ group('(c) PUT /api/character/:id — marker-gated validation');
     `refused scholar PUT left the row unchanged (got ${afterOk?.class}/${afterOk?.subclass})`);
 
   // The gate on PUT too: no marker, no validation.
+  // A draft: a finished character's class is settled (creation lock).
+  await db.dbRun("UPDATE characters SET creation_phase = 'creating' WHERE id = ?", [id]);
   const noMarkerPut = await putCharacter(id, { class: 'not-a-class' });
   check(noMarkerPut.status === 200, `PUT no marker + unknown class still accepted with 200 (got ${noMarkerPut.status})`);
   const afterNoMarker = await characterClassByName('W2 Put Row');
@@ -306,7 +308,7 @@ group('(d) client wiring — static guards');
 
   const shell = readRepo('client/src/components/creator-next/CreatorNextShell.jsx');
   check(shell.includes("Couldn't save: {saveError}"), 'shell renders the save refusal ("Couldn\'t save: {saveError}")');
-  check(shell.includes('Your input is preserved'), 'shell tells the player their input is preserved on a refused save');
+  check(shell.includes('Your choices are kept'), 'shell tells the player their input is preserved on a refused save');
 
   const route = readRepo('server/routes/character.js');
   const gates = (route.match(/req\.body\.creator === 'creator-next'/g) || []).length;

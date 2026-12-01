@@ -3976,7 +3976,7 @@
       {
         "name": "Warrior of Waves",
         "pcCreatable": false,
-        "pcCreatableNote": "Coming after the MVP — NPCs can still be this subclass.",
+        "pcCreatableNote": "Not yet open to players",
         "description": "Monks who follow the Warrior of Waves emulate the fluid, ever-changing nature of water, using flowing movements that can crash with devastating force or flow around obstacles",
         "source": "Hoard of Heroes",
         "featuresByLevel": {
@@ -9296,7 +9296,7 @@
     "hitDie": 8,
     "name": "Magus",
     "pcCreatable": false,
-    "pcCreatableNote": "Coming after the MVP — NPCs can still be this class.",
+    "pcCreatableNote": "Not yet open to players",
     "primaryAbility": [
       "str",
       "dex"
@@ -9619,7 +9619,7 @@
     "hitDie": 6,
     "name": "Scholar",
     "pcCreatable": false,
-    "pcCreatableNote": "Coming after the MVP — NPCs can still be this class.",
+    "pcCreatableNote": "Not yet open to players",
     "primaryAbility": [
       "int"
     ],
@@ -10172,7 +10172,7 @@
     "hitDie": 10,
     "name": "Blackguard",
     "pcCreatable": false,
-    "pcCreatableNote": "Coming after the MVP — NPCs can still be this class.",
+    "pcCreatableNote": "Not yet open to players",
     "primaryAbility": [
       "str",
       "cha"

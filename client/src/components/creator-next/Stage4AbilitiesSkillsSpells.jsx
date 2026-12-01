@@ -895,9 +895,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       <h1 className="h-step">Abilities, Skills, &amp; Spells</h1>
       <p className="lede" style={{ marginTop: 12 }}>
         Set your ability scores, then the skills, tools, languages, and
-        spells that follow from them. Scores are set at creation and
-        editable later in edit mode — finals recompute, and a Constitution
-        change re-runs the hit-point rule. Nothing here is pre-picked:
+        spells that follow from them. You can change your scores later; a new Constitution changes your hit points. Nothing here is pre-picked:
         every picker starts empty.
       </p>
 
@@ -912,12 +910,12 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Scores ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Ability scores
-        <Tip text="No score can be higher than 18 at level 1." />
+        <Tip text="At level 1, no score can be higher than 18, or lower than 3." />
       </h2>
 
       <div style={{ marginTop: 6 }}>
         <span style={labelStyle}>Generation method
-          <Tip text="Point Buy: spend 27 points to raise your scores from 8, up to 15. Standard Array: assign 15, 14, 13, 12, 10, and 8. Manual: enter your own scores, from 3 to 18. If you switch, scores the new method doesn't allow are reset." />
+          <Tip text="Point Buy: spend 27 points to raise your scores from 8, to no more than 15. Standard Array: place 15, 14, 13, 12, 10, and 8 as you see fit. Manual: enter your own scores, from 3 to 18. If you switch methods, any score the new one doesn’t allow is reset." />
         </span>
         <div role="group" aria-label="Generation method">
           {[
@@ -1022,23 +1020,16 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       {speciesASI.fellBackToBase && (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          The species list served no per-variant ability increase for this
-          variant, so the species base increase is shown instead — a
-          variant's increase is its final increase, never base-plus-a-repeat,
-          and the registry entry is the authority when it serves one.
+          This variant lists no ability increase of its own, so your species' increase is shown.
         </div>
       )}
       {overCap.length > 0 && (
         <div className="help" style={{ fontStyle: 'normal', color: '#c0392b' }}>
-          Warning: {overCap.map(ab => `${ABILITY_FULL[ab]} ${finals[ab]}`).join(', ')} exceed{' '}
-          {overCap.length === 1 ? 's' : ''} the level-1 cap of 18. The cap clamps at
-          submit and Review names the clamped ability — nothing is changed silently here.
+          Warning: {overCap.map(ab => `${ABILITY_FULL[ab]} ${finals[ab]}`).join(', ')} {overCap.length === 1 ? 'is' : 'are'} over the level-1 limit of 18. A score over 18 is lowered to 18 when your character is created, and Review names it.
         </div>
       )}
       <div className="help" style={{ fontStyle: 'normal' }}>
-        Breakdown per ability: base + species bonus (resolved per species
-        and variant) + choice picks + theme +2/+1 = final. No feat line:
-        no origin feat grants an ability-score increase in 2024.
+        Each score is your base, plus your species, your choices, and your theme's +2/+1.
         {cls ? ` ★ marks ${cls.name}'s primary ${primarySet.size === 1 ? 'ability' : 'abilities'}.` : ''}
         {theme ? ` Theme increase: ${formatAsi(themeASI) || 'not listed yet'}.` : ' No theme picked yet — pick one on Stage 3 and its +2/+1 lands here.'}
       </div>
@@ -1064,7 +1055,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Skills, tools, languages ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Skills, tools &amp; languages
-        <Tip text="If two sources give you the same proficiency, you pick a replacement of the same type, never a free expertise." />
+        <Tip text="Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
       </h2>
 
       <div style={{ marginTop: 14 }}>
@@ -1127,7 +1118,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <span style={labelStyle}>Class skills {cls ? `(choose ${skillChoices})` : ''}
-          <Tip text="A skill you already have does not count against the class total: choose another skill instead." />
+          <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
         </span>
         {!cls ? (
           <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on Stage 2 first; its skill count and options list here.</div>
@@ -1157,7 +1148,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               <div style={{ marginTop: 10 }}>
                 <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>
                   Any skill (replacement picks)
-                  <Tip text="You already have so many of your class's skills that its list can't fill your choices, so you may choose the rest from any skill." />
+                  <Tip text="You already know so many of your class’s skills that its list cannot fill your choices. Take the rest from any skill." />
                 </span>
                 {fullListFallback.map(k => {
                   const checked = classSkillPicks.includes(k)
@@ -1206,8 +1197,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           )}
           {classTools.info.length > 0 && (
             <div style={{ marginTop: 4 }}>
-              Class tool notes (not picks — your class grants a choice the
-              registry does not structure): {classTools.info.join('; ')}
+              Also from your class: {classTools.info.join('; ')}
             </div>
           )}
         </div>
@@ -1215,7 +1205,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Final lists</strong>
-        <Tip text="Every proficiency you have, from every source, each listed once." />
+        <Tip text="Every proficiency you possess, whatever its source, each named once." />
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           <div>Skills: {derived.skills.length ? derived.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ') : '—'}</div>
           <div>Tools: {derived.toolProficiencies.length ? derived.toolProficiencies.join(', ') : '—'}</div>
@@ -1226,7 +1216,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Spells ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Spells
-        <Tip text="You choose cantrips with your class, at Stage 2. Here you choose level-1 spells." />
+        <Tip text="Cantrips are chosen along with your class. Here you choose your Level 1 spells." />
       </h2>
 
       {!classId ? (
@@ -1237,7 +1227,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         <div className="help" style={{ fontStyle: 'normal' }}>Loading level-1 spells…</div>
       ) : spellsFailed || !spellData ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          Couldn&apos;t load the spell list — check your connection and refresh.
+          Couldn&apos;t load the spell list — reload the page to try again.
         </div>
       ) : !hasSpellPicks ? (
         <div className="help" style={{ fontStyle: 'normal' }}>{spellReason}</div>
@@ -1245,18 +1235,18 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         <>
           {spellSource === 'bundled' && (
             <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-              Showing the built-in spell list while the server is unreachable — check your connection and refresh to see the full list. A subclass-granted spell may be missing until the server is back.
+              The full spell list couldn’t be shown, so this one may be short; a spell your subclass grants may be missing. Reload the page to try again.
             </div>
           )}
           {spellSource === 'cached' && (
             <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-              Showing the last spell list this browser fetched — it may be out of date. Check your connection and refresh.
+              This spell list may be out of date. Reload the page to try again.
             </div>
           )}
           {grantedSpells.length > 0 && (
             <div style={{ marginTop: 10 }}>
               <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Granted spells</strong>
-              <Tip text="These never count against the spells you choose below." />
+              <Tip text="These are gifts. They never count against the spells you choose below." />
               <ul style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>
                 {grantedSpells.map(g => (
                   <li key={`${g.source}-${g.name}`}>{g.name} <span style={{ opacity: 0.75 }}>— granted by {g.source}</span></li>
@@ -1273,7 +1263,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               </div>
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
-                  The server served a known-spell count but no spell list, so no spells can be picked here yet.
+                  No spells are listed for this class yet, so none can be chosen here.
                 </div>
               ) : spellOptions.map(s => {
                 const held = isHeldOption(s.name, [...grantedSpellNames])
@@ -1289,14 +1279,14 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {isWizard && bookCount > 0 && (
             <div style={{ marginTop: 6 }}>
               <span style={labelStyle}>Spellbook (choose {bookCount})
-                <Tip text="The spells you own. Your book gains 2 more spells each time you gain a Wizard level. In play you can copy other spells into it for 50 GP and 2 hours per spell level. If you lose the book, you can't change your prepared spells until you recover or replace it." />
+                <Tip text="The spells you own. Your book gains 2 more each time you gain a Wizard level. On your adventures you may copy other spells into it, for 50 gold and 2 hours per spell level. If you lose the book, you cannot change your prepared spells until you recover or replace it." />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {knownSpells.length} of {bookCount} spells in the book — {Math.max(0, bookCount - knownSpells.length)} left.
               </div>
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
-                  The server served a spellbook count but no spell list, so no spells can be picked here yet.
+                  No spells are listed for this class yet, so none can be chosen here.
                 </div>
               ) : (
                 // creator-round-3 item 4: the first-level list grouped by
@@ -1343,7 +1333,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           {preparedCount > 0 && (
             <div style={{ marginTop: 6 }}>
               <span style={labelStyle}>Spells prepared (choose {preparedCount})
-                <Tip text={`The spells you have ready to cast. You can change them as you play. How many: ${preparedCountRuleText(classId) || 'your spellcasting ability modifier + your character level (minimum 1)'}.${isWizard && knownSpells.length > 0 ? ' A wizard prepares FROM the spellbook above.' : ''}`} />
+                <Tip text={`The spells you hold ready to cast. You may change them as you adventure. How many: ${preparedCountRuleText(classId) || 'your spellcasting ability modifier + your character level (minimum 1)'}.${isWizard && knownSpells.length > 0 ? ' A wizard prepares them from the spellbook above.' : ''}`} />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {preparedFromScores != null && spellcastingAbility
@@ -1358,7 +1348,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               )}
               {stalePreparedSpells.length > 0 && (
                 <div className="help" style={{ fontStyle: 'normal', color: '#c0392b' }}>
-                  Prepared but not in the spellbook — the server refuses these at save. Unprepare them, or add them to the book above:
+                  Prepared but not in your spellbook, so they cannot stay prepared. Unprepare them, or add them to the book above:
                   {stalePreparedSpells.map(k => (
                     <span key={k} style={{ display: 'block' }}>
                       {prettify(k)}{' '}
@@ -1369,7 +1359,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               )}
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
-                  The server served a prepared-spell count but no spell list, so no spells can be picked here yet.
+                  No spells are listed for this class yet, so none can be chosen here.
                 </div>
               ) : (isWizard ? spellOptions.filter(s => knownSpells.includes(s.key)) : spellOptions).map(s => {
                 const held = isHeldOption(s.name, [...grantedSpellNames])

@@ -841,14 +841,14 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                 color: '#e67e22'
               }}>
                 Recruiting <strong>{prefillFromNpc.name}</strong> from your NPC contacts.
-                Fields with a lock icon are from their NPC profile and cannot be changed.
+                Fields with a lock are already part of who they are and cannot be changed.
               </div>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
               <div>
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                  Name * {isNpcRecruitment && <span title="Locked from NPC profile">🔒</span>}
+                  Name * {isNpcRecruitment && <span title="Already part of who they are">🔒</span>}
                 </label>
                 <input
                   type="text"
@@ -869,7 +869,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
               </div>
               <div>
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                  Nickname {isNpcRecruitment && prefillFromNpc.nickname && <span title="Locked from NPC profile">🔒</span>}
+                  Nickname {isNpcRecruitment && prefillFromNpc.nickname && <span title="Already part of who they are">🔒</span>}
                 </label>
                 <input
                   type="text"
@@ -893,7 +893,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
               <div>
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                  Race * {isNpcRecruitment && <span title="Locked from NPC profile">🔒</span>}
+                  Species * {isNpcRecruitment && <span title="Already part of who they are">🔒</span>}
                 </label>
                 <select
                   value={companionData.race}
@@ -953,7 +953,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
               <div>
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                  Gender {isNpcRecruitment && prefillFromNpc.gender && <span title="Locked from NPC profile">🔒</span>}
+                  Gender {isNpcRecruitment && prefillFromNpc.gender && <span title="Already part of who they are">🔒</span>}
                 </label>
                 <select
                   value={companionData.gender}
@@ -978,7 +978,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
               </div>
               <div>
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                  Age {isNpcRecruitment && prefillFromNpc.age && <span title="Locked from NPC profile">🔒</span>}
+                  Age {isNpcRecruitment && prefillFromNpc.age && <span title="Already part of who they are">🔒</span>}
                 </label>
                 <input
                   type="text"
@@ -1159,7 +1159,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                             key={key}
                             onClick={() => toggleRacialAbilityChoice(key)}
                             disabled={hasFixedBonus}
-                            title={hasFixedBonus ? 'Already has a racial bonus' : ''}
+                            title={hasFixedBonus ? 'Their species already raises this' : ''}
                             style={{
                               padding: '0.4rem 0.75rem',
                               borderRadius: '20px',

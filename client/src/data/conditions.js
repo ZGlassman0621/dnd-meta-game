@@ -6,133 +6,133 @@
 export const CONDITIONS = {
   blinded: {
     name: 'Blinded',
-    description: 'Cannot see. Auto-fail checks requiring sight. Attack rolls against have advantage, attacks made have disadvantage.',
+    description: 'The world has gone dark. Cannot see, and fails any check that needs sight. Attacks against have Advantage; attacks made have Disadvantage.',
     color: '#6b7280',
     autoClear: ['long_rest'],
     category: 'sensory'
   },
   charmed: {
     name: 'Charmed',
-    description: 'Cannot attack the charmer. Charmer has advantage on social checks against you.',
+    description: 'Under another’s sway. Cannot attack the charmer, who has Advantage on social checks against the charmed.',
     color: '#ec4899',
     autoClear: ['long_rest', 'combat_end'],
     category: 'mental'
   },
   deafened: {
     name: 'Deafened',
-    description: 'Cannot hear. Auto-fail checks requiring hearing.',
+    description: 'The world has gone silent. Cannot hear, and fails any check that needs hearing.',
     color: '#6b7280',
     autoClear: ['long_rest'],
     category: 'sensory'
   },
   frightened: {
     name: 'Frightened',
-    description: 'Disadvantage on ability checks and attacks while source of fear is in line of sight. Cannot willingly move closer to fear source.',
+    description: 'Gripped by fear. Disadvantage on ability checks and attacks while the source of fear is in line of sight. Cannot willingly move closer to it.',
     color: '#a855f7',
     autoClear: ['long_rest', 'combat_end'],
     category: 'mental'
   },
   grappled: {
     name: 'Grappled',
-    description: 'Speed becomes 0. Ends if grappler is incapacitated or forced apart.',
+    description: 'Held fast. Speed becomes 0. Ends if the grappler is Incapacitated or the two are forced apart.',
     color: '#ef4444',
     autoClear: ['combat_end'],
     category: 'movement'
   },
   incapacitated: {
     name: 'Incapacitated',
-    description: 'Cannot take actions or reactions.',
+    description: 'Unable to act. Cannot take actions or reactions.',
     color: '#1f2937',
     autoClear: ['long_rest'],
     category: 'incapacitation'
   },
   invisible: {
     name: 'Invisible',
-    description: 'Cannot be seen without magic or special sense. Advantage on attack rolls, attacks against have disadvantage.',
+    description: 'Hidden from every eye. Cannot be seen without magic or a special sense. Attacks made have Advantage; attacks against have Disadvantage.',
     color: '#06b6d4',
     autoClear: ['long_rest'],
     category: 'sensory'
   },
   paralyzed: {
     name: 'Paralyzed',
-    description: 'Incapacitated, cannot move or speak. Auto-fail STR and DEX saves. Attacks have advantage, melee hits are auto-crits.',
+    description: 'Locked rigid. Incapacitated, unable to move or speak. Strength and Dexterity saves automatically fail. Attacks against have Advantage, and melee hits are automatically critical.',
     color: '#dc2626',
     autoClear: ['long_rest'],
     category: 'incapacitation'
   },
   petrified: {
     name: 'Petrified',
-    description: 'Transformed to stone. Weight x10, no aging. Incapacitated, unaware. Resistance to all damage. Immune to poison and disease.',
+    description: 'Turned to stone. Weighs ten times as much and does not age. Incapacitated and unaware. Resistance to all damage; immune to poison and disease.',
     color: '#78716c',
     autoClear: [],
     category: 'incapacitation'
   },
   poisoned: {
     name: 'Poisoned',
-    description: 'Disadvantage on attack rolls and ability checks.',
+    description: 'Sick with venom. Disadvantage on attack rolls and ability checks.',
     color: '#22c55e',
     autoClear: ['long_rest'],
     category: 'other'
   },
   prone: {
     name: 'Prone',
-    description: 'Disadvantage on attack rolls. Melee attacks against have advantage, ranged attacks have disadvantage. Must use half movement to stand.',
+    description: 'Down on the ground. Disadvantage on attack rolls. Melee attacks against have Advantage; ranged attacks against have Disadvantage. Rising takes half of movement.',
     color: '#f59e0b',
     autoClear: ['combat_end'],
     category: 'movement'
   },
   restrained: {
     name: 'Restrained',
-    description: 'Speed becomes 0. Attacks have disadvantage, attacks against have advantage. Disadvantage on DEX saves.',
+    description: 'Bound or entangled. Speed becomes 0. Attacks made have Disadvantage; attacks against have Advantage. Disadvantage on Dexterity saves.',
     color: '#ef4444',
     autoClear: ['combat_end'],
     category: 'movement'
   },
   stunned: {
     name: 'Stunned',
-    description: 'Incapacitated, cannot move, can only speak falteringly. Auto-fail STR and DEX saves. Attacks against have advantage.',
+    description: 'Reeling. Incapacitated, unable to move, and able to speak only falteringly. Strength and Dexterity saves automatically fail. Attacks against have Advantage.',
     color: '#eab308',
     autoClear: ['combat_end'],
     category: 'incapacitation'
   },
   unconscious: {
     name: 'Unconscious',
-    description: 'Incapacitated, cannot move or speak, unaware. Drop what held, fall prone. Auto-fail STR/DEX saves. Attacks have advantage, melee auto-crit.',
+    description: 'Lost to the world. Incapacitated and unaware, unable to move or speak. Drops whatever is held and falls Prone. Strength and Dexterity saves automatically fail. Attacks against have Advantage, and melee hits are automatically critical.',
     color: '#1f2937',
     autoClear: ['healing'],
     category: 'incapacitation'
   },
   exhaustion_1: {
     name: 'Exhaustion 1',
-    description: 'Disadvantage on ability checks.',
+    description: 'Weary. −2 to every d20 test. Speed reduced by 5 feet.',
     color: '#f59e0b',
     autoClear: ['long_rest_reduce'],
     category: 'exhaustion'
   },
   exhaustion_2: {
     name: 'Exhaustion 2',
-    description: 'Speed halved.',
+    description: 'Flagging. −4 to every d20 test. Speed reduced by 10 feet.',
     color: '#f59e0b',
     autoClear: ['long_rest_reduce'],
     category: 'exhaustion'
   },
   exhaustion_3: {
     name: 'Exhaustion 3',
-    description: 'Disadvantage on attack rolls and saving throws.',
+    description: 'Spent. −6 to every d20 test. Speed reduced by 15 feet.',
     color: '#f59e0b',
     autoClear: ['long_rest_reduce'],
     category: 'exhaustion'
   },
   exhaustion_4: {
     name: 'Exhaustion 4',
-    description: 'Hit point maximum halved.',
+    description: 'Failing. −8 to every d20 test. Speed reduced by 20 feet.',
     color: '#f59e0b',
     autoClear: ['long_rest_reduce'],
     category: 'exhaustion'
   },
   exhaustion_5: {
     name: 'Exhaustion 5',
-    description: 'Speed reduced to 0.',
+    description: 'Unable to go on. −10 to every d20 test. Speed reduced by 25 feet.',
     color: '#f59e0b',
     autoClear: ['long_rest_reduce'],
     category: 'exhaustion'
