@@ -11,6 +11,7 @@ import CompanionsPage from './components/CompanionsPage'
 import CampaignsPage from './components/CampaignsPage'
 import BackstoryParserPage from './components/BackstoryParserPage'
 import NavigationMenu, { PLAY_LOCKED_REASON } from './components/NavigationMenu'
+import { AI_BEHAVIOR_ENABLED } from './config/mvpFeatures.js'
 
 // Lazy-loaded pages (loaded on demand to reduce initial bundle)
 const DMSession = lazy(() => import('./components/DMSession'))

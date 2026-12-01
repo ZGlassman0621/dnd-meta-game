@@ -4,6 +4,7 @@ import CreatorNextShell from '../creator-next/CreatorNextShell.jsx'
 import PreludeArcPreview from '../PreludeArcPreview.jsx'
 import PreludeSession from '../PreludeSession.jsx'
 import SettingsOverlay from '../settings/SettingsOverlay.jsx'
+import { AI_BEHAVIOR_ENABLED } from '../../config/mvpFeatures.js'
 
 // Phase 4a SC-4a.4 — lazy-load the diagnostic page; only fetched when
 // the user clicks the AI Behavior appbar link.
