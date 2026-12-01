@@ -913,7 +913,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                     cursor: isNpcRecruitment ? 'not-allowed' : 'pointer'
                   }}
                 >
-                  <option value="">Select race...</option>
+                  <option value="">Select species...</option>
                   {races.map(race => (
                     <option key={race} value={race}>
                       {race.charAt(0).toUpperCase() + race.slice(1)}
@@ -924,7 +924,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
               {subraces.length > 0 && (
                 <div>
                   <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
-                    Subrace
+                    Variant
                   </label>
                   <select
                     value={companionData.subrace}
@@ -941,7 +941,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                       color: '#fff'
                     }}
                   >
-                    <option value="">Select subrace...</option>
+                    <option value="">Select a variant...</option>
                     {subraces.map(sub => (
                       <option key={sub} value={sub}>{sub}</option>
                     ))}
@@ -1109,7 +1109,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                 borderRadius: '8px'
               }}>
                 <h4 style={{ color: '#2ecc71', marginBottom: '0.75rem' }}>
-                  Racial Ability Bonuses
+                  Species Ability Bonuses
                   <span style={{ color: '#888', fontWeight: 'normal', fontSize: '0.85rem', marginLeft: '0.5rem' }}>
                     ({companionData.subrace || companionData.race})
                   </span>
@@ -1463,7 +1463,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
               {abilityMethod === 'manual' && (
                 <div>
                   <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
-                    Enter ability scores manually (1-20). Racial bonuses will be added automatically.
+                    Enter ability scores manually (1-20). Species bonuses are added for you.
                   </p>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem' }}>
                     {Object.entries(ABILITY_NAMES).map(([key, name]) => {
