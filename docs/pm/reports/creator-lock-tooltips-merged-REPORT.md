@@ -17,7 +17,31 @@ Where the brief and the live build or my instructions differed (read these first
 
 ## Verdict
 
-**BUILT + GREEN on the 104 test files that cover the changed code. The full suite is not run; Zach's run is the gate.**
+**BUILT + RED on Zach's full run: 283 of 285 files green. Both red files trace to leftover rows from a crashed test in another suite (see "Zach's gate run" below). The gate is not passed.**
+
+## Zach's gate run (added after the first version of this report)
+
+**Result:** 283/285 files green; 23,245 assertions passed, 0 failed. Red: `companion-activities.test.js` and `session-end.test.js`. Both stopped on `FOREIGN KEY constraint failed` inside their own cleanup, on the line that deletes every character named `TEST_%`. Where this report says below that the full suite was not run, that describes my own testing.
+
+**Cause, checked against the database that run left behind** (`.test-tmp/test.db`, copied before anything else ran):
+
+1. In a full run, all these files share one database.
+2. `campaign-rolling.test.js` hit the known Windows native crash partway through. Its log stops in section 11, so its clean-up never ran. The runner retried it and the retry passed, but the first attempt's data stayed in the shared database.
+3. **19 `TEST_CR…` heroes were left**, with 68 quests, 19 play sessions, 3 canon facts, 1 chronicle and 1 chronicle summary still linked to them. The database does not remove those links automatically. (23 `TEST_` characters were left in all; the other 4 belong to other suites.)
+4. The two red files each delete every `TEST_%` character, so they hit those linked rows. `session-end` failed on its first clean-up, before creating anything of its own.
+
+**Proof:** on a copy of that database, the same delete fails with the same error. With only the `TEST_CR` heroes' linked rows removed first, it succeeds (23 rows).
+
+**Run alone afterwards, each on a clean database:** `companion-activities` green, `session-end` green, `campaign-rolling` green (163/0).
+
+**This job did not change** either red file, `campaign-rolling.test.js`, the test helpers, the test runner or the database module. I found nothing that ties the crash to this job; it is the intermittent Windows crash the runner already retries.
+
+**Also in that run:** `creation-lock` (new in this job), `mixed-ancestry` and `wizard-validator-wiring` hit the same native crash once and passed on retry. `creation-lock` uses its own temporary database, so it cannot leave rows in the shared one. I confirmed that the live `local.db` was not touched: it was last changed on 2026-11-27 and holds only the one earlier test character.
+
+**No code was changed in response.** Under the handoff, a red gate goes back for a fix brief.
+
+- **Running the gate again may well come out green**, because the failure needs that crash to happen partway through `campaign-rolling`. A green rerun would not remove the weakness.
+- **Proposed fix (tests only):** have `campaign-rolling` clear any leftover `TEST_CR` data when it starts, using the existing `purgeFixtures` helper, so a retry cleans up after the crashed attempt. The other suites that rely on end-of-run clean-up in the shared database should be checked for the same gap.
 
 ## What was built (in play)
 
