@@ -1,6 +1,6 @@
 import { isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
-import { languageChoiceCount } from '../../data/references.js'
-import { isMixedAncestry, validateMixedAncestryClient, versatileThemeConflict } from './mixedAncestry.js'
+import { choiceSlotsFor, missingChoices, speciesLanguageSlotCount } from '../../data/speciesChoices.js'
+import { hasMixedVersatileTrait, isMixedAncestry, validateMixedAncestryClient, versatileThemeConflict } from './mixedAncestry.js'
 
 /**
  * Stage 1 validation — creator-next.
@@ -72,7 +72,19 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
   if (!state.origin_region?.trim()) needed.push('Origin region')
   if (!state.first_name?.trim()) needed.push('First name')
   if (!state.gender) needed.push('Gender')
+  if (speciesEntry?.id === 'aasimar' && !state.subrace && !state.ancestry_feat_id) needed.push('Variant')
   if (featListAvailable && !state.ancestry_feat_id) needed.push('Ancestry feat')
+  // A granted feat is not left unpicked (creator-polish-round-2).
+  if (mixed) {
+    if (hasMixedVersatileTrait(state.mixedAncestry) && !state.mixedAncestry.versatileFeat) needed.push('Versatile origin feat')
+  } else if (speciesEntry?.versatile2024 === true && !state.versatileFeat) {
+    needed.push('Human origin feat')
+  }
+  // Choices a species trait promises (creator-polish-round-2). Needed, not
+  // blocking, like the extra language.
+  needed.push(...missingChoices(state.speciesChoices, choiceSlotsFor({
+    entry: speciesEntry, subrace: state.subrace, mixed: mixed ? state.mixedAncestry : null
+  })))
 
   // R2-15 count rule (creation-solidification item 3, Zach 2026-11-10):
   // a species promising "one extra language of your choice" (Human,
@@ -81,7 +93,7 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
   // the pick is made (validateReview reuses this list). Mixed ancestry
   // offers no species language slots, so it is never counted here.
   if (!mixed && speciesEntry) {
-    const slots = languageChoiceCount(speciesEntry.languages || [])
+    const slots = speciesLanguageSlotCount(speciesEntry, state.subrace)
     const picked = (Array.isArray(state.languageChoices) ? state.languageChoices : [])
       .filter(v => v != null && String(v).trim() !== '').length
     if (slots > picked) needed.push(slots - picked === 1 ? 'Extra language' : `Extra languages (${slots - picked} more)`)

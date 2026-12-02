@@ -47,7 +47,7 @@ export const PHBSPECIES2 = [
         speeds: null,
         resolvedASI: {"cha": 2, "int": 1},
         replaces: ["Skill Versatility - Proficiency in two skills of your choice"],
-        innateSpells: [],
+        innateSpells: [{"choose": 1, "class": "wizard", "level": 0}],
       },
       {
         name: "Wood Elf Descent",
@@ -95,7 +95,7 @@ export const PHBSPECIES2 = [
     size: "Small",
     speeds: { walk: 25 },
     languages: ["Common", "Halfling"],
-    traits: ["Lucky - Reroll 1s on attack rolls, ability checks, and saving throws", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours"],
+    traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours"],
     abilityScoreIncrease: {"dex": 2},
     asiLegacy: true,
     source: "Player's Handbook (2014)",
@@ -105,7 +105,7 @@ export const PHBSPECIES2 = [
       {
         name: "Lightfoot Halfling",
         description: "Social and stealthy, blending into crowds with ease. Natural rogues and diplomats who slip through unnoticed.",
-        traits: ["Lucky - Reroll 1s on attack rolls, ability checks, and saving throws", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Naturally Stealthy - Can hide when obscured by a creature one size larger"],
+        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Naturally Stealthy - Can hide when obscured by a creature one size larger"],
         speeds: null,
         resolvedASI: {"dex": 2, "cha": 1},
         replaces: [],
@@ -114,7 +114,7 @@ export const PHBSPECIES2 = [
       {
         name: "Stout Halfling",
         description: "Hardy and resilient, rumored to have dwarven blood. Tough and dependable companions who endure hardship.",
-        traits: ["Lucky - Reroll 1s on attack rolls, ability checks, and saving throws", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Stout Resilience - Advantage on saving throws against poison, resistance to poison damage"],
+        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Stout Resilience - Advantage on saving throws against poison, resistance to poison damage"],
         grants: { resistances: ["poison"] },
         speeds: null,
         resolvedASI: {"dex": 2, "con": 1},
@@ -147,7 +147,7 @@ export const PHBSPECIES2 = [
     traits: [
       "Resourceful - You gain Heroic Inspiration whenever you finish a Long Rest",
       "Skillful - You gain proficiency in one skill of your choice",
-      "Versatile - You gain an Origin feat of your choice (Skilled is recommended)",
+      "Versatile - You gain an Origin feat of your choice",
     ],
     // Skillful, structured (items 1+20 grants shape): one skill
     // proficiency of the player's choice — the Stage 4

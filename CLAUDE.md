@@ -260,7 +260,7 @@ There is no sign-in. The account system (register, bcrypt, JWT, per-request Bear
 
 **Gameplay** — `weatherService.js`, `survivalService.js`, `craftingService.js`, `merchant*Service.js`, `mythicService.js`, `pietyService.js`, `notorietyService.js`, `baseThreatService.js`, `partyBaseService.js`
 
-**Character creator (MVP)**: `client/src/components/creator-next/` (six stages), committed through `POST /api/character/:id/commit` in `server/routes/character.js`. A finished character's species, class and subclass are locked on both save paths (`server/services/creationLockService.js`); level-up is its own route and is not covered
+**Character creator (MVP)**: `client/src/components/creator-next/` (six stages), committed through `POST /api/character/:id/commit` in `server/routes/character.js`. A species trait that says "choose" gets its picker from `client/src/data/speciesChoices.js`, which the server imports too (`speciesChoicesService.js`; picks in `characters.species_choices_json`, migration 126). Player-facing trait text lives in `client/src/data/traitDetails.js`; the data tables are not rewritten for it. A finished character's species, class and subclass are locked on both save paths (`server/services/creationLockService.js`); level-up is its own route and is not covered
 
 **Prelude (post-MVP; the code exists but is out of MVP scope)**: `server/routes/prelude.js`, `preludeSessionService.js`, `preludeMarkerDetection.js`, `preludeArcService.js`, `preludeCanonService.js`
 

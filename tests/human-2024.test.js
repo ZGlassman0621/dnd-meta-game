@@ -8,6 +8,7 @@
 // whenever you finish a Long Rest"; Skillful — "You gain proficiency
 // in one skill of your choice"; Versatile — "You gain an Origin feat
 // of your choice (see chapter 5). Skilled is recommended."
+// The recommendation is not shown to the player (creator-polish-round-2).
 //
 // What this rebuilds, against the real code on a real throwaway DB:
 //   (a) registry: the human entry is the 2024 entry (traits verbatim,
@@ -122,7 +123,7 @@ group('(a) registry — human is the 2024 entry (PHB p. 194)');
   check(human?.speeds?.walk === 30, 'speed is 30');
   check(human?.traits?.includes('Resourceful - You gain Heroic Inspiration whenever you finish a Long Rest'), 'Resourceful wording is verbatim (Heroic Inspiration on Long Rest finish)');
   check(human?.traits?.includes('Skillful - You gain proficiency in one skill of your choice'), 'Skillful wording is verbatim (one skill of your choice)');
-  check(human?.traits?.includes('Versatile - You gain an Origin feat of your choice (Skilled is recommended)'), 'Versatile wording is verbatim (any Origin feat; Skilled recommended)');
+  check(human?.traits?.includes('Versatile - You gain an Origin feat of your choice'), 'Versatile: any Origin feat, with no recommendation (creator-polish-round-2)');
   check(human?.traits?.length === 3, `exactly 3 traits (got ${human?.traits?.length})`);
   try {
     assert.deepStrictEqual(human?.grants, { skills: [{ choose: 1, from: 'any_skill' }] });

@@ -1,5 +1,6 @@
 import { findSpeciesEntry, resolveOriginSetting } from './speciesAdapter.js'
-import { concreteLanguages, languageChoiceCount } from '../../data/references.js'
+import { concreteLanguages } from '../../data/references.js'
+import { speciesLanguageSlotCount } from '../../data/speciesChoices.js'
 import { mixedAncestrySaveRecord } from './mixedAncestry.js'
 import { WARLOCK_INVOCATIONS } from '../../data/warlockInvocations.js'
 
@@ -112,6 +113,11 @@ export function buildStage1ProgressBody(state, themes = null) {
   if (state.ancestry_feat_id) body.ancestry_feat_id = state.ancestry_feat_id
   if (state.ancestry_feat_choices && Object.keys(state.ancestry_feat_choices).length) {
     body.ancestry_feat_choices = state.ancestry_feat_choices
+  }
+  // Species trait choices (creator-polish-round-2, migration 126): dragon
+  // type, species skills and tools. Rides raw; the server stringifies it.
+  if (state.speciesChoices && Object.keys(state.speciesChoices).length) {
+    body.species_choices = state.speciesChoices
   }
   // Stage 2 (Class & Calling) — fighting style, subclass choices,
   // cantrips. All three ride the save body now (2026-11-07 follow-up;
@@ -327,6 +333,8 @@ export function blankStage1State() {
     // subchoices ride versatileFeatChoices (same shape as
     // originFeatChoices). Never set for a mixed character.
     versatileFeat: '', versatileFeatChoices: {},
+    // Picks a species trait asks for (data/speciesChoices.js).
+    speciesChoices: {},
     origin_setting: '', origin_setting_custom: '', origin_region: '', origin_explanation: '',
     // Stage 2 (Class & Calling) — starts empty, never silently defaulted.
     // knownCantrips is the FINAL cantrip list (class picks + granted +
@@ -673,6 +681,8 @@ export function rehydrateStateFromServerRow(row, progression, speciesEntries = n
       patch.ancestry_feat_choices = tier1.choices_data
     }
   }
+  const storedChoices = parseStoredJson(row?.species_choices_json)
+  if (storedChoices && typeof storedChoices === 'object') patch.speciesChoices = storedChoices
   // Extra-language picks (R2-15): the row's languages column holds
   // the FINAL list, not the source pick — the pick is recovered as
   // the stored languages that are neither the species' concrete
@@ -685,7 +695,7 @@ export function rehydrateStateFromServerRow(row, progression, speciesEntries = n
   // shows the picker unpicked rather than a wrong language.
   if (row && typeof row === 'object' && Array.isArray(speciesEntries)) {
     const entry = findSpeciesEntry(speciesEntries, patch.race || row.race)
-    const slots = entry ? languageChoiceCount(entry.languages || []) : 0
+    const slots = entry ? speciesLanguageSlotCount(entry, patch.subrace || row.subrace) : 0
     if (slots > 0) {
       const stored = parseStoredJson(row.languages)
       if (Array.isArray(stored) && stored.length) {

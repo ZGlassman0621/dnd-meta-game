@@ -49,7 +49,9 @@ const BANNED = /\b(server|computer|computing|client|AI|submit(?:ted|s)?|submissi
 group('Inventory — every tooltip is accounted for');
 {
   const expected = {
-    'Stage1OriginIdentity.jsx': { tip: 3, glossary: 6, section: 0, title: 3 },
+    // creator-polish-round-2: the species and variant trait lists share one
+    // line renderer, so their two glossary tips are now one.
+    'Stage1OriginIdentity.jsx': { tip: 3, glossary: 5, section: 0, title: 3 },
     'Stage2ClassCalling.jsx': { tip: 2, glossary: 3, section: 0, title: 0 },
     'Stage3PastPath.jsx': { tip: 4, glossary: 3, section: 0, title: 0 },
     'Stage4AbilitiesSkillsSpells.jsx': { tip: 10, glossary: 2, section: 0, title: 0 },
@@ -57,6 +59,8 @@ group('Inventory — every tooltip is accounted for');
     'Stage6ReviewCommit.jsx': { tip: 1, glossary: 2, section: 2, title: 0 }, // tip: the Section component itself
     'SpellPickRow.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'OptionCardList.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
+    'SpeciesChoicePickers.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
+    'TraitNotes.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'CreatorNextShell.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
   };
   ok(files.slice().sort().join() === Object.keys(expected).sort().join(), 'the sweep covers every creator component');

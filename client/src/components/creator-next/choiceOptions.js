@@ -57,6 +57,7 @@
 import { SKILLS, LANGUAGES, toolDescription } from '../../data/references.js'
 import equipmentData from '../../data/equipment.json' with { type: 'json' }
 import { resolveSpeciesGrants } from './speciesAdapter.js'
+import { chosenGrants, speciesChoiceSlots } from '../../data/speciesChoices.js'
 
 const ALL_SKILLS = Object.values(SKILLS).map(s => s.name)
 const SKILL_DESCRIPTION_BY_NAME = Object.fromEntries(Object.values(SKILLS).map(s => [s.name, s.description]))
@@ -237,11 +238,12 @@ export function normalizeChoiceValues(raw, count) {
  * values (skill names, tool names) so isHeldOption matches the
  * option lists case-insensitively.
  */
-export function heldValuesForChoice(choice, speciesEntry, subrace) {
+export function heldValuesForChoice(choice, speciesEntry, subrace, speciesChoices = null) {
   if (!choice) return []
   if (choice.type === 'language') return [...(speciesEntry?.languages || [])]
   const grants = resolveSpeciesGrants(speciesEntry, subrace)
-  if (choice.type === 'skill') return grants.skills.map(k => SKILLS[k]?.name || k)
-  if (choice.type === 'tool') return [...grants.tools]
+  const chosen = chosenGrants(speciesChoices, speciesChoiceSlots(speciesEntry, subrace))
+  if (choice.type === 'skill') return [...grants.skills, ...chosen.skills].map(k => SKILLS[k]?.name || k)
+  if (choice.type === 'tool') return [...grants.tools, ...chosen.tools]
   return []
 }

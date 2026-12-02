@@ -5,7 +5,11 @@ import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { deferredNoteFor, dragonmarkHouses, findSpeciesEntry, isDeferredSpecies, isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
-import { LANGUAGES, concreteLanguages, languageChoiceCount } from '../../data/references.js'
+import { LANGUAGES, concreteLanguages } from '../../data/references.js'
+import { choiceSlotsFor, speciesLanguageSlotCount } from '../../data/speciesChoices.js'
+import { innateFor, mixedTraitSpells, mixedTraitText, sizeText, splitVariantTraits, traitName, traitNote, traitSpells } from '../../data/traitDetails.js'
+import TraitNotes from './TraitNotes.jsx'
+import SpeciesChoicePickers from './SpeciesChoicePickers.jsx'
 import { ARRIVAL_OPTIONS, ORIGIN_SETTINGS, OTHER_ARRIVAL_VALUE, OTHER_REGION_VALUE, OTHER_SETTING_VALUE, isListedArrival, isListedRegion, regionDescription, regionFieldMode, regionsForSetting, settingDescription } from '../../data/originSettings.js'
 import { validateStage1 } from './stage1Validation.js'
 import { choiceCountOf, heldValuesForChoice, isHeldOption, normalizeChoiceValues, resolveChoiceOptions } from './choiceOptions.js'
@@ -17,7 +21,7 @@ import {
   ORIGIN_FEATS, blankMixedAncestry, effectiveTraitCost, fetchMixedAncestryFeatUnion,
   fetchMixedAncestryTables, hasMixedVersatileTrait, isDowngradableDarkvision,
   isMixedAncestry, mixedBudget, mixedSpeed, normalizeMixedSpeciesId, normalizeOriginFeatKey,
-  originFeatByKey, traitTableFor, validateMixedAncestryClient, allowedSizesForParents,
+  originFeatByKey, traitTableFor, validateMixedAncestryClient, allowedSizesForParents, sizeSourcesForParents,
   versatileThemeConflict
 } from './mixedAncestry.js'
 
@@ -141,12 +145,32 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // state.languageChoices; Stage 4 merges the picks into the derived
   // languages list. Held set: the species' concrete languages, plus
   // picks already made in sibling slots.
-  const speciesLanguageSlots = !mixed && currentEntry ? languageChoiceCount(currentEntry.languages || []) : 0
+  const speciesLanguageSlots = !mixed && currentEntry ? speciesLanguageSlotCount(currentEntry, subrace) : 0
   const languageChoices = Array.isArray(state.languageChoices) ? state.languageChoices : []
   const speciesLanguageDisplay = currentEntry
     ? [...concreteLanguages(currentEntry.languages || []), ...languageChoices.filter(Boolean),
       ...Array(Math.max(0, speciesLanguageSlots - languageChoices.filter(Boolean).length)).fill('One extra language of your choice')]
     : []
+
+  // creator-polish-round-2: the choices this species' traits promise, the
+  // picks a finished character already had settled, and the traits as shown
+  // (a variant lists only what it adds).
+  const choiceSlots = choiceSlotsFor({ entry: currentEntry, subrace, mixed: mixed ? mixedRecord : null })
+  const [storedChoices] = useState(() => state.speciesChoices || {})
+  const setSpeciesChoice = (key, value) => set({ ...state, speciesChoices: { ...(state.speciesChoices || {}), [key]: value } })
+  const shownTraits = splitVariantTraits(currentEntry, selectedVariant)
+  const shownInnate = innateFor(currentEntry, selectedVariant)
+  const [hoveredVariant, setHoveredVariant] = useState('')
+  const markPanel = dragonmarkHouses(variants).find(m => m.mark === hoveredVariant)
+    || dragonmarkHouses(variants).find(m => m.mark === subrace) || null
+  // Only Aasimar cannot be finished without a variant: its ancestry feats
+  // hang off it.
+  const variantRequired = currentEntry?.id === 'aasimar'
+  const traitLine = (t) => (
+    <li key={t}>{spellOut(t)}<Tip text={glossaryFor(t)} label="What these terms mean" />
+      <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
+    </li>
+  )
 
   // Mixed Ancestry trait tables (GET /api/mixed-ancestry): the shell
   // fetches them on mount and passes them in; when it could not (the
@@ -295,7 +319,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     // sections held: a mixed record, a size choice, and a Versatile
     // pick all belong to the previous species, never the new one.
     // The extra-language pick belongs to the old species' grant too.
-    set({ ...state, race: id, subrace: '', ancestry_feat_id: null, ancestry_feat_choices: {}, mixedAncestry: null, size: '', versatileFeat: '', versatileFeatChoices: {}, languageChoices: [] })
+    set({ ...state, race: id, subrace: '', ancestry_feat_id: null, ancestry_feat_choices: {}, mixedAncestry: null, size: '', versatileFeat: '', versatileFeatChoices: {}, languageChoices: [], speciesChoices: {} })
   }
 
   // Extra-language pick (R2-15): one select per promised slot. A pick
@@ -315,9 +339,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       // Turning mixed on clears the single-species pick and its
       // dependent picks (variant, feat, size, Versatile) — the record
       // replaces the species choice, it does not sit beside it.
-      set({ ...state, race: '', subrace: '', ancestry_feat_id: null, ancestry_feat_choices: {}, mixedAncestry: blankMixedAncestry(), size: '', versatileFeat: '', versatileFeatChoices: {}, languageChoices: [] })
+      set({ ...state, race: '', subrace: '', ancestry_feat_id: null, ancestry_feat_choices: {}, mixedAncestry: blankMixedAncestry(), size: '', versatileFeat: '', versatileFeatChoices: {}, languageChoices: [], speciesChoices: {} })
     } else {
-      set({ ...state, mixedAncestry: null, ancestry_feat_id: null, ancestry_feat_choices: {}, languageChoices: [] })
+      set({ ...state, mixedAncestry: null, ancestry_feat_id: null, ancestry_feat_choices: {}, languageChoices: [], speciesChoices: {} })
     }
   }
   const setMixed = (patch) => set({ ...state, mixedAncestry: { ...(state.mixedAncestry || blankMixedAncestry()), ...patch } })
@@ -331,6 +355,11 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     const next = { ...mixedRecord, parents, traits: kept }
     if (!hasMixedVersatileTrait(next)) next.versatileFeat = ''
     next.speed = mixedSpeed(next, mixedTableList)
+    // One size between the two parents is not a choice; a size neither
+    // parent has any more is dropped.
+    const sizes = allowedSizesForParents(parents, species)
+    if (parents.filter(Boolean).length === 2 && sizes.length === 1) next.size = sizes[0]
+    else if (next.size && !sizes.includes(next.size)) next.size = ''
     setMixed(next)
   }
   const toggleMixedTrait = (speciesId, tableTrait) => {
@@ -363,6 +392,10 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   const mixedTraitPickedElsewhere = (tableTrait) => (mixedRecord?.traits || []).some(t =>
     String(t.trait).toLowerCase() === String(tableTrait.name).toLowerCase())
   const mixedAllowedSizes = mixed ? allowedSizesForParents(mixedParents, species) : []
+  const mixedSizeSources = mixed ? sizeSourcesForParents(mixedParents, species) : []
+  // Parents come from the species the player can be (the same registry flag
+  // as the species picker, carried on each table as `available`).
+  const parentOptions = mixedTableList.filter(t => t.available !== false)
 
   // --- Standalone Human Versatile handlers -------------------------
   // The pick is chosen at Stage 1 (it is a human trait) but can only
@@ -530,13 +563,12 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                           onChange={e => pickMixedParent(slot, e.target.value)}
                         >
                           <option value="">Choose a parent species…</option>
-                          {mixedTableList.map(t => {
+                          {parentOptions.map(t => {
                             const otherPick = mixedParents[slot === 0 ? 1 : 0]
                             const alreadyOther = !!otherPick && normalizeMixedSpeciesId(otherPick) === normalizeMixedSpeciesId(t.speciesId)
-                            const disabled = t.available === false || alreadyOther
                             return (
-                              <option key={t.speciesId} value={t.speciesId} disabled={disabled}>
-                                {t.available === false ? `${t.name} — ${t.unavailableReason}` : alreadyOther ? `${t.name} — already the other parent` : t.name}
+                              <option key={t.speciesId} value={t.speciesId} disabled={alreadyOther}>
+                                {alreadyOther ? `${t.name} — already the other parent` : t.name}
                               </option>
                             )
                           })}
@@ -565,10 +597,11 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                                 <input type="checkbox" style={{ flex: '0 0 auto' }} disabled={disabled} checked={picked} onChange={() => toggleMixedTrait(pid, tr)} /> <span>{tr.name} — {tr.cost} power{tr.cost !== 1 ? 's' : ''}
                                 {tr.darkvisionFt ? ` (${tr.darkvisionFt} feet darkvision)` : ''}
                                 {tr.speedFt ? ` (${tr.speedFt} feet speed)` : ''}
-                                {tr.description ? ` — ${spellOut(tr.description)}` : ''}
+                                {tr.description ? ` — ${mixedTraitText(pid, tr.name, spellOut(tr.description))}` : ''}
                                 {dupElsewhere ? ' — already picked from the other parent' : ''}
                                 {wouldExceed ? ' — would exceed the budget' : ''}<Tip text={glossaryFor(tr.description)} label="What these terms mean" /></span>
                               </label>
+                              <div style={{ marginLeft: 24 }}><TraitNotes spells={mixedTraitSpells(pid, tr.name)} /></div>
                               {picked && isDowngradableDarkvision(tr) && (
                                 <div style={{ marginLeft: 24 }}>
                                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--serif)', fontSize: 15, margin: '2px 0' }}>
@@ -619,18 +652,21 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                         <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Size
                         </span>
                         <div className="chips" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-                          {mixedAllowedSizes.map(s => (
+                          {mixedSizeSources.map(({ size: s, from }) => (
                             <button
                               key={s}
                               type="button"
-                              className={`chip ${mixedRecord.size === s ? 'on' : ''}`}
+                              className={`chip ${mixedRecord.size === s || mixedSizeSources.length === 1 ? 'on' : ''}`}
                               disabled={isHandoff}
                               onClick={() => setMixed({ size: s })}
                             >
-                              {s}
+                              {s} — from {from.join(' and ')}
                             </button>
                           ))}
                         </div>
+                        {mixedSizeSources.length === 1 && (
+                          <div className="help" style={{ fontStyle: 'normal' }}>Both your parents give you this size, so there is nothing to choose.</div>
+                        )}
                       </div>
                     </>
                   )}
@@ -688,14 +724,17 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 18 }}>
             <strong>{currentEntry.name}.</strong> {currentEntry.description}
             <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
-              {currentEntry.size && <li>Size: {currentEntry.size}</li>}
+              {currentEntry.size && <li>Size: {sizeText(currentEntry)}</li>}
               {currentEntry.speed != null && <li>Speed: {currentEntry.speed} ft.</li>}
               {currentEntry.languages.length > 0 && <li>Languages: {speciesLanguageDisplay.join(', ')}</li>}
               {formatASI(currentEntry.abilityScoreIncrease) && (
                 <li>Ability increases: {formatASI(currentEntry.abilityScoreIncrease)} (added to your scores at Stage 4).</li>
               )}
-              {currentEntry.traits.map(t => <li key={t}>{spellOut(t)}<Tip text={glossaryFor(t)} label="What these terms mean" /></li>)}
+              {shownTraits.kept.map(traitLine)}
             </ul>
+            {shownTraits.dropped.length > 0 && (
+              <div style={{ marginTop: 6 }}>Your variant takes the place of: {shownTraits.dropped.map(traitName).join(', ')}.</div>
+            )}
             {speciesDeferred && (
               <div style={{ marginTop: 6 }}>{speciesDeferredNote} — its feats and traits are shown for reference, not picked.</div>
             )}
@@ -705,7 +744,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         {currentEntry && !mixed && speciesLanguageSlots > 0 && (
           <Field
             label="Extra language"
-          help="Your species grants you one more tongue of your choosing."
+          help="Your people grant you one more tongue of your choosing."
           >
             {Array.from({ length: speciesLanguageSlots }, (_, slot) => (
               <select
@@ -741,7 +780,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         {currentEntry && Array.isArray(currentEntry.sizes) && currentEntry.sizes.length > 0 && !mixed && (
           <Field
             label="Size"
-            help="How large you stand in the world — Small or Medium, as your people allow. The Dungeon Master knows your size and uses it when the story calls for it: a narrow crawlspace, a crowded doorway, a mount built for someone bigger. It changes no number on your sheet — not your speed, hit points, armor, or attacks."
+            help="How large you stand in the world — Medium or Small (your choice). The Dungeon Master knows your size and uses it when the story calls for it: a narrow crawlspace, a crowded doorway, a mount built for someone bigger. It changes no number on your sheet — not your speed, hit points, armor, or attacks."
           >
             <div className="chips" style={{ flexWrap: 'wrap' }}>
               {currentEntry.sizes.map(s => (
@@ -763,15 +802,17 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {currentEntry?.versatile2024 === true && !mixed && (
           <Field
-            label="Versatile — an origin feat of your choice"
-          help="A talent beyond the one your theme gives you. The two must be different."
+            label={selectedVariant?.traits?.some(t => /^Feat - /.test(t))
+              ? 'Your variant’s feat — an origin feat of your choice'
+              : 'Versatile — an origin feat of your choice'}
+            help="An Origin feat of your own, chosen here and now. It is separate from the feat your theme gives you in Stage 3 (the two must be different) and from your ancestry feat below, whose list it does not change."
           >
             <select
               className="select"
               value={state.versatileFeat || ''}
               onChange={e => pickVersatileFeat(e.target.value)}
             >
-              <option value="">Choose an origin feat… (optional)</option>
+              <option value="">Choose an origin feat…</option>
               {ORIGIN_FEATS.map(f => {
                 const blocked = !!state.originFeat
                   && normalizeOriginFeatKey(f.key) === normalizeOriginFeatKey(state.originFeat)
@@ -930,19 +971,26 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {variants.length > 0 && (
           <Field
-            label="Variant"
-          help="A branch of your people, with traits all its own."
+            label={variantRequired ? 'Variant (required)' : 'Variant (optional)'}
+            help={variantRequired
+              ? 'A branch of your people, with a gift of its own. You must choose one.'
+              : `A branch of your people, with traits of its own. Leave it unpicked to be ${currentEntry?.name || 'your species'} without a variant; click a chosen variant again to unpick it.`}
             locked={isHandoff}
             lockTag="From the Prelude"
           >
-            <div className="chips" style={{ flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div className="chips" style={{ flexWrap: 'wrap', flex: '2 1 260px' }}>
               {sortedVariants.map(v => (
                 <button
                   key={v.name}
                   type="button"
                   className={`chip ${subrace === v.name ? 'on' : ''}`}
                   disabled={speciesSettled || speciesDeferred}
-                  onClick={() => set({ ...state, subrace: v.name, ancestry_feat_id: null, ancestry_feat_choices: {} })}
+                  onClick={() => set({ ...state, subrace: subrace === v.name && !variantRequired ? '' : v.name, ancestry_feat_id: null, ancestry_feat_choices: {}, speciesChoices: {}, languageChoices: [] })}
+                  onMouseEnter={() => setHoveredVariant(v.name)}
+                  onMouseLeave={() => setHoveredVariant('')}
+                  onFocus={() => setHoveredVariant(v.name)}
+                  onBlur={() => setHoveredVariant('')}
                   title={speciesDeferred || subrace === v.name ? undefined : v.description}
                   aria-label={speciesDeferred ? `${v.name} — ${speciesDeferredNote}` : v.name}
                   style={speciesDeferred ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
@@ -951,24 +999,27 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 </button>
               ))}
             </div>
-            {/* creator-round-3 item 2: a visible dragonmark explainer, on screen
-                before any pick. Houses come from each mark's own description
-                (eberronMarks.js: "House Medani's mark, …"). */}
-            {dragonmarkHouses(sortedVariants).length > 0 && (
-              <div className="help" style={{ fontStyle: 'normal' }}>
-                The variants named &ldquo;Mark of …&rdquo; are dragonmarks: a dragonmark is a magical sigil
-                that appears on the skin of certain bloodlines and grants innate magic. Each one ties you to the
-                dragonmarked house that bears it:{' '}
-                {dragonmarkHouses(sortedVariants).map(m => `${m.mark}${m.house ? ` (House ${m.house})` : ''}`).join(', ')}.
-              </div>
+            {/* creator-polish-round-2 B.5: the dragonmark explainer sits beside
+                the variants, only while a mark is chosen or pointed at. */}
+            {markPanel && (
+              <aside className="help" style={{ fontStyle: 'normal', flex: '1 1 200px', margin: 0, padding: '10px 14px', border: '1px solid var(--rule, #888)', borderRadius: 8 }}>
+                <strong>Dragonmarks.</strong> A dragonmark is a magical sigil that appears on the skin of certain
+                bloodlines and grants innate magic. {markPanel.house
+                  ? `${markPanel.mark} ties you to House ${markPanel.house}, the dragonmarked house that bears it.`
+                  : `${markPanel.mark} ties you to the dragonmarked house that bears it.`}
+              </aside>
             )}
+            </div>
             {selectedVariant && (
               <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
                 {selectedVariant.description}
-                {selectedVariant.traits.length > 0 && (
-                  <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
-                    {selectedVariant.traits.map(t => <li key={t}>{spellOut(t)}<Tip text={glossaryFor(t)} label="What these terms mean" /></li>)}
-                  </ul>
+                {shownTraits.added.length > 0 && (
+                  <>
+                    <div style={{ marginTop: 6 }}>It adds:</div>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: '1.1em' }}>
+                      {shownTraits.added.map(traitLine)}
+                    </ul>
+                  </>
                 )}
                 {selectedVariant.replaces === null && (
                   <div>This list doesn&apos;t say which base traits this variant replaces, so nothing is filled in for it.</div>
@@ -977,6 +1028,13 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             )}
           </Field>
         )}
+
+        <SpeciesChoicePickers
+          slots={choiceSlots}
+          choices={state.speciesChoices || {}}
+          onChange={setSpeciesChoice}
+          lockedChoices={mode === 'edit' ? storedChoices : null}
+        />
 
         <Field
           label="Where are you from?"
@@ -1323,7 +1381,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           // picks. A held option renders disabled, never hidden.
           const heldValues = choice.type === 'language'
             ? [...(currentEntry?.languages || [])]
-            : heldValuesForChoice(choice, currentEntry, subrace)
+            : heldValuesForChoice(choice, currentEntry, subrace, state.speciesChoices)
           // creator-polish item 5: when every option has its own
           // description (skills, languages, tools), show them all as a
           // comparable list instead of a dropdown.

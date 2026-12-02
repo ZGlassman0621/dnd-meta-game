@@ -6,6 +6,7 @@
  * Extracted from ollama.js for maintainability.
  */
 
+import { formatDragonLine } from './speciesChoicesService.js';
 import { parseSpellbookState, wizardLevelFromClassLevels, SPELLBOOK_MATERIALS } from './spellbookService.js';
 import { formatLoyaltyForPrompt } from './companionBackstoryService.js';
 import { formatFactionStandingFragment } from './factionService.js';
@@ -271,6 +272,9 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
       : null,
     formatMixedAncestryLine(character.mixed_ancestry_json)
       ? `- ${formatMixedAncestryLine(character.mixed_ancestry_json)}`
+      : null,
+    formatDragonLine(character.species_choices_json)
+      ? `- ${formatDragonLine(character.species_choices_json)}`
       : null,
     formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)
       ? `- ${formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)}`

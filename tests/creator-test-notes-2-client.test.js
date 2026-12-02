@@ -135,8 +135,9 @@ for (const [entry, outName, key] of [
 group('R2-1 unavailable-parents line deleted, per-option text stays');
 {
   ok(!stage1.includes('Not available as a parent yet'), 'the "Not available as a parent yet" div is gone');
-  ok(stage1.includes('${t.name} — ${t.unavailableReason}'), 'the per-option disabled text still names the reason');
-  ok(stage1.includes('t.available === false'), 'the options still disable unavailable parents');
+  // creator-polish-round-2 A.1: an unavailable parent is no longer listed at all.
+  ok(stage1.includes('mixedTableList.filter(t => t.available !== false)'), 'unavailable parents are left out of the parent dropdowns');
+  ok(!stage1.includes('t.unavailableReason'), 'no disabled parent option remains');
 }
 
 // --- R2-2: flex rows ---------------------------------------------------------

@@ -21,7 +21,7 @@ export const EBERRONSPECIES = [
     size: "Medium",
     speeds: { walk: 30 },
     languages: ["Common", "One language of your choice"],
-    traits: ["Constructed Resilience - Advantage on saves against poison, resistance to poison damage, immune to disease, doesn't need to eat/drink/breathe, doesn't need to sleep", "Sentry's Rest - When you take a long rest, you spend 6 hours in an inactive state rather than sleeping", "Integrated Protection - Your body has built-in defensive layers: you gain a +1 bonus to Armor Class. You can don only armor with which you have proficiency; incorporating armor into your body or removing it takes 1 hour, and your armor can't be removed against your will", "Specialized Design - You gain one skill proficiency and one tool proficiency of your choice"],
+    traits: ["Constructed Resilience - Advantage on saves against poison, resistance to poison damage, immune to disease, doesn't need to eat/drink/breathe, doesn't need to sleep", "Sentry's Rest - 6 hours spent inactive counts as a long rest for you (others need 8 hours of sleep), and you remain aware of your surroundings", "Integrated Protection - Your body has built-in defensive layers: you gain a +1 bonus to Armor Class. You can don only armor with which you have proficiency; incorporating armor into your body or removing it takes 1 hour, and your armor can't be removed against your will", "Specialized Design - You gain one skill proficiency and one tool proficiency of your choice"],
     grants: { skills: [{ choose: 1, from: "any_skill" }], tools: [{ choose: 1, from: "any_tool" }], resistances: ["poison"] },
     abilityScoreIncrease: {"con": 2, "choice": 1},
     asiLegacy: true,

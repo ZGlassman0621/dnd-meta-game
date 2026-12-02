@@ -99,7 +99,7 @@ function fighterDraft(overrides = {}) {
     name: 'Hana Strong', first_name: 'Hana', gender: 'Female',
     race: 'human', size: 'Medium',
     ...ORIGIN_FR,
-    class: 'fighter', theme_id: 'soldier', origin_feat: 'savage_attacker',
+    class: 'fighter', theme_id: 'soldier', origin_feat: 'savage_attacker', versatile_feat: 'alert',
     theme_path_choice: 'sergeant', theme_path_data: J({ active_duty: 'active' }),
     generation_method: 'point_buy', base_scores: FIGHTER_BASE, ability_scores: J(FIGHTER_FINAL),
     skills: J(['Athletics', 'Intimidation', 'Perception', 'Survival']),

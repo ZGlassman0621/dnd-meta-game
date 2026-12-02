@@ -45,7 +45,10 @@ group('Item 2 — dragonmarks explained before any pick');
   ok(all.find((m) => m.mark === 'Mark of Shadow').house === 'Phiarlan and House Thuranni', 'Mark of Shadow names both houses (Phiarlan and Thuranni)');
   ok(dragonmarkHouses([{ name: 'High Elf', description: 'x' }, { name: 'Mark of X', description: 'no house here' }]).length === 1
     && dragonmarkHouses([{ name: 'Mark of X', description: 'no house here' }])[0].house === null, 'non-mark variants are skipped; a mark with no house in its text keeps house null (nothing invented)');
-  ok(/dragonmarkHouses\(sortedVariants\)\.length > 0 &&/.test(stage1) && /are dragonmarks: a dragonmark is/.test(stage1), 'Stage 1 shows the dragonmark help line under the Variant picker whenever the species carries marks');
+  // creator-polish-round-2 B.5: the explainer moved from an always-on line to a
+  // side panel shown while a Mark variant is hovered, focused or selected.
+  ok(/\{markPanel && \(/.test(stage1) && /<aside[\s\S]{0,400}<strong>Dragonmarks\.<\/strong> A dragonmark is/.test(stage1), 'Stage 1 explains dragonmarks in a side panel');
+  ok(/onMouseEnter=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /onFocus=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /m\.mark === subrace/.test(stage1), 'the panel follows a hovered, focused or selected Mark variant');
   ok(/\{selectedVariant && \(/.test(stage1) && /selectedVariant\.description/.test(stage1), 'the selected variant\'s description and traits still show below the picker');
 }
 

@@ -14,11 +14,13 @@ import {
 } from './Stage4AbilitiesSkillsSpells.jsx'
 import { computedGold, deriveLevel1Stats, goldOptionBaseline, normalizePackageData } from './Stage5GearStory.jsx'
 import { themeLocationOptions } from './themeLocation.js'
-import spellCatalog from '../../data/spellCatalog.generated.json'
 
-import { grantedCantripText as grantedCantripTextFor, packageItemLines } from './reviewText.js'
+import { packageItemLines } from './reviewText.js'
+import { chosenGrants, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
+import { innateFor, mixedTraitSpells, mixedTraitText, traitSpells } from '../../data/traitDetails.js'
+import TraitNotes from './TraitNotes.jsx'
+import { SKILLS, skillKey } from '../../data/references.js'
 
-const grantedCantripText = (note) => grantedCantripTextFor(note, spellCatalog.spells)
 
 /**
  * Creator-next Stage 6 — Review & Commit (2026-11-07).
@@ -406,6 +408,13 @@ export function validateReview(state, ctx = {}) {
 
   // Stage 3 — theme, origin feat (unless forgone), path choice.
   const theme = themeOf(themes, state.themeId)
+  const themeSkillKeys = [theme?.signature_skill_1, theme?.signature_skill_2].filter(Boolean).map(skillKey)
+  const speciesSkillPicks = chosenGrants(state.speciesChoices, choiceSlotsFor({
+    entry: speciesEntry, subrace: state.subrace, mixed: isMixedAncestry(state) ? state.mixedAncestry : null
+  })).skills
+  for (const pick of speciesSkillPicks.filter(k => themeSkillKeys.includes(k))) {
+    push(0, 'speciesChoices', `Stage 1 — Your theme already gives you ${SKILLS[pick]?.name || pick}. Choose a different skill from your people on Stage 1.`)
+  }
   if (!state.themeId) {
     push(2, 'theme', 'Stage 3 — Theme is still needed. Pick a theme on Stage 3 before you create your character.')
   } else {
@@ -732,8 +741,25 @@ export default function Stage6ReviewCommit({
   const forgo = mixedAncestrySaveRecord(state.mixedAncestry)?.forgoOriginFeat === true
   const selectedVariant = speciesEntry?.variants?.find(v => v.name === state.subrace) || null
   const traitList = mixed
-    ? (state.mixedAncestry?.traits || []).map(t => ({ name: t.trait, note: `${prettify(t.species)} trait — power budget cost ${t.cost ?? '?'}` }))
-    : (selectedVariant?.traits?.length ? selectedVariant.traits : (speciesEntry?.traits || [])).map(renderTrait).filter(Boolean)
+    ? (state.mixedAncestry?.traits || []).map(t => ({
+      name: t.trait,
+      note: `${prettify(t.species)} trait, power budget cost ${t.cost ?? '?'}. ${mixedTraitText(t.species, t.trait)}`.trim(),
+      spells: mixedTraitSpells(t.species, t.trait)
+    }))
+    : (selectedVariant?.traits?.length ? selectedVariant.traits : (speciesEntry?.traits || [])).map(raw => {
+      const shown = renderTrait(raw)
+      return shown && { ...shown, spells: traitSpells(typeof raw === 'string' ? raw : `${shown.name} ${shown.note || ''}`, innateFor(speciesEntry, selectedVariant)) }
+    }).filter(Boolean)
+  // The picks made inside those traits (data/speciesChoices.js).
+  const choiceLines = choiceSlotsFor({ entry: speciesEntry, subrace: state.subrace, mixed: mixed ? state.mixedAncestry : null })
+    .map(slot => {
+      const picks = slotPicks(state.speciesChoices, slot)
+      const shown = picks.map(p => {
+        if (slot.kind === 'dragon') { const d = dragonTypeByKey(p); return d ? `${d.name} (${d.damage})` : p }
+        return slot.kind === 'skill' ? (SKILLS[p]?.name || p) : p
+      })
+      return { label: slot.label, value: shown.join(', ') || 'not chosen yet' }
+    })
   const fullName = [state.first_name, state.last_name].filter(Boolean).join(' ') || '(unnamed)'
   const storyFields = [
     ['Alignment', state.alignment], ['Faith', state.faith], ['Lifestyle', state.lifestyle],
@@ -858,9 +884,10 @@ export default function Stage6ReviewCommit({
             {traitList.map((t, i) => (
               <li key={i}>
                 <strong>{t.name}</strong>{t.note ? ` — ${t.note}` : ''}<Tip text={glossaryFor([t.name, t.note])} label="What these terms mean" />
-                {grantedCantripText(t.note) ? <div style={{ fontSize: 14, color: 'var(--ink-2)' }}>{grantedCantripText(t.note)}</div> : null}
+                <TraitNotes spells={t.spells} />
               </li>
             ))}
+            {choiceLines.map(c => <li key={c.label}><strong>{c.label}:</strong> {c.value}</li>)}
           </ul>
         ) : (
           <div className="help" style={{ fontStyle: 'normal' }}>No traits listed for this species yet.</div>

@@ -8,6 +8,9 @@ import { isHeldOption } from './choiceOptions.js'
 import SpellPickRow from './SpellPickRow.jsx'
 import { groupSpellsBySchool } from './spellBlurb.js'
 import { deferredNoteFor, isDeferredSpecies, resolveSpeciesGrants } from './speciesAdapter.js'
+import { chosenGrants, choiceSlotsFor } from '../../data/speciesChoices.js'
+import { innateFor, traitSpells } from '../../data/traitDetails.js'
+import TraitNotes from './TraitNotes.jsx'
 import { isMagicInitiateOriginFeat } from './stage1Persistence.js'
 import { energyAffinityCantrip } from './mixedAncestry.js'
 import { bundledSpellData, knownCountFor, loadCachedSpellData, preparedCountFor, preparedCountRuleText, saveCachedSpellData, spellbookSizeFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
@@ -453,10 +456,18 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
   // the entry / picked variant, when the registry serves it. Empty
   // lists when the field is absent — the callers below fall back to
   // prose display, exactly as before.
-  const speciesGrants = useMemo(
-    () => resolveSpeciesGrants(speciesEntry, state.subrace),
-    [speciesEntry, state.subrace]
-  )
+  // creator-polish-round-2: the picks made for species traits on Stage 1
+  // are grants like any other (a Mixed Ancestry record has its own slots).
+  const speciesGrants = useMemo(() => {
+    const fixed = resolveSpeciesGrants(speciesEntry, state.subrace)
+    const chosen = chosenGrants(state.speciesChoices, choiceSlotsFor({ entry: speciesEntry, subrace: state.subrace, mixed: state.mixedAncestry }))
+    return {
+      ...fixed,
+      skills: [...new Set([...fixed.skills, ...chosen.skills])],
+      tools: [...new Set([...fixed.tools, ...chosen.tools])],
+      resistances: [...new Set([...fixed.resistances, ...chosen.resistances])],
+    }
+  }, [speciesEntry, state.subrace, state.speciesChoices, state.mixedAncestry])
   const heldSkillSet = useMemo(
     () => new Set([...themeSkills, ...featPicks.skills, ...speciesGrants.skills]),
     [themeSkills, featPicks, speciesGrants]
@@ -1130,7 +1141,9 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               {speciesTraits.length > 0 && (
                 <div style={{ marginTop: 4 }}>Traits:
                   <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-                    {speciesTraits.map(t => (<li key={t}>{t}<Tip text={glossaryFor(t, `resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" /></li>))}
+                    {speciesTraits.map(t => (<li key={t}>{t}<Tip text={glossaryFor(t, `resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" />
+                      <TraitNotes spells={traitSpells(t, innateFor(speciesEntry, selectedVariant))} />
+                    </li>))}
                   </ul>
                 </div>
               )}

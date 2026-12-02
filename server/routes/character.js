@@ -37,6 +37,7 @@ import {
   isCastingSubclass
 } from '../config/levelProgression.js';
 import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemoved, classUnavailableNote, REMOVED_CLASS_NOTE } from '../services/classValidationService.js';
+import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
 import { canLearnSpell, canonicalizeSpellName } from '../services/spellSelectionService.js';
 import { validatePreparedSpells, plansKnownForLevel, plansAvailableAtLevel, MULTI_LEARN_PLANS, learnPlan, loadArtificerState, saveArtificerState } from '../services/artificerService.js';
@@ -717,6 +718,7 @@ const STAGE4_TOOLS = [
 // are the musical instruments (equipment.json musicalInstruments).
 const STAGE4_ARTISAN_TOOLS = STAGE4_TOOLS.slice(0, 17);
 const STAGE4_INSTRUMENTS = STAGE4_TOOLS.slice(-10);
+const SPECIES_CHOICE_LISTS = { skills: STAGE4_SKILLS, tools: STAGE4_TOOLS, artisanTools: STAGE4_ARTISAN_TOOLS };
 
 const STAGE4_ABILITY_ALIASES = {
   str: 'str', strength: 'str', dex: 'dex', dexterity: 'dex',
@@ -1167,7 +1169,12 @@ export function validateCreatorNextStage4(body = {}, ctx = {}) {
       const versKey = body.versatile_feat ?? body.versatileFeat ?? ctx.versatileFeatKey ?? null;
       const versChoices = body.versatile_feat_choices ?? body.versatileFeatChoices ?? ctx.versatileFeatChoices ?? null;
       const featSkills = stage4FeatSkillPicks(featKey, featChoices, ancestryChoices, versKey, versChoices);
-      const held = new Set([...themeSig, ...featSkills]);
+      // Species trait picks (creator-polish-round-2) are grants too.
+      const speciesPicks = chosenSpeciesSkills(
+        body.species_choices ?? ctx.speciesChoices ?? null,
+        { race, subrace: subrace || null, mixed: parseMixedAncestry(body.mixed_ancestry ?? ctx.mixedAncestry ?? null) }
+      ).map((s) => stage4NormListName(s));
+      const held = new Set([...themeSig, ...featSkills, ...speciesPicks]);
       const explicitRaw = body.class_skill_picks ?? body.classSkillPicks ?? null;
       let classPicks = null;
       if (explicitRaw != null) {
@@ -1181,7 +1188,7 @@ export function validateCreatorNextStage4(body = {}, ctx = {}) {
         }
       }
       if (classPicks === null) {
-        classPicks = skills.filter((s) => !themeSig.includes(s) && !featSkills.has(s));
+        classPicks = skills.filter((s) => !themeSig.includes(s) && !featSkills.has(s) && !speciesPicks.includes(s));
       }
       const optionSet = new Set(chassis.skillOptions.map((s) => s.toLowerCase()));
       const available = [...optionSet].filter((s) => !held.has(s));
@@ -2145,7 +2152,9 @@ async function readCreatorNextStage4Context(characterId) {
         ancestryFeatSpells = await resolveAncestryFeatGrantedSpells(ancestryFeatId, ancestryFeatChoices);
       }
     } catch { /* pre-migration table: no stored ancestry feat */ }
+    const speciesChoices = row.species_choices_json ?? null;
     return {
+      speciesChoices,
       row, themeId, themePathChoice, themePathData,
       originFeatKey, originFeatChoices, originFeatCantrips,
       versatileFeatKey, versatileFeatChoices,
@@ -2667,6 +2676,17 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   }
   const rawVers = merged.versatile_feat ?? merged.versatileFeat ?? null;
   const versKey = typeof rawVers === 'string' ? rawVers.trim() : '';
+  // A granted feat is not left unpicked (creator-polish-round-2): a
+  // human, or a mixed character who took Versatile, names it at Review.
+  if (mixedComplete) {
+    const tookVersatile = (mixed.traits || []).some((t) =>
+      String(t?.species || '').toLowerCase() === 'human' && String(t?.trait || '').toLowerCase() === 'versatile');
+    if (tookVersatile && !String(mixed.versatileFeat ?? mixed.versatile_feat ?? '').trim()) {
+      errors.push('mixedAncestry.versatileFeat: the origin feat your Versatile trait gives is required at Review');
+    }
+  } else if (!mixedStarted && !versKey && versatileHumanStatus(race, subrace || null) === true) {
+    errors.push('versatileFeat: your human origin feat is required at Review');
+  }
   if (versKey) {
     const entry = getFeatEffect(versKey);
     if (entry) {
@@ -3566,6 +3586,14 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // Species trait picks (migration 126), judged against the stored species.
+    const speciesPicksPost = validateSpeciesChoices(
+      req.body.species_choices ?? null,
+      { race: storedRace, subrace: storedSubrace, mixed: mixedComplete ? mixed.normalized : null },
+      SPECIES_CHOICE_LISTS
+    );
+    if (!speciesPicksPost.ok) return validationError(res, speciesPicksPost.errors.join('; '));
+
     const sql = `
       INSERT INTO characters (
         name, first_name, last_name, nickname, gender,
@@ -3657,6 +3685,10 @@ router.post('/', async (req, res) => {
     // the validator already refused anything malformed.
     if (mixedRaw != null && mixed.normalized) {
       await dbRun('UPDATE characters SET mixed_ancestry_json = ? WHERE id = ?', [JSON.stringify(mixed.normalized), characterId]);
+    }
+
+    if (speciesPicksPost.normalized) {
+      await dbRun('UPDATE characters SET species_choices_json = ? WHERE id = ?', [JSON.stringify(speciesPicksPost.normalized), characterId]);
     }
 
     // Size choice (2024 PHB p. 194, migration 110): rides the
@@ -3836,7 +3868,7 @@ router.put('/:id', async (req, res) => {
     let storedRow = null;
     let storedThemeFeatKey = null;
     try {
-      storedRow = await dbGet('SELECT creation_phase, race, subrace, mixed_ancestry_json, size, class, subclass, class_levels, level, invocations, known_cantrips, feats FROM characters WHERE id = ?', [req.params.id]);
+      storedRow = await dbGet('SELECT creation_phase, race, subrace, mixed_ancestry_json, species_choices_json, size, class, subclass, class_levels, level, invocations, known_cantrips, feats FROM characters WHERE id = ?', [req.params.id]);
       storedMixed = parseMixedAncestry(storedRow?.mixed_ancestry_json ?? null);
     } catch { /* pre-migration column: no stored record */ }
     // Stored theme feat (item 19): a resumed PUT re-sending only
@@ -4762,12 +4794,27 @@ router.put('/:id', async (req, res) => {
       existing = await dbGet('SELECT max_hp FROM characters WHERE id = ?', [req.params.id]);
     }
 
+    // Species trait picks (migration 126), judged against the species this
+    // PUT results in.
+    const speciesPicksSent = req.body.species_choices !== undefined;
+    const speciesPicksPut = validateSpeciesChoices(
+      speciesPicksSent ? req.body.species_choices : null,
+      {
+        race: req.body.race ?? storedRow?.race ?? '',
+        subrace: req.body.subrace !== undefined ? req.body.subrace : (storedRow?.subrace ?? null),
+        mixed: effectiveMixed?.parents?.length === 2 ? effectiveMixed : null,
+      },
+      SPECIES_CHOICE_LISTS
+    );
+    if (!speciesPicksPut.ok) return validationError(res, speciesPicksPut.errors.join('; '));
+
     // Creation lock (2026-11-30): a finished character's species, class
     // and subclass are settled. Judged after the other refusals, so each keeps its
     // own words, and before the first write.
     // A complete mixed record in the body owns race / subrace (the
     // creator sends a placeholder race beside it).
     const putLockRefusal = creationLockRefusal(storedRow, {
+      speciesChoices: speciesPicksSent ? speciesPicksPut.normalized : undefined,
       mixed: mixedBodyPresent ? mixedPut.normalized : undefined,
       race: mixedCompletePut ? undefined : req.body.race,
       subrace: mixedCompletePut ? undefined : req.body.subrace,
@@ -5018,7 +5065,7 @@ router.put('/:id', async (req, res) => {
     // draft with no package chosen yet derives nothing, so the gear
     // choice itself counts as an update (same pattern as theme).
     const hasStage5Persist = !!(req.body.gear_choice ?? req.body.gearChoice);
-    if (updates.length === 0 && !originMerged && !hasThemePersist && !hasOriginFeatPersist && !hasAncestryPersist && !hasMixedPersist && !hasVersatilePersist && !hasStage5Persist) {
+    if (updates.length === 0 && !originMerged && !hasThemePersist && !hasOriginFeatPersist && !hasAncestryPersist && !hasMixedPersist && !hasVersatilePersist && !hasStage5Persist && !speciesPicksSent) {
       return validationError(res, 'No valid fields to update');
     }
 
@@ -5100,6 +5147,12 @@ router.put('/:id', async (req, res) => {
       }
     }
 
+    if (speciesPicksSent) {
+      await dbRun('UPDATE characters SET species_choices_json = ? WHERE id = ?', [
+        speciesPicksPut.normalized ? JSON.stringify(speciesPicksPut.normalized) : null, req.params.id,
+      ]);
+    }
+
     // --- Phase 2 chunk 5 batch 3 sub-checkpoint 2 — handoff submit ---
     // When the PUT flips creation_phase to 'active' and the prior phase
     // was 'ready_for_primary', this is the handoff submit. Run side
@@ -5168,6 +5221,7 @@ function buildCommitMergedBody(row, stage4Ctx, effectiveMixed, body, forgoOn, mi
     if (row[f] != null) merged[f] = row[f];
   }
   if (row.subclass_choices_json != null) merged.subclass_choices = row.subclass_choices_json;
+  if (row.species_choices_json != null) merged.species_choices = row.species_choices_json;
   if (body.theme_id == null && body.themeId == null && stage4Ctx.themeId != null) merged.theme_id = stage4Ctx.themeId;
   if (body.theme_path_choice == null && body.themePathChoice == null && stage4Ctx.themePathChoice != null) merged.theme_path_choice = stage4Ctx.themePathChoice;
   // R2-11(e): the soldier second field rides the same fallback —
@@ -5298,7 +5352,19 @@ router.post('/:id/commit', async (req, res) => {
     const mixedComplete = !!(effectiveMixed && Array.isArray(effectiveMixed.parents) && effectiveMixed.parents.length === 2);
     // Creation lock (2026-11-30): see creationLockService. The fields
     // are the ones this route would write below.
+    const speciesPicksSent = body.species_choices !== undefined;
+    const speciesPicksCommit = validateSpeciesChoices(
+      speciesPicksSent ? body.species_choices : null,
+      {
+        race: body.race ?? row.race ?? '',
+        subrace: body.subrace !== undefined ? body.subrace : (row.subrace ?? null),
+        mixed: mixedComplete ? effectiveMixed : null,
+      },
+      SPECIES_CHOICE_LISTS
+    );
+    if (!speciesPicksCommit.ok) return validationError(res, speciesPicksCommit.errors.join('; '));
     const commitLockRefusal = creationLockRefusal(row, {
+      speciesChoices: speciesPicksSent ? speciesPicksCommit.normalized : undefined,
       mixed: mixedBodyPresent ? effectiveMixed : undefined,
       race: mixedComplete ? undefined : (body.race ?? undefined),
       subrace: mixedComplete ? undefined : body.subrace,
@@ -5328,6 +5394,11 @@ router.post('/:id/commit', async (req, res) => {
           mixedAncestrySpeciesLabel(effectiveMixed.parents), null, effectiveMixed.speed, effectiveMixed.size ?? null, characterId,
         ]);
       }
+    }
+    if (speciesPicksSent) {
+      await dbRun('UPDATE characters SET species_choices_json = ? WHERE id = ?', [
+        speciesPicksCommit.normalized ? JSON.stringify(speciesPicksCommit.normalized) : null, characterId,
+      ]);
     }
     // --- Apply: definition fields from the body only. ---
     // Progression fields are never taken from the body (edit-mode

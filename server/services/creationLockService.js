@@ -47,7 +47,8 @@ function classPairs(entries) {
  * species, class or subclass, or null when the save may go ahead.
  *
  * @param row      stored row: creation_phase, race, subrace,
- *                 mixed_ancestry_json, class, subclass, class_levels
+ *                 mixed_ancestry_json, species_choices_json, class,
+ *                 subclass, class_levels
  * @param incoming only the fields this save would write; a key left
  *                 undefined is not being written. `mixed` is the
  *                 validated record (null clears it).
@@ -59,7 +60,16 @@ export function creationLockRefusal(row, incoming) {
 
   const mixedDiffers = incoming.mixed !== undefined
     && mixedIdentity(incoming.mixed) !== mixedIdentity(row.mixed_ancestry_json);
-  if (mixedDiffers || differs('race') || differs('subrace')) changed.push('species');
+  // A trait pick already stored is part of the species. One never made
+  // (an older character) may still be made.
+  let picksDiffer = false;
+  if (incoming.speciesChoices !== undefined) {
+    const stored = parseJson(row.species_choices_json) || {};
+    const sent = parseJson(incoming.speciesChoices) || {};
+    const flat = (v) => [v].flat().map(norm).sort().join('|');
+    picksDiffer = Object.entries(stored).some(([key, v]) => flat(v) !== flat(sent[key] ?? ''));
+  }
+  if (mixedDiffers || picksDiffer || differs('race') || differs('subrace')) changed.push('species');
 
   let classDiffers = differs('class');
   let subclassDiffers = differs('subclass');

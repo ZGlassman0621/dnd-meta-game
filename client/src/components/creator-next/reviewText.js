@@ -42,15 +42,3 @@ export function packageItemLines(packageData, packageId, allPicks) {
   if (pkg.gold > 0) out.push(`${pkg.gold} GP`)
   return out
 }
-
-/**
- * The catalog description of the cantrip a trait grants ("You know the Light cantrip"), or ''.
- * `spells` is the catalog's spell array ({ key, description }).
- */
-export function grantedCantripText(note, spells) {
-  const m = String(note || '').match(/\b(?:know|learn)s? the ([A-Z][A-Za-z'’ -]+?) cantrip/)
-  if (!m) return ''
-  const key = m[1].toLowerCase().trim()
-  const hit = (spells || []).find(s => s.key === key)
-  return hit?.description || ''
-}

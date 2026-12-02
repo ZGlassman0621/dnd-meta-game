@@ -13,10 +13,10 @@ let passed = 0;
 let failed = 0;
 function ok(cond, msg) { if (cond) { passed++; console.log(`  ✓ ${msg}`); } else { failed++; console.log(`  ✗ ${msg}`); } }
 
-const { packageItemLines, grantedCantripText } = await import(url('client/src/components/creator-next/reviewText.js'));
+const { packageItemLines } = await import(url('client/src/components/creator-next/reviewText.js'));
 const { listPackageOptions } = await import(url('server/services/packageResolutionService.js'));
 const { resolveSpecies } = await import(url('server/services/speciesService.js'));
-const catalog = JSON.parse(fs.readFileSync(path.join(REPO, 'client/src/data/spellCatalog.generated.json'), 'utf8'));
+const { traitSpells, innateFor } = await import(url('client/src/data/traitDetails.js'));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
 console.log('\n=== Starting equipment reads as items, never raw picks ===\n');
@@ -32,13 +32,10 @@ ok(packageItemLines(null, 'A', {}).length === 0 && packageItemLines({ options: c
 console.log('\n=== A granted cantrip trait shows the cantrip\'s description ===\n');
 const aasimar = resolveSpecies('aasimar').entry;
 const trait = (aasimar.traits || []).map(String).find(t => /Light Bearer/.test(t)) || '';
-const note = trait.split(' - ')[1] || '';
-ok(/You know the Light cantrip/.test(note), `Aasimar's trait text names the Light cantrip (${note})`);
-const lightDesc = grantedCantripText(note, catalog.spells);
-ok(/20-foot radius|bright light/.test(lightDesc), `the Light Bearer line shows what Light does (${lightDesc.slice(0, 60)}…)`);
-ok(grantedCantripText('You know the Fire Bolt cantrip', catalog.spells).length > 0, 'a multi-word cantrip name resolves');
-ok(grantedCantripText('Darkvision 60 feet', catalog.spells) === '' && grantedCantripText('', catalog.spells) === '', 'a trait that grants no cantrip gets no extra text');
-ok(grantedCantripText('You know the Nonexistent cantrip', catalog.spells) === '', 'an unknown cantrip is never invented');
+const granted = traitSpells(trait, innateFor(aasimar, null));
+ok(/You know the Light cantrip/.test(trait), `Aasimar's trait text names the Light cantrip (${trait})`);
+ok(granted.length === 1 && /20-foot radius|bright light/.test(granted[0].description), 'the Light Bearer line shows what Light does');
+ok(traitSpells('Dwarven Armor Training - Proficiency with light and medium armor', innateFor(aasimar, null)).length === 0, 'a trait that grants no spell gets no extra text');
 
 console.log('\n=== Other review changes ===\n');
 const review = read('client/src/components/creator-next/Stage6ReviewCommit.jsx');

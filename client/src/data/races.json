@@ -445,7 +445,7 @@
       "Halfling"
     ],
     "traits": [
-      "Lucky - Reroll 1s on attack rolls, ability checks, and saving throws",
+      "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
       "Brave - Advantage on saving throws against being frightened",
       "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours"
     ],
@@ -457,7 +457,7 @@
           "cha": 1
         },
         "traits": [
-          "Lucky - Reroll 1s on attack rolls, ability checks, and saving throws",
+          "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
           "Brave - Advantage on saving throws against being frightened",
           "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours",
           "Naturally Stealthy - Can hide when obscured by a creature one size larger"
@@ -470,7 +470,7 @@
           "con": 1
         },
         "traits": [
-          "Lucky - Reroll 1s on attack rolls, ability checks, and saving throws",
+          "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
           "Brave - Advantage on saving throws against being frightened",
           "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours",
           "Stout Resilience - Advantage on saving throws against poison, resistance to poison damage"
@@ -560,7 +560,7 @@
     ],
     "traits": [
       "Constructed Resilience - Advantage on saves against poison, resistance to poison damage, immune to disease, doesn't need to eat/drink/breathe, doesn't need to sleep",
-      "Sentry's Rest - When you take a long rest, you spend 6 hours in an inactive state rather than sleeping",
+      "Sentry's Rest - 6 hours spent inactive counts as a long rest for you (others need 8 hours of sleep), and you remain aware of your surroundings",
       "Integrated Protection - Your body has built-in defensive layers. Base AC is 11 + DEX modifier and you can use a shield",
       "Specialized Design - You gain one skill proficiency and one tool proficiency of your choice"
     ],

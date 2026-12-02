@@ -1071,7 +1071,7 @@ group('(k) commit refusal for a bookless wizard draft');
       name: 'Wren Commit', first_name: 'Wren', gender: 'Female',
       race: 'human', size: 'Medium',
       origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast', origin_explanation: 'Born in the Sword Coast.',
-      class: 'wizard', theme_id: 'soldier', origin_feat: 'savage_attacker',
+      class: 'wizard', theme_id: 'soldier', origin_feat: 'savage_attacker', versatile_feat: 'alert',
       // Round 2 (server): Soldier now requires rank + active-duty at
       // Review (§6) — the draft carries both so the commit reaches
       // the spellbook checks instead of refusing on the theme fields.
