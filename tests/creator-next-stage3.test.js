@@ -561,8 +561,11 @@ group('(f) subchoice pickers — sentinels resolve, MI options from spells.json'
   const stage3 = readRepo('client/src/components/creator-next/Stage3PastPath.jsx');
   check(stage3.includes("resolveChoiceOptions({ options: 'any_instrument' })"),
     'Stage 3 renders the Musician picker via the any_instrument sentinel');
-  check(stage3.includes("resolveChoiceOptions({ options: 'any_skill_or_tool' })"),
-    'Stage 3 renders the Skilled picker via the any_skill_or_tool sentinel');
+  // creator-polish item 7: Skilled splits into a Skills section and a Tools
+  // section — the same two lists any_skill_or_tool used to merge — and the
+  // Gaming Set / Musical Instrument family rows offer their variants.
+  check(stage3.includes("resolveChoiceOptions({ options: 'any_skill' })") && stage3.includes("resolveChoiceOptions({ options: 'any_artisan_tool' })") && stage3.includes("resolveChoiceOptions({ options: 'any_tool_kit' })"),
+    'Stage 3 renders the Skilled picker as separate Skills and Tools sections');
   check(stage3.includes("resolveChoiceOptions({ options: 'any_artisan_tool' })"),
     'Stage 3 renders the Crafter picker via the any_artisan_tool sentinel');
   check(stage3.includes("featKey === 'magic_initiate'"), 'Stage 3 branches on the magic_initiate feat key');

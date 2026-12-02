@@ -791,6 +791,20 @@ function stage4NormListName(value) {
 // form: roll-time proficiency checks (rollRequestService) compare
 // stored entries against display names, so a stored 'animal_handling'
 // would silently lose its proficiency even though validation passed.
+// Common is granted to every character (Zach, 2026-12-01). The
+// creator-next validators require the species language (Common for
+// every species), and the client's derived list could omit it — so
+// the server adds it to the body's language list before validation
+// and storage. Returns the JSON string to store, or null when the
+// sent list is unparseable (the validator reports that itself).
+function stage4WithCommonLanguage(raw, { create = false } = {}) {
+  if (raw == null) return create ? JSON.stringify(['Common']) : null;
+  const list = stage4ParseStringList(raw);
+  if (list === null) return null;
+  if (list.some((l) => typeof l === 'string' && stage4NormListName(l) === 'common')) return null;
+  return JSON.stringify(['Common', ...list]);
+}
+
 function stage4CanonicalListJson(raw, knownList) {
   if (raw == null) return null;
   const list = stage4ParseStringList(raw);
@@ -1187,6 +1201,9 @@ export function validateCreatorNextStage4(body = {}, ctx = {}) {
   }
   const languagesRaw = body.languages ?? null;
   const languages = checkStringList('languages', languagesRaw, STAGE4_LANGUAGES);
+  // Common is granted to every character (Zach, 2026-12-01), so a sent
+  // list that omits it still satisfies the species-language rule.
+  if (languages && languages.length > 0 && !languages.includes('common')) languages.push('common');
   if (languages && languages.length > 0 && speciesResolved) {
     const entry = resolveSpecies(race, subrace || null)?.entry;
     const required = (entry?.languages || [])
@@ -3455,6 +3472,8 @@ router.post('/', async (req, res) => {
     // Every other POST caller skips this block, so old-path behavior is
     // unchanged. Fail-fast: before campaign linkage and the INSERT.
     if (req.body.creator === 'creator-next') {
+      const withCommon = stage4WithCommonLanguage(req.body.languages);
+      if (withCommon != null) { req.body.languages = withCommon; languages = withCommon; }
       const stage2 = validateCreatorNextStage2(req.body);
       if (!stage2.ok) return validationError(res, stage2.errors.join('; '));
       const stage3 = validateCreatorNextStage3(req.body);
@@ -3484,6 +3503,10 @@ router.post('/', async (req, res) => {
       if (canonSkills != null) skills = canonSkills;
       const canonLanguages = stage4CanonicalListJson(languages, STAGE4_LANGUAGES);
       if (canonLanguages != null) languages = canonLanguages;
+      // A draft that sent no languages still holds Common (validated above
+      // as a draft, so the species-language rule never saw the bare list).
+      const draftCommon = stage4WithCommonLanguage(languages, { create: true });
+      if (draftCommon != null) languages = draftCommon;
       const canonTools = stage4CanonicalListJson(tool_proficiencies, STAGE4_TOOLS);
       if (canonTools != null) tool_proficiencies = canonTools;
     }
@@ -3847,6 +3870,8 @@ router.put('/:id', async (req, res) => {
       // Initiate spell); the read is best-effort and never blocks
       // validation on a missing row or table.
       const stage4Ctx = await readCreatorNextStage4Context(req.params.id);
+      const withCommonPut = stage4WithCommonLanguage(req.body.languages);
+      if (withCommonPut != null) req.body.languages = withCommonPut;
       const stage4 = validateCreatorNextStage4(req.body, stage4Ctx);
       if (!stage4.ok) return validationError(res, stage4.errors.join('; '));
       const stage5 = validateCreatorNextStage5(req.body, stage4Ctx);
@@ -5361,6 +5386,11 @@ router.post('/:id/commit', async (req, res) => {
     // in snake_case — canonicalize before writing, same as POST/PUT,
     // so the row keeps the display form roll-time checks compare
     // against. Runs after validation (merged was checked above).
+    // Common is granted to every character (Zach, 2026-12-01).
+    if (body.languages !== undefined && body.languages !== null) {
+      const withCommonCommit = stage4WithCommonLanguage(body.languages);
+      if (withCommonCommit != null) body.languages = withCommonCommit;
+    }
     for (const [field, known] of [['skills', STAGE4_SKILLS], ['languages', STAGE4_LANGUAGES], ['tool_proficiencies', STAGE4_TOOLS], ['expertise', STAGE4_SKILLS]]) {
       if (body[field] !== undefined && body[field] !== null) {
         const canon = stage4CanonicalListJson(body[field], known);

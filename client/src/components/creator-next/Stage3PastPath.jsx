@@ -1,10 +1,13 @@
-import { useMemo } from 'react'
+import { spellOut } from './spellOut.js'
+import { useMemo, useState } from 'react'
 import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { THEME_GOLD_MODIFIERS } from '../../data/themeGoldModifiers.js'
 import { themeLocationOptions } from './themeLocation.js'
 import { resolveChoiceOptions, isHeldOption } from './choiceOptions.js'
+import OptionCardList from './OptionCardList.jsx'
+import { toolDescription } from '../../data/references.js'
 import SpellPickRow from './SpellPickRow.jsx'
 import { catalogSpellRow } from './spellBlurb.js'
 import { versatileThemeConflict } from './mixedAncestry.js'
@@ -116,6 +119,25 @@ function signatureSkillsOf(theme) {
 function l1AbilityOf(theme) {
   const list = Array.isArray(theme?.abilities) ? theme.abilities : []
   return list.find(a => a?.tier === 1) || list[0] || null
+}
+
+// The Skilled / Musician / Crafter origin feats each grant exactly three
+// picks (2024 feat text). Once three are held every other option is
+// shown grayed, not hidden, until one is put back.
+const FEAT_PICK_LIMIT = 3
+
+const sortedByLabel = (list) => [...list].sort((a, b) => String(a.label || a.value).localeCompare(String(b.label || b.value)))
+
+/** equipment.json names the four games plainly; the character holds the "… Set" form. */
+function gamingSetName(name) {
+  return ({ Dice: 'Dice Set', Dragonchess: 'Dragonchess Set', 'Playing Cards': 'Playing Card Set', 'Three-Dragon Ante': 'Three-Dragon Ante Set' })[name] || name
+}
+
+/** Option rows for OptionCardList; everything not picked grays out at the limit. */
+function withCap(options, picks, limit) {
+  const held = Array.isArray(picks) ? picks : []
+  const full = held.length >= limit
+  return options.map(o => ({ value: o.value, label: o.label || o.value, description: o.description, disabled: full && !held.includes(o.value), note: 'all picks made' }))
 }
 
 /** Render the fixed +2/+1 ASI as "+2 Wis, +1 Int" style text. */
@@ -283,6 +305,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   // its name. The checkbox never shrinks.
   const checkInputStyle = { flex: '0 0 auto' }
   const choices = state.originFeatChoices || {}
+  const [openFamily, setOpenFamily] = useState('')
 
   return (
     <div className="card">
@@ -344,7 +367,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
             {l1Ability ? (
               <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
                 <strong>{l1Ability.name}</strong>
-                {l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}<Tip text={glossaryFor([l1Ability.mechanics, l1Ability.description])} label="What these terms mean" />
+                {l1Ability.mechanics ? ` — ${spellOut(l1Ability.mechanics)}` : ''}<Tip text={glossaryFor([l1Ability.mechanics, l1Ability.description])} label="What these terms mean" />
                 {l1Ability.description && l1Ability.description !== l1Ability.mechanics ? (
                   <div style={{ marginTop: 4 }}>{l1Ability.description}</div>
                 ) : null}
@@ -413,7 +436,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
                     {ability ? (
                       <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
                         <strong>{ability.name}</strong>
-                        {ability.mechanics ? ` — ${ability.mechanics}` : ''}{tier !== 1 && <Tip text={glossaryFor([ability.mechanics, ability.description])} label="What these terms mean" />}
+                        {ability.mechanics ? ` — ${spellOut(ability.mechanics)}` : ''}{tier !== 1 && <Tip text={glossaryFor([ability.mechanics, ability.description])} label="What these terms mean" />}
                         {ability.description && ability.description !== ability.mechanics ? (
                           <div style={{ marginTop: 4 }}>{ability.description}</div>
                         ) : null}
@@ -438,8 +461,8 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice">
             {locationLabel}
-            <Tip text="A mark of this chapter of your life, such as your rank, trade, home, or order. It shapes your story but changes none of your theme’s skills, feat, or ability increase." />
           </label>
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>A mark of this chapter of your life, such as your rank, trade, home, or order. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
           <select id="stage3-path-choice" style={selectStyle} value={state.themePathChoice || ''} onChange={e => update({ themePathChoice: e.target.value })}>
             <option value="">Choose…</option>
             {locationOptions.map(o => (
@@ -459,8 +482,8 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <>
           <label style={labelStyle} htmlFor="stage3-path-choice-2">
             {creationLabel2 || 'Second choice'}
-            <Tip text="One more detail of your past. It shapes your story but changes none of your theme’s skills, feat, or ability increase." />
           </label>
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>One more detail of your past. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
           <select id="stage3-path-choice-2" style={selectStyle} value={state.themePathData || ''} onChange={e => update({ themePathData: e.target.value })}>
             <option value="">Choose…</option>
             {creationOptions2.map(o => (
@@ -554,39 +577,102 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Instruments (choose 3)
           </span>
-          {(resolveChoiceOptions({ options: 'any_instrument' }) || []).map(o => (
-            <label key={o.value} style={checkStyle}>
-              <input type="checkbox" style={checkInputStyle} checked={Array.isArray(choices.instruments) && choices.instruments.includes(o.value)} onChange={() => toggleFeatMulti('instruments', o.value, 3)} /> {o.label || o.value}
-            </label>
-          ))}
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>
+            {(Array.isArray(choices.instruments) ? choices.instruments.length : 0)} of 3 chosen. Once you have three, the rest are set aside until you put one back.
+          </div>
+          <OptionCardList
+            ariaLabel="Instruments"
+            items={withCap(sortedByLabel(resolveChoiceOptions({ options: 'any_instrument' }) || []), choices.instruments, FEAT_PICK_LIMIT)}
+            selected={Array.isArray(choices.instruments) ? choices.instruments : []}
+            onToggle={value => toggleFeatMulti('instruments', value, FEAT_PICK_LIMIT)}
+          />
         </div>
       )}
 
-      {theme && featKey === 'skilled' && (
-        <div style={{ marginTop: 6 }}>
-          <span style={labelStyle}>Skills or tools (choose 3)
-          </span>
-          {(resolveChoiceOptions({ options: 'any_skill_or_tool' }) || []).map(o => (
-            <label key={o.value} style={checkStyle}>
-              <input type="checkbox" style={checkInputStyle} checked={Array.isArray(choices.skills_or_tools) && choices.skills_or_tools.includes(o.value)} onChange={() => toggleFeatMulti('skills_or_tools', o.value, 3)} /> {o.label || o.value}
-            </label>
-          ))}
-        </div>
-      )}
+      {theme && featKey === 'skilled' && (() => {
+        const picks = Array.isArray(choices.skills_or_tools) ? choices.skills_or_tools : []
+        const full = picks.length >= FEAT_PICK_LIMIT
+        const toggle = value => toggleFeatMulti('skills_or_tools', value, FEAT_PICK_LIMIT)
+        const skillItems = withCap(sortedByLabel(resolveChoiceOptions({ options: 'any_skill' }) || []), picks, FEAT_PICK_LIMIT)
+        // Tools: every concrete tool, plus the two book entries that are
+        // really families (a Gaming Set is one of four games; a Musical
+        // Instrument is one of ten). The family row offers its variants;
+        // the stored pick is always the specific one, because that is
+        // what the character actually holds.
+        const toolOptions = [
+          ...resolveChoiceOptions({ options: 'any_artisan_tool' }),
+          ...resolveChoiceOptions({ options: 'any_tool_kit' }),
+        ]
+        const families = [
+          { key: 'Gaming Set', description: 'Any one of four games of chance and skill — choose which.', variants: resolveChoiceOptions({ options: 'any_gaming_set' }).map(o => ({ ...o, value: gamingSetName(o.value) })).map(o => ({ ...o, description: toolDescription(o.value) || o.description })) },
+          { key: 'Musical Instrument', description: 'Any one of ten instruments — choose which.', variants: resolveChoiceOptions({ options: 'any_instrument' }) },
+        ]
+        const toolRows = sortedByLabel([
+          ...toolOptions.map(o => ({ ...o, family: null })),
+          ...families.map(fm => ({ value: fm.key, label: fm.key, description: fm.description, family: fm })),
+        ])
+        return (
+          <div style={{ marginTop: 6 }}>
+            <span style={labelStyle}>Skills or tools (choose 3)
+            </span>
+            <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>
+              {picks.length} of 3 chosen, in any mix of skills and tools. Once you have three, the rest are set aside until you put one back.
+            </div>
+            <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Skills</strong>
+            <OptionCardList ariaLabel="Skills" items={skillItems} selected={picks} onToggle={toggle} />
+            <div style={{ marginTop: 14 }}><strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Tools</strong></div>
+            {toolRows.map(row => {
+              if (!row.family) {
+                return (
+                  <OptionCardList key={row.value} ariaLabel={row.label}
+                    items={withCap([row], picks, FEAT_PICK_LIMIT)} selected={picks} onToggle={toggle} />
+                )
+              }
+              const variants = sortedByLabel(row.family.variants)
+              const heldVariant = variants.filter(v => picks.includes(v.value)).map(v => v.value)
+              const open = heldVariant.length > 0 || openFamily === row.value
+              return (
+                <div key={row.value} style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className={`pick ${open ? 'on' : ''}`}
+                    aria-expanded={open}
+                    disabled={full && heldVariant.length === 0}
+                    onClick={() => setOpenFamily(openFamily === row.value ? '' : row.value)}
+                    style={{ width: '100%', padding: '10px 14px', opacity: full && heldVariant.length === 0 ? 0.5 : 1 }}
+                  >
+                    <span className="name" style={{ fontSize: 16 }}>
+                      {row.label}
+                      {full && heldVariant.length === 0 ? <span style={{ fontSize: 13, color: 'var(--ink-3)' }}> — all picks made</span> : null}
+                    </span>
+                    <span style={{ fontFamily: 'var(--serif)', fontSize: 14, color: 'var(--ink-2)', textTransform: 'none', letterSpacing: 0 }}>{row.description}</span>
+                  </button>
+                  {open && (
+                    <div style={{ marginLeft: 18 }}>
+                      <OptionCardList ariaLabel={`${row.label} — which one`}
+                        items={withCap(variants, picks, FEAT_PICK_LIMIT)} selected={picks} onToggle={toggle} />
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )
+      })()}
 
       {theme && featKey === 'crafter' && (
         <div style={{ marginTop: 6 }}>
           <span style={labelStyle}>Artisan&apos;s tools (choose 3)
           </span>
-          {(resolveChoiceOptions({ options: 'any_artisan_tool' }) || []).map(o => (
-            <div key={o.value} style={{ margin: '6px 0' }}>
-              <label style={{ ...checkStyle, margin: 0 }}>
-                <input type="checkbox" style={checkInputStyle} checked={Array.isArray(choices.artisan_tools) && choices.artisan_tools.includes(o.value)} onChange={() => toggleFeatMulti('artisan_tools', o.value, 3)} /> {o.label || o.value}
-              </label>
-              {/* creator-round-3 item 3: what the tool is for. */}
-              {o.description && <div style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--ink-2)', margin: '2px 0 0 26px' }}>{o.description}</div>}
-            </div>
-          ))}
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>
+            {(Array.isArray(choices.artisan_tools) ? choices.artisan_tools.length : 0)} of 3 chosen. Once you have three, the rest are set aside until you put one back.
+          </div>
+          <OptionCardList
+            ariaLabel="Artisan's tools"
+            items={withCap(sortedByLabel(resolveChoiceOptions({ options: 'any_artisan_tool' }) || []), choices.artisan_tools, FEAT_PICK_LIMIT)}
+            selected={Array.isArray(choices.artisan_tools) ? choices.artisan_tools : []}
+            onToggle={value => toggleFeatMulti('artisan_tools', value, FEAT_PICK_LIMIT)}
+          />
         </div>
       )}
 

@@ -1303,6 +1303,59 @@ group('(l) Wizard spellbook: two-list picker (Stage 4)');
   }
 }
 
+group('(m) Common is granted to every character (creator-polish item 8)');
+{
+  // Validator: a list that omits Common still satisfies the species-language rule.
+  const noCommon = validateCreatorNextStage4(dwarfClericBody({ languages: ['Dwarvish'] }));
+  check(noCommon.ok === true, `languages without Common pass (got ${errText(noCommon)})`);
+  check(!errText(noCommon).includes('Common'), 'no refusal names Common for a list that omits it');
+  const stillNeedsDwarvish = validateCreatorNextStage4(dwarfClericBody({ languages: ['Common'] }));
+  check(stillNeedsDwarvish.ok === false && errText(stillNeedsDwarvish).includes('Dwarvish'),
+    'the rest of the species-language rule is untouched: Dwarvish is still required');
+  // POST: the stored row always carries Common, first.
+  const noCommonPost = await postCharacter({
+    name: 'S4 Common Grant A', ...dwarfClericBody({ languages: J(['Dwarvish']) }),
+    ability_scores: J(DWARF_FINAL), skills: J(['Athletics', 'Intimidation', 'Religion']), prepared_spells: J(DWARF_PREPARED),
+  });
+  check(noCommonPost.status === 201, `POST with languages omitting Common creates 201 (got ${noCommonPost.status}: ${JSON.stringify(noCommonPost.json?.error || '')})`);
+  const rowA = await readCharacter(noCommonPost.json?.id);
+  check(JSON.stringify(JSON.parse(rowA.languages)) === JSON.stringify(['Common', 'Dwarvish']),
+    `the stored languages are Common + Dwarvish (got ${rowA?.languages})`);
+  // POST with no languages at all (a draft): Common is still granted.
+  const draftBody = { name: 'S4 Common Grant B', ...dwarfClericBody({ languages: undefined }), ability_scores: J(DWARF_FINAL), skills: J(['Athletics', 'Intimidation', 'Religion']), prepared_spells: J(DWARF_PREPARED) };
+  const draftPost = await postCharacter(draftBody);
+  check(draftPost.status === 201, `POST with no languages creates 201 (got ${draftPost.status}: ${JSON.stringify(draftPost.json?.error || '')})`);
+  const rowB = await readCharacter(draftPost.json?.id);
+  check(JSON.stringify(JSON.parse(rowB.languages)) === JSON.stringify(['Common']), `a draft with no languages stores Common (got ${rowB?.languages})`);
+  // PUT: a list that omits Common is stored with it.
+  const putA = await putCharacter(noCommonPost.json?.id, { creator: MARKER, languages: J(['Dwarvish', 'Elvish']) });
+  check(putA.status === 200, `PUT languages omitting Common is accepted (got ${putA.status}: ${JSON.stringify(putA.json?.error || '')})`);
+  const rowA2 = await readCharacter(noCommonPost.json?.id);
+  check(JSON.parse(rowA2.languages)[0] === 'Common' && JSON.parse(rowA2.languages).includes('Elvish'),
+    `PUT stores Common ahead of the picks (got ${rowA2?.languages})`);
+  // Client: the derived list always opens with Common.
+  const stage4Src = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
+  check(stage4Src.includes("['Common', ...concreteLanguages(speciesLanguages)"), "Stage 4's derived language list always includes Common");
+}
+
+group('(n) Manual score typing (creator-polish item 8)');
+{
+  const { liveManualScore, settledManualScore } = await import(pathToFileURL(path.join(origCwd, 'client/src/components/creator-next/manualScore.js')).href);
+  // The reported bug: typing "11" went 1 -> 3 -> 18. Walk the keystrokes.
+  check(liveManualScore('1') === null, 'typing "1" does not change the stored score (no per-keystroke clamp)');
+  check(liveManualScore('11') === 11, 'typing "11" lands as 11');
+  check(liveManualScore('18') === 18 && liveManualScore('3') === 3, 'the range ends 3 and 18 apply live');
+  check(liveManualScore('19') === null && liveManualScore('2') === null, 'out-of-range values wait for blur');
+  check(liveManualScore('') === null && liveManualScore('1.5') === null, 'blank and fractions are not applied live');
+  check(settledManualScore('1') === 3, 'leaving the field on "1" settles to 3');
+  check(settledManualScore('25') === 18, 'leaving the field on "25" settles to 18');
+  check(settledManualScore('11') === 11, 'leaving the field on "11" keeps 11');
+  check(settledManualScore('') === '', 'a cleared field stays blank');
+  const stage4Src2 = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
+  check(stage4Src2.includes('<ManualScoreInput') && stage4Src2.includes('onCommit={v => setBaseScore(ab, v)}') && !/type="number" min=\{3\} max=\{18\}/.test(stage4Src2),
+    'the manual box uses the free-typing input, not a per-keystroke number input');
+}
+
 server.close();
 console.log(`=== Results: ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

@@ -539,13 +539,25 @@ export default function Stage2ClassCalling({
 
       <label style={labelStyle} htmlFor="stage2-class">
         Class
-        <Tip text="Your training. Your class decides how you fight, what magic you wield, and what you learn as you grow in level. Dimmed classes are not yet open to you. Once your character is created, your class cannot be changed." />
       </label>
+      <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>Your training. Your class decides how you fight, what magic you wield, and what you learn as you grow in level. Classes listed under Coming soon are not yet open to you. Once your character is created, your class cannot be changed.</div>
       <select id="stage2-class" style={selectStyle} value={classId} disabled={isSettled} onChange={e => pickClass(e.target.value)}>
         <option value="">Choose a class…</option>
-        {classList.map(c => (
-          <option key={c.id} value={c.id} disabled={c.pcCreatable === false}>{c.name}</option>
-        ))}
+        {/* creator-polish item 6: two lists, each alphabetical (classList
+            is already sorted) — open classes first, then those coming
+            soon, still shown but not choosable. */}
+        <optgroup label="Available">
+          {classList.filter(c => c.pcCreatable !== false).map(c => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </optgroup>
+        {classList.some(c => c.pcCreatable === false) && (
+          <optgroup label="Coming soon">
+            {classList.filter(c => c.pcCreatable === false).map(c => (
+              <option key={c.id} value={c.id} disabled={c.pcCreatable === false}>{c.name}</option>
+            ))}
+          </optgroup>
+        )}
       </select>
 
       {cls && (
@@ -557,8 +569,8 @@ export default function Stage2ClassCalling({
 
       <label style={labelStyle} htmlFor="stage2-subclass">
         Subclass (calling)
-        {showSubclassPicker && <Tip text="Your subclass is the specific calling, discipline, or source of power that shapes how you practice your craft. A subclass chosen now cannot be changed once your character is created." />}
       </label>
+      {showSubclassPicker && <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>Your subclass is the specific calling, discipline, or source of power that shapes how you practice your craft. A subclass chosen now cannot be changed once your character is created.</div>}
       {!classId ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
           Pick a class first, and its subclasses will be listed here.
@@ -600,8 +612,8 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-faith">
             God
-            <Tip text="The god you serve, or none at all. This is the same faith you speak of when you tell your story, and it changes none of your abilities." />
           </label>
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>The god you serve, or none at all. This is the same faith you speak of when you tell your story, and it changes none of your abilities.</div>
           <select id="stage2-faith" style={selectStyle} value={state.faith || ''} onChange={e => update({ faith: e.target.value })}>
             <option value="">Choose a god…</option>
             {godOptions.map(g => (<option key={g} value={g}>{g}</option>))}
@@ -623,8 +635,8 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-pact-boon">
             Eldritch Invocation
-            <Tip text="A secret of eldritch power. You know one Eldritch Invocation at level 1 and learn more as you grow in level. Some later ones require a particular Pact." />
           </label>
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>A secret of eldritch power. You know one Eldritch Invocation at level 1 and learn more as you grow in level. Some later ones require a particular Pact.</div>
           <select id="stage2-pact-boon" style={selectStyle} value={state.pactBoon || ''} onChange={e => update({ pactBoon: e.target.value })}>
             <option value="">Choose an invocation…</option>
             {L1_INVOCATIONS.map(p => (<option key={p.name} value={p.name}>{p.name}</option>))}
@@ -641,8 +653,8 @@ export default function Stage2ClassCalling({
         <>
           <label style={labelStyle} htmlFor="stage2-fighting-style">
             Fighting style
-            <Tip text="The way of fighting you have drilled above all others. Choose one that suits the weapons and armor you mean to carry." />
           </label>
+          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>The way of fighting you have drilled above all others. Choose one that suits the weapons and armor you mean to carry.</div>
           {offersFightingStyle && !fightingStyles ? (
             <div className="help" style={{ fontStyle: 'normal' }}>
               {stylesFailed

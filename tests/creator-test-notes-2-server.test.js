@@ -473,8 +473,10 @@ group('(d) R2-15 languages');
     skills: ['Athletics', 'Intimidation', 'Perception'],
     languages: ['Draconic'],
   }, {});
-  check(vMissing.ok === false && vMissing.errors.some((e) => e.startsWith('languages:') && e.includes('Common')),
-    `Stage 4 validator still requires Common for a human (got ${vMissing.errors.join('; ')})`);
+  // creator-polish item 8 (Zach, 2026-12-01): the requirement stays, but Common is
+  // granted to every character, so a list that omits it can no longer fail on it.
+  check(!vMissing.errors.some((e) => e.startsWith('languages:') && e.includes('Common')),
+    `Stage 4 validator never refuses a human for missing Common — it is granted (got ${vMissing.errors.join('; ')})`);
 }
 
 // ===========================================================================

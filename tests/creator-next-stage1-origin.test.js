@@ -274,7 +274,8 @@ group('Species and variants render alphabetical (polish note 1)');
 {
   const stage1SortSrc = fs.readFileSync(path.join(REPO, 'client/src/components/creator-next/Stage1OriginIdentity.jsx'), 'utf8');
   ok(stage1SortSrc.includes('sortedSpecies'), 'Stage 1 sorts the species list at render');
-  ok(stage1SortSrc.includes('sortedSpecies.map(s => {'), 'Stage 1 renders the sorted species list');
+  ok(stage1SortSrc.includes("sortedSpecies.filter(x => x.pcCreatable !== false)") && stage1SortSrc.includes("sortedSpecies.filter(x => x.pcCreatable === false)"), 'Stage 1 renders the sorted species list as two banks (available, then coming soon)');
+  ok(stage1SortSrc.includes("heading: 'Coming soon'"), 'Stage 1 labels the second species bank Coming soon');
   ok(stage1SortSrc.includes('sortedVariants'), 'Stage 1 sorts the variant list at render');
   ok(stage1SortSrc.includes('sortedVariants.map(v => ('), 'Stage 1 renders the sorted variant list');
   ok(!stage1SortSrc.includes('{species.map(s => {'), 'Stage 1 no longer renders the unsorted species list');

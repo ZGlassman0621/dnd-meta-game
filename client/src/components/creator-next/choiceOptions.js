@@ -54,11 +54,12 @@
  * This module never filters the list — the held check is the separate
  * isHeldOption function the renderer applies per option.
  */
-import { SKILLS, toolDescription } from '../../data/references.js'
+import { SKILLS, LANGUAGES, toolDescription } from '../../data/references.js'
 import equipmentData from '../../data/equipment.json' with { type: 'json' }
 import { resolveSpeciesGrants } from './speciesAdapter.js'
 
 const ALL_SKILLS = Object.values(SKILLS).map(s => s.name)
+const SKILL_DESCRIPTION_BY_NAME = Object.fromEntries(Object.values(SKILLS).map(s => [s.name, s.description]))
 const ALL_LANGUAGES = [
   ...(equipmentData.languages?.standard || []),
   ...(equipmentData.languages?.exotic || []),
@@ -138,7 +139,10 @@ function normalize(list) {
   return (list || []).map(o => {
     const opt = typeof o === 'string' ? { value: o, label: o } : o
     // TOOLS entries are structured since repo-check-fixes-tools.
-    const description = opt && toolDescription(opt.value)
+    // creator-polish item 5: skills and languages carry their existing
+    // references.js text too, so a skill or language pick says what
+    // being proficient in it looks like. Nothing is written here.
+    const description = opt && (toolDescription(opt.value) || SKILL_DESCRIPTION_BY_NAME[opt.value] || LANGUAGES[opt.value] || null)
     return description && !opt.description ? { ...opt, description } : opt
   })
 }

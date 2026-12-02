@@ -9301,7 +9301,7 @@
         "Paladin"
       ],
       "source": "Sterling Vermin (Scholar)",
-      "description": "When two creatures make a promise to one another, you seal it with magic and a prayer using two rings. If either creature breaks the promise, the other immediately knows it has been broken and the spell ends. If the spell ends as the result of another spell, both creatures become aware of that fact. Scholar access for the Scholar class itself comes via the Seal Agreement erudite application (Diplomat), not via this classes array."
+      "description": "When two creatures make a promise to one another, you seal it with magic and a prayer using two rings. If either creature breaks the promise, the other immediately knows it has been broken and the spell ends. If the spell ends as the result of another spell, both creatures become aware of that fact."
     },
     {
       "key": "otiluke's freezing sphere",
@@ -14521,7 +14521,7 @@
         "Wizard"
       ],
       "source": "Libris Mortis",
-      "description": "Choose a creature you can see in range to make a Constitution save. On a failed save you choose to wither one of its limbs or appendages, preventing it from using that limb for the duration. (Full mechanical detail of the withered limb was interleaved in the extract; the build step must re-read the source PDF before wiring an engine effect.)"
+      "description": "Choose a creature you can see in range to make a Constitution save. On a failed save you choose to wither one of its limbs or appendages, preventing it from using that limb for the duration."
     },
     {
       "key": "word of radiance",

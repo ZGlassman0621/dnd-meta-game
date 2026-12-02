@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { MANUAL_SCORE_MAX, MANUAL_SCORE_MIN, liveManualScore, settledManualScore } from './manualScore.js'
 import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
@@ -340,6 +341,34 @@ function spellKeyOf(spell) {
   return spell?.key || String(spell?.name || '').toLowerCase().trim()
 }
 
+/**
+ * Free-typing score box for Manual entry. The player types naturally —
+ * "1" then "11" — and the 3–18 clamp applies when they leave the field
+ * (blur), not per keystroke. A typed value already in range is passed
+ * up at once so the totals stay live.
+ */
+function ManualScoreInput({ label, value, onCommit }) {
+  const [draft, setDraft] = useState(null)
+  const shown = draft !== null ? draft : (value === '' || value == null ? '' : String(value))
+  return (
+    <input
+      type="number" min={MANUAL_SCORE_MIN} max={MANUAL_SCORE_MAX} aria-label={label}
+      value={shown}
+      onChange={e => {
+        setDraft(e.target.value)
+        const live = liveManualScore(e.target.value)
+        if (live !== null) onCommit(live)
+      }}
+      onBlur={() => {
+        if (draft === null) return
+        onCommit(settledManualScore(draft))
+        setDraft(null)
+      }}
+      style={{ width: 64, padding: '4px 6px', fontFamily: 'var(--serif)', fontSize: 15 }}
+    />
+  )
+}
+
 export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null, speciesEntry = null }) {
   const classList = useMemo(() => {
     const src = classesData
@@ -547,7 +576,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
     // picks + the Stage 1 language picks. The placeholder never
     // reaches state.languages.
     const languages = [...new Map(
-      [...concreteLanguages(speciesLanguages), ...featPicks.languages, ...languageChoices].map(l => [l.toLowerCase(), l])
+      ['Common', ...concreteLanguages(speciesLanguages), ...featPicks.languages, ...languageChoices].map(l => [l.toLowerCase(), l])
     ).values()]
     return { abilityScores, abilityChoicePicks: choicePicks, skills, toolProficiencies: tools, languages }
   }, [finals, baseScores, themeSkills, featPicks, effectiveClassPicks, classTools, speciesLanguages, speciesGrants, choicePicks, state.languageChoices])
@@ -997,11 +1026,10 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                     </select>
                   )}
                   {method === 'manual' && (
-                    <input
-                      type="number" min={3} max={18} aria-label={`${ABILITY_FULL[ab]} (manual, 3–18)`}
-                      value={base === '' ? '' : base}
-                      onChange={e => setBaseScore(ab, e.target.value === '' ? '' : Number(e.target.value))}
-                      style={{ width: 64, padding: '4px 6px', fontFamily: 'var(--serif)', fontSize: 15 }}
+                    <ManualScoreInput
+                      label={`${ABILITY_FULL[ab]} (manual, 3–18)`}
+                      value={base}
+                      onCommit={v => setBaseScore(ab, v)}
                     />
                   )}
                 </td>
@@ -1204,8 +1232,8 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       </div>
 
       <div style={{ marginTop: 14 }}>
-        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Final lists</strong>
-        <Tip text="Every proficiency you possess, whatever its source, each named once." />
+        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>What your character knows and can do</strong>
+        <div className="help" style={{ fontStyle: 'normal', marginTop: 2 }}>Every skill, tool, and language you have, whatever its source, each named once.</div>
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           <div>Skills: {derived.skills.length ? derived.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ') : '—'}</div>
           <div>Tools: {derived.toolProficiencies.length ? derived.toolProficiencies.join(', ') : '—'}</div>
@@ -1216,8 +1244,8 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {/* ---- Spells ---- */}
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Spells
-        <Tip text="Cantrips are chosen along with your class. Here you choose your Level 1 spells." />
       </h2>
+      <div className="help" style={{ fontStyle: 'normal', marginTop: -4 }}>Cantrips are chosen along with your class. Here you choose your Level 1 spells.</div>
 
       {!classId ? (
         <div className="help" style={{ fontStyle: 'normal' }}>

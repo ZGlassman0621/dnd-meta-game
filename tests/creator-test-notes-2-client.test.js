@@ -189,7 +189,7 @@ group('R2-4 size never changes speed — explanation, not a slider');
   const speedAt = stage1.indexOf('Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft');
   ok(stage1.slice(speedAt, speedAt + 300).includes('Size never changes your speed.'), 'the speed line itself states it');
   ok(!stage1.includes('Size never changes your speed. Locked at creation.'), 'the mixed Size tooltip is gone: the help above says it (tooltip-rewrite)');
-  ok(stage1.includes('It never changes your speed.'), 'the single-species Size Tip states it');
+  ok(stage1.includes('not your speed, hit points, armor, or attacks'), 'the single-species Size description states it (creator-polish item 3)');
   ok(!stage5.includes('type="range"'), 'no height slider exists on Stage 5 (height stays free text)');
   // story-starters: height offers the species' suggested heights (flavor
   // only, size-gated) with "Other… (type your own)" free text beside them.
@@ -285,8 +285,8 @@ group('R2-7 deferred-classes banner deleted, Tip clause carries it');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes('Dimmed classes are not yet open to you.'), 'the Class Tip carries the gray-out clause');
-  ok(stage2.includes('disabled={c.pcCreatable === false}'), 'the gray-out itself stays (disabled options)');
+  ok(stage2.includes('Classes listed under Coming soon are not yet open to you.'), 'the class description carries the gray-out clause');
+  ok(/<option key=\{c\.id\} value=\{c\.id\} disabled=\{c\.pcCreatable === false\}>/.test(stage2), 'the gray-out itself stays (disabled options, in the Coming soon list)');
 }
 
 // --- R2-8: fighting-style effects (bundled Stage 2) ----------------------------------

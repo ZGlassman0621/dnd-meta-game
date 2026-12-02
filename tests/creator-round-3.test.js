@@ -53,15 +53,15 @@ group('Item 2 — dragonmarks explained before any pick');
 group('Item 3 — artisan-tool descriptions under Clan\'s Craft and Crafter');
 {
   const { resolveChoiceOptions } = await imp('client/src/components/creator-next/choiceOptions.js');
-  const { TOOLS } = await imp('client/src/data/references.js');
+  const { TOOLS, SKILLS } = await imp('client/src/data/references.js');
   const tools = resolveChoiceOptions({ options: 'any_artisan_tool' });
   ok(tools.length === 17 && tools.every((t) => t.description && t.description === TOOLS[t.value].description), 'all 17 artisan tools resolve with their references.js description');
   ok(tools.every((t) => t.value === t.label), 'value and label are unchanged');
-  ok(resolveChoiceOptions({ options: 'any_skill' }).every((o) => !o.description), 'skills (no TOOLS entry) carry no description');
+  ok(resolveChoiceOptions({ options: 'any_skill' }).every((o) => o.description && o.description === Object.values(SKILLS).find((x) => x.name === o.value).description), 'skills carry their existing references.js description (creator-polish item 5)');
   ok(resolveChoiceOptions({ options: ['Foo', 'Bar'] }).every((o) => !o.description), 'a fixed list with no tool names carries none');
   ok(/values\.filter\(Boolean\)\.map\(v => \{[\s\S]{0,200}o\?\.description/.test(stage1), 'Stage 1 ancestry-feat choices show the chosen option\'s description under the picker (Clan\'s Craft)');
   ok(/'any_artisan_tool'[\s\S]{0,900}o\.description &&/.test(stage1), 'the Stage 1 Versatile Crafter list shows each tool\'s description');
-  ok(/'any_artisan_tool'[\s\S]{0,900}o\.description &&/.test(stage3), 'the Stage 3 theme Crafter list shows each tool\'s description');
+  ok(/'any_artisan_tool'[\s\S]{0,900}description: o\.description/.test(stage3) || /function withCap[\s\S]{0,400}description: o\.description/.test(stage3), 'the Stage 3 theme Crafter list shows each tool\'s description (through the shared option list)');
 }
 
 // ---------------------------------------------------------------------------

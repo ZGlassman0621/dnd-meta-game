@@ -42,17 +42,21 @@ const sentencesOf = (raw) => [...raw.matchAll(/"([^"]{12,})"|'((?:[^'\\]|\\.){12
 
 const BANNED = /\b(server|computer|computing|client|AI|submit(?:ted|s)?|submission|database|migration|json|registry|prompt|draft|dedup\w*|handoff|MVP|homebrew|sourcebook|20[12]4|PHB|SRD|Xanathar|book prints|its book|the book leaves|book offers|consolidation|edit mode|in edit)\b/i;
 
+// creator-polish (2026-12-01, Zach's tooltip principle): a heading's own description
+// sits in a line under it, so 11 + 5 + 2 + 2 tooltips that only described their
+// heading moved out of Stage 1 / 2 / 3 / 4. Tooltips that state a rule stay.
 // ---------------------------------------------------------------------------
 group('Inventory — every tooltip is accounted for');
 {
   const expected = {
-    'Stage1OriginIdentity.jsx': { tip: 14, glossary: 6, section: 0, title: 3 },
-    'Stage2ClassCalling.jsx': { tip: 7, glossary: 3, section: 0, title: 0 },
-    'Stage3PastPath.jsx': { tip: 6, glossary: 3, section: 0, title: 0 },
-    'Stage4AbilitiesSkillsSpells.jsx': { tip: 12, glossary: 2, section: 0, title: 0 },
+    'Stage1OriginIdentity.jsx': { tip: 3, glossary: 6, section: 0, title: 3 },
+    'Stage2ClassCalling.jsx': { tip: 2, glossary: 3, section: 0, title: 0 },
+    'Stage3PastPath.jsx': { tip: 4, glossary: 3, section: 0, title: 0 },
+    'Stage4AbilitiesSkillsSpells.jsx': { tip: 10, glossary: 2, section: 0, title: 0 },
     'Stage5GearStory.jsx': { tip: 3, glossary: 0, section: 0, title: 1 },
     'Stage6ReviewCommit.jsx': { tip: 1, glossary: 2, section: 2, title: 0 }, // tip: the Section component itself
     'SpellPickRow.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
+    'OptionCardList.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'CreatorNextShell.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
   };
   ok(files.slice().sort().join() === Object.keys(expected).sort().join(), 'the sweep covers every creator component');
@@ -134,7 +138,11 @@ group('Tooltips built at run time (bundled and called)');
   const p = (rel) => JSON.stringify(path.join(REPO, rel));
   fs.writeFileSync(entry, `export { subclassChoiceTip } from ${p('client/src/components/creator-next/Stage2ClassCalling.jsx')}\nexport { glossaryFor } from ${p('client/src/components/creator-next/glossary.js')}\nexport { preparedCountRuleText } from ${p('client/src/components/creator-next/spellCatalogFallback.js')}\n`);
   const esbuild = path.join(REPO, 'client/node_modules/esbuild/bin/esbuild');
-  const r = spawnSync(process.execPath, [esbuild, entry, '--bundle', '--format=esm', '--platform=node', '--jsx=automatic', '--loader:.js=jsx', `--outfile=${out}`,
+  // esbuild's bin is a node wrapper on some installs (Windows) and the native
+  // binary itself on others (macOS/Linux, where node cannot run it).
+  const head = fs.readFileSync(esbuild).subarray(0, 64).toString('latin1');
+  const viaNode = head.startsWith('#!') && /node/.test(head.split('\n')[0]);
+  const r = spawnSync(viaNode ? process.execPath : esbuild, [...(viaNode ? [esbuild] : []), entry, '--bundle', '--format=esm', '--platform=node', '--jsx=automatic', '--loader:.js=jsx', `--outfile=${out}`,
     '--external:react', '--external:react/jsx-runtime'], { encoding: 'utf8', env: { ...process.env, NODE_PATH: path.join(REPO, 'client/node_modules') } });
   ok(r.status === 0, `bundle builds (${(r.stderr || '').slice(0, 200)})`);
   // The externals are only needed to render; stub them so the module loads.
