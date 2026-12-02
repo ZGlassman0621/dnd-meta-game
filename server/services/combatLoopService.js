@@ -374,21 +374,27 @@ export function enemyAttackResultText(r, playerName = null) {
   const dice = Array.isArray(r.attackRolls) && r.attackRolls.length > 1 ? `d20 ${r.attackRolls.join('/')} (${r.attackMode}, took ${r.attackRoll})` : `d20 ${r.attackRoll}`;
   const bonus = Number(r.attackBonus || 0) + Number(r.penalty || 0);
   const hpAfter = r.hpResult && r.hpResult.currentHp != null ? ` ${target} is at ${r.hpResult.currentHp}${r.hpResult.maxHp ? `/${r.hpResult.maxHp}` : ''} HP.` : '';
-  const ko = r.hpResult?.knockedOut ? ` You are knocked out, not killed: ${r.hpResult.reason}.` : '';
+  const ko = `${r.hpResult?.knockedOut ? ` You are knocked out, not killed: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`;
   const hitText = r.hit
-    ? `${r.isCrit ? 'CRITICAL HIT' : 'HIT'} for ${r.damage} damage.${hpAfter}`
+    ? `${r.isCrit ? 'CRITICAL HIT' : 'HIT'} for ${r.damage} damage${r.resisted ? ` (${r.resisted.result} to ${r.resisted.damageType}: ${r.resisted.rolled} rolled)` : ''}.${hpAfter}`
     : `MISS${r.isFumble ? ' (natural 1)' : ''}.`;
   const math = `${r.enemyName} → ${target}: ${dice} ${signed(bonus)} = ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? (r.isCrit ? 'CRIT' : 'HIT') : 'MISS'}` +
     (r.hit ? `; damage ${r.damageDice || ''}${Array.isArray(r.damageRolls) && r.damageRolls.length ? ` [${r.damageRolls.join(', ')}]` : ''} = ${r.damage}` : '');
   return {
     line: `⚙ ${r.enemyName} attacks ${target}: ${hitText}${ko}`,
-    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${ko ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}`,
+    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${r.hpResult?.knockedOut ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`,
     math,
   };
 }
 
 /** A party attack outcome (player or companion) -> math line. */
 export function partyAttackMath(o) {
+  const base = partyAttackBaseMath(o);
+  if (!base || !o.revelation) return base;
+  return `${base}; Celestial Revelation +${o.revelation.dealt} ${o.revelation.damageType}${o.revelation.killed ? ` (${o.target} dies)` : ''}`;
+}
+
+function partyAttackBaseMath(o) {
   if (!o || o.type !== 'party_attack' || o.takenDie == null) return null;
   const dice = (o.dice || []).length > 1 ? `d20 ${o.dice.join('/')} (took ${o.takenDie})` : `d20 ${o.takenDie}`;
   const head = `${o.attacker} → ${o.target} (${o.weapon}): ${dice} ${signed(Number(o.attackBonus || 0))} = ${o.total} vs AC ${o.targetAc} — ${o.hit ? (o.critical === 'hit' ? 'CRIT' : 'HIT') : 'MISS'}`;

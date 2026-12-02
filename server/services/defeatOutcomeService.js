@@ -741,6 +741,8 @@ export async function finishFight(sessionId, encounterSeq, { ending = null, deta
   const how = pc?.is_dead ? 'death' : (ending || endingFromEnemies(rows));
   await dbRun('UPDATE fight_records SET ending = ?, detail_json = ? WHERE session_id = ? AND encounter_seq = ?', [how, detail ? JSON.stringify(detail) : null, sessionId, encounterSeq]);
   await dbRun("UPDATE combat_allies SET status = 'dismissed' WHERE session_id = ? AND kind = 'helper'", [sessionId]);
+  const { endMinuteStates } = await import('./speciesTraitService.js');
+  await endMinuteStates(sessionId);
   const lines = [];
   if (!rec.chapter_id) return { ending: how, lines };
   for (const e of rows) {

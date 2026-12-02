@@ -211,7 +211,8 @@ export default function PlayerJournalPage({ character, onBack }) {
     try {
       let res = await post({});
       let data = await res.json();
-      if (res.ok && data.needsRoll) {
+      // A second ask is a reroll (Halfling Luck).
+      while (res.ok && data.needsRoll) {
         const answer = window.prompt(`🎲 ${data.prompt}\n\nEnter the number on your d20:`);
         if (answer === null) return;
         const d20 = parseInt(String(answer).trim(), 10);

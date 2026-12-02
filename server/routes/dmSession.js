@@ -126,6 +126,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
+import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
 import { formatTurnStateBlock } from '../services/turnLedgerService.js';
@@ -1449,6 +1450,9 @@ function combatResultLines(handlerResults, playerName = null) {
       // A refusal carries no enemy name; the marker's Enemy= names it.
       const t = enemyAttackResultText({ enemyName: hr.parsed?.Enemy, ...hr.result }, playerName);
       if (t) { lines.push(t.line); notes.push(t.note); if (t.math) math.push(t.math); }
+    } else if (hr.schemaKey === 'SPECIES_TRAIT') {
+      if (hr.result.line) lines.push(hr.result.line);
+      if (hr.result.systemNote) notes.push(hr.result.systemNote);
     } else if (hr.schemaKey === 'COMBAT_END' && hr.result.refused) {
       // Combat resolution: a fight does not end while enemies stand.
       const names = hr.result.standing || [];
@@ -1505,7 +1509,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const { sessionId } = req.params;
     // attackRoll / damage: Phase 4 hybrid combat. Optional whole numbers the
     // player rolled at their own table; see parsePlayerDiceInput.
-    const { action, leanPrompt, activeConditions, attackRoll, damage, checkRoll, checkRoll2, combatIntent, sceneIntent } = req.body;
+    const { leanPrompt, activeConditions, attackRoll, damage, combatIntent, sceneIntent } = req.body;
+    let { action, checkRoll, checkRoll2 } = req.body;
 
     if (!action || !action.trim()) {
       return res.status(400).json({ error: 'Action is required' });
@@ -1522,7 +1527,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     if (!dice.ok) {
       return res.status(400).json({ error: dice.error });
     }
-    const diceDirective = formatPlayerDiceDirective(dice.value);
+    let diceDirective = formatPlayerDiceDirective(dice.value);
     // What the model sees. `action` stays the clean, player-authored text and
     // is what gets persisted, transcribed, and echoed back to the client.
     let actionForLlm = action + diceDirective;
@@ -1545,6 +1550,32 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const freshCfg = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
       if (freshCfg) session.session_config = freshCfg.session_config;
     } catch { /* the counter is best-effort */ }
+
+    // Halfling Luck: a natural 1 the player reports is not resolved. They
+    // reroll it, and the new numbers go on in its place. Held turns write no
+    // messages and call no model.
+    let luckLine = null;
+    try {
+      const gate = await gatePlayerLuck(parseInt(sessionId), session.character_id,
+        { action, checkRoll, checkRoll2, attackRoll: dice.value.attackRoll, damage: dice.value.damage });
+      if (gate?.hold) {
+        return res.json({ narrative: gate.prompt, messageCount: safeParse(session.messages, []).length, rollPrompts: [gate.prompt] });
+      }
+      if (gate) {
+        action = gate.action;
+        checkRoll = undefined;
+        checkRoll2 = undefined;
+        dice.value.attackRoll = null;
+        if (gate.damage != null) dice.value.damage = gate.damage;
+        diceDirective = formatPlayerDiceDirective(dice.value);
+        actionForLlm = action + diceDirective;
+        luckLine = gate.line;
+      }
+      const afterLuck = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+      if (afterLuck) session.session_config = afterLuck.session_config;
+    } catch (err) {
+      console.warn('[species] luck gate failed (non-fatal):', err.message);
+    }
 
     // ROLL_REQUEST resolution: if the DM asked for a check last turn, the
     // roll is pending on session_config. The player reports real dice —
@@ -1659,6 +1690,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const engineLines = [];
     const engineFacts = [];
     if (perceptionBankNote) engineLines.push(perceptionBankNote);
+    if (luckLine) engineLines.push(luckLine);
     // Defeat outcomes: the player's declared choice (a button), or the check
     // they were asked for, decided by the engine before the DM narrates.
     let fightEnding = intentOutcome?.ending ? { ending: intentOutcome.ending, detail: intentOutcome.detail || null } : null;
@@ -2072,6 +2104,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (held) suffix += `THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.\n`;
           const costs = await lastingCostLines(session.character_id);
           if (costs.length) suffix += `LASTING COSTS the player character carries: ${costs.join(' ')}\n`;
+          const species = await speciesStatusLines(parseInt(sessionId), session.character_id).catch(() => []);
+          if (species.length) suffix += `${species.join('\n')}\n`;
         }
       } catch {
         // Silent-fail — a vitals read must never cost the player their turn.
@@ -2332,6 +2366,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const { featActionDirective } = await import('../services/featMechanicsService.js');
         const fr = await dbGet('SELECT feats FROM characters WHERE id = ?', [session.character_id]);
         actionForLlm += featActionDirective(fr?.feats, action);
+      } catch { /* the directive is best-effort */ }
+      try {
+        const speciesRow = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
+        actionForLlm += speciesActionDirective(speciesRow, action);
       } catch { /* the directive is best-effort */ }
       if (scene) {
         const note = await sceneDirective(playCampaignId, scene);
@@ -3206,6 +3244,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const extra = pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : '';
         rollPrompts.push(`🎲 Roll a d20 Constitution saving throw to keep concentration on ${pc.spell}; the engine adds ${signedNum(pc.conMod)} (CON)${extra} after.`);
       }
+      if (pcfg.pendingSpellEffect?.species) {
+        const ps = pcfg.pendingSpellEffect;
+        rollPrompts.push(`🎲 Roll ${ps.spec} for your ${ps.spell}${ps.kind === 'healing' ? ` on ${ps.targets?.[0]?.kind === 'player' ? 'yourself' : ps.targets?.[0]?.name}` : ''} and send the total.`);
+      }
       if (pcfg.pendingHeal) {
         rollPrompts.push(`🎲 Roll ${pcfg.pendingHeal.dice} for ${pcfg.pendingHeal.feature} — the engine adds ${signedNum(pcfg.pendingHeal.flat)} after.`);
       }
@@ -3224,6 +3266,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Out-of-combat asks (Hit Dice, cold saves) — only while no
       // in-combat roll is waiting, so the player has one ask at a time.
       if (rollPrompts.length === 0) rollPrompts.push(...await outOfCombatRollPrompts(sidN));
+      // A reroll still owed (Halfling Luck) is the one thing asked for.
+      if (pcfg.pendingLuck) rollPrompts.splice(0, rollPrompts.length, luckPrompt(pcfg.pendingLuck));
       if (rollPrompts.length) cleanNarrative += `\n\n${rollPrompts.join('\n')}`;
       const tsSeq = await getCurrentEncounterSeq(sessionId);
       const ts = tsSeq && !combatEnd ? await getTurnState(sidN, tsSeq).catch(() => null) : null;

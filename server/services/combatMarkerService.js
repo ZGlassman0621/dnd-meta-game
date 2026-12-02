@@ -30,6 +30,7 @@ import { hasReactionAvailable, useReaction } from './reactionService.js';
 import { getCoverAcBonus } from './enemyCombatService.js';
 import { attackBlockedByConditions, hasIncapacitatingCondition, findCompanionIdByName, charmerFor } from './conditionService.js'; // Combat item 8: action/refusal sweep
 import { lookupBestiary } from './bestiaryService.js';
+import { loadSpeciesActor, luckyDie } from './speciesTraitService.js';
 import { lookupBestiaryFull, primaryActionFor, bestiaryDigestLine, abilityMod } from './bestiaryLookupService.js';
 import { getPlayerCombatAc, abilityModifier } from './combatStatsService.js';
 
@@ -196,7 +197,8 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         ? safeParse(comp.companion_ability_scores, {})
         : (comp.companion_ability_scores || {});
       const compDexMod = abilityModifier(compAbilities.dex ?? compAbilities.dexterity ?? 10);
-      const compRoll = rollD20();
+      // Halfling Luck: a companion's 1 is rerolled and the new die stands.
+      const compRoll = luckyDie(await loadSpeciesActor('companion', comp.companionId), rollD20());
       let compKey = comp.npcWorldId || `companion:${comp.companionId}`;
       if (!comp.npcWorldId) {
         try { compKey = (await ensureWorldId('npcs', comp.npcId)) || compKey; } catch { /* fallback stands */ }
@@ -566,7 +568,7 @@ registerMarkerHandler('ENEMY_ATTACK', async (parsed, context) => {
       await clearField(context.sessionId, encounterSeq, enemyKey, 'ready');
       const target = await resolvePartyTarget(context, encounterSeq, targetName);
       if (!target) return { type: 'enemy_attack', success: false, reason: `unknown target: ${targetName}`, reactionConsumed: true };
-      const attack = await resolveEnemyAttack(context.sessionId, encounterSeq, enemyName, target, { reaction: true });
+      const attack = await resolveEnemyAttack(context.sessionId, encounterSeq, enemyName, target, { reaction: true, damageType: parsed?.Type || null });
       if (attack?.held) context.reactionHeld = true;
       return { type: 'enemy_attack', success: true, readyFired: true, reactionConsumed: true, attack };
     }
@@ -580,6 +582,7 @@ registerMarkerHandler('ENEMY_ATTACK', async (parsed, context) => {
       legendaryCost: parsed?.Cost != null ? Number(parsed.Cost) : 1,
       legendaryTotal: parsed?.LegendaryTotal != null ? Number(parsed.LegendaryTotal) : null,
       bonus: actionTruthy(parsed?.Bonus),
+      damageType: parsed?.Type || null,
     };
     const result = await resolveEnemyAttack(context.sessionId, encounterSeq, enemyName, target, economyOpts);
     if (result?.held) context.reactionHeld = true;

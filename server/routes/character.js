@@ -40,6 +40,7 @@ import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemove
 import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
 import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip } from '../services/speciesMagicService.js';
+import { speciesAcBonus, hasSpeciesTrait } from '../services/speciesTraitService.js';
 import { speciesSlots, parseSpeciesChoices } from '../services/speciesChoicesService.js';
 import { slotPicks } from '../../client/src/data/speciesChoices.js';
 import { canLearnSpell, canonicalizeSpellName } from '../services/spellSelectionService.js';
@@ -1710,6 +1711,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
   if (gearChoice !== 'packages' && gearChoice !== 'gold') return out;
   const dexMod = Math.floor((final.dex - 10) / 2);
   const conMod = Math.floor((final.con - 10) / 2);
+  const speciesAc = speciesAcBonus({ race, subrace, mixed_ancestry_json: body.mixed_ancestry ?? body.mixedAncestry ?? row?.mixed_ancestry_json ?? null }); // Integrated Protection
   // HP: hitDie max + Con mod, min 1 — only when the stored max_hp is
   // 0. The stored value is the row's on PUT, or the body's own
   // max_hp on POST (a preset survives); anything else derives.
@@ -1739,7 +1741,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     }
     // A gold fork on a fresh POST row (no equipment yet) derives
     // 10 + Dex; on PUT, AC follows the equipment merge below.
-    if (opts.isPost) out.armorClass = 10 + dexMod;
+    if (opts.isPost) out.armorClass = 10 + dexMod + speciesAc;
     // Creation-solidification item 4 (2026-11-12): the gold fork used
     // to write no inventory at all, so (a) a wizard who took gold
     // instead of a package had no physical Spellbook — the package
@@ -1763,7 +1765,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     if (goldEq != null) {
       out.equipment = goldEq;
       const eqObj = safeParse(goldEq, {});
-      if (!eqObj?.armor && !eqObj?.offHand) out.armorClass = 10 + dexMod;
+      if (!eqObj?.armor && !eqObj?.offHand) out.armorClass = 10 + dexMod + speciesAc;
     }
     return out;
   }
@@ -1809,7 +1811,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     const styleRaw = body.fighting_style ?? body.fightingStyle ?? row?.fighting_style ?? null;
     if (armorName && typeof styleRaw === 'string' && normalizeFeatName(styleRaw) === normalizeFeatName('Defense')) ac += 1;
   }
-  out.armorClass = ac;
+  out.armorClass = ac + speciesAc;
   // Armor Str rule: an unmet requirement costs 10 speed.
   if (armorName && out.speed != null) {
     const req = STAGE5_ARMOR_STR_REQ[armorName];
@@ -5405,6 +5407,11 @@ router.post('/:id/commit', async (req, res) => {
     };
     const check = await validateCreatorNextStage6(merged, commitCtx);
     if (!check.ok) return validationError(res, check.errors.join('; '));
+    // A mixed Wood Elf lineage makes the Speed 35 ft, whatever the record says.
+    const lineagePicks = speciesPicksSent ? speciesPicksCommit.normalized : parseSpeciesChoices(row.species_choices_json);
+    const woodElf = mixedComplete && lineagePicks?.elven_lineage === 'wood-elf'
+      && hasSpeciesTrait({ mixed_ancestry_json: JSON.stringify(effectiveMixed) }, 'Elven Lineage');
+    const mixedBaseSpeed = woodElf ? Math.max(Number(effectiveMixed.speed) || 30, 35) : effectiveMixed?.speed;
     // --- Apply: mixed record (body-carried) + derived race/size/speed. ---
     if (mixedBodyPresent) {
       await dbRun('UPDATE characters SET mixed_ancestry_json = ? WHERE id = ?', [
@@ -5413,7 +5420,7 @@ router.post('/:id/commit', async (req, res) => {
       ]);
       if (mixedComplete) {
         await dbRun('UPDATE characters SET race = ?, subrace = ?, speed = ?, size = ? WHERE id = ?', [
-          mixedAncestrySpeciesLabel(effectiveMixed.parents), null, effectiveMixed.speed, effectiveMixed.size ?? null, characterId,
+          mixedAncestrySpeciesLabel(effectiveMixed.parents), null, mixedBaseSpeed, effectiveMixed.size ?? null, characterId,
         ]);
       }
     }
@@ -5641,7 +5648,7 @@ router.post('/:id/commit', async (req, res) => {
           typeof merged.package_id === 'string' ? merged.package_id.trim().toUpperCase() : null,
           gearPicks,
           finalScores,
-          effectiveMixed.speed
+          mixedBaseSpeed
         );
         derivedUpdates.push('speed = ?');
         derivedValues.push(mixedSpeed);
@@ -5649,6 +5656,20 @@ router.post('/:id/commit', async (req, res) => {
       if (derivedUpdates.length > 0) {
         derivedValues.push(characterId);
         await dbRun(`UPDATE characters SET ${derivedUpdates.join(', ')} WHERE id = ?`, derivedValues);
+      }
+    }
+    // --- Mixed lineage: Speed and cantrips onto the stored sheet. ---
+    if (mixedComplete) {
+      if (woodElf && !mixedBodyPresent && !gearInBody && !isEditMode) {
+        await dbRun('UPDATE characters SET speed = ? WHERE id = ?', [mixedBaseSpeed, characterId]);
+      }
+      const lineageRow = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
+      const known = safeParse(lineageRow.known_cantrips, []);
+      const list = Array.isArray(known) ? known : [];
+      const have = new Set(list.map((c) => String(c?.name ?? c).toLowerCase()));
+      const missing = speciesMagicFor(lineageRow).cantrips.map((c) => c.name).filter((n) => !have.has(n.toLowerCase()));
+      if (missing.length) {
+        await dbRun('UPDATE characters SET known_cantrips = ? WHERE id = ?', [JSON.stringify([...list, ...missing]), characterId]);
       }
     }
     // --- Flip + return. ---

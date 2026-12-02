@@ -118,12 +118,17 @@ export function formatSpeciesMagicLine(row) {
   return `Species magic: ${parts.join('; ')}.${how}`;
 }
 
-async function readRow(characterId) {
-  return dbGet('SELECT id, level, race, subrace, mixed_ancestry_json, species_choices_json, species_uses_json, known_cantrips FROM characters WHERE id = ?', [characterId]);
+async function readRow(id, kind = 'player') {
+  if (kind === 'companion') {
+    const { loadSpeciesActor } = await import('./speciesTraitService.js');
+    return loadSpeciesActor('companion', id);
+  }
+  return dbGet('SELECT id, level, race, subrace, mixed_ancestry_json, species_choices_json, species_uses_json, known_cantrips FROM characters WHERE id = ?', [id]);
 }
 
-async function writeUses(characterId, uses) {
-  await dbRun('UPDATE characters SET species_uses_json = ? WHERE id = ?', [JSON.stringify(uses), characterId]);
+async function writeUses(id, uses, kind = 'player') {
+  const table = kind === 'companion' ? 'companions' : 'characters';
+  await dbRun(`UPDATE ${table} SET species_uses_json = ? WHERE id = ?`, [JSON.stringify(uses), id]);
 }
 
 /**
@@ -132,8 +137,8 @@ async function writeUses(characterId, uses) {
  * { free: false } — pay as usual; { free: true, source, left, max };
  * { refused: true, reason } — a free cast was asked for and cannot be made.
  */
-export async function speciesFreeCast(characterId, spellName, level, { free = false, slotsLeft = 0 } = {}) {
-  const row = await readRow(characterId);
+export async function speciesFreeCast(id, spellName, level, { free = false, slotsLeft = 0, kind = 'player' } = {}) {
+  const row = await readRow(id, kind);
   if (!row) return { free: false };
   const spell = speciesMagicFor(row).spells.find((s) => key(s.name) === key(spellName));
   if (!spell) return { free: false };
@@ -146,13 +151,14 @@ export async function speciesFreeCast(characterId, spellName, level, { free = fa
   }
   const uses = parseSpeciesUses(row.species_uses_json);
   uses.used[key(spell.name)] = spell.used + 1;
-  await writeUses(characterId, uses);
+  await writeUses(id, uses, kind);
   return { free: true, source: 'Species', left: spell.left - 1, max: spell.max };
 }
 
-/** A rest returns free casts; a long rest also opens the High Elf cantrip swap. */
-export async function resetSpeciesUses(characterId, restType) {
-  const row = await readRow(characterId);
+/** A rest returns free casts and species trait uses; a long rest also opens
+ *  the High Elf cantrip swap. */
+export async function resetSpeciesUses(id, restType, kind = 'player') {
+  const row = await readRow(id, kind);
   if (!row) return [];
   const magic = speciesMagicFor(row);
   const uses = parseSpeciesUses(row.species_uses_json);
@@ -163,9 +169,19 @@ export async function resetSpeciesUses(characterId, restType) {
       reset.push(s.name);
     }
   }
-  const opens = restType === 'long' && magic.swap && !magic.swap.ready;
+  // Trait uses (speciesTraitService): a long rest returns all of them, a short
+  // rest the short-rest ones.
+  let traitsReset = false;
+  for (const k of Object.keys(uses.traits || {})) {
+    if (restType === 'long' || k === 'forceful_presence') {
+      uses.traits = { ...uses.traits };
+      delete uses.traits[k];
+      traitsReset = true;
+    }
+  }
+  const opens = restType === 'long' && magic.swap && !magic.swap.ready && kind === 'player';
   if (opens) uses.cantrip_swap_ready = true;
-  if (reset.length || opens) await writeUses(characterId, uses);
+  if (reset.length || opens || traitsReset) await writeUses(id, uses, kind);
   return reset;
 }
 

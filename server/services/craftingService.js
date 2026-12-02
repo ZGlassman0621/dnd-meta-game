@@ -10,6 +10,8 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { DEFAULT_RECIPES } from '../data/craftingRecipes.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { hasHalflingLuck } from './speciesTraitService.js';
+import { parseSpeciesUses } from './speciesMagicService.js';
 
 // ============================================================
 // HELPERS
@@ -392,7 +394,7 @@ export async function completeProject(projectId, gameDay, reportedD20 = null) {
   if (!recipe) return { error: 'Recipe no longer exists' };
 
   const character = await dbGet(
-    'SELECT id, level, ability_scores, tool_proficiencies FROM characters WHERE id = ?',
+    'SELECT * FROM characters WHERE id = ?',
     [project.character_id]
   );
   if (!character) return { error: 'Character not found' };
@@ -420,6 +422,20 @@ export async function completeProject(projectId, gameDay, reportedD20 = null) {
   }
   if (!Number.isInteger(reportedD20) || reportedD20 < 1 || reportedD20 > 20) {
     return { error: 'd20 must be a whole number from 1 to 20' };
+  }
+  // Halfling Luck: the first 1 for this project is not resolved. The player
+  // rerolls, and the number sent next stands.
+  if (hasHalflingLuck(character)) {
+    const uses = parseSpeciesUses(character.species_uses_json);
+    const held = Array.isArray(uses.luck_craft) ? uses.luck_craft : [];
+    const waiting = held.includes(projectId);
+    if (waiting || reportedD20 === 1) {
+      uses.luck_craft = waiting ? held.filter((id) => id !== projectId) : [...held, projectId];
+      await dbRun('UPDATE characters SET species_uses_json = ? WHERE id = ?', [JSON.stringify(uses), character.id]);
+    }
+    if (!waiting && reportedD20 === 1) {
+      return { needsRoll: true, luck: true, project_id: projectId, ability: abilityName, modifier: abilityMod + profBonus, prompt: 'Luck: you rolled a 1. Reroll that d20 and send the new number — the new roll stands.' };
+    }
   }
   const d20 = reportedD20;
   const totalRoll = d20 + abilityMod + profBonus;

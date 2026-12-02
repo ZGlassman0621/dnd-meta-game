@@ -132,7 +132,8 @@ group('wiring static guards (live call paths)');
 const movementSrc = fs.readFileSync(path.join(REPO, 'server/services/movementService.js'), 'utf8');
 ok(movementSrc.includes('walkSpeedFor'), 'movement imports the registry speed lookup');
 ok(movementSrc.includes('row?.subrace'), 'movement passes the player subrace to the lookup');
-ok(movementSrc.includes('companion_subrace'), 'movement passes the companion subrace to the lookup');
+// companions has no companion_subrace column; the lookup reads companions.subrace.
+ok(movementSrc.includes('actor.subrace'), 'movement passes the companion subrace to the lookup');
 const promptSrc = fs.readFileSync(path.join(REPO, 'server/services/dmPromptBuilder.js'), 'utf8');
 ok(promptSrc.includes("from './speciesService.js'"), 'DM prompt imports the species service');
 ok((promptSrc.match(/formatSpeciesLine\(/g) || []).length >= 3, 'DM prompt reads species lines (PC + NPC + companion)');

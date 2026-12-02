@@ -298,7 +298,8 @@ export function formatSpellEffectBlock(outcomes) {
       return `${o.spell} — ${o.target} is ${o.condition}${o.saveSuccess === false ? ' (save failed)' : ''}${o.repeatSave ? ' — repeats the save at end of turn' : ''}.`;
     }
     const saveNote = o.saveSuccess === true ? ' (save made)' : o.saveSuccess === false ? ' (save failed)' : '';
-    return `${o.spell} — ${o.target} takes ${o.applied} damage${saveNote}${o.killed ? ' — KILLED' : ''}. (Reported roll: ${o.total}.)`;
+    const radiant = o.revelation ? ` Celestial Revelation adds ${o.revelation.dealt} ${o.revelation.damageType} damage.` : '';
+    return `${o.spell} — ${o.target} takes ${o.applied} damage${saveNote}${o.killed ? ' — KILLED' : ''}.${radiant} (Reported roll: ${o.total}.)`;
   });
   return `\n\n[SPELL EFFECT — system facts from the spell engine. Narrate exactly these outcomes; do not re-judge saves, damage, or healing.]\n${lines.join('\n')}`;
 }
@@ -327,7 +328,7 @@ async function resolveHealTarget(characterId, targetName, selfTarget) {
   return null;
 }
 
-async function applyHealing(target, amount, spellName) {
+export async function applyHealing(target, amount, spellName) {
   if (!target || amount <= 0) return 0;
   if (target.kind === 'player') {
     const { applyHpChange } = await import('./characterHpService.js');
@@ -911,8 +912,21 @@ async function applyCompanionSpellEffect(sessionId, characterId, compRow, caster
     if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
   }
   const outcome = { spell: spellName, kind: 'damage', caster: casterName, target: enemy.name, total, applied, saveSuccess, killed, damageAdjustment, ...(parts ? { parts } : {}) };
+  await addRevelationDamage(sessionId, seq, characterId, 'companion', compRow.id, outcome);
   await stashSpellEffectOutcome(sessionId, outcome);
   return outcome;
+}
+
+/** Celestial Revelation's once-a-turn extra damage on a damaging spell. */
+async function addRevelationDamage(sessionId, seq, characterId, kind, id, outcome) {
+  if (!(outcome.applied > 0) || outcome.killed || !seq) return false;
+  const { claimRevelationDamage } = await import('./speciesTraitService.js');
+  const extra = await claimRevelationDamage(sessionId, seq, kind, id);
+  if (!extra) return false;
+  const res = await applyPartyDamageToEnemy(sessionId, seq, outcome.target, extra.amount, characterId, { damageType: extra.damageType, magical: true });
+  outcome.revelation = { ...extra, dealt: res?.damageDealt ?? 0 };
+  outcome.killed = !!res?.killed;
+  return true;
 }
 
 /** The player reported their damage/healing total — apply the pending. */
@@ -924,19 +938,28 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
   delete cfg.pendingSpellEffect;
   await writeSessionCfg(sessionId, cfg);
   const outcomes = [];
+  let revelationDone = !!pending.species;
   for (const t of pending.targets || []) {
-    if (t.kind === 'enemy') {
+    if (t.kind === 'companion' && pending.kind === 'damage') {
+      // A companion caught in the player's Breath Weapon.
+      const { damageToCompanion } = await import('./enemySpellService.js');
+      const amount = t.saveSuccess ? Math.floor(total / 2) : total;
+      const res = await damageToCompanion(sessionId, pending.encounterSeq, t.id, amount, { type: pending.damageType });
+      outcomes.push({ spell: pending.spell, kind: 'damage', target: t.name, total, applied: res.applied, saveSuccess: t.saveSuccess, killed: false });
+    } else if (t.kind === 'enemy') {
       let applied = total;
       if (t.saveSuccess) applied = pending.damageOnSave === 'none' ? 0 : Math.floor(total / 2);
       let killed = false;
       let damageAdjustment = null;
       if (applied > 0 && pending.encounterSeq) {
         const res = await applyPartyDamageToEnemy(sessionId, pending.encounterSeq, t.name, applied, characterId,
-          { damageType: pending.damageType, magical: true });
+          { damageType: pending.damageType, magical: pending.magical !== false });
         killed = !!res?.killed;
         if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
       }
-      outcomes.push({ spell: pending.spell, kind: 'damage', target: t.name, total, applied, saveSuccess: t.saveSuccess, killed, damageAdjustment });
+      const outcome = { spell: pending.spell, kind: 'damage', target: t.name, total, applied, saveSuccess: t.saveSuccess, killed, damageAdjustment };
+      if (!revelationDone) revelationDone = await addRevelationDamage(sessionId, pending.encounterSeq, characterId, 'player', characterId, outcome);
+      outcomes.push(outcome);
     } else {
       const applied = await applyHealing(t, total, pending.spell);
       outcomes.push({ spell: pending.spell, kind: 'healing', target: t.name, total, applied });
@@ -1181,7 +1204,15 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   // A readied release (skipSlotSpend) already paid at ready time:
   // no availability check, no increment. The release handler
   // corrects the display fields below.
+  // Species, lineage and legacy spells have free casts, for companions too.
+  let freeCast = null;
   if (!opts.skipSlotSpend) {
+    const { speciesFreeCast } = await import('./speciesMagicService.js');
+    const fc = await speciesFreeCast(compId, spellName, lvl, { free: !!opts.free, slotsLeft: max - used, kind: 'companion' });
+    if (fc?.refused) return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: fc.reason };
+    if (fc?.free) freeCast = { source: fc.source, left: fc.left, max: fc.max };
+  }
+  if (!opts.skipSlotSpend && !freeCast) {
     if (used >= max) {
       return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: 'no_slots_available', slotsMax: max, slotsUsed: used };
     }
@@ -1217,8 +1248,8 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   return {
     type: 'spell_cast', caster: casterName, spell: spellName, level: lvl,
     ...(materialSpent ? { materialSpent } : {}),
-    slotConsumed: true, success: true, slotsMax: max, slotsUsed: used + 1,
-    slotsRemaining: max - (used + 1), concentration: concentrationStarted,
+    slotConsumed: !freeCast, success: true, slotsMax: max, slotsUsed: used + (freeCast ? 0 : 1),
+    slotsRemaining: max - used - (freeCast ? 0 : 1), concentration: concentrationStarted, ...(freeCast ? { freeCast } : {}),
     castTime: spellInfo?.castTime || 'action', components: spellInfo?.components || [],
     ...(saves.length === 1 && saves[0] ? { spellSave: saves[0] } : {}), ...(saves.length > 1 ? { spellSaves: saves } : {}),
     ...(effects.length === 1 && effects[0] ? { effect: effects[0] } : {}), ...(effects.length > 1 ? { effects } : {}),

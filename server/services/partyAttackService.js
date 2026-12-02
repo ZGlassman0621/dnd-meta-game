@@ -46,6 +46,7 @@ import { lookupBestiaryFull } from './bestiaryLookupService.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes unarmed/heavy scores at this one math site
 import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCompanionIdByName, addCondition, attackBlockedByConditions } from './conditionService.js';
 import { getMoraleBuff } from './moraleService.js';
+import { loadSpeciesActor, hasSpeciesTrait, claimRevelationDamage, luckyDie } from './speciesTraitService.js';
 import { crScaledModifier } from './rollRequestService.js';
 import { spellEffectSpec } from '../data/spellCatalog.js';
 import { critThresholdFor, featuresAtLevel, survivorHealAtTurnStart, zealotDivineFuryBonus, forgeDivineStrikeDice, orderDivineStrikeDice, featuresForActor, critThresholdForActor, hasSubclassFeature, featureByKey } from './subclassService.js';
@@ -1464,7 +1465,9 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   const attackBonus = profile.attackBonus + (moraleBuff || 0) + (penalty || 0);
   const shield = await enemyShieldBonus(sessionId, encounterSeq, enemy).catch(() => 0);
   const targetAc = (enemy.armor_class || 10) + getCoverAcBonus(enemy.cover) + shield;
-  const dice = mode ? [rollD20(`companion attack: ${profile.label}`), rollD20(`companion attack: ${profile.label}`)] : [rollD20(`companion attack: ${profile.label}`)];
+  const speciesActor = await loadSpeciesActor('companion', companionRow.id);
+  const dice = (mode ? [rollD20(`companion attack: ${profile.label}`), rollD20(`companion attack: ${profile.label}`)] : [rollD20(`companion attack: ${profile.label}`)])
+    .map((d) => (speciesActor ? luckyDie(speciesActor, d) : d));
   const takenDie = takenDieFor(dice, mode);
   // Family 1: crit threshold from the attacker's class/subclass/level
   // (D6: class_levels). Enemies are not judged here; an enemy row's
@@ -1512,6 +1515,12 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     }
   }
   const dmg = judged.hit ? rollDamageFor(profile, judged.critical) : { damage: 0, rolls: [] };
+  const savage = judged.critical === 'hit' ? savageDie(speciesActor, { ...profile, thrown: !!profile.thrown }) : null;
+  if (savage) {
+    const extra = roll(Number(savage.split('d')[1]), 1, { reason: 'Savage Attacks' });
+    dmg.damage += extra.total;
+    dmg.rolls = [...dmg.rolls, ...extra.rolls];
+  }
   const attackerName = companionRow.display_name || companionRow.name || 'Companion';
   const outcome = {
     type: 'party_attack', success: true, attackerKind: 'companion', attacker: attackerName,
@@ -1527,6 +1536,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
   const toppleDc = 8 + (profile.damageModifier || 0) + proficiencyBonusForLevel(companionRow.companion_level || 1);
   await settleMastery(sessionId, encounterSeq, `companion:${companionRow.id}`, profile, enemy, outcome, toppleDc, ledgerKey, characterId);
+  await applyRevelationDamage(sessionId, encounterSeq, characterId, 'companion', companionRow.id, enemy.name, outcome);
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;
@@ -1816,7 +1826,32 @@ export async function playerDamageDiceFor(sessionId, characterId, pending, criti
     } catch { /* the weapon dice always stand */ }
   }
   const base = parts.filter(Boolean).join('+');
-  return { text: critical ? doubleDice(base) : base.split('+').join(' + '), includesSneak, includesSmite, extraFlat, ...(slingNotes.length ? { notes: slingNotes } : {}) };
+  let text = critical ? doubleDice(base) : base.split('+').join(' + ');
+  const notes = [...slingNotes];
+  if (critical) {
+    const savage = savageDie(await loadSpeciesActor('player', characterId), pending);
+    if (savage) { text += ` + ${savage}`; notes.push(`Savage Attacks: one more ${savage}`); }
+  }
+  return { text, includesSneak, includesSmite, extraFlat, ...(notes.length ? { notes } : {}) };
+}
+
+/** Savage Attacks: the one extra weapon die a melee critical rolls, or null. */
+function savageDie(actor, attack) {
+  if (!actor || attack.spellAttack || attack.rangeType === 'ranged' || attack.thrown) return null;
+  if (!hasSpeciesTrait(actor, 'Savage Attacks')) return null;
+  const m = String(attack.damageDice || '').match(/\d*d(\d+)/i);
+  return m ? `1d${m[1]}` : null;
+}
+
+/** Celestial Revelation: the once-a-turn extra damage on a hit, applied as its
+ *  own packet so the target's resistances read its type. */
+async function applyRevelationDamage(sessionId, encounterSeq, characterId, kind, id, targetName, outcome) {
+  if (!outcome.hit || !(outcome.damage > 0)) return;
+  if (!(await findActiveEnemy(sessionId, encounterSeq, targetName))) return;
+  const extra = await claimRevelationDamage(sessionId, encounterSeq, kind, id);
+  if (!extra) return;
+  const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, targetName, extra.amount, characterId, { damageType: extra.damageType, magical: true });
+  outcome.revelation = { ...extra, dealt: res?.damageDealt ?? 0, killed: !!res?.killed };
 }
 
 async function awaitPlayerDamage(sessionId, characterId, pending, judged, targetAc, reportedDice, takenDie) {
@@ -1943,6 +1978,7 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
           lunarRadianceBonus: pending.lunarRadianceBonus || null, surprisingStrikes: pending.surprisingStrikes || null,
           pcSystemRoll: false },
         enemy, outcome, pending.toppleDc, ledgerKey, characterId);
+      await applyRevelationDamage(sessionId, pending.encounterSeq, characterId, 'player', characterId, pending.target, outcome);
     }
   }
   await stashOutcome(sessionId, outcome);
@@ -2010,6 +2046,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
       o.sneakAttack ? (o.sneakAttack.applied === false ? ` Sneak Attack ${o.sneakAttack.dice} was NOT applied (${o.sneakAttack.reason}).` : ` Sneak Attack: +${o.sneakAttack.dice}.`) : '',
       o.smite ? (o.smite.spent ? ` Divine Smite: +${o.smite.dice} radiant (slot ${o.smite.slot} spent).` : ` Divine Smite was NOT applied (${o.smite.reason}).`) : '',
       o.gwm ? (o.gwm.applied === false ? ` Great Weapon Master +${o.gwm.bonus} was NOT applied (${o.gwm.reason}).` : ` Great Weapon Master: +${o.gwm.bonus} damage.`) : '',
+      o.revelation ? ` Celestial Revelation: +${o.revelation.dealt} ${o.revelation.damageType} damage${o.revelation.killed ? ` — ${o.target} is DEAD` : ''}.` : '',
       // Family 4 settle-time subclass effects (Divine Fury, Divine
       // Strike, Lunar Form, surprising strikes). Applied effects
       // state the damage; a spent once-per-turn flag states the

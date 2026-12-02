@@ -210,7 +210,9 @@ export const MARKER_SCHEMAS = {
       Legendary: { type: 'bool', required: false },
       Cost: { type: 'number', required: false },
       LegendaryTotal: { type: 'number', required: false },
-      Bonus: { type: 'bool', required: false }
+      Bonus: { type: 'bool', required: false },
+      // The attack's damage type, when the statblock does not name one.
+      Type: { type: 'string', required: false }
     }
   },
 
@@ -510,6 +512,20 @@ export const MARKER_SCHEMAS = {
       Allies: { type: 'string', required: false }
     }
   },
+  // species-trait-mechanics: Breath Weapon, Healing Hands, Celestial
+  // Revelation, Draconic Flight, Stonecunning, Forceful Presence. Declared
+  // before ROLL_REQUEST so Forceful Presence in the same reply is in place.
+  SPECIES_TRAIT: {
+    position: 'inline',
+    fields: {
+      Trait: { type: 'string', required: true },
+      User: { type: 'string', required: false },
+      Targets: { type: 'string', required: false },
+      Shape: { type: 'string', required: false },
+      Form: { type: 'string', required: false },
+      End: { type: 'bool', required: false }
+    }
+  },
   WINNING_WORDS: {
     position: 'inline',
     fields: {
@@ -534,6 +550,9 @@ export const MARKER_SCHEMAS = {
       // Combat item 8: a hearing-tagged request auto-fails for a
       // deafened roller (no roll, no pending).
       Hearing: { type: 'bool', required: false },
+      // The condition a save is to avoid or end ("frightened", "charmed",
+      // "poisoned"), so traits that answer only that can apply.
+      Against: { type: 'string', required: false },
       // feat-addition-14: a feat situation ("Hound smell", "Hound track",
       // "Trapper track", "Trapper harvest", "Mountaineer climb", "Elusive")
       // — the engine checks the feat and applies its exact mechanic.

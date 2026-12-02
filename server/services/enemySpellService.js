@@ -367,7 +367,8 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
  *  rollForNpc; `opts.rerollWithHeroic` spends the companion's Heroic
  *  Inspiration for a reroll (D4, rollRequestService). */
 export async function rollCompanionSave(sessionId, characterId, compName, ability, dc, spellName, opts = {}) {
-  const res = await rollForNpc({ sessionId, characterId, actorName: compName, kind: 'save', name: ABILITY_FULL[ability], dc, rerollWithHeroic: opts.rerollWithHeroic || false });
+  const res = await rollForNpc({ sessionId, characterId, actorName: compName, kind: 'save', name: ABILITY_FULL[ability], dc, rerollWithHeroic: opts.rerollWithHeroic || false,
+    against: lookupSpell(spellName)?.appliesCondition || null });
   const success = res.autoFail ? false : (typeof res.total === 'number' ? res.total >= dc : res.outcome === 'success');
   await stashRoll(sessionId, {
     spell: spellName, actor: compName, check: ABILITY_FULL[ability], kind: 'save',
@@ -406,7 +407,7 @@ export async function postPendingSave(sessionId, characterId, abilityFull, dc, e
   if (cfg.pendingDisplay) {
     await pushDmNotice(sessionId, `The awaited display placement was superseded by a newer request — its effect was not applied; adjudicate it if the fiction needs it.`);
   }
-  const res = await requestPcRoll({ sessionId, characterId, kind, name: abilityFull, dc });
+  const res = await requestPcRoll({ sessionId, characterId, kind, name: abilityFull, dc, against: lookupSpell(effect?.spell || '')?.appliesCondition || null });
   if (!res?.success) return null;
   const fresh = await readCfg(sessionId);
   const key = newEffectKey();
@@ -1342,6 +1343,13 @@ export async function applyRepeatSaveResult(sessionId, encounterSeq, row, succes
  */
 export async function processTurnBoundary(sessionId, encounterSeq, outgoing, incoming) {
   const out = { repeats: [], expired: [] };
+  // Species states: end of the outgoing turn, start of the incoming one.
+  try {
+    const { speciesTurnBoundary } = await import('./speciesTraitService.js');
+    const from = outgoing ? await keyToTarget(outgoing, sessionId, encounterSeq) : null;
+    const to = incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null;
+    await speciesTurnBoundary(sessionId, encounterSeq, from, to);
+  } catch (e) { console.error('[enemySpell] species turn boundary failed:', e.message); }
   if (!outgoing) return out;
   const target = await keyToTarget(outgoing, sessionId, encounterSeq);
   if (!target) return { ...out, targetUnknown: outgoing.name };

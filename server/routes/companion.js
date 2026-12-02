@@ -13,6 +13,8 @@ import {
 } from '../config/levelProgression.js';
 import { onCompanionRecruited, onCompanionDismissed, onCompanionLoyaltyChanged } from '../services/narrativeIntegration.js';
 import { safeParse } from '../utils/safeParse.js';
+import { loadSpeciesActor, luckyDie, companionSpeciesRow, speciesAcBonus } from '../services/speciesTraitService.js';
+import { speciesHpPerLevel } from '../services/speciesMagicService.js';
 import * as companionBackstoryGenerator from '../services/companionBackstoryGenerator.js';
 import * as companionBackstoryService from '../services/companionBackstoryService.js';
 import { handleServerError } from '../utils/errorHandler.js';
@@ -210,6 +212,8 @@ router.post('/recruit', async (req, res) => {
         companionMaxHp += Math.floor(hitDie / 2) + 1 + conMod;
       }
       companionMaxHp = Math.max(companionMaxHp, 1); // Minimum 1 HP
+      // Dwarven Toughness: +1 Hit Point maximum per level, as for a character.
+      companionMaxHp += speciesHpPerLevel(companionSpeciesRow({ npc_race: npc.race })) * companionLevel;
       companionCurrentHp = companionMaxHp;
     }
 
@@ -310,7 +314,7 @@ router.put('/:id', async (req, res) => {
       'inventory', 'gold_gp', 'gold_sp', 'gold_cp', 'equipment',
       // Character-like fields
       'alignment', 'faith', 'lifestyle', 'ideals', 'bonds', 'flaws',
-      'armor_class', 'speed', 'subrace', 'background'
+      'armor_class', 'speed', 'subrace', 'background', 'species_choices_json'
     ];
 
     for (const [key, value] of Object.entries(req.body)) {
@@ -385,6 +389,7 @@ router.post('/:id/convert-to-class', async (req, res) => {
       companionMaxHp += Math.floor(hitDie / 2) + 1 + conMod;
     }
     companionMaxHp = Math.max(companionMaxHp, 1);
+    companionMaxHp += speciesHpPerLevel(await loadSpeciesActor('companion', req.params.id)) * companionLevel; // Dwarven Toughness
 
     await dbRun(`
       UPDATE companions SET
@@ -543,6 +548,7 @@ router.post('/:id/level-up', async (req, res) => {
       classLevels[existingIdx].subclass = targetSubclass;
     }
 
+    hpGain += speciesHpPerLevel(await loadSpeciesActor('companion', req.params.id)); // Dwarven Toughness
     const newMaxHp = companion.companion_max_hp + hpGain;
     const newCurrentHp = companion.companion_current_hp + hpGain;
 
@@ -1067,6 +1073,8 @@ router.post('/:id/death-save', async (req, res) => {
       if (rolledValue < 1 || rolledValue > 20) {
         return res.status(400).json({ error: 'roll must be between 1 and 20' });
       }
+      // Halfling Luck: a companion's 1 is rerolled and the new die stands.
+      rolledValue = luckyDie(await loadSpeciesActor('companion', companion.id), rolledValue);
       if (rolledValue === 20) resolved = 'crit_success';
       else if (rolledValue === 1) resolved = 'crit_failure';
       else if (rolledValue >= 10) resolved = 'success';
@@ -1564,6 +1572,8 @@ router.post('/create-party-member', async (req, res) => {
     }
     companionMaxHp = Math.max(companionMaxHp, 1); // Minimum 1 HP
 
+    companionMaxHp += speciesHpPerLevel({ race, subrace: subrace || null }) * companionLevel; // Dwarven Toughness
+
     // Snapshot the "original" stats (for party members, this is what we created)
     const originalStatsSnapshot = JSON.stringify({
       name,
@@ -1583,7 +1593,7 @@ router.post('/create-party-member', async (req, res) => {
 
     // Calculate default AC if not provided (10 + DEX mod)
     const dexMod = Math.floor(((ability_scores?.dex || 10) - 10) / 2);
-    const calculatedAC = armor_class || (10 + dexMod);
+    const calculatedAC = armor_class || (10 + dexMod + speciesAcBonus({ race, subrace: subrace || null }));
 
     // Default speed is 30, but some races have different speeds
     const calculatedSpeed = speed || 30;

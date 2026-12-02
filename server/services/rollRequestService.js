@@ -464,9 +464,20 @@ export async function getPendingRoll(sessionId) {
   return cfg.pendingRoll || null;
 }
 
+/** Why this actor's species gives advantage on this roll ([] when it does not). */
+async function speciesAdvantage(sessionId, kind, id, rollKind, name, against) {
+  const { loadSpeciesActor, speciesSaveEffects, speciesCheckEffects, consumeForcefulPresence } = await import('./speciesTraitService.js');
+  const actor = await loadSpeciesActor(kind, id);
+  if (!actor) return [];
+  const found = rollKind === 'save' ? speciesSaveEffects(actor, { name, vs: against }) : speciesCheckEffects(actor, { kind: rollKind, name });
+  const reasons = [...found.reasons];
+  if (rollKind === 'skill' && await consumeForcefulPresence(sessionId, kind, id, name)) reasons.push('Forceful Presence');
+  return reasons;
+}
+
 /** Create the pending roll for a PC [ROLL_REQUEST]. One at a time — a new
  *  request replaces an unresolved one (the DM re-asked; the fiction moved). */
-export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0 }) {
+export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0, against = null }) {
   const mod = await getPcCheckModifier(characterId, kind, name);
   if (!mod) return { success: false, reason: `unknown ${kind}: ${name}` };
   // Conditions: poisoned / frightened impose disadvantage (merged with
@@ -504,13 +515,22 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   // pending states the die for the DM to apply at judgment (see
   // NOTES.md). isSpellSave is false here: a ROLL_REQUEST save does not
   // say what caused it, so Spell Resistance correctly does not fire.
+  // Species advantage (Gnomish Cunning, Brave, Fey Ancestry, the poison
+  // resiliences, Incisive Sense, Forceful Presence).
+  try {
+    const sp = await speciesAdvantage(sessionId, 'player', characterId, kind, name, against);
+    if (sp.length) {
+      effAdvantage = mergeAdvantageState(effAdvantage, 'advantage');
+      effReason = [effReason, `species: ${sp.join(', ')}`].filter(Boolean).join('; ');
+    }
+  } catch (e) { console.error('[rolls] species advantage failed:', e.message); }
   let subclassBonus = 0;
   let subclassBonusDice = null;
   if (kind === 'save') {
     try {
       const charRow = await dbGet('SELECT level FROM characters WHERE id = ?', [characterId]);
       const sub = await subclassSaveEffectsForActor('player', characterId, {
-        kind, name, isSpellSave: false, saveVsCondition: null,
+        kind, name, isSpellSave: false, saveVsCondition: against,
         saveProficient: mod.proficient, level: Number(charRow?.level || 1),
       });
       if (sub.advantage) {
@@ -622,7 +642,7 @@ export async function resolveReportedRoll(sessionId, dice) {
 // Server-side rolls (companions / NPCs / enemies)
 // ---------------------------------------------------------------------------
 
-export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null }) {
+export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null }) {
   const modInfo = await getNpcCheckModifier(actorName, kind, name, characterId);
   // feat-addition-14 (Sage Advice): an advised ally who is not proficient
   // adds the advisor's PB once; spent on this roll.
@@ -648,10 +668,20 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
     try { return roll(bonusDice.sides, bonusDice.count, { reason: bonusDice.source }).total; } catch { return 0; }
   };
   let subBonusDice = null;
+  let speciesActor = null; // a companion's species: save advantage and Halfling Luck
   if (modInfo.actorType === 'companion' && characterId) {
     try {
       const compId = await findCompanionIdByName(characterId, actorName);
       if (compId) {
+        try {
+          const { loadSpeciesActor } = await import('./speciesTraitService.js');
+          speciesActor = await loadSpeciesActor('companion', compId);
+          const sp = await speciesAdvantage(sessionId, 'companion', compId, kind, name, against);
+          if (sp.length) {
+            effAdvantage = mergeAdvantageState(effAdvantage, 'advantage');
+            context = [context, `species: ${sp.join(', ')}`].filter(Boolean).join('; ');
+          }
+        } catch (e) { console.error('[rolls] species advantage failed:', e.message); }
         // class-audit gap 8 (Tides of Chaos): a companion's pending Tides advantage.
         try {
           const { consumeTidesAdvantage } = await import('./subclassMarkerService.js');
@@ -690,7 +720,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
                    kind, dc, modifier: modInfo.modifier, dice: null, takenDie: null,
                    total: null, outcome: 'failure', autoFail: true, conditions: fx.reasons };
         }
-        if (fx.disadvantage) effAdvantage = mergeAdvantageState(advantage, 'disadvantage');
+        if (fx.disadvantage) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
         penalty = fx.penalty || 0;
         // Family 6: subclass save modifiers for the companion, beside
         // the condition effects above (same algebra). Auto-fail already
@@ -701,7 +731,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
             const abilityKey = abilityKeyFromName(name);
             const saves = CLASS_SAVE_PROFICIENCIES[(compRow?.companion_class || '').toLowerCase()] || [];
             const sub = await subclassSaveEffectsForActor('companion', compId, {
-              kind, name, isSpellSave: false, saveVsCondition: null,
+              kind, name, isSpellSave: false, saveVsCondition: against,
               saveProficient: abilityKey ? saves.includes(abilityKey) : false,
               level: Number(compRow?.companion_level || 1),
             });
@@ -750,8 +780,14 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
     subBonus += featBonus;
     if (featReason) { subReasons = [...subReasons, featReason]; context = [context, featReason].filter(Boolean).join('; '); }
   }
+  const lucky = async (rolled) => {
+    if (!speciesActor) return rolled;
+    const { luckyDie } = await import('./speciesTraitService.js');
+    return rolled.map((d) => luckyDie(speciesActor, d));
+  };
   let dice = effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
                           : [rollD20(`roll-request:${actorName}`)];
+  dice = await lucky(dice);
   let res = resolveDice({ dice, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage });
   const character = characterId
     ? await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId])
@@ -774,8 +810,8 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
       if (compId) {
         const spent = await spendHeroicInspiration('companion', compId);
         if (spent.success) {
-          const dice2 = effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
-                                     : [rollD20(`roll-request:${actorName}`)];
+          const dice2 = await lucky(effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
+                                                 : [rollD20(`roll-request:${actorName}`)]);
           const bonusDice2 = rollSubBonusDice(subBonusDice);
           const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + bonusDice2, dc, advantage: effAdvantage });
           const rollId2 = await logRoll({
@@ -1146,7 +1182,8 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       }
       const r = await requestPcRoll({
         sessionId: context.sessionId, characterId: context.characterId,
-        kind, name, dc, looks: parsed?.Looks || null, advantage: pcAdvantage, advantageReason: pcAdvantageReason, featBonus
+        kind, name, dc, looks: parsed?.Looks || null, advantage: pcAdvantage, advantageReason: pcAdvantageReason, featBonus,
+        against: parsed?.Against || null
       });
       if (!r.success) return { type: 'roll_request', success: false, reason: r.reason };
       return { type: 'roll_request', success: true, pending: true, actor: 'Player',
@@ -1196,7 +1233,7 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       } catch { /* best-effort */ }
     }
     const npcArgs = {
-      actorName: actor, kind, name, dc, advantage: npcAdvantage, context: npcContext,
+      actorName: actor, kind, name, dc, advantage: npcAdvantage, context: npcContext, against: parsed?.Against || null,
       hearing: parsed?.Hearing === true || ['true', 'yes', '1'].includes(String(parsed?.Hearing || '').toLowerCase().trim())
     };
     const r = await rollForNpc({ sessionId: context.sessionId, characterId: context.characterId, ...npcArgs });

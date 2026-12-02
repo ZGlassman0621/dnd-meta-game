@@ -19,6 +19,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { resolveWeaponAlias, resolveArmorVariant, shieldBonusForOffHand } from '../data/armsArmorVariants.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes scores at this one math site
 import { defenseAcBonus } from './classFeatureService.js'; // Defense fighting style (item 2)
+import { speciesAcBonus } from './speciesTraitService.js';
 
 // Quality rank bonuses for equipment (verbatim from dmPromptBuilder)
 export const QUALITY_BONUSES = {
@@ -318,6 +319,8 @@ export function calculateCombatStats(actor) {
     }
   }
 
+  ac += speciesAcBonus(actor);
+
   return { ac, weapon: weaponInfo, offHandWeapon };
 }
 
@@ -362,7 +365,7 @@ export function spellProfileFor(actor, className, subclassName = null) {
  * AC; otherwise the armor_class column is the only record and wins.
  */
 export async function getPlayerCombatAc(characterId) {
-  const c = await dbGet('SELECT armor_class, ability_scores, equipment, level, feats FROM characters WHERE id = ?', [characterId]);
+  const c = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
   if (!c) return null;
   const equipment = typeof c.equipment === 'string' ? safeParse(c.equipment, {}) : (c.equipment || {});
   const hasEquipment = !!(equipment.armor || equipment.mainHand || equipment.offHand);

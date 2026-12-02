@@ -701,7 +701,7 @@ async function restCompanion(comp, type, diceCount) {
     );
     await applyResourceRest('companions', comp.id, comp.class_resources_json, comp.companion_class, comp.companion_level, 'long', {
       subclassName: comp.companion_subclass ?? null, classLevels: comp.companion_class_levels ?? null,
-      abilityScores: comp.companion_ability_scores, species: comp.race ?? comp.npc_race ?? null, subrace: comp.companion_subrace ?? null,
+      abilityScores: comp.companion_ability_scores, species: comp.race ?? comp.npc_race ?? null, subrace: comp.subrace ?? null,
     });
     await applyArtificerRest('companion', comp.id, comp.companion_class, comp.companion_level, comp.companion_ability_scores, 'long');
     await applyNewClassRest('companions', comp.id, comp.companion_class, comp.companion_subclass ?? null, comp.companion_level, comp.companion_ability_scores, 'long');
@@ -754,7 +754,7 @@ async function restCompanion(comp, type, diceCount) {
     );
     await applyResourceRest('companions', comp.id, comp.class_resources_json, comp.companion_class, comp.companion_level, 'short', {
       subclassName: comp.companion_subclass ?? null, classLevels: comp.companion_class_levels ?? null,
-      abilityScores: comp.companion_ability_scores, species: comp.race ?? comp.npc_race ?? null, subrace: comp.companion_subrace ?? null,
+      abilityScores: comp.companion_ability_scores, species: comp.race ?? comp.npc_race ?? null, subrace: comp.subrace ?? null,
     });
     await applyArtificerRest('companion', comp.id, comp.companion_class, comp.companion_level, comp.companion_ability_scores, 'short');
     await applyNewClassRest('companions', comp.id, comp.companion_class, comp.companion_subclass ?? null, comp.companion_level, comp.companion_ability_scores, 'short');
@@ -796,7 +796,17 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
 
   const results = [];
   if (pcTarget) results.push(await restPc(pc, type, dice));
-  for (const comp of compTargets) results.push(await restCompanion(comp, type, dice));
+  for (const comp of compTargets) {
+    const detail = await restCompanion(comp, type, dice);
+    results.push(detail);
+    if (!detail.rested) continue;
+    try {
+      const { resetSpeciesUses } = await import('./speciesMagicService.js');
+      const { endSpeciesStates } = await import('./speciesTraitService.js');
+      await resetSpeciesUses(comp.id, type, 'companion');
+      await endSpeciesStates(sessionId, 'companion', comp.id);
+    } catch (e) { console.error('[restTimeService] companion species reset failed:', e.message); }
+  }
   // HOMEBREW feat-addition-14: long-rest feat counters (Sage Advice,
   // Trapper's free Hunter's Mark) refill on the PC's long rest.
   if (pcTarget && type === 'long') {
@@ -813,7 +823,9 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
   if (pcTarget) {
     try {
       const { resetSpeciesUses } = await import('./speciesMagicService.js');
+      const { endSpeciesStates } = await import('./speciesTraitService.js');
       await resetSpeciesUses(pc.id, type);
+      await endSpeciesStates(sessionId, 'player', pc.id);
     } catch (e) { console.error('[restTimeService] species use reset failed:', e.message); }
   }
 

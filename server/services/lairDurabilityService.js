@@ -436,21 +436,27 @@ export async function strikeHazard(lairKey, hazard, { sessionId = null, encounte
     let damageTaken = 0;
     if (!avoided) {
       damageTaken = damage;
+      if ((c.type === 'player' || c.type === 'companion') && hazard?.type) {
+        try {
+          const { applyResistanceForActor } = await import('./resistanceService.js');
+          damageTaken = (await applyResistanceForActor({ kind: c.type, id: c.id, sessionId, encounterSeq }, damage, hazard.type, { magical: false })).amount;
+        } catch { /* best-effort: the full damage stands */ }
+      }
       if (c.type === 'player') {
         try {
           const { applyHpChange } = await import('./characterHpService.js');
-          await applyHpChange(c.id, -damage, 'lair hazard');
+          await applyHpChange(c.id, -damageTaken, 'lair hazard');
         } catch { /* best-effort: the recorded result still stands */ }
         const after = await dbGet('SELECT current_hp FROM characters WHERE id = ?', [c.id]).catch(() => null);
-        hpAfter = after ? after.current_hp : Math.max(0, c.hp - damage);
+        hpAfter = after ? after.current_hp : Math.max(0, c.hp - damageTaken);
       } else if (c.type === 'companion') {
         // S2: one companion damage path (temp HP, drop reset, damage at 0 HP).
         try {
           const { applyCompanionDamage } = await import('./characterHpService.js');
-          await applyCompanionDamage(c.id, damage);
+          await applyCompanionDamage(c.id, damageTaken);
         } catch { /* best-effort: the recorded result still stands */ }
         const after = await dbGet('SELECT companion_current_hp FROM companions WHERE id = ?', [c.id]).catch(() => null);
-        hpAfter = after ? after.companion_current_hp : Math.max(0, c.hp - damage);
+        hpAfter = after ? after.companion_current_hp : Math.max(0, c.hp - damageTaken);
       } else if (c.type === 'enemy') {
         try {
           const { applyDamageToEnemy } = await import('./enemyCombatService.js');

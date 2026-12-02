@@ -536,6 +536,15 @@ group('(g) mixed ancestry + forgo');
   check(row?.max_hp === 10, `mixed commit HP is 10 (d8 + Con 2; got ${row?.max_hp})`);
   check(row?.armor_class === 15, `mixed commit AC is 15 (got ${row?.armor_class})`);
 
+  // species-trait-mechanics: a mixed Wood Elf lineage reaches the sheet.
+  const woodDraft = mixedDraft({ name: 'Wren Mixed', first_name: 'Wren', species_choices: { elven_lineage: 'wood-elf', elven_ability: 'wis' } });
+  const woodCreated = await postDraft(woodDraft);
+  const woodCommitted = await commitCharacter(woodCreated.json?.id, woodDraft);
+  check(woodCommitted.status === 200, `wood-elf mixed commit is 200 (got ${woodCommitted.status}: ${errOf(woodCommitted)})`);
+  const wood = await readCharacter(woodCreated.json?.id);
+  check(wood?.speed === 35, `mixed Wood Elf lineage stores Speed 35 (got ${wood?.speed})`);
+  check(String(wood?.known_cantrips).includes('Druidcraft'), `mixed lineage cantrip is known (got ${wood?.known_cantrips})`);
+
   // Mixed arithmetic: base + 0 species + 0 picks + theme. A wrong
   // final is refused (this is the branch Stage 4 never runs).
   const wrongFinal = await postDraft(mixedDraft({ name: 'Mixed Wrong Final' }));

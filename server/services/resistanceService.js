@@ -285,6 +285,10 @@ export function resistanceEntriesForFeatures(features, damageType, actor, contex
   if (!type) return [];
   const held = featureKeysOf([...(Array.isArray(features) ? features : []), ...(actor?.featFeatures || [])]);
   const out = [];
+  // Species, lineage and legacy resistances (speciesTraitService).
+  if ((actor?.speciesResistances || []).includes(type)) {
+    out.push({ featureKey: 'species_resistance', name: 'Species resistance', kind: 'resistance', types: [type], condition: 'always' });
+  }
   for (const row of [...RESISTANCE_TABLE, ...FEAT_RESISTANCE_TABLE]) {
     if (!held.has(row.featureKey.toLowerCase())) continue;
     if (!conditionHolds(row, actor, context)) continue;
@@ -438,6 +442,10 @@ export async function loadActorDescriptor(kind, id, opts = {}) {
   } catch { return null; }
   if (!row) return null;
   const desc = actorDescriptorFromRow(row, kind);
+  try {
+    const { loadSpeciesActor, speciesResistancesFor } = await import('./speciesTraitService.js');
+    desc.speciesResistances = speciesResistancesFor(await loadSpeciesActor(kind, id));
+  } catch (e) { console.error('[resistanceService] species resistances failed:', e.message); }
   // HOMEBREW feat-addition-14: the player's Energy Affinity choice.
   if (kind === 'player') {
     try {

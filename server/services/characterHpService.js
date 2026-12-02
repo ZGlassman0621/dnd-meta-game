@@ -92,7 +92,18 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     [characterId]
   );
 
-  const droppedToZero = before.current_hp > 0 && after.current_hp === 0;
+  let droppedToZero = before.current_hp > 0 && after.current_hp === 0;
+  // Relentless Endurance: the drop to 0 HP is 1 HP instead, once per long rest.
+  let relentless = false;
+  if (droppedToZero) {
+    const { tryRelentlessEndurance } = await import('./speciesTraitService.js');
+    if (await tryRelentlessEndurance('player', characterId)) {
+      await dbRun('UPDATE characters SET current_hp = 1 WHERE id = ?', [characterId]);
+      after.current_hp = 1;
+      droppedToZero = false;
+      relentless = true;
+    }
+  }
   const roseAboveZero = before.current_hp === 0 && after.current_hp > 0;
 
   // S2: damage while already at 0 HP. Only damage that got past temp HP counts.
@@ -162,6 +173,7 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     tempHp: after.temp_hp || 0,
     previousTempHp: before.temp_hp || 0,
     droppedToZero,
+    ...(relentless ? { relentlessEndurance: true } : {}),
     roseAboveZero,
     isUnconscious: droppedToZero ? true : roseAboveZero ? false : Boolean(before.is_unconscious),
     concentrationCheck,
@@ -231,9 +243,14 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
   }
   const absorbed = Math.min(row.temp_hp || 0, dmg);
   const pastTemp = dmg - absorbed;
-  const nextHp = Math.max(0, hp - pastTemp);
+  let nextHp = Math.max(0, hp - pastTemp);
   const nextTemp = (row.temp_hp || 0) - absorbed;
-  const droppedToZero = hp > 0 && nextHp === 0;
+  let droppedToZero = hp > 0 && nextHp === 0;
+  let relentless = false;
+  if (droppedToZero) {
+    const { tryRelentlessEndurance } = await import('./speciesTraitService.js');
+    if (await tryRelentlessEndurance('companion', companionId)) { nextHp = 1; droppedToZero = false; relentless = true; }
+  }
   let successes = row.death_save_successes || 0;
   let failures = row.death_save_failures || 0;
   let atZero = null;
@@ -262,6 +279,7 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
     currentHp: nextHp,
     tempHp: nextTemp,
     droppedToZero,
+    ...(relentless ? { relentlessEndurance: true } : {}),
     ...(atZero ? { deathSaveFailuresAdded: atZero.added, deathSaveFailures: failures, deathSaveSuccesses: successes, crit: !!crit, dead: atZero.dead, ...(atZero.stabilisationCleared ? { stabilisationCleared: true } : {}) } : {}),
   };
 }
@@ -495,8 +513,21 @@ registerMarkerHandler('HP_CHANGE', async (parsed, context) => {
     };
   }
 
+  // Declared damage with a Type= meets the character's resistances.
+  let applied = delta;
+  let resisted = null;
+  if (delta < 0 && parsed?.Type) {
+    try {
+      const { applyResistanceForActor } = await import('./resistanceService.js');
+      const r = await applyResistanceForActor({ kind: 'player', id: context.characterId, sessionId: context.sessionId }, -delta, parsed.Type, { magical: false });
+      if (r.result) { applied = -r.amount; resisted = { result: r.result, source: r.source, declared: -delta, taken: r.amount }; }
+    } catch (e) { console.error('[characterHpService] resistance read failed:', e.message); }
+    if (applied === 0) return { type: 'player_hp', success: true, applied: false, resisted };
+  }
+
   // S2: the DM marks a critical hit with crit=true; at 0 HP it counts twice.
-  const res = await applyHpChange(context.characterId, delta, parsed?.reason || null, { crit: parsed?.crit === true });
+  const res = await applyHpChange(context.characterId, applied, parsed?.reason || null, { crit: parsed?.crit === true });
+  if (res && resisted) res.resisted = resisted;
   // Item 6, Tier F2: declared damage writes the last-damage record,
   // unattributed (no attacker, no type) — Absorb refuses it, but the
   // record still stands for the other trio answers.

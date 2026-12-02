@@ -209,6 +209,8 @@ export async function speedFor(sessionId, kind, id) {
   try {
     if (kind === 'player') {
       const row = await dbGet('SELECT * FROM characters WHERE id = ?', [id]);
+      // Mixed Ancestry resolves to no species entry: its speed is the stored one.
+      if (row?.mixed_ancestry_json && Number(row.speed) > 0) return Number(row.speed);
       return speedForSpecies(row?.race ?? row?.species ?? null, row?.subrace ?? null);
     }
     if (kind === 'companion') {
@@ -216,7 +218,10 @@ export async function speedFor(sessionId, kind, id) {
         'SELECT c.*, n.race AS npc_race FROM companions c LEFT JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?',
         [id]
       );
-      return speedForSpecies(row?.npc_race ?? row?.race ?? null, row?.companion_subrace ?? null);
+      if (!row) return speedForSpecies(null, null);
+      const { companionSpeciesRow } = await import('./speciesTraitService.js');
+      const actor = companionSpeciesRow(row);
+      return speedForSpecies(actor.race, actor.subrace);
     }
     const row = await dbGet('SELECT * FROM combat_enemies WHERE id = ?', [id]);
     if (row) {

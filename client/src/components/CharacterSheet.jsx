@@ -418,6 +418,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const calculateEquipmentAC = () => {
     const dexMod = Math.floor((abilities.dex - 10) / 2)
     let ac = 10 + dexMod // Base AC (no armor)
+    // Warforged Integrated Protection: +1 AC, whatever is worn.
+    const integrated = /warforged/i.test(character.race || '') || String(character.mixed_ancestry_json || '').includes('"Integrated Protection"') ? 1 : 0
 
     const equippedArmor = equipment.armor
     if (equippedArmor) {
@@ -460,7 +462,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
       }
     }
 
-    return ac
+    return ac + integrated
   }
 
   // Get weapon attack bonus

@@ -8,6 +8,7 @@
 
 import { formatDragonLine } from './speciesChoicesService.js';
 import { formatSpeciesMagicLine } from './speciesMagicService.js';
+import { formatSpeciesTraitLine, companionSpeciesRow } from './speciesTraitService.js';
 import { parseMixedAncestry } from './mixedAncestryService.js';
 import { parseSpellbookState, wizardLevelFromClassLevels, SPELLBOOK_MATERIALS } from './spellbookService.js';
 import { formatLoyaltyForPrompt } from './companionBackstoryService.js';
@@ -282,6 +283,9 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
       : null,
     formatSpeciesMagicLine(character)
       ? `- ${formatSpeciesMagicLine(character)}`
+      : null,
+    formatSpeciesTraitLine(character)
+      ? `- ${formatSpeciesTraitLine(character)}`
       : null,
     formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)
       ? `- ${formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)}`
@@ -916,6 +920,9 @@ function formatCompanions(companions, awayCompanions = []) {
 
     const backgroundName = companion.companion_background || companion.background || companion.occupation;
 
+    // The companion's species spells and traits, worked out as a character's are.
+    const speciesActor = companionSpeciesRow(companion);
+
     const parts = [
       `- ${companion.name}${companion.nickname ? ` "${companion.nickname}"` : ''} (Companion)`,
       `  Gender: ${companion.gender || 'unspecified'} - USE ${pronouns.toUpperCase()} PRONOUNS`,
@@ -923,6 +930,8 @@ function formatCompanions(companions, awayCompanions = []) {
       formatSpeciesLine(companion.race, companion.companion_subrace)
         ? `  ${formatSpeciesLine(companion.race, companion.companion_subrace)}`
         : null,
+      formatSpeciesMagicLine(speciesActor) ? `  ${formatSpeciesMagicLine(speciesActor)}` : null,
+      formatSpeciesTraitLine(speciesActor, { user: companion.name }) ? `  ${formatSpeciesTraitLine(speciesActor, { user: companion.name })}` : null,
       backgroundName ? `  Background: ${backgroundName}` : null,
       companion.alignment ? `  Alignment: ${companion.alignment}` : null,
       companion.faith ? `  Faith/Deity: ${companion.faith}` : null,
@@ -2239,7 +2248,7 @@ Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The eng
 • Anyone casts a spell → emit [SPELL_CAST: Spell="Exact Name" Level=N] INLINE, where N is the slot level used (0 for cantrips). Add Caster="Lyra" when a companion casts — her slots and concentration are tracked exactly like the player's. The system validates and decrements the slot, and starts concentration when the spell requires it. If the system reports no slots available, the spell fizzles — narrate that; never pretend it worked.
 • Spell DAMAGE and HEALING belong to the system — it knows every spell's true dice. When the PLAYER casts a damage or healing spell, the cast leaves a pending total: end your turn by telling the player exactly what to roll (e.g. "Roll 8d6 for the Fireball", "Roll 2d8+3 for Cure Wounds") and STOP. They report one number; the system applies it — full on a failed save, half (or none, per the spell) on a made one — and the outcome returns as a SPELL EFFECT fact. Companions' spell damage and healing resolve on their own and also return as facts. NEVER invent a damage or healing number, and never apply a spell's damage with ENEMY_DAMAGE or its healing with HP_CHANGE — those markers are for non-spell effects now (traps, falls, potions).
 • Damage tables (combat item 7): falls, traps, and hazards roll in the engine, never declared amounts. A fall: [ENEMY_DAMAGE: Enemy="Goblin" Fall=30] or [HP_CHANGE: Fall=30] for the player (feet fallen; the engine rolls 1d6 per 10 feet, max 20d6, bludgeoning, no save). A sprung trap: [ENEMY_DAMAGE: Enemy="Goblin" Trap="dangerous"] or [HP_CHANGE: Trap="dangerous"] (tiers setback 1d10, dangerous 3d10, deadly 6d10, save DCs 11/13/16; the engine rolls a Dexterity save, fail takes full, success takes half; add Save="avoid" for success takes none, Save="none" for no save; add Type="fire" when the trap damage is not bludgeoning). A hazard: [ENEMY_DAMAGE: Enemy="Goblin" Hazard="fire" Severity="moderate"] (severities minor 1d6, moderate 3d6, major 6d6; fire, acid, poison, lightning). A trap with no tier, or a fall with no distance, is refused, never invented. A hazard with no table entry keeps a declared Amount= but the result is flagged as declared, never silent. Cold damage uses the cold system, not these tables. For a companion, add Target="Lyra" to HP_CHANGE. When a trap asks the player for a Dexterity save, ask for the roll and STOP — the damage follows the reported save.
-• An enemy's attack (on its turn): emit [ENEMY_ATTACK: Enemy="Name" Target="Player"] INLINE. The SYSTEM rolls the attack and damage and states the result — describe the attempt, never the hit or the damage. Never roll for enemies yourself, and never add an HP_CHANGE for the same blow.
+• An enemy's attack (on its turn): emit [ENEMY_ATTACK: Enemy="Name" Target="Player"] INLINE. The SYSTEM rolls the attack and damage and states the result — describe the attempt, never the hit or the damage. Never roll for enemies yourself, and never add an HP_CHANGE for the same blow. For an enemy you invented whose attack is not slashing, piercing or bludgeoning, add Type="fire" (its damage type) so resistances apply.
 • A combatant leaves another's reach → emit [OPPORTUNITY_ATTACK: Attacker="Name" Target="Name"] INLINE. It consumes the attacker's reaction (one per round); the system tracks this, rejects a second one, and resolves the attack for real — narrate the outcome it returns.
 • Any combatant takes cover → emit [SET_COVER: Target="Name" Cover="half"] INLINE — enemies AND party members alike. Cover values: half (+2 AC), three-quarters (+5 AC), full (cannot be targeted directly). Emit Cover="none" when they leave cover. The system applies the bonus to real attack rolls — factor it into your narration of near-misses. In a scene room (a dungeon room with a stored feature list), cover MUST come from a feature actually in that room: add Feature="<exact feature name>" with the tier that feature gives, e.g. [SET_COVER: Target="Goblin" Cover="half" Feature="Toppled pillar"]. If no feature in the room gives cover, do NOT invent one — say so plainly, so the player knows to move. A named feature that is not in the room, or a tier the feature does not give, is NOT granted, and the system will tell you so next turn.
 • Conditions work on enemies too: [CONDITION_ADD: Target="Goblin" Condition="Blinded"] — a blinded enemy really swings at disadvantage; a prone one really is easier to hit. The engine applies it; never apply it twice in narration.
@@ -2253,6 +2262,7 @@ Outside combat, when an action's outcome is genuinely uncertain AND the stakes m
 [ROLL_REQUEST: Skill="Sleight of Hand" DC=15 Looks="a masterfully crafted lock, its pins gleaming with oil"] — INLINE, then STOP. End your turn there.
 
 • Exactly one of Skill= / Ability= / Save=. The DC is a hidden number: NEVER state it, hint at it numerically, or confirm it afterward.
+• A save made against a condition carries Against="frightened" (or charmed, poisoned): [ROLL_REQUEST: Save="Wisdom" DC=13 Against="frightened" Looks="..."].
 • Looks= is REQUIRED — a short descriptive gauge of the difficulty woven into your narration, so the character's intuition can read the challenge. The bands below are a CALIBRATION GUIDE, not a script: vary the phrasing, flavor it to the obstacle in front of you, never repeat the same description twice.
   DC 5 — barely an obstacle ("a latch a child could lift", "a slope more muddy than steep")
   DC 10 — straightforward ("a plain iron lock, honestly made", "a calm, readable face")

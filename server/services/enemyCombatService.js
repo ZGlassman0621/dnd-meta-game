@@ -131,6 +131,18 @@ export async function recordDeathEvent(sessionId, encounterSeq, enemy, killedBy 
   return { deathEventId: Number(r.lastInsertRowid), enemyName: enemy.name, xpValue };
 }
 
+/** The attack's damage type: the one declared or from the chosen action, else
+ *  the statblock's primary attack. Null when nothing names it. */
+async function enemyAttackDamageType(enemy, declared) {
+  try {
+    const { normalizeDamageType } = await import('./resistanceService.js');
+    if (normalizeDamageType(declared)) return normalizeDamageType(declared);
+    const { primaryActionFor, lookupBestiaryFull } = await import('./bestiaryLookupService.js');
+    const entry = safeParse(enemy.stats_json, null)?.actions ? safeParse(enemy.stats_json, null) : await lookupBestiaryFull(enemy.name);
+    return normalizeDamageType(primaryActionFor(entry)?.damageType);
+  } catch { return null; }
+}
+
 export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, target, opts = {}) {
   const enemy = await findActiveEnemy(sessionId, encounterSeq, enemyName);
   if (!enemy || !target?.id) return null;
@@ -158,6 +170,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   } catch { /* best-effort; economy never blocks an attack on lookup failure */ }
   const usedAttackBonus = economy.actionStats?.attackBonus ?? enemy.attack_bonus;
   const usedDamageDice = economy.actionStats?.damageDice ?? enemy.damage_dice;
+  const damageType = await enemyAttackDamageType(enemy, opts.damageType || economy.actionStats?.damageType || null);
   // Combat Pipeline #6: Cover bonus to AC (D&D 2024)
   const coverBonus = target.cover ? getCoverAcBonus(target.cover) : 0;
   // Combat Pipeline #11: Morale buff to attack (if enemies are rallied)
@@ -274,7 +287,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   const critThreshold = enemyCritThreshold(enemy);
   const isCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
   const hit = isCrit || (!isFumble && totalToHit >= targetAc);
-  const judged = { attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice,
+  const judged = { attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType,
     economy: { actionName: economy.actionName ?? null, multiattackRemaining: economy.multiattackRemaining ?? null, legendaryRemaining: economy.legendaryRemaining ?? null, bonusSpent: !!economy.bonusSpent } };
   // mechanical-reactions (PM decision 2026-11-25): a hit on the player
   // pauses BEFORE damage when the player can answer it with Shield
@@ -295,13 +308,25 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
 /** Roll damage and apply a judged enemy attack (split out so a hit on
  *  the player can pause for a reaction before it lands). */
 async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
-  const { attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, economy } = judged;
+  const { attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType, economy } = judged;
   let damage = 0, damageRolls = [];
   if (hit) {
     const dice = parseDamageDice(usedDamageDice) || { count: 1, sides: 6, modifier: 0 };
     const r = roll(dice.sides, isCrit ? dice.count * 2 : dice.count, { reason: `enemy damage: ${enemy.name}` });
     damageRolls = r.rolls;
     damage = Math.max(0, r.total + dice.modifier);
+  }
+  // The target's resistances (species, subclass, feat) against a typed attack.
+  let resisted = null;
+  if (damage > 0 && damageType && (target.type === 'player' || target.type === 'companion')) {
+    try {
+      const { applyResistanceForActor } = await import('./resistanceService.js');
+      const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+      const r = await applyResistanceForActor(
+        { kind: target.type, id: target.id, sessionId, encounterSeq, ledgerKey: await ledgerKeyForTarget(target.type, target.id) },
+        damage, damageType, { sourceKind: 'attack', magical: false });
+      if (r.result) { resisted = { result: r.result, source: r.source, rolled: damage, damageType }; damage = r.amount; }
+    } catch (e) { console.error('[enemyCombat] resistance read failed:', e.message); }
   }
   let hpResult = null;
   if (damage > 0) {
@@ -345,7 +370,7 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
         : (hpResult.hpDamage ?? 0);
       if (hpDamage > 0) {
         await recordDamage(sessionId, target.type, target.id, {
-          amount: hpDamage, type: null, attackerKind: 'enemy', attackerId: enemy.id,
+          amount: hpDamage, type: damageType || null, attackerKind: 'enemy', attackerId: enemy.id,
           attackerName: enemy.name, encounterSeq,
         });
       }
@@ -354,6 +379,7 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
   return { type: 'enemy_attack', enemyName: enemy.name, targetName: target.name || 'target', targetType: target.type,
     attackRoll, ...(attackRolls ? { attackRolls, attackMode } : {}), ...(sapped ? { sapped: true } : {}), attackBonus: usedAttackBonus, penalty: atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble,
     damage, damageRolls, damageDice: usedDamageDice, hpResult,
+    ...(damageType ? { damageType } : {}), ...(resisted ? { resisted } : {}),
     ...(economy.actionName ? { actionName: economy.actionName } : {}),
     ...(economy.multiattackRemaining != null ? { multiattackRemaining: economy.multiattackRemaining } : {}),
     ...(economy.legendaryRemaining != null ? { legendaryRemaining: economy.legendaryRemaining } : {}),
