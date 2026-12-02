@@ -65,7 +65,8 @@ const STATE = {
   themeId: 'soldier', themePathChoice: 'sergeant', themePathData: 'veteran', originFeat: 'savage_attacker', originFeatChoices: {},
   generation_method: 'point_buy',
   base_scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-  ability_scores: { str: 17, dex: 14, con: 16, int: 13, wis: 10, cha: 8 },
+  // Theme +2/+1 only: the Mark of Warding gives no ability scores.
+  ability_scores: { str: 17, dex: 14, con: 14, int: 12, wis: 10, cha: 8 },
   skills: ['Athletics', 'Intimidation', 'Perception'],
   tool_proficiencies: ["Smith's Tools"], languages: ['Common', 'Dwarvish'],
   gear_choice: 'packages', package_id: 'A', package_picks: {},
@@ -156,7 +157,7 @@ await db.dbRun("UPDATE characters SET known_spells = '[]', known_cantrips = '[]'
 const edited = await req('POST', `/api/character/${id}/commit`, commitBody({
   ...STATE, first_name: 'Edited', skills: ['Athletics', 'Intimidation', 'Survival'],
   base_scores: { str: 14, dex: 15, con: 13, int: 12, wis: 10, cha: 8 },
-  ability_scores: { str: 16, dex: 15, con: 16, int: 13, wis: 10, cha: 8 },
+  ability_scores: { str: 16, dex: 15, con: 14, int: 12, wis: 10, cha: 8 },
 }, { edit: true }));
 check(edited.status === 200, `an edit-mode commit with the same species, class and subclass saves (got ${edited.status}: ${JSON.stringify(edited.json?.error || '')})`);
 check((await row(id)).first_name === 'Edited' && JSON.parse((await row(id)).ability_scores).str === 16,
