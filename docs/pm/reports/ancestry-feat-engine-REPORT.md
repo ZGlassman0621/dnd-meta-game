@@ -7,12 +7,11 @@ Eleven ancestry feats changed a species power only in the words the Dungeon Mast
 - **The eleven feats now work.** Where a feat changes a number (uses, duration, dice, damage, range, speed, Armor Class), the engine counts the feat's number.
 - **Elder's Breath recharge sits on top of the use count.** Once the breath uses are spent, a 5 or 6 at the start of the turn gives one more breath.
 - **The five human dragonmarks (Finding, Handling, Making, Passage, Sentinel) give no ability scores.** The half-elf and half-orc marks keep theirs.
-- **Dark Sight is 120 feet of Darkvision**, with no sight in magical darkness and no sunlight penalty.
+- **Dark Sight stays as originally designed** (Zach's correction to item 4, made after the first build): 240 feet of Darkvision, 60 feet of sight in magical darkness, and disadvantage on attack rolls and all ability checks in direct sunlight. The brief's cut to 120 feet is reversed.
 - **Healing Hands Expanded keeps its numbers** (slightly less than the base power at level 1, more from level 2), per the PM's answer.
 
 Contradictions and gaps found against the brief:
 
-- **Every Drow already sees 120 feet in the dark**, so Dark Sight cut to 120 feet gives a Drow nothing, and it is a Drow feat. The brief's number was built. Under the standing rule that nobody is offered a feat that does nothing, it is not offered to anyone who already has 120 feet or more. In practice that makes it almost never offered. See "Needs Zach's decision".
 - The handoff says the Mac copy is not a working copy. This job, like the last ones, was built on the Mac copy on `phase-4-hybrid-combat` and pushed to origin.
 - The handoff asks for a full test run; the brief asks for touched suites only. The brief was followed.
 
@@ -42,11 +41,12 @@ Also changed by this job:
 
 | Change | Engine-applied | Adjudication-only, and why |
 |---|---|---|
-| Dark Sight (drow 7) | Darkvision is at least 120 feet in what the DM is told and in the offer rules | The game has no light or sight engine, so what a character can see is the DM's call |
+| Dark Sight (drow 7), restored | Darkvision 240 feet and 60 feet in magical darkness are in what the Dungeon Master is told. When the Dungeon Master marks an attack or check as made in direct sunlight, the engine applies the disadvantage to the dice | Whether the character is in direct sunlight, or in magical darkness: the game has no light engine, so the Dungeon Master decides |
 | Five human dragonmarks | No ability scores | Nothing |
 
 ## What was built in play
 
+- **Dark Sight** is back to its original wording and numbers, and Drow are offered it again. A holder is asked for two dice and keeps the lower on attacks and checks the Dungeon Master marks as in direct sunlight. Saving throws are not affected.
 - **Aasimar healing.** The roll request says what the engine will add or take away. Mourner's Gift hurts the healer without the player doing the sum.
 - **Aasimar wings and shroud.** The second use the feat promises is now accepted, for that form only. The base power still gives one use of any other form.
 - **Dragonborn breath.** Players can use Breath Fury, Elder's Form, a reaction breath and Dragon Aspect, and the damage, areas, saves and stuns are worked out by the engine. When an Elder's Breath recharge is due, the d6 is asked for on its own and the turn stays open afterwards.
@@ -57,7 +57,7 @@ Also changed by this job:
 
 ## Files changed
 
-Code commit `af4b105e997aa59076fc136209418c6e468796d9` on `phase-4-hybrid-combat`. No migrations. Version 1.0.243 → 1.0.244.
+Code commits `af4b105e997aa59076fc136209418c6e468796d9` (the job) and `3e8878d890c22b7d5d83d4e1335f458598444a64` (the Dark Sight correction) on `phase-4-hybrid-combat`. No migrations. Version 1.0.243 → 1.0.244.
 
 | Path | Bytes | New/edited | SHA-256 |
 |---|---|---|---|
@@ -66,12 +66,11 @@ Code commit `af4b105e997aa59076fc136209418c6e468796d9` on `phase-4-hybrid-combat
 | `docs/pm/ancestry-feat-engine/BRIEF.md` | 2,076 | new | `a8572311fd058f18432cc199d8aba5f672d74677a99e6f6f2ec9741939662e09` |
 | `package.json` | 1,710 | edited | `00a23aa1e8b17f5e5509cb575dae19be770bedf82c1c3a5f1d1d46b0fc88c9c3` |
 | `server/config/featureFlags.js` | 5,875 | edited | `8916b8e24f8c5d61bd984bfbd50b1c8b8f76de5a12232ff5b34ce8d96391e47e` |
-| `server/data/ancestryFeats.js` | 104,964 | edited | `81f1b852cf22481063dbe8ff52734c1848595376384c1e2638ce4aebf36f24c8` |
+| `server/data/ancestryFeats.js` | 105,081 | edited | `18a8ad64aa2ba1f03d22fb2500202baa0af1bc75d4c8f1836b20d75866538137` |
 | `server/data/species/eberronMarks.js` | 20,527 | edited | `bd2a1d84769734ea06d43b83eff45f1432f65e18a4b6461299a136fd0570cc98` |
 | `server/routes/character.js` | 467,514 | edited | `2f512252c188cc11a664522416517be608fc9b0bf6d319965befa2e171f059d8` |
 | `server/routes/dmSession.js` | 269,679 | edited | `9bbe0593f72dbf12685a5af84e16a499720a8094fa08cb257ca425f86df12a79` |
-| `server/services/ancestryFeatEngineService.js` | 5,361 | new | `90c10a4e8bbceb9571a37f993b88ac6913e52c4fe393f4908bd437f8e2fd3038` |
-| `server/services/ancestryFeatRulesService.js` | 3,442 | edited | `09a567901246fd4e35d5147e15ffb9756dc76b76558dd887c482efd0668c78a3` |
+| `server/services/ancestryFeatEngineService.js` | 5,957 | new | `d4ec7591e99373a0285275d1e3d7b73e7de5b769dff1b633c15acf0ebb3e4d21` |
 | `server/services/combatLoopService.js` | 28,314 | edited | `48eb26480836c590316fd3edd38cf8f5456e0ddecd9cd011b0042b762d10954f` |
 | `server/services/dmPromptBuilder.js` | 201,254 | edited | `bad24739945efb6ba73b32ce1e6d81b338cf5cc3ef2bb79ce2a2e5dd5740094d` |
 | `server/services/enemyCombatService.js` | 26,423 | edited | `4d3d20e98a061067bc2e3ae2f4394c40fdaa9560b8a0952b9eed9a33fbc924f8` |
@@ -80,23 +79,24 @@ Code commit `af4b105e997aa59076fc136209418c6e468796d9` on `phase-4-hybrid-combat
 | `server/services/movementService.js` | 28,862 | edited | `cd27a8556ec5b9ec01a74c6204b869346b0249db7681010716798a7e745f574f` |
 | `server/services/rollRequestService.js` | 73,202 | edited | `3544a565f29e28335a51eb344019c7c48a2f365ca8d673ed46a15d1ae41fd1d6` |
 | `server/services/speciesMagicService.js` | 16,639 | edited | `74f963ea3a66eaac6ee11fd2ab622b03fffa6d266754d154cddc3e07715d47e2` |
-| `server/services/speciesTraitService.js` | 77,662 | edited | `972ae7a81e79acccad7a7c183496df6f2fbbb238ebb2b34e8457fc13269f5211` |
+| `server/services/speciesTraitService.js` | 77,726 | edited | `a79e60c050b1654c17e14830ad6c36931f13dd04c3793dcf117d1d38ec8ee9d4` |
 | `server/services/spellCastService.js` | 111,361 | edited | `2f6cd43254d53616e81c45ee6a102f24f5408f36f408bc017fcb7b860dce6d57` |
-| `tests/ancestry-feat-engine.test.js` | 27,825 | new | `e6a3d0937d9ecf7e739634d9dc9e3ca29dfb0dacfac620a959bdebcf3310b759` |
+| `tests/ancestry-feat-engine.test.js` | 28,223 | new | `d16964a148ae4c62d9a4d77a22b9500e893acbefc13345dff9dcaad8bea53382` |
+| `tests/ancestry-feat-refit.test.js` | 19,931 | edited | `13ef9534894b7a416dd45ca8b9e74c2d60e677c5e160f883eb60193cf2dac1f9` |
 | `tests/creator-next-stage4.test.js` | 92,229 | edited | `f37e69b317cbb4656ae58eeff831ac29ecb29d86b31135850de2a86d9db3d0a8` |
 | `tests/species-registry-outside-fr.test.js` | 10,530 | edited | `1bb89269510156c038c68ef826fb26d7e02fafde18a7ec317f0aedb5002efe7c` |
 
 ## Test results
 
-Each line is `npm test <word>`, run after the last code change, against the throwaway database. The groups overlap. "Not counted" means the runner reports pass or fail without a number of checks. No failures anywhere.
+Each line is `npm test <word>`, run after the last code change of the first build (see below for the correction), against the throwaway database. The groups overlap. "Not counted" means the runner reports pass or fail without a number of checks. No failures anywhere.
 
 | Group | Files green | Checks passed |
 |---|---|---|
-| ancestry | 5/5 | 324 |
+| ancestry | 5/5 | 326 |
 | species | 5/5 | 302 |
 | creator-next | 9/9 | 1711 |
 | creator-test | 8/8 | 339 |
-| feat | 12/12 | 981 |
+| feat | 12/12 | 983 |
 | mixed | 2/2 | 121 |
 | spell | 12/12 | 1989 |
 | combat | 10/10 | 217 |
@@ -129,7 +129,8 @@ Each line is `npm test <word>`, run after the last code change, against the thro
 | healers | 1/1 | 66 |
 | perception | 1/1 | not counted |
 
-- New suite `tests/ancestry-feat-engine.test.js`: 92 passed, 0 failed.
+- New suite `tests/ancestry-feat-engine.test.js`: 94 passed, 0 failed.
+- After the Dark Sight correction these groups were run again, all green: ancestry (326), species (302), feat (983), creator (23/23 files, 2953), level (64), companion (78), prelude (117), progression (43). The code checker still reports 402 findings. No screen code changed, so the client was not rebuilt.
 - Two older tests expected human dragonmarks to give ability scores and were updated (`species-registry-outside-fr`, `creator-next-stage4`).
 - Client build passed. The code checker reports the same 402 findings before and after, so nothing new.
 - Nothing was clicked through in a live browser, and no live model was run.
@@ -150,7 +151,8 @@ Not measurable from here. No part of the game calls a paid model.
 
 | Decision | Cost to reverse |
 |---|---|
-| Dark Sight is not offered to anyone who already has 120 feet or more; anyone holding it keeps it | One line |
+| The sunlight penalty reaches the dice through the Dungeon Master marking it; the engine does not guess where the sun is | Small to remove; a real light system would be its own job |
+| The correction stays under version 1.0.244 (one version per job) | Trivial |
 | All the homebrew numbers sit behind one switch, on by default | Flip the setting |
 | The second Revelation use applies only to the feat's own form | Small |
 | 10-minute wings carry on after a fight; the 2-minute shroud ends with it | Small |
@@ -166,17 +168,17 @@ Not measurable from here. No part of the game calls a paid model.
 
 ## Needs Zach's decision
 
-1. **Dark Sight now does nothing for the people it was written for.** Drow already see 120 feet in the dark, so a 120-foot Dark Sight adds nothing, and it is almost never offered. What should it be instead? One possible direction is a different tier-7 benefit for Drow; the other is to leave it retired.
+Nothing. The Dark Sight question raised after the first build is answered by the correction above.
 
 ## Verification evidence
 
-- Commit `af4b105e997aa59076fc136209418c6e468796d9`, branch `phase-4-hybrid-combat`, repo path `/Users/zach/Documents/DnD Meta Game` (Mac copy). Hashes above are of the committed contents. The pre-existing uncommitted `package-lock.json` change and untracked `dnd-meta-game/` and `docs/pm/creator-lineage-text/` were left out.
-- New tests: `tests/ancestry-feat-engine.test.js` (92), plus the groups above.
+- Commits `af4b105e997aa59076fc136209418c6e468796d9` and `3e8878d890c22b7d5d83d4e1335f458598444a64`, branch `phase-4-hybrid-combat`, repo path `/Users/zach/Documents/DnD Meta Game` (Mac copy). Hashes above are of the contents after the second commit. The pre-existing uncommitted `package-lock.json` change and untracked `dnd-meta-game/` and `docs/pm/creator-lineage-text/` were left out.
+- New tests: `tests/ancestry-feat-engine.test.js` (94), plus the groups above.
 
 Steps on `http://localhost:5173` after `git pull origin phase-4-hybrid-combat` and `npm run dev`. Steps 3 to 6 need a running local model, because the Dungeon Master has to record the action.
 
 1. **New character → Human → Mark of Sentinel.** The species adds no ability scores.
-2. **New character → Elf → Drow.** The tier-7 ancestry choices at a later level-up do not include Dark Sight (the creator itself only shows tier 1).
+2. **A Drow reaching level 7:** the ancestry choices include Dark Sight, reading 240 feet, 60 feet in magical darkness, and the sunlight disadvantage.
 3. **Aasimar with Healing Hands Expanded:** say "I use Healing Hands on myself". The roll request asks for 1d6 and says the engine adds your level.
 4. **Dragonborn with Breath Fury, in a fight:** say "I use Breath Fury on the goblins". The damage is doubled and the targets save at disadvantage. A second try before a long rest is refused.
 5. **Dragonborn with Elder's Breath, in a fight, with all breath uses spent:** at the start of your turn the game asks `Roll a d6 to recharge your Breath Weapon (5 or 6 gives one more breath).` Type the number.
