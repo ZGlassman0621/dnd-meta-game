@@ -17,7 +17,7 @@ Contradictions and gaps found against the brief:
 
 ## Verdict
 
-**BUILT + GREEN** on the suites this job touches. The full gate has not been run; that is Zach's.
+**BUILT + GREEN** on the suites this job touches. Zach's full run found one outdated test, since fixed (see "After the full gate").
 
 ## Per-feat table
 
@@ -141,7 +141,7 @@ Not measurable from here. No part of the game calls a paid model.
 
 ## Not done / still open
 
-- The full test gate.
+- A repeat of the full test gate after the test fix.
 - **Existing characters keep the ability scores already on their sheet.** Only new characters get the dragonmark change.
 - Hellish Wrath for all three tiefling legacies, and the Wary Mind rework, are still open from the last job.
 - **Noticed, not fixed:** for reaction spells, the engine rolls the player's damage dice itself (for example Hellish Rebuke's 2d10 without this feat). That breaks the rule that the player rolls their own dice. It was already so; fixing it means adding a new "waiting for your roll" step to reactions, which is its own job.
@@ -169,6 +169,12 @@ Not measurable from here. No part of the game calls a paid model.
 ## Needs Zach's decision
 
 Nothing. The Dark Sight question raised after the first build is answered by the correction above.
+
+## After the full gate
+
+Zach's full run: 292 of 293 files green. `creation-lock.test.js` failed (35 checks). Its test dwarf has the Mark of Warding and still expected that mark's ability scores, which the previous job (`ancestry-feat-refit`, commit `d401061`) removed. That job missed it because only the groups it touched were run, and this file was in none of them; this job did not run it either. The game was behaving correctly; only the test was out of date. The test's expected scores are corrected: it now passes 59/59, and the species (302), mvp and creator-polish / creator-round groups are green. The full run has not been repeated.
+
+Commit `ef22c342e2fb4a2a2a2005ea9083e32ca23a8b32`; `tests/creation-lock.test.js`, 13,053 bytes, edited, SHA-256 `873c047943b6a63f26d1fd306364695c96ccdcf2a86d955d09ef4d1d004dce74`.
 
 ## Verification evidence
 
