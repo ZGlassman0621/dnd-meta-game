@@ -1,6 +1,6 @@
 import { Field } from '../creator/creatorPrimitives.jsx'
 import { SKILLS, TOOLS } from '../../data/references.js'
-import { DRAGON_TYPES, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
+import { CASTING_ABILITIES, DRAGON_TYPES, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
 import { resolveChoiceOptions } from './choiceOptions.js'
 import OptionCardList from './OptionCardList.jsx'
 
@@ -19,16 +19,30 @@ export default function SpeciesChoicePickers({ slots, choices, onChange, lockedC
     if (slot.kind === 'dragon') {
       const picked = dragonTypeByKey(picks[0])
       return (
-        <Field key={slot.key} label={slot.label} help="The dragon whose blood you carry. It sets your damage resistance, and the damage and shape of your breath.">
+        <Field key={slot.key} label={slot.label} help={slot.noResistance ? 'The dragon whose blood you carry. It sets the damage of your breath.' : 'The dragon whose blood you carry. It sets your damage resistance and the damage of your breath.'}>
           <select className="select" value={picked?.key || ''} disabled={locked} onChange={e => onChange(slot.key, e.target.value)}>
             <option value="">Choose a dragon type…</option>
             {DRAGON_TYPES.map(d => <option key={d.key} value={d.key}>{d.name} — {d.damage}</option>)}
           </select>
           {picked && (
             <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-              Resistance to {picked.damage} damage. Your breath is {picked.shape} dealing {picked.damage} damage.
+              {slot.noResistance ? '' : `Resistance to ${picked.damage} damage. `}Your breath deals {picked.damage} damage; you choose a cone or a line each time you use it.
             </div>
           )}
+        </Field>
+      )
+    }
+
+    if (slot.kind === 'lineage' || slot.kind === 'ability') {
+      const list = slot.kind === 'ability' ? CASTING_ABILITIES : slot.options
+      const picked = list.find(o => o.key === picks[0])
+      return (
+        <Field key={slot.key} label={slot.label} help={slot.kind === 'ability' ? 'The ability your people’s spells use. It is chosen once, now.' : 'The branch of that bloodline whose magic you carry.'}>
+          <select className="select" aria-label={slot.label} value={picked?.key || ''} disabled={locked} onChange={e => onChange(slot.key, e.target.value)}>
+            <option value="">Choose…</option>
+            {list.map(o => <option key={o.key} value={o.key}>{o.name}</option>)}
+          </select>
+          {picked?.summary && <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>{picked.summary}</div>}
         </Field>
       )
     }
@@ -41,11 +55,8 @@ export default function SpeciesChoicePickers({ slots, choices, onChange, lockedC
         .map(o => ({ value: o.key, label: SKILLS[o.key]?.name || o.label || o.value, description: o.description || SKILLS[o.key]?.description }))
     } else {
       // "Any tool" is every tool in references.js, each gaming set and
-      // instrument by name; the artisan list is the 17 artisan's tools.
-      const names = slot.from === 'any_artisan_tool'
-        ? resolveChoiceOptions({ options: slot.from }).map(o => o.value)
-        : Object.keys(TOOLS)
-      options = names.map(n => ({ value: n, label: n, description: TOOLS[n]?.description }))
+      // instrument by name.
+      options = Object.keys(TOOLS).map(n => ({ value: n, label: n, description: TOOLS[n]?.description }))
     }
     options.sort((a, b) => a.label.localeCompare(b.label))
     const full = picks.length >= slot.count

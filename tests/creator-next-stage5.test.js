@@ -335,7 +335,7 @@ const MAGUS_PACKAGES = {
 // finals = base + Hill variant total {con:2, wis:1} + soldier theme
 // {str:2, con:1}. Wis 16 -> mod +3 -> cleric prepares 4.
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 
 // (a) Contract normalization -----------------------------------------
@@ -638,7 +638,7 @@ group('(h) HTTP persist (real router + real DB)');
   // fields. Gear fields are validation-only picks — the Stage 2/3/4
   // validators must not trip on them, and the story columns must land.
   const created = await postCharacter({
-    name: 'S5 Dwarf Cleric', creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    name: 'S5 Dwarf Cleric', creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: J(DWARF_BASE), ability_scores: J(DWARF_FINAL),
     skills: J(['Athletics', 'Intimidation', 'Religion']),

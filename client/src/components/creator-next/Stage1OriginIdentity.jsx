@@ -65,18 +65,13 @@ function prettify(id) {
 }
 
 // Mirrors V2 Step 2's helper (same ancestry-feat list mapping, same
-// two special cases): aasimar splits by subrace, drow lives at top
-// level rather than under elf. Returns '' when not yet disambiguated.
+// two special cases): drow lives at top level rather than under elf, and
+// 'aasimar' reads the three aasimar lists together (the 2024 aasimar has no
+// path at creation).
 function computeAncestryListId(race, subrace) {
   if (!race) return ''
   const lowerSub = (subrace || '').toLowerCase()
   if (race === 'elf' && (lowerSub.includes('drow') || lowerSub.includes('dark elf'))) return 'drow'
-  if (race === 'aasimar') {
-    if (lowerSub.includes('protector')) return 'aasimar_protector'
-    if (lowerSub.includes('scourge')) return 'aasimar_scourge'
-    if (lowerSub.includes('fallen')) return 'aasimar_fallen'
-    return ''
-  }
   return race.replace(/-/g, '_')
 }
 
@@ -163,9 +158,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   const [hoveredVariant, setHoveredVariant] = useState('')
   const markPanel = dragonmarkHouses(variants).find(m => m.mark === hoveredVariant)
     || dragonmarkHouses(variants).find(m => m.mark === subrace) || null
-  // Only Aasimar cannot be finished without a variant: its ancestry feats
-  // hang off it.
-  const variantRequired = currentEntry?.id === 'aasimar'
+  // A lineage species cannot be finished without one of its variants.
+  const variantRequired = currentEntry?.variantRequired === true
+  const variantLabel = currentEntry?.variantLabel || 'Variant'
   const traitLine = (t) => (
     <li key={t}>{spellOut(t)}<Tip text={glossaryFor(t)} label="What these terms mean" />
       <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
@@ -971,9 +966,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         {variants.length > 0 && (
           <Field
-            label={variantRequired ? 'Variant (required)' : 'Variant (optional)'}
+            label={variantRequired ? `${variantLabel} (required)` : 'Variant (optional)'}
             help={variantRequired
-              ? 'A branch of your people, with a gift of its own. You must choose one.'
+              ? 'A branch of your people, with magic of its own. You must choose one.'
               : `A branch of your people, with traits of its own. Leave it unpicked to be ${currentEntry?.name || 'your species'} without a variant; click a chosen variant again to unpick it.`}
             locked={isHandoff}
             lockTag="From the Prelude"
@@ -1276,9 +1271,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                       : (featsLoading ? 'Loading…' : ''))
                     : !raceId
                       ? 'Pick a species first…'
-                      : (raceId === 'aasimar' && !subrace)
-                        ? 'Pick a variant first…'
-                        : (featsLoading ? 'Loading…' : '')}
+                      : (featsLoading ? 'Loading…' : '')}
                 </div>
               ) : (
                 <>

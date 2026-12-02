@@ -1385,6 +1385,15 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
       if (fc?.free) freeCast = { source: 'Trapper', left: fc.left, max: fc.max };
     } catch { /* the slot path below stands */ }
   }
+  // Species, lineage and legacy spells have free casts of their own.
+  if (!opts.skipSlotSpend && !freeCast) {
+    try {
+      const { speciesFreeCast } = await import('./speciesMagicService.js');
+      const fc = await speciesFreeCast(characterId, spellName, lvl, { free: !!opts.free, slotsLeft: max - used });
+      if (fc?.refused) return { type: 'spell_cast', spell: spellName, level: lvl, slotConsumed: false, success: false, reason: fc.reason };
+      if (fc?.free) freeCast = { source: fc.source, left: fc.left, max: fc.max };
+    } catch (e) { console.error('[spellCastService] species free cast failed:', e.message); }
+  }
   // A readied release (skipSlotSpend) already paid at ready time.
   if (!opts.skipSlotSpend && !freeCast) {
     if (used >= max) {

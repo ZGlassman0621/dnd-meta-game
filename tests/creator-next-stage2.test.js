@@ -101,9 +101,9 @@ group('subclass cantrip grants (structured-field gap, handled)');
 
 group('species choice is pending, never invented');
 {
-  const r = resolveCantrips({ species: 'elf', variant: 'High Elf' });
-  ok(r.cantrips.length === 0, 'High Elf choose-1 cantrip grants no concrete spell');
-  ok(r.choicesPending.some(p => p.source === 'species'), 'High Elf choice is recorded as species choicesPending');
+  const r = resolveCantrips({ species: 'half-elf', variant: 'High Elf Descent' });
+  ok(r.cantrips.length === 0, 'High Elf Descent choose-1 cantrip grants no concrete spell');
+  ok(r.choicesPending.some(p => p.source === 'species'), 'High Elf Descent choice is recorded as species choicesPending');
 }
 
 group('feat cantrips are filtered to level 0');

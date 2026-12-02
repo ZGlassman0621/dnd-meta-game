@@ -30,15 +30,12 @@ import { SKILLS, TOOLS, skillKey } from '../../data/references.js'
  * invented to fill the gaps.
  *
  * Gnome (2026-11-06, item 4): races.json omits gnome entirely, so the
- * adapter patches the entry in from the server registry entry
- * (server/data/species/phbSpecies.js:201-237, 2014 PHB baseline — the
- * same wording caveat as the registry itself: Zach's physical-book
- * check is still open). Only the Forest + Rock variants are patched:
- * the Mark of Scribing dragonmark variant lives in the registry's
- * Eberron merge, not in the legacy list. The patch applies ONLY when
- * the input is the full legacy list (all 10 races.json keys) — a
- * partial input maps 1:1, so callers passing a subset never gain a
- * species they did not ask for.
+ * adapter patches the entry in from the registry (2024 PHB). Only the two
+ * book lineages are patched: the Mark of Scribing variant lives in the
+ * registry's Eberron merge, not in the legacy list. The patch applies ONLY
+ * when the input is the full legacy list (all 10 races.json keys) — a
+ * partial input maps 1:1, so callers passing a subset never gain a species
+ * they did not ask for.
  */
 
 /** The MVP-deferred note, client copy of the server's MVP_DEFERRED_NOTE. */
@@ -57,36 +54,106 @@ const LEGACY_RACE_IDS = [
   'half-orc', 'halfling', 'human', 'tiefling', 'warforged'
 ]
 
-// Gnome, transcribed verbatim from the registry entry
-// (server/data/species/phbSpecies.js:201-237). No pcCreatable flag:
-// the adapter carries no flag by contract (a missing flag reads as
-// creatable under the picker's `=== false` test), and gnome is a PC
-// species, so no flag is the correct value here.
+const LINEAGE_SPECIES = { elf: 'Elven Lineage', tiefling: 'Fiendish Legacy' }
+
+// Gnome, copied from the registry entry (server/data/species/base2024.js,
+// 2024 PHB p. 191). No pcCreatable flag: the adapter carries no flag by
+// contract (a missing flag reads as creatable under the picker's
+// `=== false` test), and gnome is a PC species.
 const GNOME_ADAPTER_ENTRY = {
-  id: 'gnome',
-  name: 'Gnome',
-  description: 'Small, clever folk who love ingenious devices, hidden magic, and good company. Gnomes are curious, cheerful, and hard to surprise — and their wits have kept them alive in a world of much larger neighbors.',
-  size: 'Small',
-  speed: 25,
-  languages: ['Common', 'Gnomish'],
-  traits: ['Darkvision (60 ft)', 'Gnome Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws against magic'],
-  abilityScoreIncrease: { int: 2 },
-  variants: [
+  "id": "gnome",
+  "name": "Gnome",
+  "description": "Small, clever folk who love ingenious devices, hidden magic, and good company. Gnomes are curious, cheerful, and hard to surprise — and their wits have kept them alive in a world of much larger neighbors.",
+  "size": "Small",
+  "speed": 30,
+  "languages": [
+    "Common",
+    "Gnomish"
+  ],
+  "traits": [
+    "Darkvision (60 ft)",
+    "Gnomish Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws",
+    "Gnomish Lineage - Choose Forest Gnome or Rock Gnome. Intelligence, Wisdom, or Charisma (chosen with the lineage) is your spellcasting ability for its spells"
+  ],
+  "abilityScoreIncrease": {},
+  "variantRequired": true,
+  "variantLabel": "Gnomish Lineage",
+  "variants": [
     {
-      name: 'Forest Gnome',
-      description: 'Curious, shy gnomes of the deep woods, at ease with small beasts and minor magic.',
-      traits: ['Darkvision (60 ft)', 'Gnome Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws against magic', 'Natural Illusionist - You know the Minor Illusion cantrip', 'Speak with Small Beasts - You can communicate simple ideas with Small or smaller beasts'],
-      replaces: [],
-      resolvedASI: { int: 2, dex: 1 },
-      innateSpells: [{ name: 'Minor Illusion', level: 0, uses: 'at will' }]
+      "name": "Forest Gnome",
+      "description": "At home in the deep woods, with small illusions and the speech of animals.",
+      "traits": [
+        "Darkvision (60 ft)",
+        "Gnomish Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws",
+        "Forest Gnome Lineage - You know the Minor Illusion cantrip, and you always have Speak with Animals prepared; cast it without a spell slot a number of times equal to your Proficiency Bonus per long rest, or with your spell slots"
+      ],
+      "grants": {
+        "senses": [
+          "darkvision 60 ft"
+        ],
+        "castingAbility": {
+          "choose": 1,
+          "from": [
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
+      "replaces": [
+        "Gnomish Lineage - Choose Forest Gnome or Rock Gnome. Intelligence, Wisdom, or Charisma (chosen with the lineage) is your spellcasting ability for its spells"
+      ],
+      "resolvedASI": {},
+      "innateSpells": [
+        {
+          "name": "Minor Illusion",
+          "level": 0,
+          "uses": "at will"
+        },
+        {
+          "name": "Speak with Animals",
+          "level": 1,
+          "uses": "proficiency bonus per long rest"
+        }
+      ]
     },
     {
-      name: 'Rock Gnome',
-      description: 'Inventive gnomes of hills and workshops, makers of clever devices and keen judges of crafted work.',
-      traits: ['Darkvision (60 ft)', 'Gnome Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws against magic', "Artificer's Lore - When you make a History check related to magic items, alchemical objects, or technological devices, add double your proficiency bonus", 'Tinker - You can build small clockwork devices'],
-      replaces: [],
-      resolvedASI: { int: 2, con: 1 },
-      innateSpells: []
+      "name": "Rock Gnome",
+      "description": "Inventors of the hills, who put small magic into clockwork.",
+      "traits": [
+        "Darkvision (60 ft)",
+        "Gnomish Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws",
+        "Rock Gnome Lineage - You know the Mending and Prestidigitation cantrips; spend 10 minutes casting Prestidigitation to make a Tiny clockwork device (AC 5, 1 HP), such as a toy, fire starter, or music box, which produces one chosen Prestidigitation effect when anyone touches it as a Bonus Action. Up to three at once; each falls apart after 8 hours, or when you dismantle it as a Utilize action"
+      ],
+      "grants": {
+        "senses": [
+          "darkvision 60 ft"
+        ],
+        "castingAbility": {
+          "choose": 1,
+          "from": [
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
+      "replaces": [
+        "Gnomish Lineage - Choose Forest Gnome or Rock Gnome. Intelligence, Wisdom, or Charisma (chosen with the lineage) is your spellcasting ability for its spells"
+      ],
+      "resolvedASI": {},
+      "innateSpells": [
+        {
+          "name": "Mending",
+          "level": 0,
+          "uses": "at will"
+        },
+        {
+          "name": "Prestidigitation",
+          "level": 0,
+          "uses": "at will"
+        }
+      ]
     }
   ],
   origins: INTERIM_ORIGINS
@@ -102,6 +169,8 @@ export function adaptLegacySpecies(racesData) {
     languages: Array.isArray(r.languages) ? r.languages : [],
     traits: Array.isArray(r.traits) ? r.traits : [],
     abilityScoreIncrease: r.abilityScoreIncrease || {},
+    // A lineage species cannot be finished without one.
+    ...(LINEAGE_SPECIES[normalizeSpeciesId(id)] ? { variantRequired: true, variantLabel: LINEAGE_SPECIES[normalizeSpeciesId(id)] } : {}),
     variants: (r.subraces || []).map(s => ({
       name: s.name || '',
       description: s.description || '',

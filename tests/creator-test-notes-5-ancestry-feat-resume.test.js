@@ -109,11 +109,11 @@ const J = (v) => JSON.stringify(v); // the wire format for JSON columns: strings
 
 // --- Verified-good fixture (creator-next-stage4.test.js) -------------
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 function dwarfClericBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -166,7 +166,7 @@ group('(a) Round-trip sound: name-match resolves a persisted pick');
   check(match?.id != null && Number(match.id) === Number(stoutId),
     `the name-match resolves to the posted id (got ${JSON.stringify(match?.id)})`);
   // And with the id resolved, Stage 1 no longer lists the feat.
-  const v = validateStage1({ race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: match.id }, { featListAvailable: true });
+  const v = validateStage1({ race: 'dwarf', ancestry_feat_id: match.id }, { featListAvailable: true });
   check(!v.needed.includes('Ancestry feat'),
     `a resolved id clears the 'Ancestry feat' line (needed: ${v.needed.join(', ')})`);
 }
@@ -195,12 +195,12 @@ group('(b) Repro: no persisted pick, no ancestry entry, line shows');
   const tier1 = ancestryRows.find((f) => f?.tier === 1) || ancestryRows[0];
   check(tier1 == null, 'the resume lookup finds no tier-1 entry to resolve');
   // The exact line Zach saw, from the real Stage 1 validator.
-  const v = validateStage1({ race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: null }, { featListAvailable: true });
+  const v = validateStage1({ race: 'dwarf', ancestry_feat_id: null }, { featListAvailable: true });
   check(v.needed.includes('Ancestry feat'),
     `Stage 1 lists 'Ancestry feat' when the id is unresolved (needed: ${v.needed.join(', ')})`);
   // Control: a list that never loads hides the line instead — so a
   // failed fetch alone cannot produce Zach's symptom.
-  const vHidden = validateStage1({ race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: null }, { featListAvailable: false });
+  const vHidden = validateStage1({ race: 'dwarf', ancestry_feat_id: null }, { featListAvailable: false });
   check(!vHidden.needed.includes('Ancestry feat'),
     'a failed feats fetch hides the line (it cannot be the trigger)');
 }
@@ -260,7 +260,7 @@ group('(e) Re-pick on a draft with no persisted row persists across resume');
   check(Number(before?.n) === 0, `the draft starts with no ancestry-feat row (got ${before?.n})`);
 
   // The re-pick: a Stage 1 save carrying the chosen id.
-  const repick = await putCharacter(charId, { creator: MARKER, race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: stoutId });
+  const repick = await putCharacter(charId, { creator: MARKER, race: 'dwarf', ancestry_feat_id: stoutId });
   check(repick.status === 200, `re-pick PUT persists 200 (got ${repick.status}: ${JSON.stringify(repick.json?.error || '')})`);
   const sideRow = await db.dbGet('SELECT feat_id, tier FROM character_ancestry_feats WHERE character_id = ?', [charId]);
   check(Number(sideRow?.feat_id) === Number(stoutId) && Number(sideRow?.tier) === 1,
@@ -279,7 +279,7 @@ group('(e) Re-pick on a draft with no persisted row persists across resume');
   check(resumed?.restored === true, `the client resume restores the draft (got ${JSON.stringify(resumed?.restored)})`);
   check(Number(resumed?.patch?.ancestry_feat_id) === Number(stoutId),
     `the resumed draft carries the re-picked feat id (got ${JSON.stringify(resumed?.patch?.ancestry_feat_id)})`);
-  const v = validateStage1({ race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: resumed?.patch?.ancestry_feat_id ?? null }, { featListAvailable: true });
+  const v = validateStage1({ race: 'dwarf', ancestry_feat_id: resumed?.patch?.ancestry_feat_id ?? null }, { featListAvailable: true });
   check(!v.needed.includes('Ancestry feat'),
     `after resume, Stage 1 no longer lists 'Ancestry feat' (needed: ${v.needed.join(', ')})`);
 }

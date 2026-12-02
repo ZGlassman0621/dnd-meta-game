@@ -4,6 +4,8 @@
 // variants append, origins union, PHB files untouched. Aasimar carries no
 // new variants — Wildemount's aasimar use the same Protector / Scourge /
 // Fallen mechanics already in the registry; this entry only adds the origin.
+import { onBase, ELF, ELF_TRAITS, ELF_GRANTS, DRAGONBORN, DRAGONBORN_TRAITS, DRAGONBORN_GRANTS, HALFLING_TRAITS } from './base2024.js';
+
 export const WILDEMOUNTSPECIES2 = [
   {
     id: "kenku",
@@ -69,21 +71,19 @@ export const WILDEMOUNTSPECIES2 = [
       {
         name: "Pallid Elf",
         description: "Mystical, insightful elves with skin as pale as Exandria's largest moon. Pallid elves emerged from the Pallid Grove this century and wander the world with childlike curiosity.",
-        traits: ["Darkvision (60 ft)", "Keen Senses - Proficiency in Perception", "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep", "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours", "Incisive Sense - You have advantage on Intelligence (Investigation) and Wisdom (Insight) checks", "Blessing of the Moon Weaver - You know the Light cantrip; when you reach 3rd level, you can cast the Sleep spell once with this trait, and when you reach 5th level, you can cast the Invisibility spell (targeting yourself only) once with this trait; you regain each ability when you finish a long rest, casting with this trait doesn't require material components, and Wisdom is your spellcasting ability"],
-        grants: { skills: ["perception"], senses: ["darkvision 60 ft"] },
+        ...onBase(ELF_TRAITS, [ELF.lineage], ["Incisive Sense - You have advantage on Intelligence (Investigation) and Wisdom (Insight) checks", "Blessing of the Moon Weaver - You know the Light cantrip; when you reach 3rd level, you can cast the Sleep spell once with this trait, and when you reach 5th level, you can cast the Invisibility spell (targeting yourself only) once with this trait; you regain each ability when you finish a long rest, casting with this trait doesn't require material components, and Wisdom is your spellcasting ability"]),
+        grants: ELF_GRANTS,
         speeds: null,
         resolvedASI: {"dex": 2, "wis": 1},
-        replaces: [],
         innateSpells: [{"name": "Light", "level": 0, "uses": "at will"}, {"name": "Sleep", "level": 1, "atLevel": 3, "uses": "once per long rest"}, {"name": "Invisibility", "level": 2, "atLevel": 5, "uses": "once per long rest"}],
       },
       {
         name: "Sea Elf",
         description: "Reclusive, deeply territorial elves who have as much in common with merfolk as with other elves. Sea elves view even other elves of the Clovis Concord with mistrust.",
-        traits: ["Darkvision (60 ft)", "Keen Senses - Proficiency in Perception", "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep", "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours", "Sea Elf Training - You have proficiency with the spear, trident, light crossbow, and net; you can speak, read, and write Aquan", "Child of the Sea - You have a swimming speed of 30 feet, and you can breathe air and water", "Friend of the Sea - Using gestures and sounds, you can communicate simple ideas with any beast that has an innate swimming speed"],
-        grants: { skills: ["perception"], weapons: ["Spear", "Trident", "Light Crossbow", "Net"], senses: ["darkvision 60 ft"] },
+        ...onBase(ELF_TRAITS, [ELF.lineage], ["Sea Elf Training - You have proficiency with the spear, trident, light crossbow, and net; you can speak, read, and write Aquan", "Child of the Sea - You have a swimming speed of 30 feet, and you can breathe air and water", "Friend of the Sea - Using gestures and sounds, you can communicate simple ideas with any beast that has an innate swimming speed"]),
+        grants: { ...ELF_GRANTS, weapons: ["Spear", "Trident", "Light Crossbow", "Net"] },
         speeds: { walk: 30, swim: 30 },
         resolvedASI: {"dex": 2, "con": 1},
-        replaces: [],
         innateSpells: [],
       },
     ],
@@ -104,20 +104,19 @@ export const WILDEMOUNTSPECIES2 = [
       {
         name: "Draconblood",
         description: "Long-tailed dragonborn of Draconia, once mighty conquerors who remember the days when they ruled the Dreemoth Ravine. Draconbloods possess a knack for social manipulation.",
-        traits: ["Draconic Ancestry - Choose dragon type for breath weapon and damage resistance", "Breath Weapon - Exhale destructive energy (2d6 damage at level 1)", "Forceful Presence - You can use your understanding of creative diplomacy or intimidation to guide a conversation in your favor; when you make a Charisma (Intimidation or Persuasion) check, you can do so with advantage; once per short or long rest"],
+        ...onBase(DRAGONBORN_TRAITS, [DRAGONBORN.resistance], ["Forceful Presence - You can use your understanding of creative diplomacy or intimidation to guide a conversation in your favor; when you make a Charisma (Intimidation or Persuasion) check, you can do so with advantage; once per short or long rest"]),
+        grants: DRAGONBORN_GRANTS,
         speeds: null,
         resolvedASI: {"int": 2, "cha": 1},
-        replaces: ["Damage Resistance - Resistance to damage type of your draconic ancestry"],
         innateSpells: [],
       },
       {
         name: "Ravenite",
         description: "Tailless dragonborn with a hearty physique who remember the days when they were slaves to the draconblood — and the day they overthrew their masters and reclaimed the Dreemoth Ravine.",
-        traits: ["Draconic Ancestry - Choose dragon type for breath weapon and damage resistance", "Breath Weapon - Exhale destructive energy (2d6 damage at level 1)", "Darkvision (60 ft)", "Vengeful Assault - When you take damage from a creature in range of a weapon you are wielding, you can use your reaction to make an attack with the weapon against that creature; once per short or long rest"],
-        grants: { senses: ["darkvision 60 ft"] },
+        ...onBase(DRAGONBORN_TRAITS, [DRAGONBORN.resistance], ["Vengeful Assault - When you take damage from a creature in range of a weapon you are wielding, you can use your reaction to make an attack with the weapon against that creature; once per short or long rest"]),
+        grants: DRAGONBORN_GRANTS,
         speeds: null,
         resolvedASI: {"str": 2, "con": 1},
-        replaces: ["Damage Resistance - Resistance to damage type of your draconic ancestry"],
         innateSpells: [],
       },
     ],
@@ -138,10 +137,10 @@ export const WILDEMOUNTSPECIES2 = [
       {
         name: "Lotusden Halfling",
         description: "A reclusive, insular clan of halflings native to the Lotusden Greenwood. Lotusden halflings live close to the forest's strange magic and are hard to track through it.",
-        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Child of the Wood - You know the Druidcraft cantrip; when you reach 3rd level, you can cast the Entangle spell once with this trait, and when you reach 5th level, you can cast the Spike Growth spell once with this trait; you regain each ability when you finish a long rest, and Wisdom is your spellcasting ability", "Timberwalk - You can move through difficult terrain made of plants without expending extra movement; ability checks made to track you have disadvantage"],
+        ...onBase(HALFLING_TRAITS, [], ["Child of the Wood - You know the Druidcraft cantrip; when you reach 3rd level, you can cast the Entangle spell once with this trait, and when you reach 5th level, you can cast the Spike Growth spell once with this trait; you regain each ability when you finish a long rest, and Wisdom is your spellcasting ability", "Timberwalk - You can move through difficult terrain made of plants without expending extra movement; ability checks made to track you have disadvantage"]),
+        grants: {},
         speeds: null,
         resolvedASI: {"dex": 2, "wis": 1},
-        replaces: [],
         innateSpells: [{"name": "Druidcraft", "level": 0, "uses": "at will"}, {"name": "Entangle", "level": 1, "atLevel": 3, "uses": "once per long rest"}, {"name": "Spike Growth", "level": 2, "atLevel": 5, "uses": "once per long rest"}],
       },
     ],

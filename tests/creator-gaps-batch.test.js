@@ -130,11 +130,11 @@ function errText(r) { return (r.errors || []).join(' '); }
 // point-buy bases cost 27; finals = base + Hill {con:2, wis:1} +
 // soldier {str:2, con:1}; Wis 16 -> cleric prepares 4).
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 function dwarfClericBody(overrides = {}) {
   return {
-    creator: 'creator-next', class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: 'creator-next', class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -732,19 +732,19 @@ group('(n) Items 1/20 + follow-up 1: species grants served; held set; deferred g
   const species = all.json?.species || [];
   check(species.length === 29, `GET /api/species serves 29 entries (got ${species.length})`);
   const elf = species.find((s) => s.id === 'elf');
-  check(elf?.grants?.skills?.includes('perception'),
-    `elf grants.skills includes perception (got ${JSON.stringify(elf?.grants?.skills)})`);
+  check(J(elf?.grants?.skills) === J([{ choose: 1, from: ['insight', 'perception', 'survival'] }]),
+    `elf grants a Keen Senses choice (got ${JSON.stringify(elf?.grants?.skills)})`);
   check(elf?.grants?.senses?.includes('darkvision 60 ft'),
     `elf grants.senses includes darkvision 60 ft (got ${JSON.stringify(elf?.grants?.senses)})`);
   const dwarf = species.find((s) => s.id === 'dwarf');
-  check(dwarf?.grants?.weapons?.includes('Battleaxe') && dwarf?.grants?.resistances?.includes('poison'),
-    `dwarf grants weapons (Battleaxe) + poison resistance (got ${JSON.stringify(dwarf?.grants)})`);
+  check(dwarf?.grants?.senses?.includes('darkvision 120 ft') && dwarf?.grants?.resistances?.includes('poison'),
+    `dwarf grants darkvision 120 + poison resistance (got ${JSON.stringify(dwarf?.grants)})`);
   const human = species.find((s) => s.id === 'human');
   check(human && 'grants' in human && JSON.stringify(human.grants) === JSON.stringify({ skills: [{ choose: 1, from: 'any_skill' }] }),
     `human carries the Skillful structured grant (2024 PHB p. 194 — one skill of your choice; got ${JSON.stringify(human?.grants)})`);
   const highElf = elf?.variants?.find((v) => v.name === 'High Elf');
-  check(highElf?.grants?.weapons?.includes('Longsword'),
-    `High Elf variant grants weapons (Longsword) (got ${JSON.stringify(highElf?.grants?.weapons)})`);
+  check(highElf?.grants?.castingAbility?.choose === 1,
+    `High Elf variant asks for a spellcasting ability (got ${JSON.stringify(highElf?.grants)})`);
   check(species.every((s) => 'grants' in s), 'every species entry carries a grants key');
   const deferred = species.filter((s) => s.pcCreatable === false);
   check(deferred.length === 18, `18 deferred species served with pcCreatable false (got ${deferred.length})`);
@@ -752,15 +752,14 @@ group('(n) Items 1/20 + follow-up 1: species grants served; held set; deferred g
   // Stage 4 held set includes species grants (live client helper +
   // static guard on the component's held-set construction).
   const elfGrants = resolveSpeciesGrants(elf, null);
-  check(elfGrants.skills.includes('perception'),
-    'resolveSpeciesGrants(elf) yields perception as a held skill');
+  check(elfGrants.skills.length === 0 && elfGrants.senses.includes('darkvision 60 ft'),
+    'resolveSpeciesGrants(elf) holds no skill until Keen Senses is chosen');
   // Variant grants REPLACE the base entry's grants (never unioned):
-  // High Elf yields its own variant-only grants; High Elf Descent
-  // (a half-elf variant) yields skills [] — no base skill grant
-  // leaks through; no variant still yields the entry grants.
-  const highElfGrants = resolveSpeciesGrants(elf, 'High Elf');
-  check(highElfGrants.skills.includes('perception') && highElfGrants.weapons.includes('Longsword') && highElfGrants.weapons.includes('Shortsword'),
-    `resolveSpeciesGrants(elf, 'High Elf') yields variant-only grants (got ${J(highElfGrants)})`);
+  // Drow carries its own darkvision; High Elf Descent (a half-elf
+  // variant) yields skills [] — no base skill grant leaks through.
+  const drowGrants = resolveSpeciesGrants(elf, 'Drow');
+  check(drowGrants.senses.join() === 'darkvision 120 ft',
+    `resolveSpeciesGrants(elf, 'Drow') yields variant-only grants (got ${J(drowGrants)})`);
   const halfElf = species.find((s) => s.id === 'half-elf');
   const descentGrants = resolveSpeciesGrants(halfElf, 'High Elf Descent');
   check(descentGrants.skills.length === 0 && descentGrants.weapons.includes('Longsword'),
@@ -772,7 +771,7 @@ group('(n) Items 1/20 + follow-up 1: species grants served; held set; deferred g
   check(descentSynthetic.skills.length === 0 && descentSynthetic.weapons.includes('Longsword'),
     `replace, not union: base Perception does not leak into High Elf Descent (got ${J(descentSynthetic)})`);
   const unknownVariant = resolveSpeciesGrants(elf, 'No Such Variant');
-  check(unknownVariant.skills.includes('perception'),
+  check(unknownVariant.senses.includes('darkvision 60 ft'),
     'unknown variant name falls back to the entry grants');
   const stage4Src3 = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
   check(stage4Src3.includes('...speciesGrants.skills') && stage4Src3.includes('heldSkillSet'),

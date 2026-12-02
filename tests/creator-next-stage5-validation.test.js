@@ -144,12 +144,12 @@ const J = (v) => JSON.stringify(v); // the wire format for JSON columns: strings
 // Finals = base + Hill variant total {con:2, wis:1} + soldier theme
 // {str:2, con:1}. Wis 16 -> mod +3 -> cleric prepares 4.
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 const CLERIC_SPELLS_5 = [...DWARF_PREPARED, 'sanctuary'];
 function dwarfClericBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -168,13 +168,13 @@ function clericBodyForTheme(themeId) {
   const asi = theme.ability_score_increase || {};
   const finals = {};
   for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-    finals[k] = DWARF_BASE[k] + (k === 'con' ? 2 : 0) + (k === 'wis' ? 1 : 0) + (Number(asi[k]) || 0);
+    finals[k] = DWARF_BASE[k] + (Number(asi[k]) || 0);
   }
   const sigs = [theme.signature_skill_1, theme.signature_skill_2];
   const extra = ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'].find((s) => !sigs.includes(s));
   const prepCount = 4; // 2024 cleric table: 4 at L1 at any Wis mod (H3, 2026-11-23)
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: themeId, generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: finals,
     skills: [...sigs, extra],
@@ -184,7 +184,7 @@ function clericBodyForTheme(themeId) {
 }
 function dwarfFighterBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'fighter', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'fighter', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Perception', 'Survival'],
@@ -194,7 +194,7 @@ function dwarfFighterBody(overrides = {}) {
 }
 function dwarfBardBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'bard', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'bard', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Performance'],
@@ -206,7 +206,7 @@ function dwarfBardBody(overrides = {}) {
 }
 function dwarfWarlordBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'warlord', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'warlord', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'History'],
@@ -216,7 +216,7 @@ function dwarfWarlordBody(overrides = {}) {
 }
 function dwarfBlackguardBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'blackguard', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'blackguard', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -241,7 +241,7 @@ function woodElfWizardBody(overrides = {}) {
     creator: MARKER, class: 'wizard', race: 'elf', subrace: 'Wood Elf',
     theme_id: 'sage', generation_method: 'point_buy',
     base_scores: { str: 8, dex: 14, con: 12, int: 15, wis: 13, cha: 10 },
-    ability_scores: { str: 8, dex: 16, con: 12, int: 17, wis: 15, cha: 10 },
+    ability_scores: { str: 8, dex: 14, con: 12, int: 17, wis: 14, cha: 10 },
     skills: ['Arcana', 'History', 'Investigation'],
     languages: ['Common', 'Elvish'],
     prepared_spells: ['magic missile', 'shield', 'mage armor', 'sleep'],
@@ -251,10 +251,10 @@ function woodElfWizardBody(overrides = {}) {
 function manualDexClericBody(overrides = {}) {
   // Dex 16 (+3) cleric: Chain Shirt caps Dex at +2, Shield adds +2.
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'manual',
     base_scores: { str: 12, dex: 16, con: 13, int: 8, wis: 15, cha: 14 },
-    ability_scores: { str: 14, dex: 16, con: 16, int: 8, wis: 16, cha: 14 },
+    ability_scores: { str: 14, dex: 16, con: 14, int: 8, wis: 15, cha: 14 },
     skills: ['Athletics', 'Intimidation', 'Religion'],
     languages: ['Common', 'Dwarvish'],
     prepared_spells: DWARF_PREPARED,
@@ -264,10 +264,10 @@ function manualDexClericBody(overrides = {}) {
 function manualWeakStrFighterBody(overrides = {}) {
   // Str 12 final vs Chain Mail's Str 13: speed −10 (PHB p. 219).
   return {
-    creator: MARKER, class: 'fighter', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'fighter', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'manual',
     base_scores: { str: 10, dex: 14, con: 13, int: 8, wis: 12, cha: 13 },
-    ability_scores: { str: 12, dex: 14, con: 16, int: 8, wis: 13, cha: 13 },
+    ability_scores: { str: 12, dex: 14, con: 14, int: 8, wis: 12, cha: 13 },
     skills: ['Athletics', 'Intimidation', 'Perception', 'Survival'],
     languages: ['Common', 'Dwarvish'],
     ...overrides,
@@ -320,7 +320,7 @@ async function insertRow(table, overrides = {}) {
 // Dwarf, soldier-shaped scores, empty prepared list).
 async function seedBlackguardRow(name) {
   return insertRow('characters', {
-    name, class: 'blackguard', race: 'dwarf', subrace: 'Hill Dwarf',
+    name, class: 'blackguard', race: 'dwarf',
     level: 1, experience: 0, max_hp: 0, current_hp: 0,
     ability_scores: J(DWARF_FINAL), skills: J(['Athletics', 'Intimidation', 'Religion']),
     languages: J(['Common', 'Dwarvish']), prepared_spells: J([]),
@@ -496,7 +496,7 @@ group('(c) Gold fork at save (route)');
   check(nobleRow.max_hp === 10, `noble cleric HP derives 8 + Con 2 = 10 (noble grants no Con; got ${nobleRow.max_hp})`);
   check(nobleRow.current_hp === 10, `noble cleric current_hp derives 10 (got ${nobleRow.current_hp})`);
   check(nobleRow.armor_class === 10, `noble cleric gold fork (no armor) AC is 10 + Dex 0 = 10 (got ${nobleRow.armor_class})`);
-  check(nobleRow.speed === 25, `noble cleric speed derives dwarf 25 (got ${nobleRow.speed})`);
+  check(nobleRow.speed === 30, `noble cleric speed derives dwarf 30 (got ${nobleRow.speed})`);
   check(nobleRow.inventory === '[]', `gold fork leaves inventory empty (got ${nobleRow.inventory})`);
   const urchin = await postFull('S5 Gold Urchin', clericBodyForTheme('urchin'), { gear_choice: 'gold' });
   check(urchin.status === 201, `urchin cleric gold POST creates 201 (got ${urchin.status}: ${errOf(urchin)})`);
@@ -526,7 +526,7 @@ group('(c) Gold fork at save (route)');
   // of this body now 400s on the class guard, marker or not, which
   // mvp-class-scope pins; the marker rule itself is pinned with a
   // PC class.)
-  const noMarker = await postCharacter({ name: 'S5 NoMarker Gold', race: 'dwarf', subrace: 'Hill Dwarf', class: 'fighter', gear_choice: 'gold' });
+  const noMarker = await postCharacter({ name: 'S5 NoMarker Gold', race: 'dwarf', class: 'fighter', gear_choice: 'gold' });
   check(noMarker.status === 201, `no-marker fighter gold POST still creates 201 (got ${noMarker.status}: ${errOf(noMarker)})`);
   check(await characterCountByName('S5 NoMarker Gold') === 1, 'no-marker bad body created exactly one row');
   // Marker-gate static guard: Stage 5 reuses the two existing gates.
@@ -627,7 +627,7 @@ group('(e) AC derivation');
   const none = await postFull('S5 AC None', woodElfWizardBody(), { gear_choice: 'packages', package_id: 'A' });
   check(none.status === 201, `wizard POST creates 201 (got ${none.status}: ${errOf(none)})`);
   const noneRow = await readCharacter(none.json?.id);
-  check(noneRow.armor_class === 13, `no-armor AC is 10 + Dex 3 = 13 (got ${noneRow.armor_class})`);
+  check(noneRow.armor_class === 12, `no-armor AC is 10 + Dex 2 = 12 (got ${noneRow.armor_class})`);
   // Light with full Dex: human rogue, Leather 11 + Dex 3 = 14.
   const rogue = await postFull('S5 AC Rogue', humanRogueBody(), { gear_choice: 'packages', package_id: 'A' });
   check(rogue.status === 201, `rogue POST creates 201 (got ${rogue.status}: ${errOf(rogue)})`);
@@ -641,7 +641,7 @@ group('(f) Speed derivation');
 {
   const dwarf = await postFull('S5 Speed Dwarf', dwarfFighterBody(), { gear_choice: 'packages', package_id: 'B' });
   const dwarfRow = await readCharacter(dwarf.json?.id);
-  check(dwarfRow.speed === 25, `dwarf speed derives 25, not the 30 default (got ${dwarfRow.speed})`);
+  check(dwarfRow.speed === 30, `2024 dwarf speed derives 30 (got ${dwarfRow.speed})`);
   const human = await postFull('S5 Speed Human', humanRogueBody(), { gear_choice: 'packages', package_id: 'A' });
   const humanRow = await readCharacter(human.json?.id);
   check(humanRow.speed === 30, `human speed derives 30 (got ${humanRow.speed})`);
@@ -652,11 +652,11 @@ group('(f) Speed derivation');
   const weak = await postFull('S5 Speed StrRule', manualWeakStrFighterBody(), { gear_choice: 'packages', package_id: 'A' });
   check(weak.status === 201, `weak-Str fighter POST creates 201 (got ${weak.status}: ${errOf(weak)})`);
   const weakRow = await readCharacter(weak.json?.id);
-  check(weakRow.speed === 15, `Str 12 in Chain Mail: speed 25 − 10 = 15 (got ${weakRow.speed})`);
+  check(weakRow.speed === 20, `Str 12 in Chain Mail: speed 30 − 10 = 20 (got ${weakRow.speed})`);
   check(weakRow.armor_class === 16, `weak-Str fighter AC is still Chain Mail 16 (got ${weakRow.armor_class})`);
   // Str met: the same armor at Str 14 keeps 25 (fighter A above).
   const strongRow = await readCharacter((await postFull('S5 Speed StrMet', dwarfFighterBody(), { gear_choice: 'packages', package_id: 'A' })).json?.id);
-  check(strongRow.speed === 25, `Str 14 in Chain Mail: speed stays 25 (got ${strongRow.speed})`);
+  check(strongRow.speed === 30, `Str 14 in Chain Mail: speed stays 30 (got ${strongRow.speed})`);
 }
 
 // (g) Inventory / equipment shapes (route) -------------------------

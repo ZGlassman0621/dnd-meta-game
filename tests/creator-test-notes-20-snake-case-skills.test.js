@@ -92,13 +92,13 @@ function errText(r) { return (r.errors || []).join(' '); }
 // Dwarf (Hill) / soldier. Point-buy bases cost exactly 27. Finals =
 // base + Hill variant {con:2, wis:1} + soldier theme {str:2, con:1}.
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 // Charlatan finals: base + Hill {con:2, wis:1} + charlatan {cha:2, dex:1}.
-const CHARLATAN_FINAL = { str: 12, dex: 11, con: 15, int: 8, wis: 16, cha: 16 };
+const CHARLATAN_FINAL = { str: 12, dex: 11, con: 13, int: 8, wis: 15, cha: 16 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 function dwarfClericBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -109,7 +109,7 @@ function dwarfClericBody(overrides = {}) {
 }
 function dwarfBarbarianBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'barbarian', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'barbarian', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Animal Handling'],
@@ -119,7 +119,7 @@ function dwarfBarbarianBody(overrides = {}) {
 }
 function dwarfRogueBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'rogue', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'rogue', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Sleight of Hand', 'Stealth'],
@@ -195,7 +195,7 @@ group('(c) Stage 6 expertise + Review feat picks accept snake_case');
   // and the expertise check, all in snake_case.
   const merged = {
     creator: MARKER, name: 'T20 Fighter', first_name: 'T20', last_name: 'Fighter', gender: 'Female',
-    class: 'fighter', race: 'dwarf', subrace: 'Hill Dwarf',
+    class: 'fighter', race: 'dwarf',
     theme_id: 'charlatan', origin_feat: 'skilled',
     origin_feat_choices: ['animal_handling', 'deception', 'stealth'],
     ancestry_feat_id: stoutId, ancestry_feat_choices: {},

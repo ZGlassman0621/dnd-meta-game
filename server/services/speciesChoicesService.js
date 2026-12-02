@@ -6,7 +6,7 @@
 // longer offers is dropped; a pick a slot cannot hold is refused. Unmade
 // picks are never refused here: a draft is allowed to be incomplete, and
 // the creator's Review holds the character until they are made.
-import { choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../client/src/data/speciesChoices.js';
+import { CASTING_ABILITIES, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../client/src/data/speciesChoices.js';
 import { resolveSpecies } from './speciesService.js';
 import { safeParse } from '../utils/safeParse.js';
 
@@ -36,7 +36,7 @@ export function chosenSpeciesSkills(value, species) {
 
 /**
  * { ok, errors, normalized }. `lists` carries the creator's membership
- * lists: { skills, tools, artisanTools } as display names.
+ * lists: { skills, tools } as display names.
  */
 export function validateSpeciesChoices(value, species, lists) {
   if (value == null) return { ok: true, errors: [], normalized: null };
@@ -61,8 +61,14 @@ export function validateSpeciesChoices(value, species, lists) {
       else out[slot.key] = dragon.key;
       continue;
     }
-    const artisan = slot.from === 'any_artisan_tool';
-    const known = slot.kind === 'skill' ? lists.skills : (artisan ? lists.artisanTools : lists.tools);
+    if (slot.kind === 'lineage' || slot.kind === 'ability') {
+      const hit = (slot.kind === 'ability' ? CASTING_ABILITIES : slot.options)
+        .find((o) => norm(o.key) === norm(picks[0]) || norm(o.name) === norm(picks[0]));
+      if (!hit) errors.push(`speciesChoices: '${picks[0]}' is not a choice for ${slot.label}`);
+      else out[slot.key] = hit.key;
+      continue;
+    }
+    const known = slot.kind === 'skill' ? lists.skills : lists.tools;
     const values = [];
     for (const pick of picks) {
       const hit = known.find((name) => norm(name) === norm(pick));
@@ -76,8 +82,10 @@ export function validateSpeciesChoices(value, species, lists) {
 }
 
 /** DM prompt line for the dragon type; skills and tools already print with the sheet. */
-export function formatDragonLine(value) {
+export function formatDragonLine(value, species = {}) {
   const dragon = dragonTypeByKey(parseSpeciesChoices(value)?.draconic_ancestry);
   if (!dragon) return '';
-  return `Dragon type: ${dragon.name} — resistance to ${dragon.damage} damage; breath is ${dragon.shape}, ${dragon.damage} damage`;
+  const slot = speciesSlots(species).find((s) => s.kind === 'dragon');
+  const resistance = slot?.noResistance ? '' : `resistance to ${dragon.damage} damage; `;
+  return `Dragon type: ${dragon.name} — ${resistance}Breath Weapon deals ${dragon.damage} damage (15-ft cone or 30-ft line, chosen each use; Dex save)`;
 }

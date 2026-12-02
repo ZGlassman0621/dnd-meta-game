@@ -102,10 +102,10 @@ const J = (v) => JSON.stringify(v); // the wire format for JSON columns: strings
 // a warlock class skill too, and the warlock prepares exactly 2 spells
 // at L1 (hex, armor of agathys — the Stage 4 unit case).
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 function warlockBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'warlock', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'warlock', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],

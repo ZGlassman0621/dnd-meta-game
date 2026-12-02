@@ -78,7 +78,7 @@ import { WARLOCK_INVOCATIONS } from '../../data/warlockInvocations.js'
  *   magus). The picker offers exactly the class count (classes.json
  *   spellcasting.cantripsKnown[0], cross-checked against the
  *   endpoint's cantripsKnown) plus any species pending choices
- *   (High Elf fighter etc. — those picks are the species choice,
+ *   (a High Elf Descent half-elf, etc. — those picks are the species choice,
  *   not class picks). The stored list (state.knownCantrips) is the
  *   FINAL list — class picks + granted + species-choice picks, as
  *   spell keys — because the commit validator requires the full

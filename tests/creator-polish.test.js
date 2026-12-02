@@ -74,7 +74,7 @@ group('Item 4 — tooltip principle');
   for (const l of ['Species', 'Extra language', 'Size', 'Where are you from\\?', 'Region', 'Gender', 'Ancestry feat', 'Mixed Ancestry']) {
     ok(helpOf(stage1, l), `Stage 1 ${l.replace('\\', '')}: description sits under the heading`);
   }
-  ok(/label=\{variantRequired \? 'Variant \(required\)' : 'Variant \(optional\)'\}\s+help=\{/.test(stage1), 'Stage 1 Variant: labelled required or optional, description under the heading');
+  ok(/label=\{variantRequired \? `\$\{variantLabel\} \(required\)` : 'Variant \(optional\)'\}\s+help=\{/.test(stage1), 'Stage 1 Variant: labelled required or optional, description under the heading');
   ok(/Your training\. Your class decides/.test(stage2) && !/<Tip text="Your training/.test(stage2), 'Stage 2 class description moved under its heading');
   ok(!/<Tip text="The god you serve/.test(stage2) && /The god you serve, or none at all/.test(stage2), 'Stage 2 god description moved');
   ok(!/<Tip text="Cantrips are chosen along/.test(stage4) && /Cantrips are chosen along with your class/.test(stage4), 'Stage 4 spells description moved');

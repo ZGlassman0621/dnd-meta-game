@@ -51,9 +51,12 @@ group('B.3 — every trait that says choose has a slot');
 {
   check(slotKeys('dragonborn') === 'draconic_ancestry', 'dragonborn: dragon type');
   check(slotKeys('dragonborn', 'Ravenite') === 'draconic_ancestry' && slotKeys('dragonborn', 'Draconblood') === 'draconic_ancestry', 'Ravenite and Draconblood: dragon type');
-  check(slotKeys('dragonborn', 'Red Dragonborn') === '', 'a colour variant already settles the dragon');
+  check(slotKeys('dragonborn', 'Red Dragonborn') === 'draconic_ancestry', 'a stored colour string has no variant any more, so the dragon slot stays open');
   check(choices.DRAGON_TYPES.length === 10, 'ten dragon types');
-  check(slotsOf('dwarf')[0]?.from === 'any_artisan_tool' && slotKeys('dwarf', 'Hill Dwarf') === 'species_tools', 'dwarf: one artisan tool');
+  check(slotKeys('dwarf') === '' && slotKeys('dwarf', 'Hill Dwarf') === '', 'the 2024 dwarf has nothing to choose');
+  check(slotKeys('elf', 'Wood Elf') === 'lineage_ability,species_skills', 'elf lineage: Keen Senses skill and casting ability');
+  check(slotKeys('tiefling', 'Infernal Tiefling') === 'lineage_ability' && slotKeys('gnome', 'Rock Gnome') === 'lineage_ability', 'legacy and gnome lineage: casting ability');
+  check(slotsOf('warforged').some((s) => s.from === 'any_tool'), 'warforged: any tool');
   check(slotsOf('half-elf')[0]?.count === 2, 'half-elf: two skills');
   check(slotKeys('human') === 'species_skills', 'human: Skillful');
   check(slotKeys('warforged') === 'species_skills,species_tools', 'warforged: a skill and a tool');
@@ -66,8 +69,10 @@ group('B.3 — every trait that says choose has a slot');
     for (const v of [null, ...(entry.variants || [])]) {
       const grants = (v ? v.grants : entry.grants) || {};
       const keys = choices.speciesChoiceSlots(entry, v?.name || '').map((s) => s.key);
+      if (grants.castingAbility && !keys.includes('lineage_ability')) missing.push(`${entry.id}/${v?.name || '-'}: casting ability`);
       for (const [kind, list] of Object.entries(grants)) {
-        if (!(list || []).some((g) => g && typeof g === 'object' && g.choose)) continue;
+        if (!Array.isArray(list)) continue;
+        if (!list.some((g) => g && typeof g === 'object' && g.choose)) continue;
         const want = kind === 'skills' ? 'species_skills' : kind === 'tools' ? 'species_tools' : null;
         if (!want || !keys.includes(want)) missing.push(`${entry.id}/${v?.name || '-'}: ${kind}`);
       }
@@ -75,8 +80,8 @@ group('B.3 — every trait that says choose has a slot');
   }
   check(missing.length === 0, `no creatable species has an unchoosable grant (${missing.join('; ')})`);
 
-  check(choices.speciesLanguageSlotCount(shape('elf'), 'High Elf') === 1, 'High Elf: extra language is a pick');
-  check(choices.speciesLanguageSlotCount(shape('elf'), 'Wood Elf') === 0, 'Wood Elf: no extra language');
+  check(choices.speciesLanguageSlotCount(shape('elf'), 'High Elf') === 0 && choices.speciesLanguageSlotCount(shape('elf'), 'Wood Elf') === 0,
+    'the 2024 elf lineages grant no extra language');
   check(choices.speciesLanguageSlotCount(shape('human'), '') === 1, 'human: one extra language, counted once');
   const highElfDescent = shape('half-elf').variants.find((v) => v.name === 'High Elf Descent');
   check((highElfDescent?.innateSpells || []).some((s) => s.choose === 1 && s.class === 'wizard' && s.level === 0), 'High Elf Descent: the promised wizard cantrip is choosable');
@@ -127,12 +132,13 @@ group('B.1 / B.4 — variants list what they add');
   check(details.splitVariantTraits(elf, null).kept.length === elf.traits.length, 'no variant: every base trait kept');
 
   const stage1 = readSrc('Stage1OriginIdentity.jsx');
-  check(stage1.includes("'Variant (required)' : 'Variant (optional)'"), 'required and optional variants are labelled');
+  check(stage1.includes("variantRequired ? `${variantLabel} (required)` : 'Variant (optional)'"), 'required and optional variants are labelled');
   check(/'Your variant’s feat — an origin feat of your choice'/.test(stage1), 'a human mark names the feat picker after its own trait, not Versatile');
   check(/under Your variant’s feat/.test(details.traitNote('Feat - You gain one feat of your choice')), 'and its note points there');
   check(shape('half-orc').variants.length === 1, 'Half-Orc still has one variant (a dragonmark)');
-  const base = { ...blankStage1State(), race: 'aasimar' };
-  check(validateStage1(base, { speciesEntry: shape('aasimar') }).needed.includes('Variant'), 'aasimar: the variant is required');
+  const base = { ...blankStage1State(), race: 'elf' };
+  check(validateStage1(base, { speciesEntry: shape('elf') }).needed.includes('Elven Lineage'), 'elf: the lineage is required');
+  check(shape('aasimar').variants.length === 0, 'aasimar has no variants to require');
   const halfOrc = { ...blankStage1State(), race: 'half-orc' };
   check(!validateStage1(halfOrc, { speciesEntry: shape('half-orc') }).needed.includes('Variant'), 'half-orc: the single variant is not demanded');
 }
@@ -196,17 +202,18 @@ group('server validation of the stored picks');
 {
   const lists = {
     skills: ['Insight', 'Perception', 'Stealth', 'Animal Handling'],
-    tools: ["Smith's Tools", 'Lute'], artisanTools: ["Smith's Tools"],
+    tools: ["Smith's Tools", 'Lute'],
   };
   const v = (value, sp) => picks.validateSpeciesChoices(value, sp, lists);
-  check(v(null, { race: 'dwarf' }).ok, 'nothing sent is fine');
-  check(v({ species_tools: ["smith's tools"] }, { race: 'dwarf' }).normalized?.species_tools?.[0] === "Smith's Tools", 'a tool is stored by its proper name');
-  check(!v({ species_tools: ['Lute'] }, { race: 'dwarf' }).ok, 'a non-artisan tool is refused for a dwarf');
+  check(v(null, { race: 'warforged' }).ok, 'nothing sent is fine');
+  check(v({ species_tools: ["smith's tools"] }, { race: 'warforged' }).normalized?.species_tools?.[0] === "Smith's Tools", 'a tool is stored by its proper name');
+  check(!v({ species_tools: ['Spoon'] }, { race: 'warforged' }).ok, 'something that is not a tool is refused');
   check(!v({ draconic_ancestry: 'purple' }, { race: 'dragonborn' }).ok, 'an unknown dragon is refused');
   check(!v({ species_skills: ['insight', 'insight'] }, { race: 'half-elf' }).ok, 'the same skill twice is refused');
   check(!v({ species_skills: ['insight', 'stealth'] }, { race: 'human' }).ok, 'too many picks are refused');
   check(v({ species_skills: ['Animal Handling'] }, { race: 'human' }).normalized?.species_skills?.[0] === 'animal_handling', 'a skill is stored by its key');
   check(v({ species_tools: ["Smith's Tools"] }, { race: 'tiefling' }).normalized === null, 'a pick for a slot the species lacks is dropped');
+  check(v({ species_tools: ["Smith's Tools"] }, { race: 'dwarf' }).normalized === null, 'the 2024 dwarf has no tool to store');
   check(!v('nonsense', { race: 'dwarf' }).ok, 'a non-object is refused');
   check(/Dragon type: Red — resistance to Fire damage/.test(picks.formatDragonLine('{"draconic_ancestry":"red"}')), 'the DM line names the dragon and resistance');
   check(picks.formatDragonLine(null) === '', 'no pick, no DM line');
@@ -219,16 +226,16 @@ group('server validation of the stored picks');
 // ===========================================================================
 group('client draft: needed, saved, restored, reviewed');
 {
-  const dwarf = { ...blankStage1State(), race: 'dwarf' };
-  const need = validateStage1(dwarf, { speciesEntry: shape('dwarf') }).needed;
-  check(need.includes(choices.speciesChoiceSlots(shape('dwarf'), '')[0].label), 'an unmade tool pick is listed as needed');
-  const done = { ...dwarf, speciesChoices: { species_tools: ["Smith's Tools"] } };
-  check(!validateStage1(done, { speciesEntry: shape('dwarf') }).needed.some((n) => /tool/i.test(n)), 'a made pick is not');
+  const dragonborn = { ...blankStage1State(), race: 'dragonborn' };
+  const need = validateStage1(dragonborn, { speciesEntry: shape('dragonborn') }).needed;
+  check(need.includes('Dragon type'), 'an unmade dragon pick is listed as needed');
+  const done = { ...dragonborn, speciesChoices: { draconic_ancestry: 'gold' } };
+  check(!validateStage1(done, { speciesEntry: shape('dragonborn') }).needed.includes('Dragon type'), 'a made pick is not');
   const body = buildStage1ProgressBody(done);
   const sent = typeof body.species_choices === 'string' ? JSON.parse(body.species_choices) : body.species_choices;
-  check(sent?.species_tools?.[0] === "Smith's Tools", 'the draft save sends the picks');
-  const back = rehydrateStateFromServerRow({ race: 'dwarf', species_choices_json: '{"species_tools":["Smith\'s Tools"]}' }, null, ALL_SPECIES);
-  check(back?.speciesChoices?.species_tools?.[0] === "Smith's Tools" || back?.patch?.speciesChoices?.species_tools?.[0] === "Smith's Tools", 'a resumed draft restores them');
+  check(sent?.draconic_ancestry === 'gold', 'the draft save sends the picks');
+  const back = rehydrateStateFromServerRow({ race: 'dragonborn', species_choices_json: '{"draconic_ancestry":"gold"}' }, null, ALL_SPECIES);
+  check(back?.speciesChoices?.draconic_ancestry === 'gold' || back?.patch?.speciesChoices?.draconic_ancestry === 'gold', 'a resumed draft restores them');
 
   check(/Your theme already gives you/.test(readSrc('Stage6ReviewCommit.jsx')), 'Review refuses a species skill the theme already gives');
 }
@@ -284,23 +291,23 @@ const stored = async (id) => JSON.parse((await row(id)).species_choices_json || 
 const cols = await db.dbAll('PRAGMA table_info(characters)');
 check(cols.some((c) => c.name === 'species_choices_json'), 'migration 126 added the column');
 
-const feat = await db.dbGet("SELECT id FROM ancestry_feats WHERE list_id = 'dwarf' AND feat_name = 'Stout-Hearted' AND tier = 1");
+const feat = await db.dbGet("SELECT id FROM ancestry_feats WHERE list_id = 'dragonborn' AND feat_name = 'Scaled Hide' AND tier = 1");
 assert(feat?.id, 'fixture feat resolves');
 const theme = resolveTheme('soldier');
 const BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
 const finals = Object.fromEntries(Object.keys(BASE).map((k) => [k,
-  BASE[k] + (k === 'con' ? 2 : 0) + (k === 'wis' ? 1 : 0) + (Number(theme.ability_score_increase?.[k]) || 0)]));
+  BASE[k] + (Number(theme.ability_score_increase?.[k]) || 0)]));
 const sigs = [theme.signature_skill_1, theme.signature_skill_2];
 const classSkill = ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'].find((s) => !sigs.includes(s));
 const draft = {
   creator: 'creator-next', creation_phase: 'creating',
   name: 'Pick Keeper', first_name: 'Pick', gender: 'Female',
-  race: 'dwarf', subrace: 'Hill Dwarf',
+  race: 'dragonborn', subrace: '',
   origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast', origin_explanation: 'Born there.',
   class: 'cleric', theme_id: 'soldier', theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'veteran' },
   origin_feat: 'savage_attacker',
   generation_method: 'point_buy', base_scores: BASE, ability_scores: finals,
-  skills: [...sigs, classSkill], languages: ['Common', 'Dwarvish'],
+  skills: [...sigs, classSkill], languages: ['Common', 'Draconic'],
   prepared_spells: ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'],
   known_cantrips: ['Guidance', 'Sacred Flame', 'Thaumaturgy'],
   ancestry_feat_id: feat.id,
@@ -310,36 +317,36 @@ const draft = {
   current_hp: 1, max_hp: 1, current_location: 'Waterdeep', level: 1, experience: 0,
 };
 
-const bad = await send('POST', '', { ...draft, species_choices: { species_tools: ['Lute'] } });
+const bad = await send('POST', '', { ...draft, species_choices: { draconic_ancestry: 'purple' } });
 check(bad.status === 400 && /speciesChoices/.test(bad.error), `POST refuses a bad pick, naming the field (${bad.status}: ${bad.error})`);
 
-const made = await send('POST', '', { ...draft, species_choices: { species_tools: ["Smith's Tools"] } });
+const made = await send('POST', '', { ...draft, species_choices: { draconic_ancestry: 'gold' } });
 check(made.status === 201 || made.status === 200, `POST accepts a good pick (${made.status}: ${made.error})`);
 const id = made.json?.id;
-check((await stored(id))?.species_tools?.[0] === "Smith's Tools", 'POST stores it');
+check((await stored(id))?.draconic_ancestry === 'gold', 'POST stores it');
 
-const changed = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { species_tools: ["Mason's Tools"] } });
-check(changed.status === 200 && (await stored(id))?.species_tools?.[0] === "Mason's Tools", `a draft may change its pick (${changed.status}: ${changed.error})`);
+const changed = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { draconic_ancestry: 'silver' } });
+check(changed.status === 200 && (await stored(id))?.draconic_ancestry === 'silver', `a draft may change its pick (${changed.status}: ${changed.error})`);
 await send('PUT', `/${id}`, { creator: 'creator-next', first_name: 'Pick' });
-check((await stored(id))?.species_tools?.[0] === "Mason's Tools", 'a save that omits the picks keeps them');
-const badPut = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { species_tools: ['Spoon'] } });
+check((await stored(id))?.draconic_ancestry === 'silver', 'a save that omits the picks keeps them');
+const badPut = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { draconic_ancestry: 'plaid' } });
 check(badPut.status === 400 && /speciesChoices/.test(badPut.error), 'PUT refuses a bad pick');
 
 const committed = await send('POST', `/${id}/commit`, { ...draft, creation_phase: undefined });
 check(committed.status === 200, `commit succeeds with the stored pick (${committed.status}: ${committed.error})`);
-check((await stored(id))?.species_tools?.[0] === "Mason's Tools", 'commit keeps it');
+check((await stored(id))?.draconic_ancestry === 'silver', 'commit keeps it');
 
-const lockedPut = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { species_tools: ["Smith's Tools"] } });
+const lockedPut = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { draconic_ancestry: 'gold' } });
 check(lockedPut.status === 400 && /species/.test(lockedPut.error), `a finished character cannot change a pick (${lockedPut.status}: ${lockedPut.error})`);
-const lockedCommit = await send('POST', `/${id}/commit`, { ...draft, creation_phase: undefined, species_choices: { species_tools: ["Smith's Tools"] } });
+const lockedCommit = await send('POST', `/${id}/commit`, { ...draft, creation_phase: undefined, species_choices: { draconic_ancestry: 'gold' } });
 check(lockedCommit.status === 400, 'nor through commit');
-check((await stored(id))?.species_tools?.[0] === "Mason's Tools", 'and nothing was written');
-const resent = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { species_tools: ["Mason's Tools"] } });
+check((await stored(id))?.draconic_ancestry === 'silver', 'and nothing was written');
+const resent = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { draconic_ancestry: 'silver' } });
 check(resent.status === 200, `re-sending the same pick is no change (${resent.status}: ${resent.error})`);
 
 await db.dbRun('UPDATE characters SET species_choices_json = NULL WHERE id = ?', [id]);
-const late = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { species_tools: ["Smith's Tools"] } });
-check(late.status === 200 && (await stored(id))?.species_tools?.[0] === "Smith's Tools", 'an older character with no pick may still make it');
+const late = await send('PUT', `/${id}`, { creator: 'creator-next', species_choices: { draconic_ancestry: 'gold' } });
+check(late.status === 200 && (await stored(id))?.draconic_ancestry === 'gold', 'an older character with no pick may still make it');
 
 // Stage 4: a species skill pick is a grant, not one of the class picks.
 {

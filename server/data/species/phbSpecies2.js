@@ -13,6 +13,8 @@
 // omitted it) — confirm wording against Zach's physical handbook at
 // the gate, like the Batch 4 subclass numbers. Later book files merge
 // by species id (variants + origins union); they never edit this file.
+import { HALFLING_TRAITS, TIEFLING_TRAITS, TIEFLING_GRANTS, TIEFLING_LEGACY_VARIANTS, THAUMATURGY } from './base2024.js';
+
 export const PHBSPECIES2 = [
   {
     id: "half-elf",
@@ -91,37 +93,17 @@ export const PHBSPECIES2 = [
   {
     id: "halfling",
     name: "Halfling",
-    description: "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
+    description: "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand two to three feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
     size: "Small",
-    speeds: { walk: 25 },
+    speeds: { walk: 30 },
     languages: ["Common", "Halfling"],
-    traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours"],
-    abilityScoreIncrease: {"dex": 2},
-    asiLegacy: true,
-    source: "Player's Handbook (2014)",
+    traits: HALFLING_TRAITS,
+    grants: {},
+    abilityScoreIncrease: {},
+    source: "Player's Handbook (2024)",
     origins: ["Forgotten Realms"],
     innateSpells: [],
-    variants: [
-      {
-        name: "Lightfoot Halfling",
-        description: "Social and stealthy, blending into crowds with ease. Natural rogues and diplomats who slip through unnoticed.",
-        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Naturally Stealthy - Can hide when obscured by a creature one size larger"],
-        speeds: null,
-        resolvedASI: {"dex": 2, "cha": 1},
-        replaces: [],
-        innateSpells: [],
-      },
-      {
-        name: "Stout Halfling",
-        description: "Hardy and resilient, rumored to have dwarven blood. Tough and dependable companions who endure hardship.",
-        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Stout Resilience - Advantage on saving throws against poison, resistance to poison damage"],
-        grants: { resistances: ["poison"] },
-        speeds: null,
-        resolvedASI: {"dex": 2, "con": 1},
-        replaces: [],
-        innateSpells: [],
-      },
-    ],
+    variants: [],
   },
   {
     id: "human",
@@ -170,16 +152,17 @@ export const PHBSPECIES2 = [
     name: "Tiefling",
     description: "Humans whose bloodline has been touched by the Lower Planes — often an infernal ancestor many generations removed. Tieflings carry visible signs: horns, a barbed tail, unusual eye color, skin in warm hues. They are met with suspicion nearly everywhere, which shapes them: wary, self-reliant, and used to making their own way.",
     size: "Medium",
+    sizes: ["Medium", "Small"],
     speeds: { walk: 30 },
     languages: ["Common", "Infernal"],
-    traits: ["Darkvision (60 ft)", "Hellish Resistance - Resistance to fire damage", "Infernal Legacy - Know Thaumaturgy cantrip, cast Hellish Rebuke and Darkness at higher levels"],
-    grants: { senses: ["darkvision 60 ft"], resistances: ["fire"] },
-    abilityScoreIncrease: {"int": 1, "cha": 2},
-    asiLegacy: true,
-    source: "Player's Handbook (2014)",
+    traits: TIEFLING_TRAITS,
+    grants: TIEFLING_GRANTS,
+    abilityScoreIncrease: {},
+    source: "Player's Handbook (2024)",
     origins: ["Forgotten Realms"],
-    innateSpells: [{"name": "Thaumaturgy", "level": 0, "uses": "at will"}, {"name": "Hellish Rebuke", "level": 1, "atLevel": 3, "uses": "once per long rest"}, {"name": "Darkness", "level": 2, "atLevel": 5, "uses": "once per long rest"}],
-    variants: [
-    ],
+    innateSpells: [THAUMATURGY],
+    variantRequired: true,
+    variantLabel: "Fiendish Legacy",
+    variants: TIEFLING_LEGACY_VARIANTS,
   },
 ];

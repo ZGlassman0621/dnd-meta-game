@@ -58,45 +58,55 @@ ok(species.every(e => e.id && e.name && e.description && e.size && e.speeds?.wal
 ok(species.every(e => (e.variants || []).every(v => v.name && v.description
   && Array.isArray(v.traits) && v.traits.length && v.resolvedASI)),
   'every variant has name, description, traits, resolvedASI');
+ok(['elf', 'gnome', 'tiefling'].every(id => species.find(e => e.id === id)?.variantRequired === true),
+  'lineage and legacy species require a variant');
 ok(species.find(e => e.id === 'gnome')?.variants.some(v => v.name === 'Forest Gnome')
   && species.find(e => e.id === 'gnome')?.variants.some(v => v.name === 'Rock Gnome'), 'gnome in properly (Forest + Rock)');
 ok(species.find(e => e.id === 'warforged')?.origins.includes('Eberron'), 'warforged origin is Eberron, not FR');
 
 group('ASI resolution — never base + variant summed');
-const db = resolvedASIFor('dragonborn', 'Black Dragonborn');
-ok(db.str === 2 && db.cha === 1, 'dragonborn ancestry resolves Str+2/Cha+1, not the old +4/+2');
+ok(['elf', 'gnome', 'tiefling', 'dragonborn', 'aasimar', 'dwarf', 'halfling'].every(id =>
+  Object.keys(resolvedASIFor(id, null)).length === 0), 'the 2024 entries carry no species ability scores');
 ok(resolvedASIFor('half-elf', 'Standard Half-Elf').choice === 2, 'standard half-elf: Cha+2 plus 2 picks');
 ok(Object.keys(resolvedASIFor('human', 'Variant Human')).length === 0, 'variant human is retired — the 2024 entry has no ASI (PHB p. 194)');
 ok(Object.keys(resolvedASIFor('human', null)).length === 0, 'human base ASI is empty — nothing shared to double-count');
-ok(resolvedASIFor('dwarf', 'Mountain Dwarf').con === 2 && resolvedASIFor('dwarf', 'Mountain Dwarf').str === 2,
-  'mountain dwarf resolves Con+2/Str+2');
+ok(Object.keys(resolvedASIFor('dwarf', 'Mountain Dwarf')).length === 0,
+  'a stored 2014 subrace resolves to the 2024 species, with no ability scores');
+const warding = resolvedASIFor('dwarf', 'Mark of Warding');
+ok(warding.con === 2 && warding.int === 1, 'a non-PHB variant keeps its own total, never base + variant');
 
 group('speeds — variant speeds beat the species speed');
 ok(walkSpeedFor('elf', 'Wood Elf') === 35, 'wood elf 35');
 ok(walkSpeedFor('Wood Elf') === 35, 'wood elf stored as the species string still 35');
 ok(walkSpeedFor('half-elf', 'Wood Elf Descent') === 35, 'wood elf descent 35');
-ok(walkSpeedFor('dwarf') === 25 && walkSpeedFor('halfling') === 25 && walkSpeedFor('gnome') === 25,
-  'dwarf / halfling / gnome 25');
+ok(walkSpeedFor('dwarf') === 30 && walkSpeedFor('halfling') === 30 && walkSpeedFor('gnome') === 30,
+  'dwarf / halfling / gnome 30 (2024)');
 ok(walkSpeedFor('goblin') === 30, 'goblin now registered at 30 (outside-FR build)');
 
 group('aliases — old stored strings still resolve');
 const drow = resolveSpecies('drow');
-ok(drow?.entry.id === 'elf' && drow?.variant?.name === 'Dark Elf (Drow)', 'drow resolves to elf + Dark Elf (Drow)');
-ok(drow.variant.replaces.includes('Darkvision (60 ft)'), 'drow replaces base darkvision with superior darkvision');
+ok(drow?.entry.id === 'elf' && drow?.variant?.name === 'Drow', 'drow resolves to elf + the Drow lineage');
+ok(resolveSpecies('elf', 'Dark Elf (Drow)')?.variant?.name === 'Drow', 'the old stored subrace name still resolves');
+ok(drow.variant.traits.some(t => t.includes('Darkvision') && t.includes('120')), 'drow darkvision is 120 ft');
+ok(resolveSpecies('hill-dwarf')?.entry.id === 'dwarf' && resolveSpecies('hill-dwarf')?.variant === null,
+  'a removed 2014 subrace resolves to the species alone');
 ok(resolveSpecies('Human')?.entry.id === 'human', 'Human (bank NPC spelling) resolves');
-ok(resolveSpecies('dragonborn', 'Black Dragonborn')?.variant?.name === 'Black Dragonborn', 'species + variant resolve');
+ok(resolveSpecies('elf', 'Wood Elf')?.variant?.name === 'Wood Elf', 'species + variant resolve');
+ok(resolveSpecies('dragonborn', 'Black Dragonborn')?.variant == null, 'a stored colour string is the species, not a variant');
 ok(resolveSpecies('goblin')?.entry.id === 'goblin', 'goblin now registered (outside-FR build)');
 ok(resolveSpecies('kobold') === null && resolveSpecies('') === null && resolveSpecies(null) === null,
   'unknown / empty species -> null, never invented');
 
 group('traits and innate spells');
-ok(traitListFor('elf', 'Wood Elf').some(t => t.includes('Fleet of Foot')), 'wood elf traits carry Fleet of Foot');
+ok(traitListFor('elf', 'Wood Elf').some(t => t.includes('Wood Elf Lineage')), 'wood elf traits carry the lineage');
+ok(!traitListFor('elf', 'Wood Elf').some(t => t.startsWith('Elven Lineage')), 'the lineage replaces the unchosen base trait');
 ok(traitListFor('elf', null).some(t => t.includes('Trance')), 'base elf traits carry Trance');
-ok(innateSpellsFor('elf', 'Dark Elf (Drow)').some(s => s.name === 'Darkness'), 'drow innate Darkness');
+ok(innateSpellsFor('elf', 'Drow').some(s => s.name === 'Darkness'), 'drow innate Darkness');
+ok(innateSpellsFor('tiefling', 'Infernal Tiefling').some(s => s.name === 'Hellish Rebuke'), 'infernal legacy Hellish Rebuke');
 ok(innateSpellsFor('tiefling', null).some(s => s.name === 'Thaumaturgy'), 'tiefling innate Thaumaturgy');
 ok(innateSpellsFor('aasimar', null).some(s => s.name === 'Light'), 'aasimar innate Light');
 const line = formatSpeciesLine('elf', 'Wood Elf');
-ok(line.includes('Speed 35 ft') && line.includes('Mask of the Wild'), 'species line carries speed + traits');
+ok(line.includes('Speed 35 ft') && line.includes('Wood Elf Lineage') && line.includes('Trance'), 'species line carries speed + traits');
 
 group('origin lines — shown as written, flagged when missing, never invented');
 ok(formatOriginLine('Eberron', 'Khorvaire', 'Storm threw my airship through a gate.', 'warforged')

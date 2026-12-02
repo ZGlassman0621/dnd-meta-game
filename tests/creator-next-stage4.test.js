@@ -132,11 +132,11 @@ const J = (v) => JSON.stringify(v); // the wire format for JSON columns: strings
 // variant total {con:2, wis:1} + soldier theme {str:2, con:1}.
 // Wis 16 -> mod +3 -> cleric prepares 4.
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 function dwarfClericBody(overrides = {}) {
   return {
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'cleric', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     skills: ['Athletics', 'Intimidation', 'Religion'],
@@ -251,12 +251,11 @@ group('(b) Scores + variant ASI + theme ASI (validator unit)');
   check(validateCreatorNextStage4(markWizardBody()).ok === true,
     `mark-of-detection/sage wizard fixture passes (${errText(validateCreatorNextStage4(markWizardBody()))})`);
 
-  // Variant total, not base + variant: the Hill Dwarf variant total
-  // is {con:2, wis:1}. A final built from the base dwarf ASI only
-  // (con:2, no wis) refuses, naming the missing wis.
-  const baseOnly = validateCreatorNextStage4(dwarfClericBody({ ability_scores: { ...DWARF_FINAL, wis: 15 } }));
-  check(baseOnly.ok === false && errText(baseOnly).includes('abilityScores:') && errText(baseOnly).includes('wis: expected 16'),
-    `variant total wins: wis 15 refused, expected 16 (got ${errText(baseOnly)})`);
+  // The 2024 dwarf gives no ability scores: a final that still adds the
+  // 2014 +2 Con refuses, naming the Con the arithmetic expects.
+  const oldBonus = validateCreatorNextStage4(dwarfClericBody({ ability_scores: { ...DWARF_FINAL, con: 16 } }));
+  check(oldBonus.ok === false && errText(oldBonus).includes('abilityScores:') && errText(oldBonus).includes('con: expected 14'),
+    `2024 dwarf has no species ASI: con 16 refused, expected 14 (got ${errText(oldBonus)})`);
   // Dragonmark REPLACE: base half-elf is {cha:2, choice:2}; the mark
   // is {wis:2, choice:1}. A final that double-counts the base ASI
   // (cha 12 = base 10 + base cha 2, on top of the resolved total)
@@ -348,10 +347,10 @@ group('(b) Scores + variant ASI + theme ASI (validator unit)');
     `unknown generation method names generationMethod (got ${errText(badMethod)})`);
   // Consistent over-18 final passes arithmetic (cap clamps at submit/Review, not here).
   check(validateCreatorNextStage4({
-    creator: MARKER, class: 'fighter', race: 'elf', generation_method: 'manual',
-    base_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 18, cha: 18 },
+    creator: MARKER, class: 'fighter', race: 'elf', subrace: 'Pallid Elf', generation_method: 'manual',
+    base_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 17, cha: 18 },
     ability_scores: { str: 18, dex: 20, con: 18, int: 18, wis: 18, cha: 18 },
-  }).ok === true, 'consistent over-18 final (elf dex 20) passes arithmetic');
+  }).ok === true, 'consistent over-18 final (pallid elf dex 20) passes arithmetic');
   // Choice picks: count, distinctness, dwarf (choice 0) refuses any pick.
   check(validateCreatorNextStage4(dwarfClericBody({ ability_choice_picks: { str: 1 } })).ok === false,
     'dwarf (choice 0) sending a choice pick refuses');
@@ -488,7 +487,7 @@ group('(d) Spell gating (validator unit)');
   // Count needs the final scores' casting-ability modifier; without
   // finals the count is skipped (draft) while each spell is gated.
   check(validateCreatorNextStage4({
-    creator: MARKER, class: 'cleric', race: 'dwarf', subrace: 'Hill Dwarf', theme_id: 'soldier',
+    creator: MARKER, class: 'cleric', race: 'dwarf', theme_id: 'soldier',
     prepared_spells: ['bless'],
   }).ok === true, 'cleric 1 prepared spell with no final scores passes (count skipped, draft)');
   const clericShort = validateCreatorNextStage4(dwarfClericBody({
@@ -642,7 +641,7 @@ group('(e) Draft tolerance + marker gate (unit + HTTP)');
   // Invalid picks WITHOUT the marker still create (201) — the gate
   // is the marker, same as Stages 2/3. Lists ride as JSON strings.
   const noMarker = await postCharacter({
-    name: 'S4 NoMarker Bad', race: 'dwarf', subrace: 'Hill Dwarf', class: 'cleric',
+    name: 'S4 NoMarker Bad', race: 'dwarf', class: 'cleric',
     theme_id: 'soldier', prepared_spells: J(['fireball']),
   });
   check(noMarker.status === 201, `no-marker invalid picks still create (got ${noMarker.status}: ${JSON.stringify(noMarker.json?.error || noMarker.json?.id)})`);
@@ -650,7 +649,7 @@ group('(e) Draft tolerance + marker gate (unit + HTTP)');
   // The SAME body WITH the marker refuses with a field-named 400
   // and creates no row.
   const markerBad = await postCharacter({
-    name: 'S4 Marker Bad', creator: MARKER, race: 'dwarf', subrace: 'Hill Dwarf', class: 'cleric',
+    name: 'S4 Marker Bad', creator: MARKER, race: 'dwarf', class: 'cleric',
     theme_id: 'soldier', prepared_spells: J(['fireball']),
   });
   check(markerBad.status === 400, `marker invalid picks refuse 400 (got ${markerBad.status})`);
@@ -785,16 +784,16 @@ group('(g) Artificer 2024-formula mirror (unit)');
   // The validator enforces the 2024 count: an Int-15 (+2) artificer
   // prepares 2 at L1; 3 refuses.
   const artBase = { str: 12, dex: 10, con: 13, int: 15, wis: 14, cha: 8 };
-  const artFinal = { str: 14, dex: 10, con: 16, int: 15, wis: 15, cha: 8 };
+  const artFinal = { str: 14, dex: 10, con: 14, int: 15, wis: 14, cha: 8 };
   check(validateCreatorNextStage4({
-    creator: MARKER, class: 'artificer', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'artificer', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: artBase, ability_scores: artFinal,
     skills: ['Athletics', 'Intimidation'], languages: ['Common', 'Dwarvish'],
     prepared_spells: ['cure wounds', 'faerie fire'],
   }).ok === true, 'artificer prepared 2 passes at Int 15');
   const artThree = validateCreatorNextStage4({
-    creator: MARKER, class: 'artificer', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'artificer', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'point_buy',
     base_scores: artBase, ability_scores: artFinal,
     skills: ['Athletics', 'Intimidation'], languages: ['Common', 'Dwarvish'],
@@ -805,7 +804,7 @@ group('(g) Artificer 2024-formula mirror (unit)');
   // 2024 book formula through the real validator: an Int-16 (+3)
   // artificer prepares 3 at L1 (manual bases, so int 16 is legal).
   const artThreePass = validateCreatorNextStage4({
-    creator: MARKER, class: 'artificer', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'artificer', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'manual',
     base_scores: { ...artBase, int: 16 }, ability_scores: { ...artFinal, int: 16 },
     skills: ['Athletics', 'Intimidation'], languages: ['Common', 'Dwarvish'],
@@ -813,7 +812,7 @@ group('(g) Artificer 2024-formula mirror (unit)');
   });
   check(artThreePass.ok === true, `artificer prepared 3 passes at Int 16 (2024: Int mod + half level, got ${errText(artThreePass)})`);
   const artFour = validateCreatorNextStage4({
-    creator: MARKER, class: 'artificer', race: 'dwarf', subrace: 'Hill Dwarf',
+    creator: MARKER, class: 'artificer', race: 'dwarf',
     theme_id: 'soldier', generation_method: 'manual',
     base_scores: { ...artBase, int: 16 }, ability_scores: { ...artFinal, int: 16 },
     skills: ['Athletics', 'Intimidation'], languages: ['Common', 'Dwarvish'],
@@ -901,7 +900,7 @@ group('(i) Coordinator fixes: partial scores + save-body shape');
   // sends a body carrying only them.
   const partial = {
     ...blankStage1State(),
-    first_name: 'S4', race: 'dwarf', subrace: 'Hill Dwarf',
+    first_name: 'S4', race: 'dwarf',
     generation_method: 'point_buy',
     base_scores: { str: 12, dex: 10 }, // only 2 of 6 placed
   };
@@ -913,7 +912,7 @@ group('(i) Coordinator fixes: partial scores + save-body shape');
   // A complete-scores state DOES carry them — as JSON strings.
   const complete = {
     ...blankStage1State(),
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     generation_method: 'point_buy', base_scores: DWARF_BASE, ability_scores: DWARF_FINAL,
     ability_choice_picks: {}, skills: ['Athletics', 'Intimidation'],
     languages: ['Common', 'Dwarvish'], known_spells: [], prepared_spells: DWARF_PREPARED,
@@ -921,7 +920,7 @@ group('(i) Coordinator fixes: partial scores + save-body shape');
   const completeBody = buildStage1ProgressBody(complete);
   check(typeof completeBody.base_scores === 'string' && JSON.parse(completeBody.base_scores).str === 12,
     'complete-scores body stringifies base_scores');
-  check(typeof completeBody.ability_scores === 'string' && JSON.parse(completeBody.ability_scores).wis === 16,
+  check(typeof completeBody.ability_scores === 'string' && JSON.parse(completeBody.ability_scores).wis === 15,
     'complete-scores body stringifies ability_scores');
   check(typeof completeBody.skills === 'string' && JSON.parse(completeBody.skills).includes('Athletics'),
     'complete-scores body stringifies skills');
@@ -940,7 +939,7 @@ group('(i) Coordinator fixes: partial scores + save-body shape');
   // send (builder output + the marker saveStage1Progress adds) PUTs
   // cleanly onto the row, because it carries real fields and no
   // validation-only score fields.
-  const advCreated = await postCharacter({ name: 'S4 Partial Advance', race: 'dwarf', subrace: 'Hill Dwarf', class: 'cleric' });
+  const advCreated = await postCharacter({ name: 'S4 Partial Advance', race: 'dwarf', class: 'cleric' });
   check(advCreated.status === 201, `partial-advance fixture POST creates 201 (got ${advCreated.status})`);
   const advBody = { ...buildStage1ProgressBody(partial), creator: MARKER };
   const advPut = await putCharacter(advCreated.json.id, advBody);

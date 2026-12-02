@@ -58,14 +58,14 @@ const ancestry = await db.dbGet("SELECT id FROM ancestry_feats WHERE list_id = '
 const STATE = {
   ...blankStage1State(),
   first_name: 'Lock', last_name: 'Tester', gender: 'Female',
-  race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: ancestry.id,
+  race: 'dwarf', subrace: 'Mark of Warding', ancestry_feat_id: ancestry.id,
   ancestry_feat_choices: {},
   origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
   classId: 'fighter', subclassName: '', fightingStyle: 'Defense',
   themeId: 'soldier', themePathChoice: 'sergeant', themePathData: 'veteran', originFeat: 'savage_attacker', originFeatChoices: {},
   generation_method: 'point_buy',
   base_scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-  ability_scores: { str: 17, dex: 14, con: 16, int: 12, wis: 11, cha: 8 },
+  ability_scores: { str: 17, dex: 14, con: 16, int: 13, wis: 10, cha: 8 },
   skills: ['Athletics', 'Intimidation', 'Perception'],
   tool_proficiencies: ["Smith's Tools"], languages: ['Common', 'Dwarvish'],
   gear_choice: 'packages', package_id: 'A', package_picks: {},
@@ -86,7 +86,7 @@ function commitBody(state, { edit = false } = {}) {
 
 // ===========================================================================
 group('A draft stays fully editable');
-const created = await req('POST', '/api/character', { name: 'Lock Tester', class: 'fighter', race: 'dwarf', subrace: 'Hill Dwarf', creator: 'creator-next', creation_phase: 'creating' });
+const created = await req('POST', '/api/character', { name: 'Lock Tester', class: 'fighter', race: 'dwarf', subrace: 'Mark of Warding', creator: 'creator-next', creation_phase: 'creating' });
 check(created.status === 201, `draft created (got ${created.status}: ${JSON.stringify(created.json?.error || '')})`);
 const id = created.json.id;
 check((await row(id)).creation_phase === 'creating', 'the row is a draft');
@@ -98,7 +98,7 @@ for (const [label, body, column, want] of [
   const r = await req('PUT', `/api/character/${id}`, body);
   check(r.status === 200 && (await row(id))[column] === want, `a draft ${label} change saves (got ${r.status}: ${JSON.stringify(r.json?.error || '')})`);
 }
-await req('PUT', `/api/character/${id}`, { race: 'dwarf', subrace: 'Hill Dwarf', class: 'fighter', subclass: null });
+await req('PUT', `/api/character/${id}`, { race: 'dwarf', subrace: 'Mark of Warding', class: 'fighter', subclass: null });
 const committed = await req('POST', `/api/character/${id}/commit`, commitBody(STATE));
 check(committed.status === 200 && committed.json?.creation_phase === 'active',
   `the draft commits (got ${committed.status}: ${JSON.stringify(committed.json?.error || '')})`);
@@ -142,9 +142,9 @@ for (const [label, change, word] of [
 
 // ===========================================================================
 group('The lock does not spread: re-sent picks, scores, skills and spells');
-const resend = await req('PUT', `/api/character/${id}`, { race: 'Dwarf', subrace: 'hill dwarf', class: 'Fighter' });
+const resend = await req('PUT', `/api/character/${id}`, { race: 'Dwarf', subrace: 'mark of warding', class: 'Fighter' });
 check(resend.status === 200, `re-sending the same picks in another spelling is not a change (got ${resend.status}: ${JSON.stringify(resend.json?.error || '')})`);
-await db.dbRun("UPDATE characters SET race = 'dwarf', subrace = 'Hill Dwarf', class = 'fighter' WHERE id = ?", [id]);
+await db.dbRun("UPDATE characters SET race = 'dwarf', subrace = 'Mark of Warding', class = 'fighter' WHERE id = ?", [id]);
 const scores = JSON.stringify({ str: 16, dex: 15, con: 15, int: 12, wis: 11, cha: 8 });
 const skills = JSON.stringify(['Athletics', 'Intimidation', 'Survival']);
 const plain = await req('PUT', `/api/character/${id}`, { ability_scores: scores, skills, known_spells: JSON.stringify(['light']), known_cantrips: JSON.stringify(['light']) });
@@ -156,7 +156,7 @@ await db.dbRun("UPDATE characters SET known_spells = '[]', known_cantrips = '[]'
 const edited = await req('POST', `/api/character/${id}/commit`, commitBody({
   ...STATE, first_name: 'Edited', skills: ['Athletics', 'Intimidation', 'Survival'],
   base_scores: { str: 14, dex: 15, con: 13, int: 12, wis: 10, cha: 8 },
-  ability_scores: { str: 16, dex: 15, con: 16, int: 12, wis: 11, cha: 8 },
+  ability_scores: { str: 16, dex: 15, con: 16, int: 13, wis: 10, cha: 8 },
 }, { edit: true }));
 check(edited.status === 200, `an edit-mode commit with the same species, class and subclass saves (got ${edited.status}: ${JSON.stringify(edited.json?.error || '')})`);
 check((await row(id)).first_name === 'Edited' && JSON.parse((await row(id)).ability_scores).str === 16,

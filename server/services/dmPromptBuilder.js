@@ -7,6 +7,8 @@
  */
 
 import { formatDragonLine } from './speciesChoicesService.js';
+import { formatSpeciesMagicLine } from './speciesMagicService.js';
+import { parseMixedAncestry } from './mixedAncestryService.js';
 import { parseSpellbookState, wizardLevelFromClassLevels, SPELLBOOK_MATERIALS } from './spellbookService.js';
 import { formatLoyaltyForPrompt } from './companionBackstoryService.js';
 import { formatFactionStandingFragment } from './factionService.js';
@@ -261,6 +263,8 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
     ? JSON.parse(character.tool_proficiencies || '[]')
     : (character.tool_proficiencies || []);
 
+  const speciesPick = { race: character.race, subrace: character.subrace, mixed: parseMixedAncestry(character.mixed_ancestry_json) };
+
   const identityLines = [
     `${label}:`,
     `- Full Name: ${fullName}`,
@@ -273,8 +277,11 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
     formatMixedAncestryLine(character.mixed_ancestry_json)
       ? `- ${formatMixedAncestryLine(character.mixed_ancestry_json)}`
       : null,
-    formatDragonLine(character.species_choices_json)
-      ? `- ${formatDragonLine(character.species_choices_json)}`
+    formatDragonLine(character.species_choices_json, speciesPick)
+      ? `- ${formatDragonLine(character.species_choices_json, speciesPick)}`
+      : null,
+    formatSpeciesMagicLine(character)
+      ? `- ${formatSpeciesMagicLine(character)}`
       : null,
     formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)
       ? `- ${formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)}`

@@ -14,7 +14,7 @@
 // Sources, in dedup priority order (first source wins on a repeat):
 //   1. species — innateSpellsFor(species, variant), cantrips only
 //      (entry.level === 0; entries carrying `choose` are a PENDING
-//      CHOICE, never an invented spell — e.g. High Elf "choose 1
+//      CHOICE, never an invented spell — e.g. High Elf Descent "choose 1
 //      wizard cantrip" resolves to choicesPending, not to a spell).
 //   2. subclass — the subclass registry entry's feature mechanics.
 //      FIELD EVIDENCE (grep of server/data/subclasses/*.js, 2026-11-04):

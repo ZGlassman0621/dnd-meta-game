@@ -179,7 +179,7 @@ const HALF_ELF_NO_CHOICE_ID = await noChoiceAncestryFeatId(['half_elf']);
 
 // --- Verified-good fixtures (Stage 4/5 suites) --------------------
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 const DWARF_CANTRIPS = ['Guidance', 'Sacred Flame', 'Thaumaturgy'];
 const STORY = {
@@ -194,7 +194,7 @@ function dwarfClericDraft(overrides = {}) {
   return {
     creator: MARKER,
     name: 'Borin Stonehelm', first_name: 'Borin', gender: 'Male',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'cleric', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -220,7 +220,7 @@ function clericBodyForTheme(themeId, overrides = {}) {
   const asi = theme.ability_score_increase || {};
   const finals = {};
   for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-    finals[k] = DWARF_BASE[k] + (k === 'con' ? 2 : 0) + (k === 'wis' ? 1 : 0) + (Number(asi[k]) || 0);
+    finals[k] = DWARF_BASE[k] + (Number(asi[k]) || 0);
   }
   const sigs = [theme.signature_skill_1, theme.signature_skill_2];
   const extra = ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'].find((s) => !sigs.includes(s));
@@ -229,7 +229,7 @@ function clericBodyForTheme(themeId, overrides = {}) {
   return {
     creator: MARKER,
     name: 'Theme Cleric', first_name: 'Theme', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'cleric', theme_id: themeId,
     generation_method: 'point_buy', base_scores: DWARF_BASE, ability_scores: finals,
@@ -289,7 +289,7 @@ group('(a) happy-path commit (dwarf cleric)');
   check(draftRow?.max_hp === 11, `draft derives HP 11 (d8 + Con 3; got ${draftRow?.max_hp})`);
   check(draftRow?.armor_class === 15, `draft derives AC 15 (got ${draftRow?.armor_class})`);
   check(draftRow?.gold_gp === 7, `draft derives gold 7 (got ${draftRow?.gold_gp})`);
-  check(draftRow?.speed === 25, `draft derives speed 25 (got ${draftRow?.speed})`);
+  check(draftRow?.speed === 30, `draft derives speed 30 (got ${draftRow?.speed})`);
   check(draftRow?.creation_phase === 'creating', `draft phase is 'creating' (got ${draftRow?.creation_phase})`);
   const before = await sideTableCounts(id);
   check(before.theme === 1 && before.origin === 1 && before.ancestry === 1, `draft persists theme + origin feat + ancestry feat once each (got ${JSON.stringify(before)})`);
@@ -306,7 +306,7 @@ group('(a) happy-path commit (dwarf cleric)');
   check(row?.class_levels === JSON.stringify([{ class: row?.class, level: 1, subclass: row?.subclass || null }]),
     `commit writes class_levels [${row?.class} 1] (got ${row?.class_levels})`);
   check(row?.max_hp === 11 && row?.current_hp === 11, `commit keeps derived HP 11 (got ${row?.max_hp}/${row?.current_hp})`);
-  check(row?.armor_class === 15 && row?.gold_gp === 7 && row?.speed === 25, 'commit keeps derived AC / gold / speed');
+  check(row?.armor_class === 15 && row?.gold_gp === 7 && row?.speed === 30, 'commit keeps derived AC / gold / speed');
   check(parseCol(row, 'inventory').some((it) => it.name === 'Amulet' && it.source === 'stage5-package'), 'commit keeps the resolved package inventory');
   const after = await sideTableCounts(id);
   check(after.theme === 1 && after.origin === 1 && after.ancestry === 1 && after.unlocks === 1,
@@ -356,8 +356,8 @@ group('(c) refusal directions');
   await expectCommitRefusal(id, { alignment: '' }, 'alignment', 'missing story field');
   await expectCommitRefusal(id, { origin_setting: 'Eberron', origin_explanation: '' }, 'originExplanation', 'outside-FR without explanation');
   await expectCommitRefusal(id, { origin_setting: '__other__' }, 'originSetting', 'sentinel origin setting');
-  await expectCommitRefusal(id, { ability_scores: { str: 15, dex: 10, con: 16, int: 8, wis: 16, cha: 14 } }, 'abilityScores', 'finals changed without bases');
-  await expectCommitRefusal(id, { base_scores: DWARF_BASE, ability_scores: { str: 15, dex: 10, con: 16, int: 8, wis: 16, cha: 14 } }, 'abilityScores', 'finals do not match base + species + theme');
+  await expectCommitRefusal(id, { ability_scores: { str: 15, dex: 10, con: 14, int: 8, wis: 15, cha: 14 } }, 'abilityScores', 'finals changed without bases');
+  await expectCommitRefusal(id, { base_scores: DWARF_BASE, ability_scores: { str: 15, dex: 10, con: 14, int: 8, wis: 15, cha: 14 } }, 'abilityScores', 'finals do not match base + species + theme');
   await expectCommitRefusal(id, { prepared_spells: [...DWARF_PREPARED, 'sanctuary'] }, 'preparedSpells', 'spells over cap');
   await expectCommitRefusal(id, { known_cantrips: [] }, 'knownCantrips', 'missing cantrips');
   await expectCommitRefusal(id, { known_cantrips: ['Guidance', 'Sacred Flame'] }, 'knownCantrips', 'cantrip count short');
@@ -505,6 +505,7 @@ group('(g) mixed ancestry + forgo');
     name: 'Mara Mixed', first_name: 'Mara', gender: 'Female',
     race: 'human', // display placeholder; the record derives the label
     mixed_ancestry: validMixedRecord(),
+    species_choices: { elven_lineage: 'high-elf', elven_ability: 'int' },
     ...ORIGIN_FR,
     class: 'cleric', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -713,13 +714,14 @@ group('(i) sage cleric / Magic Initiate cantrips');
 // ===========================================================================
 group('(j) high elf species cantrip choice');
 {
-  const MI_CHOICES = { spell_list: 'Wizard', spellcasting_ability: 'Intelligence', cantrips: ['Fire Bolt', 'Prestidigitation'], level1_spell: 'Magic Missile' };
+  const MI_CHOICES = { spell_list: 'Wizard', spellcasting_ability: 'Intelligence', cantrips: ['Fire Bolt', 'Mage Hand'], level1_spell: 'Magic Missile' };
   const ELF_BASE = { str: 8, dex: 14, con: 12, int: 15, wis: 13, cha: 10 };
-  const ELF_FINAL = { str: 8, dex: 16, con: 12, int: 18, wis: 14, cha: 10 };
+  const ELF_FINAL = { str: 8, dex: 14, con: 12, int: 17, wis: 14, cha: 10 };
   const elfDraft = (overrides = {}) => ({
     creator: MARKER,
     name: 'Elwin High', first_name: 'Elwin', gender: 'Male',
     race: 'elf', subrace: 'High Elf',
+    species_choices: { lineage_ability: 'int' },
     ...ORIGIN_FR,
     class: 'wizard', theme_id: 'sage', origin_feat: 'magic_initiate', origin_feat_choices: MI_CHOICES,
     generation_method: 'point_buy', base_scores: ELF_BASE, ability_scores: ELF_FINAL,
@@ -739,11 +741,12 @@ group('(j) high elf species cantrip choice');
   const created = await postDraft(elfDraft());
   check(created.status === 201, `high elf draft POST creates 201 (got ${created.status}: ${errOf(created)})`);
   const id = created.json?.id;
-  // The species choice (1 wizard cantrip) unfilled: 5 total, the
-  // remainder is 2 against the 3 class picks.
+  // The High Elf lineage cantrip is granted: leaving it off refuses.
   await expectCommitRefusal(id,
-    { known_cantrips: ['Fire Bolt', 'Prestidigitation', 'Ray of Frost', 'Mage Hand', 'Light'] },
-    'knownCantrips', 'species cantrip choice unfilled');
+    { known_cantrips: ['Fire Bolt', 'Mage Hand', 'Ray of Frost', 'Light', 'Shocking Grasp'] },
+    'knownCantrips', 'lineage cantrip missing');
+  // A lineage without its spellcasting ability is not finished.
+  await expectCommitRefusal(id, { species_choices: {} }, 'speciesChoices', 'lineage ability unchosen');
   const committed = await commitCharacter(id, elfDraft());
   check(committed.status === 200, `high elf commit is 200 (got ${committed.status}: ${errOf(committed)})`);
 }
@@ -795,7 +798,7 @@ group('(l) warlord L1 subclass');
   const warlordDraft = (overrides = {}) => ({
     creator: MARKER,
     name: 'Wren Warlord', first_name: 'Wren', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'warlord', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -861,11 +864,11 @@ group('(n) magus subclass-pending count skip (validator unit)');
   // validates shape + granted + pending only, never the count. A
   // magus with 4 cantrips (2 class + 2 society) must pass.
   const MAGUS_BASE = { str: 8, dex: 14, con: 12, int: 15, wis: 13, cha: 10 };
-  const MAGUS_FINAL = { str: 10, dex: 14, con: 15, int: 15, wis: 14, cha: 10 };
+  const MAGUS_FINAL = { str: 10, dex: 14, con: 13, int: 15, wis: 13, cha: 10 };
   const merged = {
     creator: MARKER,
     name: 'Magus Test', first_name: 'Magus', gender: 'Male',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     class: 'magus', subclass: 'arcane_order', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -1264,7 +1267,7 @@ group('(s) cantrip counts per class via commit');
     const base = CASTER_BASES[cls];
     const finals = {};
     for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-      finals[k] = base[k] + (k === 'con' ? 2 : 0) + (k === 'wis' ? 1 : 0) + (Number(soldierAsi[k]) || 0);
+      finals[k] = base[k] + (Number(soldierAsi[k]) || 0);
     }
     const ability = spellcastingAbilityFor(cls, null);
     const mod = Math.floor((finals[ability] - 10) / 2);
@@ -1291,7 +1294,7 @@ group('(s) cantrip counts per class via commit');
     return {
       creator: MARKER,
       name: `${cls} Counter`, first_name: 'Counter', gender: 'Female',
-      race: 'dwarf', subrace: 'Hill Dwarf',
+      race: 'dwarf',
       ...ORIGIN_FR,
       class: cls, theme_id: 'soldier', origin_feat: 'savage_attacker',
       theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -1337,13 +1340,13 @@ group('(t) magus / scholar subclass name without choices + count skip');
   check(vehicleCreated.status === 201, `commit vehicle (dwarf cleric) POST creates 201 (got ${vehicleCreated.status}: ${errOf(vehicleCreated)})`);
   const vehicleId = vehicleCreated.json?.id;
   const MAGUS_BASE = { str: 8, dex: 14, con: 12, int: 15, wis: 13, cha: 10 };
-  const MAGUS_FINAL = { str: 10, dex: 14, con: 15, int: 15, wis: 14, cha: 10 };
+  const MAGUS_FINAL = { str: 10, dex: 14, con: 13, int: 15, wis: 13, cha: 10 };
   const magusCantrips = (await getApi('/api/spells?class=magus&level=0&subclass=arcane_order')).json?.spells?.map((s) => s.name) || [];
   assert(magusCantrips.length >= 2, `magus Arcane Order list yields 2 cantrips (got ${magusCantrips.length})`);
   const magusDraft = (overrides = {}) => ({
     creator: MARKER,
     name: 'Magus No Choices', first_name: 'Magus', gender: 'Male',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'magus', subclass: 'arcane_order', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -1384,11 +1387,11 @@ group('(t) magus / scholar subclass name without choices + count skip');
   // Scholar (Culinarian — non-casting): subclass name, no choices,
   // no cantrips at all.
   const SCHOLAR_BASE = { str: 10, dex: 14, con: 13, int: 15, wis: 12, cha: 8 };
-  const SCHOLAR_FINAL = { str: 12, dex: 14, con: 16, int: 15, wis: 13, cha: 8 };
+  const SCHOLAR_FINAL = { str: 12, dex: 14, con: 14, int: 15, wis: 12, cha: 8 };
   const scholarDraft = (overrides = {}) => ({
     creator: MARKER,
     name: 'Scholar No Choices', first_name: 'Scholar', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'scholar', subclass: 'culinarian', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },
@@ -1420,6 +1423,7 @@ group('(t) magus / scholar subclass name without choices + count skip');
     name: 'Mixed Five Cantrips', first_name: 'Mixed', gender: 'Female',
     race: 'human',
     mixed_ancestry: validMixedRecord(),
+    species_choices: { elven_lineage: 'high-elf', elven_ability: 'int' },
     ...ORIGIN_FR,
     class: 'cleric', theme_id: 'soldier', origin_feat: 'savage_attacker',
     theme_path_choice: 'sergeant', theme_path_data: { active_duty: 'active' },

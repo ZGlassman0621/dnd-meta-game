@@ -55,25 +55,30 @@ export function normKey(value) {
   return String(value || '').trim().toLowerCase().replace(/[_]+/g, '-').replace(/\s+/g, '-');
 }
 
-// Variant stored as the species string, or a short name for it.
+// Variant stored as the species string, or a short name for it. A null
+// variant is an older stored string whose 2014 subrace the 2024 rebuild
+// removed: it resolves to the species itself.
 const VARIANT_NAME_ALIASES = {
-  'drow': ['elf', 'Dark Elf (Drow)'],
-  'dark-elf': ['elf', 'Dark Elf (Drow)'],
+  'drow': ['elf', 'Drow'],
+  'dark-elf': ['elf', 'Drow'],
   'wood-elf': ['elf', 'Wood Elf'],
   'high-elf': ['elf', 'High Elf'],
-  'mountain-dwarf': ['dwarf', 'Mountain Dwarf'],
-  'hill-dwarf': ['dwarf', 'Hill Dwarf'],
-  'lightfoot-halfling': ['halfling', 'Lightfoot Halfling'],
-  'stout-halfling': ['halfling', 'Stout Halfling'],
+  'mountain-dwarf': ['dwarf', null],
+  'hill-dwarf': ['dwarf', null],
+  'lightfoot-halfling': ['halfling', null],
+  'stout-halfling': ['halfling', null],
   'standard-human': ['human', 'Standard Human'],
   'variant-human': ['human', 'Variant Human'],
   'standard-half-elf': ['half-elf', 'Standard Half-Elf'],
   'high-elf-descent': ['half-elf', 'High Elf Descent'],
   'wood-elf-descent': ['half-elf', 'Wood Elf Descent'],
   'drow-descent': ['half-elf', 'Drow Descent'],
-  'protector-aasimar': ['aasimar', 'Protector Aasimar'],
-  'scourge-aasimar': ['aasimar', 'Scourge Aasimar'],
-  'fallen-aasimar': ['aasimar', 'Fallen Aasimar'],
+  'protector-aasimar': ['aasimar', null],
+  'scourge-aasimar': ['aasimar', null],
+  'fallen-aasimar': ['aasimar', null],
+  'abyssal-tiefling': ['tiefling', 'Abyssal Tiefling'],
+  'chthonic-tiefling': ['tiefling', 'Chthonic Tiefling'],
+  'infernal-tiefling': ['tiefling', 'Infernal Tiefling'],
   'forest-gnome': ['gnome', 'Forest Gnome'],
   'rock-gnome': ['gnome', 'Rock Gnome'],
   'draconblood': ['dragonborn', 'Draconblood'],
@@ -102,8 +107,7 @@ const VARIANT_NAME_ALIASES = {
   'mark-of-shadow': ['elf', 'Mark of Shadow'],
 };
 for (const color of ['black', 'blue', 'brass', 'bronze', 'copper', 'gold', 'green', 'red', 'silver', 'white']) {
-  const name = color[0].toUpperCase() + color.slice(1) + ' Dragonborn';
-  VARIANT_NAME_ALIASES[color + '-dragonborn'] = ['dragonborn', name];
+  VARIANT_NAME_ALIASES[color + '-dragonborn'] = ['dragonborn', null];
 }
 
 function findSpecies(key) {
@@ -114,7 +118,8 @@ function findSpecies(key) {
 function findVariant(entry, variantName) {
   if (!entry || !variantName) return null;
   const k = normKey(variantName);
-  return (entry.variants || []).find(v => normKey(v.name) === k) || null;
+  return (entry.variants || []).find(v => normKey(v.name) === k
+    || (v.formerNames || []).some(n => normKey(n) === k)) || null;
 }
 
 /**
@@ -234,7 +239,13 @@ export function formatSpeciesLine(race, subrace, size) {
   const resolved = resolveSpecies(race, subrace);
   if (!resolved) return '';
   const { entry, variant } = resolved;
-  const name = variant ? `${entry.name} (${variant.name})` : entry.name;
+  // An older row whose colour subrace the 2024 rebuild removed still says
+  // which dragon it was (companions and NPCs keep no ancestry pick).
+  const colour = entry.id === 'dragonborn' && !variant
+    ? /\b(black|blue|brass|bronze|copper|gold|green|red|silver|white)\b/i.exec(`${race || ''} ${subrace || ''}`)?.[1]
+    : null;
+  const name = variant ? `${entry.name} (${variant.name})`
+    : (colour ? `${entry.name} (${colour[0].toUpperCase()}${colour.slice(1).toLowerCase()} ancestry)` : entry.name);
   const speed = walkSpeedFor(race, subrace);
   const traits = traitListFor(race, subrace);
   const parts = [`Species: ${name}`];
@@ -307,9 +318,14 @@ export function toClientShape(entry) {
     // 2024 Versatile (item 19): true only on the human entry — the
     // creator reads this to offer the standalone Versatile pick.
     versatile2024: entry.versatile2024 === true,
+    // A species whose lineage or legacy is one of its variants must be
+    // finished with one picked; the label names the picker.
+    variantRequired: entry.variantRequired === true,
+    variantLabel: entry.variantLabel || null,
     source: entry.source || '',
     variants: (entry.variants || []).map(v => ({
       name: v.name,
+      formerNames: v.formerNames || [],
       description: v.description || '',
       traits: v.traits || [],
       grants: v.grants || null,

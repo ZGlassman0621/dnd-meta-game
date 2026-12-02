@@ -56,13 +56,13 @@ ok(species.find(e => e.id === 'elf')?.origins.includes('Wildemount') && species.
   'elf gains Wildemount + Eberron origins via merges');
 
 group('variant counts after merge');
-ok(variantsOf('elf').length === 6, `elf 6 variants (3 PHB + pallid + sea + shadow), got ${variantsOf('elf').length}`);
-ok(variantsOf('dragonborn').length === 12, `dragonborn 12 (10 + draconblood + ravenite), got ${variantsOf('dragonborn').length}`);
-ok(variantsOf('halfling').length === 5, `halfling 5 (2 + lotusden + healing + hospitality), got ${variantsOf('halfling').length}`);
+ok(variantsOf('elf').length === 6, `elf 6 variants (3 lineages + pallid + sea + shadow), got ${variantsOf('elf').length}`);
+ok(variantsOf('dragonborn').length === 2, `dragonborn 2 (draconblood + ravenite; the dragon is a choice now), got ${variantsOf('dragonborn').length}`);
+ok(variantsOf('halfling').length === 3, `halfling 3 (lotusden + healing + hospitality), got ${variantsOf('halfling').length}`);
 ok(variantsOf('half-elf').length === 6, `half-elf 6 (4 + detection + storm), got ${variantsOf('half-elf').length}`);
 ok(variantsOf('half-orc').length === 1, 'half-orc gains Mark of Finding');
 ok(variantsOf('human').length === 5, `human 5 (0 PHB + 5 marks — the 2014 Standard/Variant Human variants are retired, PHB p. 194), got ${variantsOf('human').length}`);
-ok(variantsOf('dwarf').length === 3, 'dwarf gains Mark of Warding');
+ok(variantsOf('dwarf').length === 1, 'dwarf gains Mark of Warding');
 ok(variantsOf('gnome').length === 3, 'gnome gains Mark of Scribing');
 ok(variantsOf('shifter').length === 4, 'shifter 4 subraces');
 ok(variantsOf('genasi').length === 4, 'genasi 4 subraces');

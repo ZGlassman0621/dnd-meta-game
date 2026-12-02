@@ -39,6 +39,9 @@ import {
 import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemoved, classUnavailableNote, REMOVED_CLASS_NOTE } from '../services/classValidationService.js';
 import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
+import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip } from '../services/speciesMagicService.js';
+import { speciesSlots, parseSpeciesChoices } from '../services/speciesChoicesService.js';
+import { slotPicks } from '../../client/src/data/speciesChoices.js';
 import { canLearnSpell, canonicalizeSpellName } from '../services/spellSelectionService.js';
 import { validatePreparedSpells, plansKnownForLevel, plansAvailableAtLevel, MULTI_LEARN_PLANS, learnPlan, loadArtificerState, saveArtificerState } from '../services/artificerService.js';
 import {
@@ -718,7 +721,7 @@ const STAGE4_TOOLS = [
 // are the musical instruments (equipment.json musicalInstruments).
 const STAGE4_ARTISAN_TOOLS = STAGE4_TOOLS.slice(0, 17);
 const STAGE4_INSTRUMENTS = STAGE4_TOOLS.slice(-10);
-const SPECIES_CHOICE_LISTS = { skills: STAGE4_SKILLS, tools: STAGE4_TOOLS, artisanTools: STAGE4_ARTISAN_TOOLS };
+const SPECIES_CHOICE_LISTS = { skills: STAGE4_SKILLS, tools: STAGE4_TOOLS };
 
 const STAGE4_ABILITY_ALIASES = {
   str: 'str', strength: 'str', dex: 'dex', dexterity: 'dex',
@@ -1712,7 +1715,9 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
   // max_hp on POST (a preset survives); anything else derives.
   const storedMaxHp = Number(row?.max_hp ?? body.max_hp ?? body.maxHp ?? 0) || 0;
   if (storedMaxHp === 0) {
-    const hp = Math.max(1, (HIT_DICE[cls] || 8) + conMod);
+    // Dwarven Toughness (2024 PHB p. 188): +1 at level 1.
+    const toughness = speciesHpPerLevel({ race, subrace, mixed_ancestry_json: body.mixed_ancestry ?? body.mixedAncestry ?? row?.mixed_ancestry_json ?? null });
+    const hp = Math.max(1, (HIT_DICE[cls] || 8) + conMod) + toughness;
     out.maxHp = hp;
     out.currentHp = hp;
   }
@@ -2258,22 +2263,15 @@ function canonicalOriginFeatKey(raw) {
 
 // Ancestry-feat list ids for a species + subrace, mirroring the
 // client rule (Stage1OriginIdentity.jsx computeAncestryListId):
-// elf + a drow subrace -> 'drow'; aasimar -> the subrace's list, or
-// no list when no subrace matches (the client offers no feat picker
-// then); otherwise the species id with '-' -> '_'. Returns
-// { lists, noList } — noList means no feat list resolves, so no
-// ancestry feat is required at commit.
+// elf + the drow lineage -> 'drow'; aasimar -> all three aasimar lists
+// (the 2024 aasimar has no creation-time path; the feat catalog still
+// groups them that way); otherwise the species id with '-' -> '_'.
 function creatorNextAncestryListInfo(race, subrace) {
   const r = String(race || '').trim().toLowerCase();
   const s = String(subrace || '').trim().toLowerCase();
   if (r === 'elf' && (s.includes('drow') || s.includes('dark elf'))) return { lists: ['drow'], noList: false };
   if (r === 'drow') return { lists: ['drow'], noList: false };
-  if (r === 'aasimar') {
-    if (s.includes('protector')) return { lists: ['aasimar_protector'], noList: false };
-    if (s.includes('scourge')) return { lists: ['aasimar_scourge'], noList: false };
-    if (s.includes('fallen')) return { lists: ['aasimar_fallen'], noList: false };
-    return { lists: ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen'], noList: true };
-  }
+  if (r === 'aasimar') return { lists: ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen'], noList: false };
   return { lists: [r.replace(/-/g, '_')], noList: false };
 }
 
@@ -2540,6 +2538,9 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
         if (subrace && !speciesResolved.variant) {
           errors.push(`subrace: '${subrace}' is not a variant of ${speciesResolved.entry?.name || race}`);
         }
+        if (!speciesResolved.variant && speciesResolved.entry.variantRequired) {
+          errors.push(`subrace: ${speciesResolved.entry.name} chooses ${speciesResolved.entry.variantLabel} at Review`);
+        }
         if (!isPcCreatable(race, subrace || null)) {
           const displayName = speciesResolved.entry?.name || race;
           errors.push(`race: Species ${displayName} is not available for player characters yet — ${MVP_DEFERRED_NOTE}`);
@@ -2551,6 +2552,15 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
           errors.push(`size: ${speciesResolved.entry?.name || race} chooses a size (${allowedSizes.join(' or ')})`);
         }
       }
+    }
+  }
+
+  // A lineage or legacy pick, and its spellcasting ability, are made before
+  // the character is finished (the spells are useless without them).
+  const lineagePicks = parseSpeciesChoices(merged.species_choices ?? merged.speciesChoices ?? null) || {};
+  for (const slot of speciesSlots({ race, subrace: subrace || null, mixed: mixedStarted ? mixed : null })) {
+    if ((slot.kind === 'lineage' || slot.kind === 'ability') && !slotPicks(lineagePicks, slot).length) {
+      errors.push(`speciesChoices: choose ${slot.label} at Review`);
     }
   }
 
@@ -3179,9 +3189,21 @@ router.get('/:id', async (req, res) => {
     if (!character) {
       return notFound(res, 'Character');
     }
-    res.json(character);
+    res.json({ ...character, species_magic: speciesMagicFor(character) });
   } catch (error) {
     handleServerError(res, error, 'fetch character');
+  }
+});
+
+// High Elf lineage: after a long rest the lineage cantrip may be replaced
+// with another Wizard cantrip (2024 PHB p. 190).
+router.post('/:id/lineage-cantrip', async (req, res) => {
+  try {
+    const result = await swapLineageCantrip(req.params.id, req.body?.cantrip);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json(result);
+  } catch (error) {
+    handleServerError(res, error, 'replace lineage cantrip');
   }
 });
 
@@ -8271,6 +8293,8 @@ router.post('/level-up/:id', async (req, res) => {
     // Compute final character fields
     const newXPToNextLevel = getXPToNextLevel(newTotalLevel);
     const hitDiceBreakdown = getHitDiceBreakdown(classLevels);
+    // Dwarven Toughness: 1 more Hit Point for each level gained.
+    hpGain += speciesHpPerLevel(character);
     const newMaxHp = character.max_hp + hpGain;
     const newCurrentHp = character.current_hp + hpGain;
     const primaryClass = classLevels.reduce((a, b) => a.level >= b.level ? a : b);

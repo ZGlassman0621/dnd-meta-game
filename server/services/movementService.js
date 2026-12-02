@@ -186,8 +186,8 @@ export function weaponRange(label) {
 // ---------------------------------------------------------------------------
 
 const SPECIES_SPEED = {
-  human: 30, dwarf: 25, elf: 30, 'wood elf': 35, 'high elf': 30, 'dark elf': 30, drow: 30,
-  halfling: 25, gnome: 25, 'half-orc': 30, orc: 30, tiefling: 30, dragonborn: 30,
+  human: 30, dwarf: 30, elf: 30, 'wood elf': 35, 'high elf': 30, 'dark elf': 30, drow: 30,
+  halfling: 30, gnome: 30, 'half-orc': 30, orc: 30, tiefling: 30, dragonborn: 30,
   'half-elf': 30, goblin: 30, hobgoblin: 30, goliath: 35, tabaxi: 30, aasimar: 30,
   bugbear: 30, kobold: 30, lizardfolk: 30, triton: 30, 'sea elf': 30, firbolg: 30,
   kenku: 30, tortle: 30, centaur: 40, satyr: 35, changeling: 30, shifter: 30,

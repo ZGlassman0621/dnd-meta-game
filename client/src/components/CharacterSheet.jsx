@@ -6,6 +6,7 @@ import deitiesData from '../data/deities.json'
 import equipmentData from '../data/equipment.json'
 import spellsData from '../data/spells/index.js'
 import NicknameManagerPanel from './NicknameManagerPanel.jsx'
+import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
 import {
   SPELL_MASTERY_LEVEL, SIGNATURE_SPELLS_LEVEL, SPELL_MASTERY_MAX, SIGNATURE_SPELLS_MAX,
@@ -2353,6 +2354,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 </ul>
               </section>
             )}
+
+            <SpeciesMagic
+              characterId={character.id}
+              version={`${character.level}:${character.known_cantrips}:${character.updated_at}`}
+              onChanged={async () => {
+                const fresh = await fetch(`/api/character/${character.id}`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+                if (fresh) { setCharacter(fresh); onCharacterUpdated && onCharacterUpdated(fresh) }
+              }}
+            />
 
             {/* Class Features */}
             {classFeatures.length > 0 && (

@@ -4,62 +4,17 @@
     "description": "Humans touched by the divine — descendants, hosts, or chosen of celestial beings. Aasimar look human with subtle luminous traits: metallic hair, piercing eyes, a faint glow in low light. Their souls answer to a guiding celestial, and the relationship shapes who they become.",
     "size": "Medium",
     "speed": 30,
-    "abilityScoreIncrease": {
-      "cha": 2
-    },
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Celestial"
     ],
     "traits": [
       "Darkvision (60 ft)",
-      "Celestial Resistance - Resistance to necrotic and radiant damage",
-      "Healing Hands - Touch a creature to heal HP equal to your level (once per long rest)",
-      "Light Bearer - You know the Light cantrip"
-    ],
-    "subraces": [
-      {
-        "name": "Protector Aasimar",
-        "description": "Charged by celestial powers to guard the weak and strike at evil. Wings of light manifest their divine mission.",
-        "abilityScoreIncrease": {
-          "wis": 1
-        },
-        "traits": [
-          "Darkvision (60 ft)",
-          "Celestial Resistance - Resistance to necrotic and radiant damage",
-          "Healing Hands - Touch a creature to heal HP equal to your level (once per long rest)",
-          "Light Bearer - You know the Light cantrip",
-          "Radiant Soul - Once per long rest, unleash divine energy for 1 minute. You can fly with 30 ft speed and deal extra radiant damage equal to your level once per turn"
-        ]
-      },
-      {
-        "name": "Scourge Aasimar",
-        "description": "Touched by divine light that burns intensely within. They mask their celestial nature until unleashing devastating radiance.",
-        "abilityScoreIncrease": {
-          "con": 1
-        },
-        "traits": [
-          "Darkvision (60 ft)",
-          "Celestial Resistance - Resistance to necrotic and radiant damage",
-          "Healing Hands - Touch a creature to heal HP equal to your level (once per long rest)",
-          "Light Bearer - You know the Light cantrip",
-          "Radiant Consumption - Once per long rest, radiate intense light for 1 minute. You deal radiant damage equal to half your level to yourself and enemies within 10 ft at start of your turns"
-        ]
-      },
-      {
-        "name": "Fallen Aasimar",
-        "description": "Their inner light has been touched by shadow. Dark wings and an aura of fear mark their separation from celestial grace.",
-        "abilityScoreIncrease": {
-          "str": 1
-        },
-        "traits": [
-          "Darkvision (60 ft)",
-          "Celestial Resistance - Resistance to necrotic and radiant damage",
-          "Healing Hands - Touch a creature to heal HP equal to your level (once per long rest)",
-          "Light Bearer - You know the Light cantrip",
-          "Necrotic Shroud - Once per long rest, unleash divine energy for 1 minute. Creatures within 10 ft must make CHA save or be frightened. Deal extra necrotic damage equal to your level once per turn"
-        ]
-      }
+      "Celestial Resistance - Resistance to Necrotic and Radiant damage",
+      "Healing Hands - As a Magic action, touch a creature and roll a number of d4s equal to your Proficiency Bonus; it regains that many Hit Points. Once per long rest",
+      "Light Bearer - You know the Light cantrip; Charisma is your spellcasting ability for it",
+      "Celestial Revelation - From character level 3, transform as a Bonus Action for 1 minute (or until you end it), choosing the form each time; once per long rest. Once on each of your turns you can deal extra damage equal to your Proficiency Bonus to one target you damage with an attack or spell. Heavenly Wings: a Fly Speed equal to your Speed, extra damage Radiant. Inner Radiance: you shed Bright Light 10 feet and Dim Light 10 feet more, each creature within 10 feet takes Radiant damage equal to your Proficiency Bonus at the end of each of your turns, extra damage Radiant. Necrotic Shroud: creatures other than your allies within 10 feet succeed on a Charisma save (DC 8 + Charisma modifier + Proficiency Bonus) or are Frightened until the end of your next turn, extra damage Necrotic"
     ]
   },
   "dragonborn": {
@@ -67,202 +22,34 @@
     "description": "Proud, draconic humanoids walking upright with scaled hides, clawed hands, and reptilian features. Each dragonborn carries the blood of one of the great dragons; their ancestry grants a breath weapon and colors their outlook — chromatic (often cruel and cunning) or metallic (often honorable and just).",
     "size": "Medium",
     "speed": 30,
-    "abilityScoreIncrease": {
-      "str": 2,
-      "cha": 1
-    },
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Draconic"
     ],
     "traits": [
-      "Draconic Ancestry - Choose dragon type for breath weapon and damage resistance",
-      "Breath Weapon - Exhale destructive energy (2d6 damage at level 1)",
-      "Damage Resistance - Resistance to damage type of your draconic ancestry"
-    ],
-    "subraces": [
-      {
-        "name": "Black Dragonborn",
-        "description": "Of chromatic blood. Black dragons are cruel, cunning, and most often wicked, lurking in swamps and marshlands.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Black Dragon (Acid)",
-          "Breath Weapon - 5 by 30 ft. line (Dex. save), Acid damage",
-          "Damage Resistance - Acid"
-        ]
-      },
-      {
-        "name": "Blue Dragonborn",
-        "description": "Of chromatic blood. Blue dragons are vain, territorial, and most often wicked, ruling desert domains with lightning.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Blue Dragon (Lightning)",
-          "Breath Weapon - 5 by 30 ft. line (Dex. save), Lightning damage",
-          "Damage Resistance - Lightning"
-        ]
-      },
-      {
-        "name": "Brass Dragonborn",
-        "description": "Of metallic blood. Brass dragons are talkative, friendly, and most often good, glad of conversation in desert lands.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Brass Dragon (Fire)",
-          "Breath Weapon - 5 by 30 ft. line (Dex. save), Fire damage",
-          "Damage Resistance - Fire"
-        ]
-      },
-      {
-        "name": "Bronze Dragonborn",
-        "description": "Of metallic blood. Bronze dragons are honorable, just, and most often good, found near coasts where they guard sailors.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Bronze Dragon (Lightning)",
-          "Breath Weapon - 5 by 30 ft. line (Dex. save), Lightning damage",
-          "Damage Resistance - Lightning"
-        ]
-      },
-      {
-        "name": "Copper Dragonborn",
-        "description": "Of metallic blood. Copper dragons are pranksters and jesters, most often good, who dwell in rocky hills and mountains.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Copper Dragon (Acid)",
-          "Breath Weapon - 5 by 30 ft. line (Dex. save), Acid damage",
-          "Damage Resistance - Acid"
-        ]
-      },
-      {
-        "name": "Gold Dragonborn",
-        "description": "Of metallic blood. Gold dragons are wise, noble, and most often good, the mightiest and most majestic of their metallic kin.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Gold Dragon (Fire)",
-          "Breath Weapon - 15 ft. cone (Dex. save), Fire damage",
-          "Damage Resistance - Fire"
-        ]
-      },
-      {
-        "name": "Green Dragonborn",
-        "description": "Of chromatic blood. Green dragons are scheming, deceitful, and most often wicked, lurking in ancient forests.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Green Dragon (Poison)",
-          "Breath Weapon - 15 ft. cone (Con. save), Poison damage",
-          "Damage Resistance - Poison"
-        ]
-      },
-      {
-        "name": "Red Dragonborn",
-        "description": "Of chromatic blood. Red dragons are proud, greedy, and most often wicked, the most feared of their chromatic kin.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Red Dragon (Fire)",
-          "Breath Weapon - 15 ft. cone (Dex. save), Fire damage",
-          "Damage Resistance - Fire"
-        ]
-      },
-      {
-        "name": "Silver Dragonborn",
-        "description": "Of metallic blood. Silver dragons are kind, protective, and most often good, often living among other folk in disguise.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - Silver Dragon (Cold)",
-          "Breath Weapon - 15 ft. cone (Con. save), Cold damage",
-          "Damage Resistance - Cold"
-        ]
-      },
-      {
-        "name": "White Dragonborn",
-        "description": "Of chromatic blood. White dragons are savage, bestial, and most often wicked, hunting in frozen wastelands.",
-        "abilityScoreIncrease": {
-          "str": 2,
-          "cha": 1
-        },
-        "traits": [
-          "Draconic Ancestry - White Dragon (Cold)",
-          "Breath Weapon - 15 ft. cone (Con. save), Cold damage",
-          "Damage Resistance - Cold"
-        ]
-      }
+      "Draconic Ancestry - Choose the kind of dragon you descend from; it sets your Breath Weapon damage type and your Damage Resistance",
+      "Breath Weapon - When you take the Attack action, you can replace one attack with a 15-foot Cone or a 30-foot Line 5 feet wide (choose each time). Dexterity save (DC 8 + Constitution modifier + Proficiency Bonus): 1d10 damage of your ancestry’s type, half on a success; 2d10 at level 5, 3d10 at level 11, 4d10 at level 17. Uses equal to your Proficiency Bonus per long rest",
+      "Damage Resistance - Resistance to the damage type of your Draconic Ancestry",
+      "Darkvision (60 ft)",
+      "Draconic Flight - From character level 5, as a Bonus Action sprout spectral wings for 10 minutes (until you retract them or are Incapacitated), with a Fly Speed equal to your Speed. Once per long rest"
     ]
   },
   "dwarf": {
     "name": "Dwarf",
     "description": "Stout, bearded, mountain-bred folk who prize craft, clan, and ancient grudges. Dwarves live well over two centuries, building deep halls of stone and passing down hammer and heirloom across generations. They are slow to anger, slow to trust, and absolutely loyal once won.",
     "size": "Medium",
-    "speed": 25,
-    "abilityScoreIncrease": {
-      "con": 2
-    },
+    "speed": 30,
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Dwarvish"
     ],
     "traits": [
-      "Darkvision (60 ft)",
-      "Dwarven Resilience - Advantage on saving throws against poison, resistance to poison damage",
-      "Dwarven Combat Training - You have proficiency with battleaxes, handaxes, light hammers, and warhammers",
-      "Tool Proficiency - Proficiency with one artisan's tool",
-      "Stonecunning - Add double proficiency bonus on History checks for stonework"
-    ],
-    "subraces": [
-      {
-        "name": "Mountain Dwarf",
-        "description": "Strong and hardy warriors who live in mountain strongholds. Known for martial prowess and armor crafting.",
-        "abilityScoreIncrease": {
-          "str": 2
-        },
-        "traits": [
-          "Darkvision (60 ft)",
-          "Dwarven Resilience - Advantage on saving throws against poison, resistance to poison damage",
-          "Dwarven Combat Training - You have proficiency with battleaxes, handaxes, light hammers, and warhammers",
-          "Tool Proficiency - Proficiency with one artisan's tool",
-          "Stonecunning - Add double proficiency bonus on History checks for stonework",
-          "Dwarven Armor Training - Proficiency with light and medium armor"
-        ]
-      },
-      {
-        "name": "Hill Dwarf",
-        "description": "Wise and resilient dwarves who live in rolling hills. Known for their exceptional toughness and keen intuition.",
-        "abilityScoreIncrease": {
-          "wis": 1
-        },
-        "traits": [
-          "Darkvision (60 ft)",
-          "Dwarven Resilience - Advantage on saving throws against poison, resistance to poison damage",
-          "Dwarven Combat Training - You have proficiency with battleaxes, handaxes, light hammers, and warhammers",
-          "Tool Proficiency - Proficiency with one artisan's tool",
-          "Stonecunning - Add double proficiency bonus on History checks for stonework",
-          "Dwarven Toughness - Hit point maximum increases by 1 per level"
-        ]
-      }
+      "Darkvision (120 ft)",
+      "Dwarven Resilience - Resistance to Poison damage, and Advantage on saving throws to avoid or end the Poisoned condition",
+      "Dwarven Toughness - Your Hit Point maximum increases by 1, and by 1 again whenever you gain a level",
+      "Stonecunning - As a Bonus Action, gain Tremorsense 60 feet for 10 minutes while you are on or touching a stone surface, natural or worked. Uses equal to your Proficiency Bonus per long rest"
     ]
   },
   "elf": {
@@ -270,66 +57,53 @@
     "description": "Graceful, long-lived inhabitants of the forests, hills, and Underdark. Elves live seven centuries or more and do not sleep — they meditate in a half-dreaming trance for four hours a night. Their patience, keen senses, and fey ancestry lend them an otherworldly distance from shorter-lived kin.",
     "size": "Medium",
     "speed": 30,
-    "abilityScoreIncrease": {
-      "dex": 2
-    },
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Elvish"
     ],
     "traits": [
       "Darkvision (60 ft)",
-      "Keen Senses - Proficiency in Perception",
-      "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep",
-      "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours"
+      "Elven Lineage - Choose Drow, High Elf, or Wood Elf: a level 1 benefit, then a spell at character levels 3 and 5 that you always have prepared, each castable once per long rest without a spell slot, and also with your spell slots. Intelligence, Wisdom, or Charisma (chosen with the lineage) is your spellcasting ability for them",
+      "Fey Ancestry - Advantage on saving throws to avoid or end the Charmed condition",
+      "Keen Senses - Proficiency in the Insight, Perception, or Survival skill",
+      "Trance - You don’t need to sleep, and magic can’t put you to sleep; you can finish a Long Rest in 4 hours of trancelike meditation, staying conscious"
     ],
     "subraces": [
       {
+        "name": "Drow",
+        "description": "Shaped by the Underdark, and carrying its magic wherever they go.",
+        "abilityScoreIncrease": {},
+        "traits": [
+          "Fey Ancestry - Advantage on saving throws to avoid or end the Charmed condition",
+          "Keen Senses - Proficiency in the Insight, Perception, or Survival skill",
+          "Trance - You don’t need to sleep, and magic can’t put you to sleep; you can finish a Long Rest in 4 hours of trancelike meditation, staying conscious",
+          "Darkvision (120 ft)",
+          "Drow Lineage - You know the Dancing Lights cantrip; Faerie Fire at character level 3 and Darkness at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
+        ]
+      },
+      {
         "name": "High Elf",
-        "description": "Scholarly and magically inclined elves who value knowledge and arcane mastery above all else.",
-        "abilityScoreIncrease": {
-          "int": 1
-        },
+        "description": "Infused with the magic of the crossings between the Feywild and the Material Plane.",
+        "abilityScoreIncrease": {},
         "traits": [
           "Darkvision (60 ft)",
-          "Keen Senses - Proficiency in Perception",
-          "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep",
-          "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours",
-          "Elf Weapon Training - Proficiency with longsword, shortsword, shortbow, longbow",
-          "Cantrip - Know one cantrip from wizard spell list",
-          "Extra Language - Learn one extra language"
+          "Fey Ancestry - Advantage on saving throws to avoid or end the Charmed condition",
+          "Keen Senses - Proficiency in the Insight, Perception, or Survival skill",
+          "Trance - You don’t need to sleep, and magic can’t put you to sleep; you can finish a Long Rest in 4 hours of trancelike meditation, staying conscious",
+          "High Elf Lineage - You know the Prestidigitation cantrip, and whenever you finish a Long Rest you can replace it with a different cantrip from the Wizard spell list; Detect Magic at character level 3 and Misty Step at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
         ]
       },
       {
         "name": "Wood Elf",
-        "description": "Swift and stealthy forest dwellers with keen senses. Masters of archery and woodland survival.",
-        "abilityScoreIncrease": {
-          "wis": 1
-        },
+        "description": "Carrying the magic of primeval forests.",
+        "abilityScoreIncrease": {},
         "traits": [
           "Darkvision (60 ft)",
-          "Keen Senses - Proficiency in Perception",
-          "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep",
-          "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours",
-          "Elf Weapon Training - Proficiency with longsword, shortsword, shortbow, longbow",
-          "Fleet of Foot - Base walking speed increases to 35 feet",
-          "Mask of the Wild - Can attempt to hide in light foliage, heavy rain, falling snow, mist"
-        ]
-      },
-      {
-        "name": "Dark Elf (Drow)",
-        "description": "Subterranean elves from the Underdark. Their society is often cruel and matriarchal, ruled by Lolth's priestesses.",
-        "abilityScoreIncrease": {
-          "cha": 1
-        },
-        "traits": [
-          "Superior Darkvision (120 ft)",
-          "Keen Senses - Proficiency in Perception",
-          "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep",
-          "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours",
-          "Sunlight Sensitivity - Disadvantage on attack rolls and Perception checks in sunlight",
-          "Drow Magic - Know Dancing Lights cantrip, Faerie Fire and Darkness spells at higher levels",
-          "Drow Weapon Training - Proficiency with rapiers, shortswords, hand crossbows"
+          "Fey Ancestry - Advantage on saving throws to avoid or end the Charmed condition",
+          "Keen Senses - Proficiency in the Insight, Perception, or Survival skill",
+          "Trance - You don’t need to sleep, and magic can’t put you to sleep; you can finish a Long Rest in 4 hours of trancelike meditation, staying conscious",
+          "Wood Elf Lineage - Your Speed is 35 feet, and you know the Druidcraft cantrip; Longstrider at character level 3 and Pass without Trace at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
         ]
       }
     ]
@@ -434,48 +208,19 @@
   },
   "halfling": {
     "name": "Halfling",
-    "description": "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand three to four feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
+    "description": "Small, hardy folk who value home, hearth, and good food above glory. Halflings stand two to three feet tall, move quietly, and take unusual pleasure in the simple things — a warm fire, a full pantry, an evening of song. They endure hardship with a cheerfulness that surprises taller folk.",
     "size": "Small",
-    "speed": 25,
-    "abilityScoreIncrease": {
-      "dex": 2
-    },
+    "speed": 30,
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Halfling"
     ],
     "traits": [
-      "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
-      "Brave - Advantage on saving throws against being frightened",
-      "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours"
-    ],
-    "subraces": [
-      {
-        "name": "Lightfoot Halfling",
-        "description": "Social and stealthy, blending into crowds with ease. Natural rogues and diplomats who slip through unnoticed.",
-        "abilityScoreIncrease": {
-          "cha": 1
-        },
-        "traits": [
-          "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
-          "Brave - Advantage on saving throws against being frightened",
-          "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours",
-          "Naturally Stealthy - Can hide when obscured by a creature one size larger"
-        ]
-      },
-      {
-        "name": "Stout Halfling",
-        "description": "Hardy and resilient, rumored to have dwarven blood. Tough and dependable companions who endure hardship.",
-        "abilityScoreIncrease": {
-          "con": 1
-        },
-        "traits": [
-          "Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest",
-          "Brave - Advantage on saving throws against being frightened",
-          "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours",
-          "Stout Resilience - Advantage on saving throws against poison, resistance to poison damage"
-        ]
-      }
+      "Brave - Advantage on saving throws to avoid or end the Frightened condition",
+      "Halfling Nimbleness - You can move through the space of any creature a size larger than you, but you can’t stop in the same space",
+      "Luck - When you roll a 1 on the d20 of a D20 Test, you can reroll the die, and you must use the new roll",
+      "Naturally Stealthy - You can take the Hide action even when you are obscured only by a creature at least one size larger than you"
     ]
   },
   "human": {
@@ -530,20 +275,48 @@
     "description": "Humans whose bloodline has been touched by the Lower Planes — often an infernal ancestor many generations removed. Tieflings carry visible signs: horns, a barbed tail, unusual eye color, skin in warm hues. They are met with suspicion nearly everywhere, which shapes them: wary, self-reliant, and used to making their own way.",
     "size": "Medium",
     "speed": 30,
-    "abilityScoreIncrease": {
-      "int": 1,
-      "cha": 2
-    },
+    "abilityScoreIncrease": {},
     "languages": [
       "Common",
       "Infernal"
     ],
     "traits": [
       "Darkvision (60 ft)",
-      "Hellish Resistance - Resistance to fire damage",
-      "Infernal Legacy - Know Thaumaturgy cantrip, cast Hellish Rebuke and Darkness at higher levels"
+      "Fiendish Legacy - Choose Abyssal, Chthonic, or Infernal: a resistance and a cantrip, then a spell at character levels 3 and 5 that you always have prepared, each castable once per long rest without a spell slot, and also with your spell slots. Intelligence, Wisdom, or Charisma (chosen with the legacy) is your spellcasting ability for them",
+      "Otherworldly Presence - You know the Thaumaturgy cantrip; it uses your Fiendish Legacy spellcasting ability"
     ],
-    "subraces": []
+    "subraces": [
+      {
+        "name": "Abyssal Tiefling",
+        "description": "Called by the entropy of the Abyss, the chaos of Pandemonium, and the despair of Carceri.",
+        "abilityScoreIncrease": {},
+        "traits": [
+          "Darkvision (60 ft)",
+          "Otherworldly Presence - You know the Thaumaturgy cantrip; it uses your Fiendish Legacy spellcasting ability",
+          "Abyssal Legacy - Resistance to Poison damage, and you know the Poison Spray cantrip; Ray of Sickness at character level 3 and Hold Person at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
+        ]
+      },
+      {
+        "name": "Chthonic Tiefling",
+        "description": "Feeling the tug of Carceri, the greed of Gehenna, and the gloom of Hades.",
+        "abilityScoreIncrease": {},
+        "traits": [
+          "Darkvision (60 ft)",
+          "Otherworldly Presence - You know the Thaumaturgy cantrip; it uses your Fiendish Legacy spellcasting ability",
+          "Chthonic Legacy - Resistance to Necrotic damage, and you know the Chill Touch cantrip; False Life at character level 3 and Ray of Enfeeblement at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
+        ]
+      },
+      {
+        "name": "Infernal Tiefling",
+        "description": "Tied to Gehenna, the Nine Hells, and the battlefields of Acheron.",
+        "abilityScoreIncrease": {},
+        "traits": [
+          "Darkvision (60 ft)",
+          "Otherworldly Presence - You know the Thaumaturgy cantrip; it uses your Fiendish Legacy spellcasting ability",
+          "Infernal Legacy - Resistance to Fire damage, and you know the Fire Bolt cantrip; Hellish Rebuke at character level 3 and Darkness at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
+        ]
+      }
+    ]
   },
   "warforged": {
     "name": "Warforged",

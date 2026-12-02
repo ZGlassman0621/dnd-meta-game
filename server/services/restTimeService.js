@@ -808,6 +808,15 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
     } catch (e) { console.error('[restTimeService] feat use reset failed:', e.message); }
   }
 
+  // Species free casts come back on the rest they name; a long rest also
+  // opens the High Elf cantrip swap.
+  if (pcTarget) {
+    try {
+      const { resetSpeciesUses } = await import('./speciesMagicService.js');
+      await resetSpeciesUses(pc.id, type);
+    } catch (e) { console.error('[restTimeService] species use reset failed:', e.message); }
+  }
+
   // The player's Hit Dice wait on their own dice (pendingHitDice). A
   // new short rest replaces an unanswered ask; a long rest clears it.
   if (sessionId) {
@@ -962,6 +971,10 @@ export async function applyDowntimeRest({ characterId, type }) {
       const { resetFeatUses } = await import('./featMechanicsService.js');
       await resetFeatUses(pc.id, 'long');
     } catch { /* best-effort — the rest already landed */ }
+    try {
+      const { resetSpeciesUses } = await import('./speciesMagicService.js');
+      await resetSpeciesUses(pc.id, 'long');
+    } catch (e) { console.error('[restTimeService] species use reset failed:', e.message); }
     await applyResourceRest('characters', pc.id, pc.class_resources_json, pc.class, pc.level, 'long', {
       subclassName: pc.subclass ?? null, classLevels: pc.class_levels ?? null,
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
@@ -983,6 +996,11 @@ export async function applyDowntimeRest({ characterId, type }) {
       ...(exhaustionAfter !== undefined ? { exhaustionAfter } : {}),
     };
   }
+
+  try {
+    const { resetSpeciesUses } = await import('./speciesMagicService.js');
+    await resetSpeciesUses(pc.id, 'short');
+  } catch (e) { console.error('[restTimeService] species use reset failed:', e.message); }
 
   // Short: warlock pact slots only, scoped to the pact count at
   // the pact slot level (D2 — same helper as the DM path).

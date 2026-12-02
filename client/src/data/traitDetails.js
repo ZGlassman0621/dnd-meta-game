@@ -4,12 +4,10 @@
  * The data files are not edited here: the Mixed Ancestry tables stay
  * transcribed exactly as printed, and this file is what the player reads.
  *
- * Provenance, trait by trait: the words come from the trait's own registry or
- * table text and the species data already in the repo; Healing Hands, Luck
- * and the warforged rest follow the creator-polish-round-2 brief. No book
- * transcription of the species chapter is held, so a trait whose registry
- * text leaves something open still leaves it open — see the job report.
- * Spell descriptions are the catalog's, reused as written.
+ * Provenance: the species traits follow the 2024 Player's Handbook species
+ * chapter as transcribed in docs/pm/species-2024-rebuild/; the costs and the
+ * choice of traits are the Mixed Ancestry homebrew's. Spell descriptions are
+ * the catalog's, reused as written.
  */
 import catalog from './spellCatalog.generated.json' with { type: 'json' }
 
@@ -18,35 +16,35 @@ const darkvision = (ft) => `You can see in dim light within ${ft} feet as if it 
 export const MIXED_TRAIT_TEXT = {
   'aasimar:Celestial Resistance': 'You have Resistance to Necrotic and Radiant damage: you take half damage of those types.',
   'aasimar:Darkvision': darkvision(60),
-  'aasimar:Healing Hands': 'Roll a number of d4s equal to your Proficiency Bonus and heal that total. Once per long rest.',
-  'aasimar:Light Bearer': 'You know the Light cantrip.',
-  'aasimar:Celestial Revelation': 'From character level 3, once per long rest, you can reveal your celestial nature: a transformation that lasts 1 minute and adds extra damage while it lasts.',
-  'dragonborn:Breath Weapon': 'You exhale destructive energy in a line or a cone, a number of times equal to your Proficiency Bonus per long rest. Its damage grows as you gain levels. Your dragon type sets the damage and the shape; you choose it below the trait lists.',
+  'aasimar:Healing Hands': 'As a Magic action, you touch a creature and roll a number of d4s equal to your Proficiency Bonus; it regains that many Hit Points. Once per long rest.',
+  'aasimar:Light Bearer': 'You know the Light cantrip. Charisma is your spellcasting ability for it.',
+  'aasimar:Celestial Revelation': 'From character level 3, once per long rest, you can transform as a Bonus Action for 1 minute, choosing the form each time. Once on each of your turns you can add damage equal to your Proficiency Bonus to one target. Heavenly Wings: you can fly at your Speed (Radiant). Inner Radiance: you shine, and creatures within 10 feet take Radiant damage equal to your Proficiency Bonus at the end of each of your turns. Necrotic Shroud: creatures other than your allies within 10 feet must make a Charisma saving throw or be Frightened until the end of your next turn (Necrotic).',
+  'dragonborn:Breath Weapon': 'In place of one of your attacks you exhale a 15-foot cone or a 30-foot line (choose each time); a Dexterity saving throw halves the damage. 1d10, rising to 2d10 at level 5, 3d10 at level 11 and 4d10 at level 17. Uses equal to your Proficiency Bonus per long rest. Your dragon type sets the damage; you choose it below the trait lists.',
   'dragonborn:Damage Resistance': 'You have Resistance to the damage of your dragon type: you take half damage of that type. You choose the dragon type below the trait lists.',
   'dragonborn:Darkvision': darkvision(60),
-  'dragonborn:Draconic Flight': 'From character level 5, once per long rest, you can fly for 10 minutes.',
+  'dragonborn:Draconic Flight': 'From character level 5, once per long rest, you can sprout spectral wings as a Bonus Action. For 10 minutes you can fly at your Speed.',
   'dwarf:Darkvision': darkvision(120),
-  'dwarf:Dwarven Resilience': 'You have Resistance to Poison damage, and Advantage on saving throws against the Poisoned condition.',
+  'dwarf:Dwarven Resilience': 'You have Resistance to Poison damage, and Advantage on saving throws to avoid or end the Poisoned condition.',
   'dwarf:Dwarven Toughness': 'Your hit point maximum is 1 higher for every level you have.',
-  'dwarf:Stonecunning': 'For 10 minutes you have tremorsense through stone out to 60 feet: you sense creatures moving on or touching that stone, even ones you cannot see. You can do this a number of times equal to your Proficiency Bonus per long rest.',
+  'dwarf:Stonecunning': 'As a Bonus Action, while on or touching stone, you gain tremorsense out to 60 feet for 10 minutes. You can do this a number of times equal to your Proficiency Bonus per long rest.',
   'elf:Darkvision': darkvision(60),
-  'elf:Elven Lineage': 'A deeper share of your elven blood: one of your other elf traits grows stronger and you learn a cantrip, then gain a spell at character level 3 and another at level 5.',
-  'elf:Fey Ancestry': 'You have Advantage on saving throws against the Charmed condition.',
+  'elf:Elven Lineage': 'Drow, High Elf or Wood Elf: a gift and a cantrip now, a spell at character level 3 and another at level 5, each castable once per long rest without a spell slot. You choose the lineage and its spellcasting ability below the trait lists.',
+  'elf:Fey Ancestry': 'You have Advantage on saving throws to avoid or end the Charmed condition.',
   'elf:Keen Senses': 'Proficiency in one of Insight, Perception, or Survival. You choose it below the trait lists.',
-  'elf:Trance': 'You do not need to sleep, and magic cannot put you to sleep.',
+  'elf:Trance': 'You do not need to sleep, and magic cannot put you to sleep. A long rest takes you 4 hours.',
   'gnome:Darkvision': darkvision(60),
   'gnome:Gnomish Cunning': 'You have Advantage on Intelligence, Wisdom, and Charisma saving throws.',
-  'gnome:Gnomish Lineage': 'A deeper share of your gnomish blood, bringing one or more cantrips along with further spells or other gifts.',
-  'halfling:Brave': 'You have Advantage on saving throws to end the Frightened condition.',
-  'halfling:Halfling Nimbleness': 'You can move through the space of any creature larger than you, slipping past it where others would be blocked. You cannot end your move in its space.',
-  'halfling:Luck': 'When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), you reroll it and must use the new roll. There is no limit per rest.',
-  'halfling:Naturally Stealthy': 'You can take the Hide action when you have only a creature larger than you to hide behind.',
+  'gnome:Gnomish Lineage': 'Forest Gnome (Minor Illusion, and Speak with Animals always prepared) or Rock Gnome (Mending, Prestidigitation and clockwork devices). You choose the lineage and its spellcasting ability below the trait lists.',
+  'halfling:Brave': 'You have Advantage on saving throws to avoid or end the Frightened condition.',
+  'halfling:Halfling Nimbleness': 'You can move through the space of any creature a size larger than you, slipping past it where others would be blocked. You cannot stop in its space.',
+  'halfling:Luck': 'When you roll a 1 on the d20 of a D20 Test (an attack roll, ability check, or saving throw), you can reroll the die, and you must use the new roll.',
+  'halfling:Naturally Stealthy': 'You can take the Hide action when you are obscured only by a creature at least one size larger than you.',
   'human:Resourceful': 'You gain Heroic Inspiration when you finish a long rest. Spend it to reroll a die you have just rolled.',
   'human:Skillful': 'Proficiency in any one skill. You choose it now, below the trait lists.',
   'human:Versatile': 'One Origin feat of your choice. You choose it now, below the trait lists. It is a separate talent from your ancestry feat and does not change that list.',
   'tiefling:Darkvision': darkvision(60),
-  'tiefling:Fiendish Legacy': 'Your fiendish forebears leave you a resistance to one kind of damage and a cantrip, then a spell at character level 3 and another at level 5.',
-  'tiefling:Otherworldly Presence': 'You know the Thaumaturgy cantrip.',
+  'tiefling:Fiendish Legacy': 'Abyssal, Chthonic or Infernal: a damage resistance and a cantrip now, a spell at character level 3 and another at level 5, each castable once per long rest without a spell slot. You choose the legacy and its spellcasting ability below the trait lists.',
+  'tiefling:Otherworldly Presence': 'You know the Thaumaturgy cantrip, using your Fiendish Legacy spellcasting ability.',
 }
 
 const MIXED_TRAIT_SPELLS = {
@@ -102,8 +100,12 @@ export function innateFor(entry, variant) {
 // and when a choice inside it is made. Matched on the trait's name.
 const TRAIT_NOTES = [
   [/^Draconic Ancestry - Choose/, 'You choose your dragon type on this page, below the trait lists.'],
-  [/^Breath Weapon - Exhale/, 'Your dragon type sets its damage and its shape.'],
-  [/^Damage Resistance - Resistance to damage type/, 'You take half damage of your dragon type.'],
+  [/^Breath Weapon - When you take/, 'Your dragon type sets its damage type.'],
+  [/^Damage Resistance - Resistance to the damage type/, 'You take half damage of your dragon type.'],
+  [/^(Elven Lineage|Gnomish Lineage|Fiendish Legacy) - Choose/, 'You choose it on this page.'],
+  [/^Rock Gnome Lineage - /, 'You choose its spellcasting ability on this page, below the trait lists. Tell your Dungeon Master in play what each device does.'],
+  [/^(Drow|High Elf|Wood Elf|Forest Gnome|Abyssal|Chthonic|Infernal) (Lineage|Legacy) - /, 'You choose its spellcasting ability on this page, below the trait lists.'],
+  [/^Keen Senses - Proficiency in the Insight/, 'You choose on this page, below the trait lists.'],
   [/^Tool Proficiency - /, 'You choose the tool on this page, below the trait lists.'],
   [/^(Skill Versatility|Skillful|Skills) - /, 'You choose on this page, below the trait lists.'],
   [/^Specialized Design - /, 'You choose both on this page, below the trait lists.'],
@@ -112,7 +114,6 @@ const TRAIT_NOTES = [
   [/^Versatile - /, 'You choose it on this page, under Versatile. It is a separate talent from your ancestry feat and does not change that list.'],
   [/^Feat - /, 'You choose it on this page, under Your variant’s feat, from the origin feats. It is a separate talent from your ancestry feat and does not change that list.'],
   [/^Halfling Nimbleness - /, 'In play, you can slip past a bigger creature where others would be blocked. You cannot end your move in its space.'],
-  [/^Tinker - /, 'Tell your Dungeon Master in play what you want to build.'],
 ]
 
 export function traitNote(traitText) {

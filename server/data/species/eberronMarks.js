@@ -16,6 +16,8 @@ const HUMAN_MARK_BASE = [
 ];
 const VARIANT_HUMAN_ASI = "Ability Score Increase - +1 to two different ability scores of your choice";
 
+import { onBase, ELF, ELF_TRAITS, ELF_GRANTS, GNOME, GNOME_TRAITS, GNOME_GRANTS, DWARF_TRAITS, DWARF_GRANTS, HALFLING_TRAITS } from './base2024.js';
+
 export const EBERRONMARKS = [
   {
     id: "half-elf", name: "Half-Elf", description: "", size: "", speeds: {}, languages: [],
@@ -130,20 +132,20 @@ export const EBERRONMARKS = [
       {
         name: "Mark of Healing",
         description: "House Jorasco's mark. Jorasco's healers are the public face of medicine across Khorvaire — if you can afford their services, they will treat you; the house maintains it's about prosperity, not greed.",
-        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Medical Intuition - When you make a Wisdom (Medicine) check, you can roll a d4 and add the number rolled to the ability check", "Healing Touch - You can cast the Cure Wounds spell with this trait; starting at 3rd level, you can also cast the Lesser Restoration spell with it; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Wisdom is your spellcasting ability"],
+        ...onBase(HALFLING_TRAITS, [], ["Medical Intuition - When you make a Wisdom (Medicine) check, you can roll a d4 and add the number rolled to the ability check", "Healing Touch - You can cast the Cure Wounds spell with this trait; starting at 3rd level, you can also cast the Lesser Restoration spell with it; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Wisdom is your spellcasting ability"]),
+        grants: {},
         speeds: null,
         resolvedASI: {"dex": 2, "wis": 1},
-        replaces: [],
         innateSpells: [{"name": "Cure Wounds", "level": 1, "uses": "once per long rest"}, {"name": "Lesser Restoration", "level": 2, "atLevel": 3, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Cure Wounds", "Healing Word"]}, {level: 2, spells: ["Lesser Restoration", "Prayer of Healing"]}, {level: 3, spells: ["Aura of Vitality", "Mass Healing Word"]}, {level: 4, spells: ["Aura of Purity", "Aura of Life"]}, {level: 5, spells: ["Greater Restoration"]}],
       },
       {
         name: "Mark of Hospitality",
         description: "House Ghallanda's mark. Ghallanda's innkeepers hear everything worth knowing in a community — and they don't sell information, preferring to build friendship and deal in favors.",
-        traits: ["Luck - When you roll a 1 on a d20 Test (an attack roll, ability check, or saving throw), reroll it and use the new roll; there is no limit per rest", "Brave - Advantage on saving throws against being frightened", "Halfling Nimbleness - You can move through the space of any creature that is of a size larger than yours", "Ever Hospitable - When you make a Charisma (Persuasion) check or an ability check involving brewer's supplies, you can roll a d4 and add the number rolled to the ability check", "Innkeeper's Magic - You know the Prestidigitation cantrip; you can also cast the Purify Food and Drink and Unseen Servant spells with this trait; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Charisma is your spellcasting ability"],
+        ...onBase(HALFLING_TRAITS, [], ["Ever Hospitable - When you make a Charisma (Persuasion) check or an ability check involving brewer's supplies, you can roll a d4 and add the number rolled to the ability check", "Innkeeper's Magic - You know the Prestidigitation cantrip; you can also cast the Purify Food and Drink and Unseen Servant spells with this trait; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Charisma is your spellcasting ability"]),
+        grants: {},
         speeds: null,
         resolvedASI: {"dex": 2, "cha": 1},
-        replaces: [],
         innateSpells: [{"name": "Prestidigitation", "level": 0, "uses": "at will"}, {"name": "Purify Food and Drink", "level": 1, "uses": "once per long rest"}, {"name": "Unseen Servant", "level": 1, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Goodberry", "Sleep"]}, {level: 2, spells: ["Aid", "Calm Emotions"]}, {level: 3, spells: ["Create Food and Water", "Leomund's Tiny Hut"]}, {level: 4, spells: ["Aura of Purity", "Mordenkainen's Private Sanctum"]}, {level: 5, spells: ["Hallow"]}],
       },
@@ -156,11 +158,10 @@ export const EBERRONMARKS = [
       {
         name: "Mark of Warding",
         description: "House Kundarak's mark. Kundarak's bankers and goldsmiths secure the wealth of Khorvaire — and for clients who can afford it, a system of extradimensional vaults reachable from any enclave.",
-        traits: ["Darkvision (60 ft)", "Dwarven Resilience - Advantage on saving throws against poison, resistance to poison damage", "Dwarven Combat Training - You have proficiency with battleaxes, handaxes, light hammers, and warhammers", "Tool Proficiency - Proficiency with one artisan's tool", "Stonecunning - Add double proficiency bonus on History checks for stonework", "Warder's Intuition - When you make an Intelligence (Investigation) check or an ability check using thieves' tools, you can roll a d4 and add the number rolled to the ability check", "Wards and Seals - You can cast the Alarm and Mage Armor spells with this trait; starting at 3rd level, you can also cast the Arcane Lock spell with it; once you cast any of these spells with this trait, you can't cast that spell with it again until you finish a long rest; Intelligence is your spellcasting ability"],
-        grants: { tools: [{ choose: 1, from: "any_artisan_tool" }], weapons: ["Battleaxe", "Handaxe", "Light Hammer", "Warhammer"], senses: ["darkvision 60 ft"], resistances: ["poison"] },
+        ...onBase(DWARF_TRAITS, [], ["Warder's Intuition - When you make an Intelligence (Investigation) check or an ability check using thieves' tools, you can roll a d4 and add the number rolled to the ability check", "Wards and Seals - You can cast the Alarm and Mage Armor spells with this trait; starting at 3rd level, you can also cast the Arcane Lock spell with it; once you cast any of these spells with this trait, you can't cast that spell with it again until you finish a long rest; Intelligence is your spellcasting ability"]),
+        grants: DWARF_GRANTS,
         speeds: null,
         resolvedASI: {"con": 2, "int": 1},
-        replaces: [],
         innateSpells: [{"name": "Alarm", "level": 1, "uses": "once per long rest"}, {"name": "Mage Armor", "level": 1, "uses": "once per long rest"}, {"name": "Arcane Lock", "level": 2, "atLevel": 3, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Alarm", "Armor of Agathys"]}, {level: 2, spells: ["Arcane Lock", "Knock"]}, {level: 3, spells: ["Glyph of Warding", "Magic Circle"]}, {level: 4, spells: ["Leomund's Secret Chest", "Mordenkainen's Faithful Hound"]}, {level: 5, spells: ["Antilife Shell"]}],
       },
@@ -173,11 +174,10 @@ export const EBERRONMARKS = [
       {
         name: "Mark of Scribing",
         description: "House Sivis's mark. Sivis's scribes and message stations are the backbone of long-distance communication in Khorvaire, and the house holds a position of absolute neutrality in all disputes.",
-        traits: ["Darkvision (60 ft)", "Gnome Cunning - Advantage on Intelligence, Wisdom, and Charisma saving throws against magic", "Gifted Scribe - When you make an Intelligence (History) check, you can roll a d4 and add the number rolled to the ability check", "Scribe's Insight - You know the Message cantrip; you can also cast Comprehend Languages once with this trait, regaining the ability when you finish a short or long rest; starting at 3rd level, you can cast the Magic Mouth spell with this trait, regaining the ability when you finish a long rest; Intelligence is your spellcasting ability"],
-        grants: { senses: ["darkvision 60 ft"] },
+        ...onBase(GNOME_TRAITS, [GNOME.lineage], ["Gifted Scribe - When you make an Intelligence (History) check, you can roll a d4 and add the number rolled to the ability check", "Scribe's Insight - You know the Message cantrip; you can also cast Comprehend Languages once with this trait, regaining the ability when you finish a short or long rest; starting at 3rd level, you can cast the Magic Mouth spell with this trait, regaining the ability when you finish a long rest; Intelligence is your spellcasting ability"]),
+        grants: GNOME_GRANTS,
         speeds: null,
         resolvedASI: {"int": 2, "cha": 1},
-        replaces: [],
         innateSpells: [{"name": "Message", "level": 0, "uses": "at will"}, {"name": "Comprehend Languages", "level": 1, "uses": "once per short or long rest"}, {"name": "Magic Mouth", "level": 2, "atLevel": 3, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Comprehend Languages", "Illusory Script"]}, {level: 2, spells: ["Animal Messenger", "Silence"]}, {level: 3, spells: ["Sending", "Tongues"]}, {level: 4, spells: ["Arcane Eye", "Confusion"]}, {level: 5, spells: ["Dream"]}],
       },
@@ -190,11 +190,10 @@ export const EBERRONMARKS = [
       {
         name: "Mark of Shadow",
         description: "House Phiarlan's (and Thuranni's) mark, borne by elves. Phiarlan sells entertainment and espionage in the lands west of the Mournland; after the Shadow Schism, Thuranni does the same in the east.",
-        traits: ["Darkvision (60 ft)", "Keen Senses - Proficiency in Perception", "Fey Ancestry - Advantage on saves against being charmed, magic can't put you to sleep", "Trance - During a long rest, you meditate for 4 hours, rather than sleeping for 8 hours", "Cunning Intuition - When you make a Charisma (Performance) or Dexterity (Stealth) check, you can roll a d4 and add the number rolled to the ability check", "Shape Shadows - You know the Minor Illusion cantrip; starting at 3rd level, you can cast the Invisibility spell once with this trait, regaining the ability when you finish a long rest; Charisma is your spellcasting ability"],
-        grants: { skills: ["perception"], senses: ["darkvision 60 ft"] },
+        ...onBase(ELF_TRAITS, [ELF.lineage], ["Cunning Intuition - When you make a Charisma (Performance) or Dexterity (Stealth) check, you can roll a d4 and add the number rolled to the ability check", "Shape Shadows - You know the Minor Illusion cantrip; starting at 3rd level, you can cast the Invisibility spell once with this trait, regaining the ability when you finish a long rest; Charisma is your spellcasting ability"]),
+        grants: ELF_GRANTS,
         speeds: null,
         resolvedASI: {"dex": 2, "cha": 1},
-        replaces: [],
         innateSpells: [{"name": "Minor Illusion", "level": 0, "uses": "at will"}, {"name": "Invisibility", "level": 2, "atLevel": 3, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Disguise Self", "Silent Image"]}, {level: 2, spells: ["Darkness", "Pass without Trace"]}, {level: 3, spells: ["Clairvoyance", "Major Image"]}, {level: 4, spells: ["Greater Invisibility", "Hallucinatory Terrain"]}, {level: 5, spells: ["Mislead"]}],
       },

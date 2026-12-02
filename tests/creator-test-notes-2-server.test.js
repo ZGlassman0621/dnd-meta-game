@@ -22,7 +22,7 @@
 //       subclass registry entry");
 //   (f) R2-13 HP: the minimum-1 floor is on the TOTAL
 //       (d6 + Con −1 = 5, not 6 + 1 = 7);
-//   (g) R2-4 speed: per-species walk speeds in feet (dwarf 25,
+//   (g) R2-4 speed: per-species walk speeds in feet (dwarf 30,
 //       human 30); size never changes speed (mixed Small, speed 30);
 //   (h) R2-9 warlock: patron subclass entries + subclass level 3 +
 //       pact column CHECK over exactly Blade/Chain/Tome.
@@ -158,7 +158,7 @@ function clericBodyForTheme(themeId, overrides = {}) {
   const asi = theme.ability_score_increase || {};
   const finals = {};
   for (const k of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-    finals[k] = DWARF_BASE[k] + (k === 'con' ? 2 : 0) + (k === 'wis' ? 1 : 0) + (Number(asi[k]) || 0);
+    finals[k] = DWARF_BASE[k] + (Number(asi[k]) || 0);
   }
   const sigs = [theme.signature_skill_1, theme.signature_skill_2];
   const extra = ['History', 'Insight', 'Medicine', 'Persuasion', 'Religion'].find((s) => !sigs.includes(s));
@@ -167,7 +167,7 @@ function clericBodyForTheme(themeId, overrides = {}) {
   return {
     creator: MARKER,
     name: 'Theme Cleric', first_name: 'Theme', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ...ORIGIN_FR,
     class: 'cleric', theme_id: themeId,
     generation_method: 'point_buy', base_scores: DWARF_BASE, ability_scores: finals,
@@ -548,14 +548,12 @@ group('(f) R2-13 HP floor is the total');
 // ===========================================================================
 group('(g) R2-4 speed');
 {
-  check(walkSpeedFor('dwarf') === 25, `dwarf walks 25 ft (got ${walkSpeedFor('dwarf')})`);
+  check(walkSpeedFor('dwarf') === 30, `dwarf walks 30 ft (got ${walkSpeedFor('dwarf')})`);
   check(walkSpeedFor('human') === 30, `human walks 30 ft (got ${walkSpeedFor('human')})`);
-  check(walkSpeedFor('gnome') === 25, `gnome walks 25 ft (got ${walkSpeedFor('gnome')})`);
+  check(walkSpeedFor('gnome') === 30, `gnome walks 30 ft (got ${walkSpeedFor('gnome')})`);
   check(walkSpeedFor('elf', 'Wood Elf') === 35, `wood elf walks 35 ft (got ${walkSpeedFor('elf', 'Wood Elf')})`);
-  // Same size, different speed (Medium dwarf 25 vs Medium human
-  // 30); different size, same speed (Small gnome 25 = Medium
-  // dwarf 25). Size never changes speed: the mixed Elf-man as
-  // printed is Small at 30 ft.
+  // Size never changes speed: the mixed Elf-man as printed is Small
+  // at 30 ft.
   const elfMan = validateMixedAncestry({
     parents: ['human', 'elf'], size: 'Small', speed: 30,
     traits: [

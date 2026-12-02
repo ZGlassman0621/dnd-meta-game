@@ -98,16 +98,22 @@ router.get('/themes/:id', async (req, res) => {
 router.get('/ancestry-feats/:listId', async (req, res) => {
   try {
     const tierFilter = req.query.tier ? parseInt(req.query.tier, 10) : null;
+    // The 2024 aasimar has no path at creation; its feats are catalogued under
+    // the three former paths, so 'aasimar' reads all of them.
+    const listIds = req.params.listId === 'aasimar'
+      ? ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen']
+      : [req.params.listId];
+    const inList = `list_id IN (${listIds.map(() => '?').join(', ')})`;
     const sql = tierFilter
       ? `SELECT id, list_id, tier, choice_index, feat_name, description, mechanics, flavor_text, choices
          FROM ancestry_feats
-         WHERE list_id = ? AND tier = ?
-         ORDER BY tier, choice_index`
+         WHERE ${inList} AND tier = ?
+         ORDER BY tier, list_id, choice_index`
       : `SELECT id, list_id, tier, choice_index, feat_name, description, mechanics, flavor_text, choices
          FROM ancestry_feats
-         WHERE list_id = ?
-         ORDER BY tier, choice_index`;
-    const args = tierFilter ? [req.params.listId, tierFilter] : [req.params.listId];
+         WHERE ${inList}
+         ORDER BY tier, list_id, choice_index`;
+    const args = tierFilter ? [...listIds, tierFilter] : listIds;
     const feats = await dbAll(sql, args);
 
     if (feats.length === 0) {

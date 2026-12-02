@@ -72,7 +72,7 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
   if (!state.origin_region?.trim()) needed.push('Origin region')
   if (!state.first_name?.trim()) needed.push('First name')
   if (!state.gender) needed.push('Gender')
-  if (speciesEntry?.id === 'aasimar' && !state.subrace && !state.ancestry_feat_id) needed.push('Variant')
+  if (!mixed && speciesEntry?.variantRequired && !state.subrace) needed.push(speciesEntry.variantLabel || 'Variant')
   if (featListAvailable && !state.ancestry_feat_id) needed.push('Ancestry feat')
   // A granted feat is not left unpicked (creator-polish-round-2).
   if (mixed) {

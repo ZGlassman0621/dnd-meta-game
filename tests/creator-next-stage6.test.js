@@ -158,7 +158,7 @@ const J = (v) => JSON.stringify(v); // the wire format for JSON columns: strings
 // marker POST (group (h)) — the server accepts it, so the commit
 // tests below start from a row the validators already bless.
 const DWARF_BASE = { str: 12, dex: 10, con: 13, int: 8, wis: 15, cha: 14 };
-const DWARF_FINAL = { str: 14, dex: 10, con: 16, int: 8, wis: 16, cha: 14 };
+const DWARF_FINAL = { str: 14, dex: 10, con: 14, int: 8, wis: 15, cha: 14 };
 const DWARF_PREPARED = ['bless', 'cure wounds', 'guiding bolt', 'shield of faith'];
 // Minimal species entry for the score-breakdown tests: fixed +2 Con,
 // no variant, no choice ASI. Theme: fixed +2 Str / +1 Wis.
@@ -169,14 +169,14 @@ function completeState() {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Review', nickname: 'Six', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf', ancestry_feat_id: 7,
+    race: 'dwarf', ancestry_feat_id: 7,
     ancestry_feat_choices: { languages: ['Elvish'] },
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     classId: 'fighter', subclassName: '', fightingStyle: 'Defense',
     themeId: 'soldier', originFeat: 'alert', originFeatChoices: {},
     generation_method: 'point_buy',
     base_scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-    ability_scores: { str: 17, dex: 14, con: 15, int: 12, wis: 11, cha: 8 },
+    ability_scores: { str: 17, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
     skills: ['Athletics', 'Intimidation', 'Perception'],
     tool_proficiencies: ["Smith's Tools"], languages: ['Common', 'Dwarvish'],
     known_spells: [], prepared_spells: [],
@@ -197,7 +197,7 @@ function draftClericState() {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Dwarf Cleric',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     classId: 'cleric',
     themeId: 'soldier',
     themePathChoice: 'sergeant', themePathData: 'active',
@@ -221,13 +221,13 @@ function draftClericState() {
 // soldier modifier 0). Cleric (h3) and fighter (h4) commit
 // end-to-end below now that the client sends cantrips + style.
 const ROGUE_BASE = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
-const ROGUE_FINAL = { str: 17, dex: 14, con: 16, int: 12, wis: 11, cha: 8 };
+const ROGUE_FINAL = { str: 17, dex: 14, con: 14, int: 12, wis: 10, cha: 8 };
 const ROGUE_SKILLS = ['Athletics', 'Intimidation', 'Perception', 'Stealth', 'Sleight of Hand', 'Investigation'];
 function draftRogueState(stoutHeartedId) {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Rogue', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ancestry_feat_id: stoutHeartedId, ancestry_feat_choices: {},
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     origin_explanation: 'Born in the Sword Coast.',
@@ -277,7 +277,7 @@ function draftFighterState(stoutHeartedId) {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Fighter', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ancestry_feat_id: stoutHeartedId, ancestry_feat_choices: {},
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     origin_explanation: 'Born in the Sword Coast.',
@@ -308,12 +308,12 @@ const PALADIN_BASE = { str: 15, dex: 10, con: 13, int: 8, wis: 12, cha: 14 };
 // SOLDIER_THEME fixture above is a synthetic {str:2, wis:1} for the
 // pure-helper tests only) + Hill Dwarf (+2 Con, +1 Wis): str 17,
 // con 16, wis 13.
-const PALADIN_FINAL = { str: 17, dex: 10, con: 16, int: 8, wis: 13, cha: 14 };
+const PALADIN_FINAL = { str: 17, dex: 10, con: 14, int: 8, wis: 12, cha: 14 };
 function draftPaladinState(stoutHeartedId, preparedKeys) {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Paladin', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ancestry_feat_id: stoutHeartedId, ancestry_feat_choices: {},
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     origin_explanation: 'Born in the Sword Coast.',
@@ -354,12 +354,12 @@ function draftRangerState(stoutHeartedId, preparedKeys) {
 // (+2 Con, +1 Wis): str 10, con 16, wis 13, int 15 (mod +2; the
 // 2024 table still gives 4 prepared at L1).
 const WIZARD_BASE = { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 };
-const WIZARD_FINAL = { str: 10, dex: 14, con: 16, int: 15, wis: 13, cha: 10 };
+const WIZARD_FINAL = { str: 10, dex: 14, con: 14, int: 15, wis: 12, cha: 10 };
 function draftWizardState(stoutHeartedId, cantripKeys, bookKeys, preparedKeys) {
   return {
     ...blankStage1State(),
     first_name: 'S6', last_name: 'Wizard', gender: 'Female',
-    race: 'dwarf', subrace: 'Hill Dwarf',
+    race: 'dwarf',
     ancestry_feat_id: stoutHeartedId, ancestry_feat_choices: {},
     origin_setting: 'Forgotten Realms', origin_region: 'Sword Coast',
     origin_explanation: 'Born in the Sword Coast.',
@@ -1102,7 +1102,7 @@ group('(h) HTTP commit (real router + real DB)');
   const badCommitState = {
     ...badState,
     base_scores: { str: 2, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-    ability_scores: { str: 4, dex: 14, con: 16, int: 12, wis: 10, cha: 8 },
+    ability_scores: { str: 4, dex: 14, con: 14, int: 12, wis: 9, cha: 8 },
   };
   let threw = null;
   try {
