@@ -1297,7 +1297,7 @@ PERCEPTION_PREROLL: {
   // Mechanics hooks, Family 8 — C-kind first slice (design §3.8, D1).
   // Handlers in subclassMarkerService.js, registered at module load.
   // BEND_LUCK: reaction, spend 1 Sorcery Point, roll 1d4 as a bonus or
-  // penalty on another creature's d20 Test. TIDES_OF_CHAOS: advantage
+  // penalty on another creature's d20 Test (the player rolls their own). TIDES_OF_CHAOS: advantage
   // on one d20 Test; spent until a slotted Sorcerer spell (automatic
   // surge) or a Long Rest. PRESERVE_LIFE: Channel Divinity, Magic
   // action; Allocations="Name=hp,..." split among Bloodied creatures,

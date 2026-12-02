@@ -185,13 +185,16 @@ group('2. Bend Luck — reaction, 1 Sorcery Point, 1d4 applied to the roll it an
   const ctx = { characterId: pcId, sessionId };
   const r = await markerResult('[BEND_LUCK: Target="Mira" Roll="Wisdom save" Direction="penalty"]', ctx);
   assert(r.first?.success === true, 'Bend Luck succeeds for a Wild Magic sorcerer');
-  assert(r.first?.die >= 1 && r.first?.die <= 4, `Bend Luck die is 1d4 (got ${r.first?.die})`);
+  // reaction-player-dice: the player rolls their own 1d4.
+  assert(r.first?.pending === true && r.first?.dice === '1d4' && r.first?.die === undefined, `Bend Luck waits for the player's 1d4 (got ${JSON.stringify(r.first)})`);
   assert(r.first?.direction === 'penalty' && r.first?.roll === 'Wisdom save', 'Bend Luck records the roll label + direction');
   assert(await usedPool('player', pcId, 'sorcery') === 1, '1 Sorcery Point spent');
   // class-audit-severe-seven (gap 8) replaced "the DM applies it": the
   // engine now applies the d4 to the roll (tests/class-audit-severe-seven).
   // This session has no roll yet, so the DM is told there was none to change.
-  assert(r.first?.appliedTo === null && /no recent d20 Test/.test(r.first?.systemNote || ''),
+  const { settleReactionDie } = await import('../server/services/playerReactionDiceService.js');
+  const settled = await settleReactionDie(sessionId, 3);
+  assert(settled?.result?.appliedTo === null && /no recent d20 roll/.test(settled?.fact || ''),
     'Bend Luck with no roll to answer says so to the DM');
 
   // No Sorcery Points left → refusal, pool unchanged.

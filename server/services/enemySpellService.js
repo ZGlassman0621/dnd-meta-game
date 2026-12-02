@@ -887,11 +887,25 @@ async function refundDamage(reactor, amount) {
 /**
  * Retaliation damage (Rebuke / Backlash): the attacker saves (pending
  * when the attacker is the PC, server-rolled otherwise), half damage
- * on success. Retaliation damage is real damage — it writes a
+ * on success. When the reactor is the PC the damage dice are the player's
+ * (reaction-player-dice): they wait in the reaction-dice queue, and the
+ * save and damage resolve once the total comes in. Retaliation damage is real damage — it writes a
  * last-damage record, so it can itself be answered (chains terminate
  * on the 1-reaction-per-round budget).
  */
 async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, saveAbility, dc, diceCount, diceSides, damageType, sessionCharacterId, flat = null }) {
+  if (reactor.kind === 'player' && flat == null) {
+    const dice = `${diceCount}d${diceSides}`;
+    const label = lookupSpell(spell)?.name || spell.charAt(0).toUpperCase() + spell.slice(1);
+    const { postReactionDie } = await import('./playerReactionDiceService.js');
+    await postReactionDie(sessionId, {
+      kind: 'retaliation', characterId: reactor.id, encounterSeq, label, dice, targetName: attacker.name,
+      enemyName: attacker.kind === 'enemy' ? attacker.name : null,
+      data: { encounterSeq, reactor, attacker, spell, saveAbility, dc, diceCount, diceSides, damageType, sessionCharacterId },
+    });
+    await pushDmNotice(sessionId, `${reactor.name} is rolling the ${dice} damage for ${label} against ${attacker.name}. Do not state a number, a save or an outcome until the engine gives it.`);
+    return { pending: true, awaitingPlayerDice: true, dice };
+  }
   if (attacker.kind === 'player') {
     const effect = { spell, saveAbility, dc, diceCount, diceSides, damageType, flat, target: attacker, reactor, encounterSeq, sessionCharacterId };
     const posted = await postPendingSave(sessionId, attacker.id, ABILITY_FULL[saveAbility], dc, 'pendingRetaliation', effect);
@@ -924,6 +938,21 @@ async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, sa
   const dmg = await damageToTarget(sessionId, encounterSeq, attacker, applied, { type: damageType, attacker: reactor, spell, sessionCharacterId });
   await stashSpellOutcome(sessionId, { spell, kind: 'damage', caster: reactor.name, target: attacker.name, total, applied: dmg.applied, saveSuccess: save.success, killed: dmg.killed || false });
   return { save, total, applied: dmg.applied, killed: dmg.killed || false };
+}
+
+/** The player's own total for their retaliation: the save, then the damage. */
+export async function resolveRetaliation(sessionId, data, total) {
+  return retaliate(sessionId, data.encounterSeq, data.reactor, data.attacker, { ...data, flat: total });
+}
+
+/** Player-rolled damage with no save (Absorb Elements' rider, a display splash). */
+export async function resolvePlayerSpellDamage(sessionId, ask, amount) {
+  const { characterId, encounterSeq, targetName, damageType, attacker, label } = ask;
+  const target = await resolveTarget(sessionId, encounterSeq, targetName, characterId);
+  if (!target) return { applied: 0, killed: false };
+  const dmg = await damageToTarget(sessionId, encounterSeq, target, amount, { type: damageType, attacker, spell: label, sessionCharacterId: characterId });
+  await stashSpellOutcome(sessionId, { spell: label, kind: 'damage', caster: attacker?.name, target: target.name, total: amount, applied: dmg.applied, saveSuccess: null, killed: dmg.killed || false });
+  return { applied: dmg.applied, killed: dmg.killed || false };
 }
 
 /**

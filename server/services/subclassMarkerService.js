@@ -427,10 +427,29 @@ registerMarkerHandler('BEND_LUCK', async (parsed, context) => {
     // Wild Magic Sorcerer 6) — in a fight it needs the sorcerer's
     // reaction and spends it exactly once, on success.
     const { withReactionBudget } = await import('./reactionService.js');
+    if (target.kind === 'player' && !context.sessionId) {
+      return { type: 'bend_luck', success: false, reason: 'the player rolls their own 1d4 — there is no session to ask in' };
+    }
     return await withReactionBudget(context.sessionId, target, async () => {
     const spent = await spendPoolUnits(target.kind, target.id, 'sorcery', 1);
     if (!spent.success) return { type: 'bend_luck', success: false, reason: spent.reason };
     const die = bendLuckDie();
+    // reaction-player-dice: the player's d4 is the player's. The point and the
+    // reaction are spent now; the die waits for them.
+    if (target.kind === 'player') {
+      const { bendLuckTarget } = await import('./rollRequestService.js');
+      const answers = await bendLuckTarget(context.sessionId);
+      const { postReactionDie } = await import('./playerReactionDiceService.js');
+      await postReactionDie(context.sessionId, {
+        kind: 'bend_luck', characterId: target.id, label: 'Bend Luck', dice: die.dice,
+        direction, rollLabel, target: answers,
+      });
+      return {
+        type: 'bend_luck', success: true, pending: true, target: target.name, roll: rollLabel,
+        direction, dice: die.dice, sorceryUsed: spent.used, sorceryMax: spent.max,
+        systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Bend Luck — ${target.name} spends a sorcery point and is rolling the ${die.dice}. Do not state the number or the changed result until the engine gives it.`,
+      };
+    }
     const rolled = roll(4, 1, { reason: 'bend luck' });
     // class-audit gap 8: the d4 now lands on the roll it answers.
     const signed = direction === 'bonus' ? rolled.total : -rolled.total;

@@ -168,11 +168,27 @@ function rollSplashDamage(fx) {
 
 /** Apply a splash onto the Beside creature: the spell's catalog
  *  dice, no save in v1, attributed to the displayer (so the damage
- *  trio can answer it). Exported so tests can cover the damage path
+ *  trio can answer it). A player displayer rolls those dice: the splash
+ *  waits in the reaction-dice queue (reaction-player-dice). Exported so tests can cover the damage path
  *  without depending on the mishap pick. */
 export async function applySplash(ctx, spell, level) {
   const fx = splashDamageSpec(spell, level);
   if (!fx) return { category: 'splash', target: ctx.besideName, damage: 0, detail: 'spell energy washes over them harmlessly (no damage dice)' };
+  if (ctx.casterKind === 'player' && !fx.flat) {
+    const dice = `${fx.count}d${fx.sides}`;
+    // A party splash lands only on an enemy in the fight (as below).
+    if (ctx.casterSide === 'party' && !(await findActiveEnemy(ctx.sessionId, ctx.encounterSeq, ctx.besideName))) {
+      return { category: 'splash', target: ctx.besideName, damage: 0, detail: 'no creature in the fight is there to take it' };
+    }
+    const { postReactionDie } = await import('./playerReactionDiceService.js');
+    await postReactionDie(ctx.sessionId, {
+      kind: 'splash', characterId: ctx.characterId, encounterSeq: ctx.encounterSeq, label: `${spell} display`,
+      dice, flat: fx.modifier || 0, damageType: fx.damageType || null,
+      targetName: ctx.besideName, enemyName: ctx.casterSide === 'party' ? ctx.besideName : null,
+      attacker: { kind: ctx.casterKind, id: ctx.casterId, name: ctx.casterName },
+    });
+    return { category: 'splash', target: ctx.besideName, damage: null, pending: true, dice, damageType: fx.damageType || null };
+  }
   const dmg = rollSplashDamage(fx);
   try {
     if (ctx.casterSide === 'party') {
@@ -225,7 +241,8 @@ function formatDisplayNotice(effect, result) {
   if (result.mishap) {
     const m = result.mishap;
     let detail;
-    if (m.category === 'splash') detail = `splashes ${m.target}${m.damage ? ` for ${m.damage}${m.damageType ? ` ${m.damageType}` : ''} damage` : ' harmlessly'}`;
+    if (m.category === 'splash' && m.pending) detail = `splashes ${m.target} — the player rolls ${m.dice} for the damage; do not state a number`;
+    else if (m.category === 'splash') detail = `splashes ${m.target}${m.damage ? ` for ${m.damage}${m.damageType ? ` ${m.damageType}` : ''} damage` : ' harmlessly'}`;
     else if (m.category === 'feature') detail = `strikes ${m.feature} (${m.effect})`;
     else detail = m.detail;
     const intim = result.intimidation === 'critical_failure' ? ' The Intimidation critically fails.' : '';

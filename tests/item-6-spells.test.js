@@ -1005,7 +1005,11 @@ group('11. Damage trio: Absorb, Rebuke, Backlash, and their guards');
     const done = await ess.resolveBacklashReduction(sessionId, 10);
     ok(done && done.refunded === Math.min(10, rec.amount), 'refund capped at the damage taken');
     ok((await pcHp(pc.id)) === hpBefore + done.refunded, 'PC HP rises by exactly the refund');
-    ok((await enemyHp(g.id)) < gobHpBefore, 'attacker takes the Con retaliation (full or half of 4d6, never zero)');
+    ok(done.retaliation?.awaitingPlayerDice === true && (await enemyHp(g.id)) === gobHpBefore, 'the 4d6 retaliation waits for the player, who rolls it');
+    const { settleReactionDie } = await import(svc('server/services/playerReactionDiceService.js'));
+    await settleReactionDie(sessionId, 14);
+    const lost = gobHpBefore - (await enemyHp(g.id));
+    ok(lost === 14 || lost === 7, 'attacker takes the Con retaliation (the reported 14, or half)');
     ok(!(await cfg(sessionId)).pendingBacklashReduction, 'backlash slot clears after resolution');
   }
   // Backlash refused when the reactor is down.

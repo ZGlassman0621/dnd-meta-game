@@ -13,6 +13,7 @@ import { ancestryFeatRefusal } from '../server/services/ancestryFeatRulesService
 import { processResponseMarkers } from '../server/services/markerPipeline.js';
 import '../server/services/spellCastService.js';
 import '../server/services/rollRequestService.js';
+import { settleReactionDie } from '../server/services/playerReactionDiceService.js';
 import { createEncounterEnemies, resolveEnemyAttack } from '../server/services/enemyCombatService.js';
 import { initializeTurnOrder, advanceTurn } from '../server/services/combatTurnService.js';
 import { ledgerKeyForPlayer, ledgerKeyForCompanion } from '../server/services/turnLedgerService.js';
@@ -361,10 +362,15 @@ group('Hellish Wrath');
     const out = await processResponseMarkers('[SPELL_CAST: Spell="Hellish Rebuke" Level=1 Reaction="true"]', { sessionId: f.sessionId, characterId: f.characterId, narrative: '' });
     const res = out.handlerResults.find((x) => x.schemaKey === 'SPELL_CAST')?.result;
     check(res?.success === true && res?.freeCast?.source === 'Species', `${label}: the free cast works as a reaction with no slots (${res?.reason || JSON.stringify(res?.freeCast)})`);
-    const ret = res?.retaliation;
+    let ret = res?.retaliation;
+    if (!feats.length) {
+      // reaction-player-dice: the 2d10 is the player's to roll.
+      check(ret?.awaitingPlayerDice === true && ret.dice === '2d10' && (await enemyRow(f.sessionId)).current_hp === 500, `the 2d10 waits for the player (${JSON.stringify(ret)})`);
+      ret = (await settleReactionDie(f.sessionId, 13))?.result;
+    }
     const lost = 500 - (await enemyRow(f.sessionId)).current_hp;
     if (feats.length) check(ret?.total === 7 && lost === (ret.save.success ? 3 : 7), `damage is the level (total ${ret?.total}, lost ${lost})`);
-    else check(ret?.total >= 2 && ret?.total <= 20, `damage is 2d10 (total ${ret?.total})`);
+    else check(ret?.total === 13 && lost === (ret.save.success ? 6 : 13), `the reported 2d10 lands (total ${ret?.total}, lost ${lost})`);
     const magic = async () => speciesMagicFor(await traits.loadSpeciesActor('player', f.characterId)).spells.find((s) => s.name === 'Hellish Rebuke');
     check((await magic()).left === 0 && (await magic()).reset === (feats.length ? 'short' : 'long'), `${label}: spent, returns on a ${feats.length ? 'short' : 'long'} rest`);
     await applyDowntimeRest({ characterId: f.characterId, type: 'short' });

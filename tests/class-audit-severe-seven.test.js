@@ -307,15 +307,19 @@ group('8b. Bend Luck: the d4 lands on the roll');
   const ctx = { characterId: pc, sessionId: sid };
   await rolls.requestPcRoll({ sessionId: sid, characterId: pc, kind: 'skill', name: 'Stealth', dc: 12 });
   const bl = await first('[BEND_LUCK: Target="Ysolde Fenn" Roll="Stealth" Direction="bonus"]', ctx);
-  check(bl?.success === true && bl.appliedTo === 'pending', `Bend Luck on a pending roll rides it (got ${bl?.appliedTo})`);
+  // reaction-player-dice: the d4 is the player's.
+  const { settleReactionDie } = await import('../server/services/playerReactionDiceService.js');
+  const d4 = await settleReactionDie(sid, 3);
+  check(bl?.success === true && d4?.result?.appliedTo === 'pending', `Bend Luck on a pending roll rides it (got ${d4?.result?.appliedTo})`);
   const res = await rolls.resolveReportedRoll(sid, [10]);
-  check(res.total === 10 + res.modifier + bl.amount + 0 || res.subclassBonus >= bl.amount,
-    `the d4 joins the total (die 10, mod ${res.modifier}, d4 ${bl.amount}, total ${res.total})`);
+  check(res.total === 10 + res.modifier + 3 || res.subclassBonus >= 3,
+    `the d4 joins the total (die 10, mod ${res.modifier}, d4 3, total ${res.total})`);
   // Applied to a just-resolved roll: re-judged.
   const bl2 = await first('[BEND_LUCK: Target="Ysolde Fenn" Roll="Stealth" Direction="penalty"]', ctx);
-  check(bl2?.success === true && bl2.appliedTo === 'resolved' && bl2.appliedTotal === res.total - bl2.amount,
-    `Bend Luck after the result changes the resolved total (${res.total} → ${bl2?.appliedTotal})`);
-  check(/Bend Luck/.test(bl2.systemNote || ''), 'the DM is told');
+  const d4b = await settleReactionDie(sid, 2);
+  check(bl2?.success === true && d4b?.result?.appliedTo === 'resolved' && d4b.result.total === res.total - 2,
+    `Bend Luck after the result changes the resolved total (${res.total} → ${d4b?.result?.total})`);
+  check(/Bend Luck/.test(bl2.systemNote || '') && /BEND LUCK/.test(d4b?.fact || ''), 'the DM is told');
 }
 
 // ===========================================================================

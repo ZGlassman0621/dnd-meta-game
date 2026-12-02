@@ -165,6 +165,10 @@ The same rule holds **out of combat** (`server/services/playerRollService.js`):
 
 A message that is only numbers settles the first waiting ask, but only when no in-combat roll or DM-requested check is waiting. Companion and enemy rolls stay engine-side.
 
+**Reaction and splash dice** (`playerReactionDiceService.js`): Hellish Rebuke and Backlash damage, the Absorb Elements rider, Bend Luck's 1d4 and a player's display-mishap splash wait in a queue, `session_config.pendingReactionDice`. One is asked at a time, oldest first, and settles before any other waiting roll; the player sends the dice total, and the target's save is rolled and flat parts added when it arrives. A total the dice cannot show is refused. The combat loop holds on an NPC's turn while a reaction die, a Backlash reduction, or a reaction or readied attack's roll waits. An ask is dropped when its target is out of the fight or the fight ends. Companion and enemy reaction dice stay engine-rolled.
+
+Known engine-rolled player dice, not yet converted: Wild Magic Surge sub-dice and an omitted D100 (`wildMagicService.js`), merchant haggle (the client sends no `rollValue`), the level-up Hit Die (`LevelUpPage.jsx`), and post-MVP downtime and fortress rolls.
+
 **The Perception bank** (`perceptionPreRollService.js`) takes 3 player numbers at a dungeon door: the banked number plus 2 spares. A used number is replaced by the next spare; once they are gone, passive Perception judges, and the same dungeon never asks again. An open Perception ROLL_REQUEST for the player is refused unless the player declared a search or it is hearing-tagged. With a bank active, the DM is told to read it with `PERCEPTION_USE`. With no bank anywhere, the engine opens one for the current location instead.
 
 ### Feats — `server/data/featRegistry.js`, `server/services/featMechanicsService.js`

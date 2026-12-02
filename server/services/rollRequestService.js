@@ -410,8 +410,24 @@ export async function requestHeroicReroll(sessionId, previousOutcome = null, tar
  * yet is changed; otherwise the player's just-resolved roll is re-judged.
  * Returns { appliedTo, total, outcome } or { appliedTo: null }.
  */
-export async function applyBendLuck(sessionId, signed) {
+/** The server roll a Bend Luck die is waiting to answer (null for any other
+ *  case): kept so the die still reaches it after the player's turn to roll. */
+export async function bendLuckTarget(sessionId) {
   const cfg = await readSessionConfig(sessionId);
+  if (cfg.pendingRoll) return null;
+  const recent = Array.isArray(cfg.recentRolls) ? cfg.recentRolls : [];
+  const last = recent[recent.length - 1];
+  return last && last.total != null ? last : null;
+}
+
+export async function applyBendLuck(sessionId, signed, answers = null) {
+  const cfg = await readSessionConfig(sessionId);
+  // The roll the die answers may have reached the DM while the player was
+  // rolling: put it back, so the DM is told its corrected total.
+  if (answers && !cfg.pendingRoll) {
+    const kept = Array.isArray(cfg.recentRolls) ? cfg.recentRolls : [];
+    cfg.recentRolls = [...kept.filter((r) => r.rollId !== answers.rollId), kept.find((r) => r.rollId === answers.rollId) || answers];
+  }
   const judge = (total, dc) => (dc == null ? null : (total >= Number(dc) ? 'success' : 'failure'));
   if (cfg.pendingRoll) {
     cfg.pendingRoll.bendLuck = (Number(cfg.pendingRoll.bendLuck) || 0) + signed;

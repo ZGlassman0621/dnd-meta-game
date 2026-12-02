@@ -1,0 +1,158 @@
+/**
+ * The player's reaction dice (reaction-player-dice, 2026-12-02; standing
+ * ruling Zach 2026-11-23: the engine NEVER rolls for the player).
+ *
+ * Dice a player character owes after a reaction (Hellish Rebuke, Backlash,
+ * Bend Luck, the Absorb Elements rider) or a display splash wait in a queue
+ * on session_config.pendingReactionDice. One is asked at a time, oldest
+ * first; the player sends the dice total and the engine does the rest (the
+ * target's save, flat parts, resistances). Nothing is ever rolled in their
+ * place. Companion and enemy dice stay engine-rolled and never come here.
+ *
+ * Ask kinds:
+ *   retaliation — Hellish Rebuke / Backlash damage
+ *   rider       — Absorb Elements' extra damage on the next melee hit
+ *   splash      — a mishandled display's spell damage
+ *   bend_luck   — Bend Luck's 1d4
+ */
+import { dbGet, dbRun } from '../database.js';
+import { safeParse } from '../utils/safeParse.js';
+
+const KEY = 'pendingReactionDice';
+
+async function readCfg(sessionId) {
+  const s = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+  return safeParse(s?.session_config, {}) || {};
+}
+
+async function writeQueue(sessionId, queue) {
+  const cfg = await readCfg(sessionId);
+  if (queue.length) cfg[KEY] = queue;
+  else delete cfg[KEY];
+  await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cfg), sessionId]);
+}
+
+async function readQueue(sessionId) {
+  const q = (await readCfg(sessionId))[KEY];
+  return Array.isArray(q) ? q : [];
+}
+
+/** Queue one ask. `dice` is plain notation ("2d10"). */
+export async function postReactionDie(sessionId, ask) {
+  const queue = await readQueue(sessionId);
+  queue.push({ ...ask, postedAt: Date.now() });
+  await writeQueue(sessionId, queue);
+}
+
+/** Drop every waiting ask (the fight it belongs to is over). */
+export async function clearReactionDice(sessionId, encounterSeq = null) {
+  const queue = await readQueue(sessionId);
+  if (!queue.length) return;
+  await writeQueue(sessionId, encounterSeq == null ? [] : queue.filter((a) => a.encounterSeq !== encounterSeq));
+}
+
+/** Is the creature this ask would damage still in the fight? */
+async function stillWanted(sessionId, ask) {
+  if (ask.kind === 'bend_luck') return true;
+  const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
+  if (ask.encounterSeq && (await getCurrentEncounterSeq(sessionId)) !== ask.encounterSeq) return false;
+  if (!ask.enemyName) return true;
+  return !!(await findActiveEnemy(sessionId, ask.encounterSeq, ask.enemyName));
+}
+
+/** The ask the player is on, or null. Asks whose target is gone are dropped. */
+export async function currentReactionDie(sessionId) {
+  const queue = await readQueue(sessionId);
+  let i = 0;
+  while (i < queue.length && !(await stillWanted(sessionId, queue[i]))) i++;
+  if (i) await writeQueue(sessionId, queue.slice(i));
+  return queue[i] || null;
+}
+
+function bounds(dice) {
+  const m = /^(\d+)d(\d+)$/.exec(String(dice || ''));
+  return m ? { min: Number(m[1]), max: Number(m[1]) * Number(m[2]) } : { min: 0, max: 999 };
+}
+
+const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
+
+export function reactionDiePrompt(a) {
+  if (a.kind === 'retaliation') {
+    return `🎲 Roll ${a.dice} for your ${a.label} against ${a.targetName} and send the total — ${a.targetName} saves, and takes half on a success.`;
+  }
+  if (a.kind === 'rider') {
+    return `🎲 Roll ${a.dice} for ${a.label} (extra ${a.damageType} damage on ${a.targetName}) and send the total.`;
+  }
+  if (a.kind === 'splash') {
+    const flat = a.flat ? ` — the engine adds ${signed(a.flat)} after` : '';
+    return `🎲 Roll ${a.dice} for your ${a.label} splashing ${a.targetName} and send the total${flat}.`;
+  }
+  return `🎲 Roll ${a.dice} for Bend Luck and send it — ${a.direction === 'bonus' ? 'it is added to' : 'it is taken from'} the ${a.rollLabel} roll.`;
+}
+
+/** What the DM is told while an ask waits unanswered. */
+export function reactionDieFact(a) {
+  return `[REACTION DICE PENDING — system fact: the player has not yet rolled ${a.dice} for ${a.label}. Do not state a number, a save or an outcome for it; the engine asks again.]`;
+}
+
+async function applyAsk(sessionId, a, total) {
+  if (a.kind === 'retaliation') {
+    const { resolveRetaliation } = await import('./enemySpellService.js');
+    const r = await resolveRetaliation(sessionId, a.data, total);
+    if (r.pending) {
+      return { line: `⚙ ${a.label}: you rolled ${total}. The saving throw comes first.`, math: null, result: r };
+    }
+    if (!r.save) return { line: `⚙ ${a.label}: ${r.reason || 'nothing left to damage'}.`, math: null, result: r };
+    const saved = !!r.save.success;
+    const die = r.save.takenDie != null ? `d20 ${r.save.takenDie}${r.save.modifier != null ? ` ${signed(Number(r.save.modifier))}` : ''}` : 'auto-fail';
+    return {
+      line: `⚙ ${a.label}: you rolled ${total}. ${a.targetName} ${saved ? 'makes' : 'fails'} the save and takes ${r.applied} ${a.data.damageType} damage${r.killed ? ' — dead' : ''}.`,
+      math: `${a.label} → ${a.targetName}: save ${die} — ${saved ? 'made (half)' : 'failed'}; damage: rolled ${total} = ${r.applied} ${a.data.damageType}`,
+      result: r,
+    };
+  }
+  if (a.kind === 'rider' || a.kind === 'splash') {
+    const amount = total + (Number(a.flat) || 0);
+    const { resolvePlayerSpellDamage } = await import('./enemySpellService.js');
+    const r = await resolvePlayerSpellDamage(sessionId, a, amount);
+    const added = a.flat ? ` ${signed(a.flat)}` : '';
+    return {
+      line: `⚙ ${a.label}: ${a.targetName} takes ${r.applied}${a.damageType ? ` ${a.damageType}` : ''} damage${r.killed ? ' — dead' : ''}.`,
+      math: `${a.label} → ${a.targetName}: rolled ${total}${added} = ${r.applied}${a.damageType ? ` ${a.damageType}` : ''}`,
+      result: r,
+    };
+  }
+  // Bend Luck
+  const sign = a.direction === 'bonus' ? 1 : -1;
+  const { applyBendLuck } = await import('./rollRequestService.js');
+  const applied = await applyBendLuck(sessionId, sign * total, a.target);
+  const where = applied.appliedTo === 'pending' ? `your waiting ${applied.check} roll`
+    : applied.appliedTo ? `${applied.actor === 'Player' ? 'your' : `${applied.actor}'s`} ${applied.check || a.rollLabel} roll` : null;
+  const text = `Bend Luck: ${sign > 0 ? '+' : '−'}${total}${where ? ` on ${where}` : ' — there was no recent d20 roll left to change'}`;
+  return {
+    line: `⚙ ${text}.`,
+    math: `Bend Luck: 1d4 ${total} → ${sign > 0 ? '+' : '−'}${total}`,
+    fact: `[BEND LUCK — system fact: the player rolled ${total}. ${text}${applied.outcome ? ` (now a ${applied.outcome})` : ''}. Narrate it.]`,
+    result: applied,
+  };
+}
+
+/**
+ * Settle the waiting ask with the player's dice total. Returns null when
+ * nothing waits; { settled: false, line } for a number the dice cannot show
+ * (the ask stays); else { settled: true, line, math, fact?, endsTurn }.
+ */
+export async function settleReactionDie(sessionId, total) {
+  const ask = await currentReactionDie(sessionId);
+  if (!ask || !Number.isInteger(total)) return null;
+  const { min, max } = bounds(ask.dice);
+  if (total < min || total > max) {
+    return { settled: false, line: `⚙ Not settled: send the total of your ${ask.dice} for ${ask.label} (${min} to ${max}).` };
+  }
+  const queue = await readQueue(sessionId);
+  await writeQueue(sessionId, queue.slice(1));
+  const out = await applyAsk(sessionId, ask, total);
+  // A rider or a splash belongs to the player's action, which is then done;
+  // a reaction leaves their turn as it was.
+  return { settled: true, endsTurn: ask.kind === 'rider' || ask.kind === 'splash', kind: ask.kind, ...out };
+}

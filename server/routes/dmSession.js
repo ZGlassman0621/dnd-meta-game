@@ -88,6 +88,7 @@ import { reconcileTurn } from '../services/fictionMarkerReconciliation.js';
 // Structural #9: Fiction-marker reconciliation (strict both directions). Service
 // file deployed separately; import here wires it into the turn pipeline.
 import { getPendingSpellEffect, resolveReportedSpellEffect, formatSpellEffectBlock } from '../services/spellCastService.js';
+import { currentReactionDie, settleReactionDie, clearReactionDice, reactionDiePrompt, reactionDieFact } from '../services/playerReactionDiceService.js';
 // Combat Pipeline #3: SPELL_CAST handler registration.
 // ROLL_REQUEST: non-combat check mechanics. The service registers its marker
 // handler at module load; the named imports drive the pending-roll flow in
@@ -1563,8 +1564,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // and the new numbers go on in its place, or answer "keep" and it stands. Held turns write no
     // messages and call no model.
     let luckLine = null;
+    // reaction-player-dice: while a reaction die waits, a total the player
+    // sends is that die's (a rolled 1 included — it is no d20).
+    let reactionAsk = null;
+    try { reactionAsk = await currentReactionDie(parseInt(sessionId)); }
+    catch (err) { console.warn('[reactionDice] lookup failed (non-fatal):', err.message); }
+    const reactionTotal = reactionAsk ? reportedTotal(action, dice.value.damage) : null;
     try {
-      const gate = await gatePlayerLuck(parseInt(sessionId), session.character_id,
+      const gate = reactionTotal !== null ? null : await gatePlayerLuck(parseInt(sessionId), session.character_id,
         { action, checkRoll, checkRoll2, attackRoll: dice.value.attackRoll, damage: dice.value.damage });
       if (gate?.hold) {
         return res.json({ narrative: gate.prompt, messageCount: safeParse(session.messages, []).length, rollPrompts: [gate.prompt] });
@@ -1595,8 +1602,22 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
     let perceptionBankNote = null;
+    // It settles before every other number channel: it is the only ask shown.
+    let reactionDie = null;
+    if (reactionTotal !== null) {
+      try {
+        reactionDie = await settleReactionDie(parseInt(sessionId), reactionTotal);
+        if (reactionDie) {
+          actionForLlm = action;
+          const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+          if (fresh) session.session_config = fresh.session_config;
+        }
+      } catch (err) {
+        console.warn('[reactionDice] settlement failed (non-fatal):', err.message);
+      }
+    }
     try {
-      const pendingRoll = await getPendingRoll(parseInt(sessionId));
+      const pendingRoll = reactionDie ? null : await getPendingRoll(parseInt(sessionId));
       if (pendingRoll) {
         let reportedDice = null;
         if (pendingRoll.bank === 'perception') {
@@ -1699,6 +1720,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const engineFacts = [];
     if (perceptionBankNote) engineLines.push(perceptionBankNote);
     if (luckLine) engineLines.push(luckLine);
+    if (reactionDie) {
+      engineLines.push(reactionDie.line);
+      if (reactionDie.math) rollMath.push(reactionDie.math);
+      if (reactionDie.fact) {
+        engineFacts.push(reactionDie.fact);
+        actionForLlm = `${actionForLlm}\n\n${reactionDie.fact}`;
+      }
+    } else if (reactionAsk) {
+      const f = reactionDieFact(reactionAsk);
+      engineFacts.push(f);
+      actionForLlm = `${actionForLlm}\n\n${f}`;
+    }
     // Defeat outcomes: the player's declared choice (a button), or the check
     // they were asked for, decided by the engine before the DM narrates.
     let fightEnding = intentOutcome?.ending ? { ending: intentOutcome.ending, detail: intentOutcome.detail || null } : null;
@@ -1817,7 +1850,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Elder's Breath: the recharge d6 asked for at the start of the player's
     // turn. It settles first (it was the only ask), and the turn stays open.
     let rechargeRes = null;
-    if (!rollOutcome) {
+    if (!rollOutcome && !reactionDie) {
       try {
         const die = Number.isInteger(checkRoll) ? checkRoll : (/^\s*[1-6]\s*$/.test(action) ? Number(action) : null);
         if (die != null) rechargeRes = await resolveBreathRecharge(sidN, session.character_id, die);
@@ -1837,7 +1870,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // numbers. Settled only when no in-combat roll or DM-requested check
     // is waiting — those settle above and below, and take precedence.
     let oocRoll = null;
-    if (!rollOutcome && !rechargeRes) {
+    if (!rollOutcome && !rechargeRes && !reactionDie) {
       try {
         if ((await pendingPlayerRolls(sidN)).length === 0) {
           oocRoll = await settleOutOfCombatRoll(sidN, action);
@@ -1855,7 +1888,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         console.warn('[rolls] out-of-combat roll settlement failed (non-fatal):', err.message);
       }
     }
-    if (!rollOutcome && !oocRoll && !rechargeRes) {
+    if (!rollOutcome && !oocRoll && !rechargeRes && !reactionDie) {
       try {
         let d = reportedD20(action, Number.isInteger(checkRoll) ? checkRoll : dice.value.attackRoll);
         // feat-addition-14: while an initiative is pending, "14 3" (d20 +
@@ -1915,7 +1948,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         console.warn('[combatLoop] initiative/death-save resolution failed (non-fatal):', err.message);
       }
     }
-    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll || intentOutcome || rechargeRes);
+    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll || intentOutcome || rechargeRes || reactionDie);
 
     // ATTACK resolution (combat-real B2): a pending party attack from
     // last turn resolves from the player's reported dice — the
@@ -3061,12 +3094,22 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // about a reaction, and while an accepted reaction waits on their dice
       // (an opportunity attack's d20) on someone else's turn.
       const loopStateNow = loopSeq ? await getTurnState(sidN, loopSeq).catch(() => null) : null;
+      await currentReactionDie(sidN); // drops an ask whose target is gone
+      // reaction-player-dice: on someone else's turn, a held reaction roll
+      // (reaction dice, Backlash's reduction, an opportunity or readied
+      // attack's d20 and damage) holds the loop however many messages it takes.
+      const waitingNow = await pendingPlayerRolls(sidN);
+      const heldCfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {});
+      const heldAttack = heldCfg.pendingAttack || heldCfg.pendingDamage?.pending;
+      const reactionHeld = waitingNow.includes('pendingReactionDice') || waitingNow.includes('pendingBacklashReduction')
+        || !!(heldAttack && (heldAttack.reaction || heldAttack.readyFired));
       const holdLoop = !!(await getReactionOffer(sidN))
-        || (!!reactionResolved && !!loopStateNow && !isPlayerEntry(loopStateNow.currentTurn) && (await pendingPlayerRolls(sidN)).length > 0);
+        || (!!loopStateNow && !isPlayerEntry(loopStateNow.currentTurn)
+          && ((!!reactionResolved && waitingNow.length > 0) || reactionHeld));
       if (loopSeq && loopStateNow && !holdLoop) {
         // Settling a concentration save (a reaction to damage) or a bonus-action
         // heal (Second Wind) leaves the player's turn open: their action is still to come.
-        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
+        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !(reactionDie && !reactionDie.endsTurn) && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
         const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
         const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
         const npcHistory = result.messages.filter((m) => m.role !== 'system');
@@ -3168,6 +3211,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     if (combatEnd) {
       try {
         const endSeq = await getCurrentEncounterSeq(sessionId);
+        await clearReactionDice(sidN, endSeq);
         const escaped = (pipelineResult.handlerResults || []).some((hr) => hr?.ok && hr.schemaKey === 'COMBAT_ESCAPE' && hr.result?.success === true);
         const outcome = endSeq ? await fightOutcome(sidN, endSeq, { escaped: escaped || fightEnding?.ending === 'escaped' }) : null;
         // The ending is recorded once, and acts on the chapter.
@@ -3291,12 +3335,19 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (pcfg.pendingDamage) {
         rollPrompts.push(`🎲 Roll ${pcfg.pendingDamage.diceText} for damage — the engine adds ${signedNum(pcfg.pendingDamage.flat)} after.`);
       }
+      if (pcfg.pendingBacklashReduction) {
+        const pb = pcfg.pendingBacklashReduction;
+        rollPrompts.push(`🎲 Roll 4d6 for Backlash's damage reduction, add ${signedNum(pb.mod || 0)}, and send the total.`);
+      }
       // Out-of-combat asks (Hit Dice, cold saves) — only while no
       // in-combat roll is waiting, so the player has one ask at a time.
       if (rollPrompts.length === 0) rollPrompts.push(...await outOfCombatRollPrompts(sidN));
       // Elder's Breath: at the start of the player's turn the recharge die is
       // asked for on its own.
-      const recharge = await offerBreathRecharge(sidN, session.character_id);
+      // A waiting reaction die is asked for on its own: the next number is its.
+      const waitingDie = await currentReactionDie(sidN);
+      if (waitingDie) rollPrompts.splice(0, rollPrompts.length, reactionDiePrompt(waitingDie));
+      const recharge = waitingDie ? null : await offerBreathRecharge(sidN, session.character_id);
       if (recharge) rollPrompts.splice(0, rollPrompts.length, recharge);
       // A reroll still owed (Halfling Luck) is the one thing asked for.
       if (pcfg.pendingLuck) rollPrompts.splice(0, rollPrompts.length, luckPrompt(pcfg.pendingLuck));

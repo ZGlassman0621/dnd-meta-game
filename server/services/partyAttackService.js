@@ -1320,7 +1320,9 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
   // Item 6, Tier F2: a banked Absorb rider adds 1d6 of its type to
   // the next same-zone melee hit and is consumed. Ranged, thrown,
   // and spell attacks never consume it, and neither do misses
-  // (Graze is not a hit). Best-effort: a rider never breaks an attack.
+  // (Graze is not a hit). The player's 1d6 is theirs to roll
+  // (reaction-player-dice): it waits in the reaction-dice queue; a
+  // companion's is rolled here. Best-effort: a rider never breaks an attack.
   if (outcome.hit && !opts.ranged && opts.attackerKey) {
     try {
       const ess = await import('./enemySpellService.js');
@@ -1328,6 +1330,20 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
       if (rider) {
         const targetKey = combatFallbackId(sessionId, encounterSeq, enemy.id);
         if (await ess.sameZone(sessionId, encounterSeq, opts.attackerKey, targetKey)) {
+          if (outcome.attackerKind === 'player') {
+            // A target the weapon already dropped needs no rider die.
+            if (!outcome.killed) {
+              const { postReactionDie } = await import('./playerReactionDiceService.js');
+              await postReactionDie(sessionId, {
+                kind: 'rider', characterId, encounterSeq, label: 'Absorb Elements', dice: '1d6',
+                damageType: rider.type, targetName: enemy.name, enemyName: enemy.name,
+                attacker: opts.attacker || null,
+              });
+              outcome.riderPending = { dice: '1d6', damageType: rider.type };
+            }
+            await ess.consumeAbsorb(sessionId, encounterSeq, opts.attackerKey);
+            return outcome;
+          }
           const riderDamage = roll(6, 1, { reason: 'absorb rider' }).total;
           const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, riderDamage, characterId,
             { damageType: rider.type, magical: true, attacker: opts.attacker || null });
@@ -1682,7 +1698,7 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     rangeType: profile.rangeType || 'melee', offHandName: profile.offHandName || null,
     ammo: spent.ammo || null, thrown: !!profile.thrown, thrownRange: profile.thrownRange || null,
     offHandAttack: !!profile.offHandAttack, cleave: !!profile.cleave,
-    bonusAttack: !!bonusAttack, readyFired: !!readyFired, nickAvailable: !!profile.nickAvailable,
+    bonusAttack: !!bonusAttack, readyFired: !!readyFired, reaction: !!reaction, nickAvailable: !!profile.nickAvailable,
     toppleDc: profile.mastery === 'topple' ? 8 + (profile.damageModifier || 0) + proficiencyBonusForLevel(characterRow.level || 1) : null,
     featureNotes, featureDamageBonus: profile.featureDamageBonus || 0,
     critThreshold, formMagicalAttacks: !!profile.formMagicalAttacks,

@@ -203,7 +203,9 @@ group('4. Splash damage path: Fireball dice land, non-damage spell is cosmetic')
   const [gA] = await es.createEncounterEnemies(sessionId, 1, [gob('GobA')]);
   const before = await enemyHp(gA.id);
   const ctx = { sessionId, encounterSeq: 1, casterSide: 'party', casterKind: 'player', casterId: pc.id, casterName: 'Tester', characterId: pc.id, besideName: 'GobA' };
-  const splash = await ds.applySplash(ctx, 'Fireball', 3);
+  // A companion displayer: the engine rolls. (A player's splash is theirs to
+  // roll — reaction-player-dice.)
+  const splash = await ds.applySplash({ ...ctx, casterKind: 'companion' }, 'Fireball', 3);
   ok(splash.category === 'splash' && splash.damage >= 8 && splash.damage <= 48 && splash.damageType === 'fire', 'Fireball splash rolls 8d6 fire');
   ok((await enemyHp(gA.id)) === before - splash.damage, 'splash damage reduces the Beside enemy HP by exactly the rolled amount');
   const cosmetic = await ds.applySplash(ctx, 'Healing Word', 1);
