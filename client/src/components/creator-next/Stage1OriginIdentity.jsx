@@ -19,7 +19,7 @@ import { spellOut } from './spellOut.js'
 import { catalogSpellRow } from './spellBlurb.js'
 import {
   ORIGIN_FEATS, blankMixedAncestry, effectiveTraitCost, fetchMixedAncestryFeatUnion,
-  fetchMixedAncestryTables, hasMixedVersatileTrait, isDowngradableDarkvision,
+  ancestryFeatContextQuery, fetchMixedAncestryTables, hasMixedVersatileTrait, isDowngradableDarkvision,
   isMixedAncestry, mixedBudget, mixedSpeed, normalizeMixedSpeciesId, normalizeOriginFeatKey,
   originFeatByKey, traitTableFor, validateMixedAncestryClient, allowedSizesForParents, sizeSourcesForParents,
   versatileThemeConflict
@@ -191,6 +191,19 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   const mixedErrors = mixed ? validateMixedAncestryClient(mixedRecord, mixedTableList, species) : []
 
   const [feats, setFeats] = useState([])
+  // Who the ancestry feats are for: the server leaves out the ones that would
+  // do nothing (a lineage or a trait this character lacks).
+  const featContext = JSON.stringify({
+    ...(mixed
+      ? { mixed_ancestry_json: JSON.stringify({ traits: mixedRecord?.traits || [] }) }
+      : { race: raceId || '', subrace: subrace || '' }),
+    species_choices_json: JSON.stringify({
+      gnome_lineage: state.speciesChoices?.gnome_lineage,
+      fiendish_legacy: state.speciesChoices?.fiendish_legacy,
+    }),
+  })
+  const heldFeat = speciesSettled && state.ancestry_feat_id ? `&held=${state.ancestry_feat_id}` : ''
+  const [featsFor, setFeatsFor] = useState('')
   // The feat id the player let fate choose (UI tag only; never persisted).
   const [fateFeatId, setFateFeatId] = useState(null)
   const [featsLoading, setFeatsLoading] = useState(false)
@@ -205,10 +218,11 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       if (mixedParents.filter(Boolean).length !== 2) { setFeats([]); setFeatsLoaded(false); return }
       let cancelled = false
       setFeatsLoading(true)
-      fetchMixedAncestryFeatUnion(mixedParents.filter(Boolean))
+      fetchMixedAncestryFeatUnion(mixedParents.filter(Boolean), featContext)
         .then(data => {
           if (cancelled) return
           setFeats(Array.isArray(data) ? data : [])
+          setFeatsFor(featContext)
           setFeatsLoaded(true)
           setFeatsLoading(false)
         })
@@ -223,11 +237,12 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     if (!listId) { setFeats([]); setFeatsLoaded(false); return }
     let cancelled = false
     setFeatsLoading(true)
-    fetch(`/api/progression/ancestry-feats/${listId}?tier=1`)
+    fetch(`/api/progression/ancestry-feats/${listId}?tier=1${ancestryFeatContextQuery(featContext)}${heldFeat}`)
       .then(r => (r.ok ? r.json() : []))
       .then(data => {
         if (cancelled) return
         setFeats(Array.isArray(data) ? data : [])
+        setFeatsFor(featContext)
         setFeatsLoaded(true)
         setFeatsLoading(false)
       })
@@ -237,7 +252,15 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [raceId, subrace, mixed, mixedParentsKey])
+  }, [raceId, subrace, mixed, mixedParentsKey, featContext])
+
+  // A pick the current character can no longer take (the lineage or a power
+  // changed) is dropped, so Review never refuses it as a surprise.
+  useEffect(() => {
+    if (speciesSettled || featsFor !== featContext || !feats.length || !state.ancestry_feat_id) return
+    if (!feats.some(f => f.id === state.ancestry_feat_id)) set({ ...state, ancestry_feat_id: null, ancestry_feat_choices: {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feats, featsFor, featContext, state.ancestry_feat_id])
 
   const featById = useMemo(() => Object.fromEntries(feats.map(f => [f.id, f])), [feats])
   const featSelectable = mixed ? mixedParents.filter(Boolean).length === 2 : !(!computeAncestryListId(raceId, subrace) || speciesDeferred)

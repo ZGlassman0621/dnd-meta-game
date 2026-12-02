@@ -39,7 +39,7 @@ import {
 import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemoved, classUnavailableNote, REMOVED_CLASS_NOTE } from '../services/classValidationService.js';
 import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
-import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip } from '../services/speciesMagicService.js';
+import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip, pendingLineagePicks, chooseLineage } from '../services/speciesMagicService.js';
 import { speciesAcBonus, hasSpeciesTrait } from '../services/speciesTraitService.js';
 import { speciesSlots, parseSpeciesChoices } from '../services/speciesChoicesService.js';
 import { slotPicks } from '../../client/src/data/speciesChoices.js';
@@ -94,6 +94,7 @@ import { getSubclass, isSubclassPcCreatable, MVP_DEFERRED_SUBCLASS_NOTE, validat
 import { resolveCantrips, isCatalogCantrip } from '../services/cantripResolutionService.js';
 import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
+import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
 import { resolveTheme } from '../services/themeService.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
 import { ARMOR_DATA } from '../services/combatStatsService.js';
@@ -2714,7 +2715,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   let ancestryLookupFailed = false;
   if (ancestryFeatId != null) {
     try {
-      ancestryFeatRow = await dbGet('SELECT list_id, tier, choices FROM ancestry_feats WHERE id = ?', [ancestryFeatId]);
+      ancestryFeatRow = await dbGet('SELECT list_id, tier, feat_name, choices FROM ancestry_feats WHERE id = ?', [ancestryFeatId]);
     } catch {
       ancestryFeatRow = null;
       ancestryLookupFailed = true;
@@ -2770,6 +2771,13 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
         errors.push(`ancestryFeatId: '${ancestryFeatId}' is from the '${ancestryFeatRow.list_id}' ancestry-feat list, which is not the list for ${speciesResolved?.entry?.name || race}`);
       }
     }
+    const refusal = ancestryFeatRefusal(ancestryFeatRow.feat_name, {
+      race,
+      subrace: subrace || null,
+      mixed_ancestry_json: mixedComplete ? JSON.stringify(mixed) : null,
+      species_choices_json: merged.species_choices ?? merged.speciesChoices ?? null,
+    });
+    if (refusal) errors.push(`ancestryFeatId: ${refusal}`);
     // Subchoices: every declared choice present, then shape/domain.
     const ancChoices = merged.ancestry_feat_choices ?? merged.ancestryFeatChoices ?? null;
     if (Array.isArray(ancestrySchema) && ancestrySchema.length > 0) {
@@ -3191,7 +3199,7 @@ router.get('/:id', async (req, res) => {
     if (!character) {
       return notFound(res, 'Character');
     }
-    res.json({ ...character, species_magic: speciesMagicFor(character) });
+    res.json({ ...character, species_magic: speciesMagicFor(character), lineage_picks: pendingLineagePicks(character) });
   } catch (error) {
     handleServerError(res, error, 'fetch character');
   }
@@ -3206,6 +3214,17 @@ router.post('/:id/lineage-cantrip', async (req, res) => {
     res.json(result);
   } catch (error) {
     handleServerError(res, error, 'replace lineage cantrip');
+  }
+});
+
+// A character saved without a lineage or legacy chooses it here, once.
+router.post('/:id/lineage', async (req, res) => {
+  try {
+    const result = await chooseLineage(req.params.id, req.body || {});
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json(result);
+  } catch (error) {
+    handleServerError(res, error, 'choose lineage');
   }
 });
 
@@ -7371,11 +7390,16 @@ async function computeProgressionDecisions(characterId, newTotalLevel) {
            ORDER BY choice_index`,
           [listId, tier]
         );
-        if (options.length > 0) {
+        const holder = await dbGet(
+          'SELECT race, subrace, mixed_ancestry_json, species_choices_json FROM characters WHERE id = ?',
+          [characterId]
+        );
+        const offered = offeredAncestryFeats(options, holder);
+        if (offered.length > 0) {
           result.ancestry_feat_tier = {
             tier,
             list_id: listId,
-            options
+            options: offered
           };
         }
       }

@@ -233,14 +233,14 @@ group('migration 127');
 group('ancestry feats name no removed trait');
 {
   const lists = ['dwarf', 'elf', 'drow', 'dragonborn', 'tiefling', 'halfling', 'gnome', 'aasimar_protector', 'aasimar_scourge', 'aasimar_fallen'];
-  const REMOVED = /Hill Dwarf|High Elf subrace|Superior Darkvision|Sunlight Sensitivity|Drow spell progression|Radiant Soul|Radiant Consumption(?! Expanded)|racial Lucky|Gnome Cunning|d6 becomes d8/;
+  const REMOVED = /Hill Dwarf|High Elf subrace|Superior Darkvision|Sunlight Sensitivity|Drow spell progression|Radiant Soul|Radiant Consumption|racial Lucky|Gnome Cunning|d6 becomes d8/;
   const stale = ANCESTRY_FEATS.filter((f) => lists.includes(f.list_id) && REMOVED.test(`${f.description} ${f.mechanics}`)).map((f) => f.feat_name);
   check(stale.length === 0, `none (${stale.join(', ')})`);
   await seedProgressionData(db.default);
   await db.dbRun("UPDATE ancestry_feats SET mechanics = 'old text' WHERE list_id = 'aasimar_scourge' AND tier = 3 AND choice_index = 1");
   await seedProgressionData(db.default);
   const row = await db.dbGet("SELECT mechanics FROM ancestry_feats WHERE list_id = 'aasimar_scourge' AND tier = 3 AND choice_index = 1");
-  check(row?.mechanics === 'Inner Radiance: 2-min duration', `a seeded database gets the new wording (${row?.mechanics})`);
+  check(row?.mechanics === 'Inner Radiance: 2-min duration (engine-applied)', `a seeded database gets the new wording (${row?.mechanics})`);
 }
 
 server.close();

@@ -11,8 +11,39 @@ const WIZARD_CANTRIPS = catalog.spells
   .map(s => s.name)
   .sort((a, b) => a.localeCompare(b))
 
+/** A lineage never chosen (an older character): chosen once, then locked. */
+function LineagePick({ owed, onChoose }) {
+  const [lineage, setLineage] = useState('')
+  const [ability, setAbility] = useState('')
+  const chosen = owed.options.find(o => o.key === lineage)
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <p>{owed.label}: not chosen yet. You may choose once; it cannot be changed afterwards.</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select aria-label={owed.label} value={lineage} onChange={e => setLineage(e.target.value)}>
+          <option value="">choose a lineage…</option>
+          {owed.options.map(o => <option key={o.key} value={o.key}>{o.name}</option>)}
+        </select>
+        <select aria-label={`${owed.label} spellcasting ability`} value={ability} onChange={e => setAbility(e.target.value)}>
+          <option value="">spellcasting ability…</option>
+          {owed.abilities.map(a => <option key={a.key} value={a.key}>{a.name}</option>)}
+        </select>
+        <button
+          type="button"
+          disabled={!lineage || !ability}
+          onClick={() => {
+            if (window.confirm(`Take ${chosen.name}? This cannot be changed afterwards.`)) onChoose({ slot: owed.slot, lineage, ability })
+          }}
+        >Choose</button>
+      </div>
+      {chosen && <p>{chosen.summary}</p>}
+    </div>
+  )
+}
+
 export default function SpeciesMagic({ characterId, version, onChanged }) {
   const [magic, setMagic] = useState(null)
+  const [lineagePicks, setLineagePicks] = useState([])
   const [pick, setPick] = useState('')
   const [error, setError] = useState('')
 
@@ -22,6 +53,7 @@ export default function SpeciesMagic({ characterId, version, onChanged }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
       setMagic(data.species_magic || null)
+      setLineagePicks(data.lineage_picks || [])
       setError('')
     } catch (err) {
       setError(`Species spells could not be loaded: ${err.message}`)
@@ -47,8 +79,24 @@ export default function SpeciesMagic({ characterId, version, onChanged }) {
     }
   }
 
+  const chooseLineage = async (body) => {
+    try {
+      const res = await fetch(`/api/character/${characterId}/lineage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+      await load()
+      onChanged?.()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   const empty = !magic || (!magic.cantrips.length && !magic.spells.length && !magic.locked.length)
-  if (empty && !error) return null
+  if (empty && !error && !lineagePicks.length) return null
 
   const using = a => (a ? ` (${a})` : '')
 
@@ -56,6 +104,7 @@ export default function SpeciesMagic({ characterId, version, onChanged }) {
     <section className="sheet-section">
       <h3>Species Magic</h3>
       {error && <p role="alert">{error}</p>}
+      {lineagePicks.map(owed => <LineagePick key={owed.slot} owed={owed} onChoose={chooseLineage} />)}
       {!empty && (
         <ul className="traits-list">
           {magic.cantrips.map(c => <li key={c.name}>{c.name} — cantrip{using(c.ability)}</li>)}

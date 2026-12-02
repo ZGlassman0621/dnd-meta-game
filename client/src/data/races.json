@@ -334,7 +334,7 @@
     "traits": [
       "Constructed Resilience - Advantage on saves against poison, resistance to poison damage, immune to disease, doesn't need to eat/drink/breathe, doesn't need to sleep",
       "Sentry's Rest - 6 hours spent inactive counts as a long rest for you (others need 8 hours of sleep), and you remain aware of your surroundings",
-      "Integrated Protection - Your body has built-in defensive layers. Base AC is 11 + DEX modifier and you can use a shield",
+      "Integrated Protection - Your body has built-in defensive layers: you gain a +1 bonus to Armor Class",
       "Specialized Design - You gain one skill proficiency and one tool proficiency of your choice"
     ],
     "subraces": []

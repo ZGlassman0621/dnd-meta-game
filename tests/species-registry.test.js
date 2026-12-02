@@ -72,8 +72,8 @@ ok(Object.keys(resolvedASIFor('human', 'Variant Human')).length === 0, 'variant 
 ok(Object.keys(resolvedASIFor('human', null)).length === 0, 'human base ASI is empty — nothing shared to double-count');
 ok(Object.keys(resolvedASIFor('dwarf', 'Mountain Dwarf')).length === 0,
   'a stored 2014 subrace resolves to the 2024 species, with no ability scores');
-const warding = resolvedASIFor('dwarf', 'Mark of Warding');
-ok(warding.con === 2 && warding.int === 1, 'a non-PHB variant keeps its own total, never base + variant');
+const storm = resolvedASIFor('half-elf', 'Mark of Storm');
+ok(storm.cha === 2 && storm.dex === 1, 'a non-PHB variant keeps its own total, never base + variant');
 
 group('speeds — variant speeds beat the species speed');
 ok(walkSpeedFor('elf', 'Wood Elf') === 35, 'wood elf 35');

@@ -263,7 +263,7 @@ group('7. Pact slots: a short rest returns pact slots only (wizard 5 / warlock 3
 // ===========================================================================
 group('8a. Heroic Reroll: the reroll happens (player pending, player resolved, companion)');
 {
-  const pc = await makePc({ name: 'Kael Durn', cls: 'fighter', level: 3 });
+  const pc = await makePc({ name: 'Kael Durn', cls: 'fighter', level: 3, extra: { race: 'human' } });
   const sid = await makeSession(pc);
   const ctx = { characterId: pc, sessionId: sid };
   const req1 = await rolls.requestPcRoll({ sessionId: sid, characterId: pc, kind: 'skill', name: 'Athletics', dc: 15 });
@@ -283,7 +283,7 @@ group('8a. Heroic Reroll: the reroll happens (player pending, player resolved, c
 {
   // Companion: re-runs the companion's last server roll.
   const pc = await makePc({ name: 'Lio Brand', cls: 'fighter', level: 3 });
-  const npcId = await insertRow('npcs', { name: 'Sefa', world_id: nextWorldId('npc') });
+  const npcId = await insertRow('npcs', { name: 'Sefa', race: 'human', world_id: nextWorldId('npc') });
   await insertRow('companions', {
     recruited_by_character_id: pc, npc_id: npcId, status: 'active', companion_class: 'fighter', companion_level: 3,
     companion_ability_scores: scores({ str: 16 }), class_resources_json: '{"used":{}}', companion_current_hp: 30, companion_max_hp: 30,

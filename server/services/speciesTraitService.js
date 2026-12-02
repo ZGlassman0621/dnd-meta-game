@@ -17,7 +17,7 @@
 // natural 1 waits on the player's reroll (pendingLuck). Companions roll here.
 import { resolveSpecies } from './speciesService.js';
 import { parseSpeciesChoices } from './speciesChoicesService.js';
-import { parseSpeciesUses } from './speciesMagicService.js';
+import { parseSpeciesUses, ancestryFeatNames } from './speciesMagicService.js';
 import { FIENDISH_LEGACIES } from '../data/species/base2024.js';
 import { dragonTypeByKey, DRAGON_TYPES } from '../../client/src/data/speciesChoices.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
@@ -136,13 +136,22 @@ const POOLS = [
   { key: 'forceful_presence', trait: 'Forceful Presence', max: 1, reset: 'short' },
 ];
 
+const holdsFeat = (row, name) => (row?.ancestry_feat_names || []).includes(name);
+
+/** The row with the names of the ancestry feats it holds, which change some
+ *  trait counts and durations. */
+export async function withAncestryFeats(row, kind = 'player') {
+  return row ? { ...row, ancestry_feat_names: await ancestryFeatNames(row.id, kind) } : row;
+}
+
 /** [{ key, trait, max, used, left, reset, minLevel, locked }] */
 export function speciesPoolsFor(row) {
   const names = speciesTraitNames(row);
   const level = Number(row?.level) || 1;
   const uses = parseSpeciesUses(row?.species_uses_json);
   return POOLS.filter((p) => names.has(lower(p.trait))).map((p) => {
-    const max = p.perPb ? proficiencyBonus(level) : p.max;
+    const extra = p.key === 'stonecunning' && holdsFeat(row, 'Tremor Adept') ? 1 : 0;
+    const max = (p.perPb ? proficiencyBonus(level) : p.max) + extra;
     const used = Math.min(max, Math.max(0, Number(uses.traits?.[p.key]) || 0));
     return { key: p.key, trait: p.trait, max, used, left: max - used, reset: p.reset, minLevel: p.minLevel || 1, locked: level < (p.minLevel || 1) };
   });
@@ -158,14 +167,14 @@ export async function loadSpeciesActor(kind, id) {
   if (!id) return null;
   if (kind === 'player') {
     const row = await dbGet('SELECT * FROM characters WHERE id = ?', [id]);
-    return row ? { ...row, kind: 'player' } : null;
+    return row ? withAncestryFeats({ ...row, kind: 'player' }) : null;
   }
   if (kind !== 'companion') return null;
   const row = await dbGet(
     'SELECT c.*, n.race AS npc_race, n.name AS npc_name, n.nickname AS npc_nickname FROM companions c LEFT JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?',
     [id]
   );
-  return row ? companionSpeciesRow(row) : null;
+  return row ? withAncestryFeats(companionSpeciesRow(row), 'companion') : null;
 }
 
 /** Pure: a companions row joined to its npc (npc_race) as a species actor. */
@@ -186,6 +195,7 @@ export function companionSpeciesRow(row) {
     species_choices_json: row.species_choices_json ?? null,
     species_uses_json: row.species_uses_json ?? null,
     mixed_ancestry_json: null,
+    ancestry_feat_names: row.ancestry_feat_names,
     feats: row.companion_feats ?? row.feats ?? null,
   };
 }
@@ -526,7 +536,8 @@ async function useRevelation(sessionId, characterId, actor, opts) {
   await economy.charge();
   await spendPool(actor, 'celestial_revelation');
   const pb = proficiencyBonus(actor.level);
-  const state = { form: form.key, damageType: form.damageType, turnsLeft: MINUTE_TURNS, usedSlot: null };
+  const minutes = form.key === 'radiance' && holdsFeat(actor, 'Inner Radiance Expanded') ? 2 : 1;
+  const state = { form: form.key, damageType: form.damageType, turnsLeft: MINUTE_TURNS * minutes, usedSlot: null };
   const extra = [`once on each of its turns a hit or damaging spell deals ${pb} extra ${form.damageType} damage (engine-applied)`];
   if (form.key === 'wings') extra.push(`Fly Speed ${await flySpeedOf(sessionId, actor)} ft`);
   if (form.key === 'radiance') extra.push(`sheds bright light 10 ft and dim light 10 ft more; at the end of each of its turns creatures within 10 ft take ${pb} radiant damage`);
@@ -559,7 +570,7 @@ async function useRevelation(sessionId, characterId, actor, opts) {
   const cfg = await readCfg(sessionId);
   putState(cfg, actorKeyOf(actor), 'revelation', state);
   await writeCfg(sessionId, cfg);
-  const text = `${actor.name} takes the ${form.name} form for 1 minute: ${extra.join('; ')}`;
+  const text = `${actor.name} takes the ${form.name} form for ${minutes === 1 ? '1 minute' : `${minutes} minutes`}: ${extra.join('; ')}`;
   return done(T, `${text}.`, `${text}. Narrate it.`);
 }
 
@@ -891,13 +902,15 @@ function readD20s(ask, cfg, { action, checkRoll, checkRoll2, attackRoll }) {
 
 export function luckPrompt(pending) {
   const n = pending.ones.length;
-  return `🎲 Luck: you rolled ${n === 1 ? 'a 1' : `${n} 1s`}. Reroll ${n === 1 ? 'that d20 and send the new number' : `those ${n} d20s and send the ${n} new numbers`} — the new roll stands.`;
+  return `🎲 Luck: you rolled ${n === 1 ? 'a 1' : `${n} 1s`}. You may reroll ${n === 1 ? 'that d20 and send the new number' : `those ${n} d20s and send the ${n} new numbers`} — the new roll stands — or type keep to keep ${n === 1 ? 'the 1' : 'the 1s'}.`;
 }
+
+const KEEP_ANSWER = /^\s*keep(\s+(it|(the\s+)?1s?))?\s*[.!]?\s*$/i;
 
 /**
  * Halfling Luck, ahead of every roll the player reports in a session. A
- * natural 1 is not resolved: the player is asked to reroll it, and the next
- * numbers replace it. Returns:
+ * natural 1 is held: the player may reroll it, and the next numbers replace
+ * it, or answer "keep" and the 1 stands. Returns:
  *   null                         — nothing to do
  *   { hold: true, prompt }       — ask for the reroll; resolve nothing
  *   { hold: false, line, action, damage } — resolve with these inputs instead
@@ -915,21 +928,25 @@ export async function gatePlayerLuck(sessionId, characterId, inputs) {
   if (!ask) return null;
   const waiting = cfg.pendingLuck;
   if (waiting) {
+    const kept = KEEP_ANSWER.test(String(inputs.action || ''));
     const structured = [inputs.checkRoll, inputs.checkRoll2, inputs.attackRoll].filter(isD20);
-    const nums = structured.length ? structured : numberList(inputs.action);
-    if (!nums || nums.length !== waiting.ones.length || !nums.every(isD20)) {
+    const nums = kept ? [] : structured.length ? structured : numberList(inputs.action);
+    if (!kept && (!nums || nums.length !== waiting.ones.length || !nums.every(isD20))) {
       return numberList(inputs.action) ? { hold: true, prompt: luckPrompt(waiting) } : null;
     }
     const dice = [...waiting.dice];
-    waiting.ones.forEach((at, i) => { dice[at] = nums[i]; });
+    if (!kept) waiting.ones.forEach((at, i) => { dice[at] = nums[i]; });
     delete cfg.pendingLuck;
-    cfg.luckRerolls = [...(cfg.luckRerolls || []), { ask, rolled: waiting.dice, used: dice, at: Date.now() }].slice(-20);
+    if (!kept) cfg.luckRerolls = [...(cfg.luckRerolls || []), { ask, rolled: waiting.dice, used: dice, at: Date.now() }].slice(-20);
     await writeCfg(sessionId, cfg);
     const action = ask === 'bank' || ask === 'cold' ? dice.join(' ')
       : ask === 'initiative' ? `${dice[0]}${waiting.rest || ''}`
         : dice.join(' and ');
-    await recordLuck(sessionId, actor, ask, waiting.dice, dice);
-    return { hold: false, action, damage: waiting.damage ?? null, line: `⚙ Luck: you rerolled the 1 — ${nums.join(', ')} ${nums.length === 1 ? 'is' : 'are'} used.` };
+    if (!kept) await recordLuck(sessionId, actor, ask, waiting.dice, dice);
+    const line = kept
+      ? `⚙ Luck: you kept the ${waiting.ones.length === 1 ? '1' : '1s'}.`
+      : `⚙ Luck: you rerolled the 1 — ${nums.join(', ')} ${nums.length === 1 ? 'is' : 'are'} used.`;
+    return { hold: false, action, damage: waiting.damage ?? null, line };
   }
   const read = readD20s(ask, cfg, inputs);
   if (!read) return null;
@@ -980,7 +997,7 @@ export function formatSpeciesTraitLine(row, { user = null } = {}) {
   if (names.has('fey ancestry')) saves.push('advantage against Charmed');
   if (names.has('dwarven resilience') || names.has('constructed resilience')) saves.push('advantage against Poisoned');
   if (saves.length) parts.push(`${saves.join(', ')} (engine-applied; add Against="<condition>" to a save ROLL_REQUEST so it can)`);
-  if (names.has('luck')) parts.push('Luck: a natural 1 on a d20 is rerolled (the engine handles it)');
+  if (names.has('luck')) parts.push('Luck: a natural 1 on a d20 may be rerolled (the engine handles it)');
   const darkvision = mixedDarkvisionFor(row);
   if (darkvision != null) parts.push(darkvision ? `Darkvision ${darkvision} ft` : 'no Darkvision');
   const pools = speciesPoolsFor(row).filter((p) => !p.locked);

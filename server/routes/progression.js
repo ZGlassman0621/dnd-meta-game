@@ -13,6 +13,8 @@
 import express from 'express';
 import { dbAll, dbGet } from '../database.js';
 import { handleServerError } from '../utils/errorHandler.js';
+import { offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
+import { safeParse } from '../utils/safeParse.js';
 
 const router = express.Router();
 
@@ -114,11 +116,17 @@ router.get('/ancestry-feats/:listId', async (req, res) => {
          WHERE ${inList}
          ORDER BY tier, list_id, choice_index`;
     const args = tierFilter ? [...listIds, tierFilter] : listIds;
-    const feats = await dbAll(sql, args);
+    const rows = await dbAll(sql, args);
 
-    if (feats.length === 0) {
+    if (rows.length === 0) {
       return res.status(404).json({ error: `No ancestry feats found for list '${req.params.listId}'` });
     }
+
+    // ?character={race,subrace,mixed_ancestry_json,species_choices_json}: leave
+    // out the feats that would do nothing for them. Parked feats never list.
+    // ?held=<id> keeps a feat a finished character already has in the answer.
+    const offered = new Set(offeredAncestryFeats(rows, safeParse(req.query.character, null)));
+    const feats = rows.filter((f) => offered.has(f) || f.id === Number(req.query.held));
 
     // Parse choices JSON for each feat so the UI doesn't have to
     const parsed = feats.map(f => ({

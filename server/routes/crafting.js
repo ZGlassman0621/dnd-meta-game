@@ -235,7 +235,7 @@ router.post('/projects/:projectId/advance', async (req, res) => {
  */
 router.post('/projects/:projectId/complete', async (req, res) => {
   try {
-    const { game_day, d20 } = req.body;
+    const { game_day, d20, keep } = req.body;
     // The player's reported d20 (absent = ask for it). Malformed is a 400.
     let reported = null;
     if (d20 !== undefined && d20 !== null && d20 !== '') {
@@ -245,10 +245,12 @@ router.post('/projects/:projectId/complete', async (req, res) => {
       }
     }
 
+    // keep: true answers a held Halfling 1 by letting it stand.
     const result = await craftingService.completeProject(
       parseInt(req.params.projectId),
       game_day,
-      reported
+      keep === true ? 1 : reported,
+      { keep: keep === true }
     );
 
     if (result.error) {

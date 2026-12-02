@@ -381,7 +381,7 @@ export async function advanceProject(projectId, hours) {
  * @param {number} gameDay - Current in-game day
  * @returns {Promise<object>} Result with success, item/quality or materials_returned
  */
-export async function completeProject(projectId, gameDay, reportedD20 = null) {
+export async function completeProject(projectId, gameDay, reportedD20 = null, { keep = false } = {}) {
   const project = await dbGet('SELECT * FROM crafting_projects WHERE id = ?', [projectId]);
   if (!project) return { error: 'Project not found' };
   if (project.status !== 'in_progress') return { error: `Project is ${project.status}, cannot complete` };
@@ -429,14 +429,16 @@ export async function completeProject(projectId, gameDay, reportedD20 = null) {
     const uses = parseSpeciesUses(character.species_uses_json);
     const held = Array.isArray(uses.luck_craft) ? uses.luck_craft : [];
     const waiting = held.includes(projectId);
+    if (keep && !waiting) return { error: 'There is no rolled 1 waiting on this project' };
     if (waiting || reportedD20 === 1) {
       uses.luck_craft = waiting ? held.filter((id) => id !== projectId) : [...held, projectId];
       await dbRun('UPDATE characters SET species_uses_json = ? WHERE id = ?', [JSON.stringify(uses), character.id]);
     }
     if (!waiting && reportedD20 === 1) {
-      return { needsRoll: true, luck: true, project_id: projectId, ability: abilityName, modifier: abilityMod + profBonus, prompt: 'Luck: you rolled a 1. Reroll that d20 and send the new number — the new roll stands.' };
+      return { needsRoll: true, luck: true, project_id: projectId, ability: abilityName, modifier: abilityMod + profBonus, prompt: 'Luck: you rolled a 1. You may reroll that d20 and send the new number — the new roll stands — or keep the 1.' };
     }
   }
+  if (keep && !hasHalflingLuck(character)) return { error: 'Only a Halfling\'s rolled 1 is held to be kept' };
   const d20 = reportedD20;
   const totalRoll = d20 + abilityMod + profBonus;
   const dc = recipe.difficulty_dc || 10;

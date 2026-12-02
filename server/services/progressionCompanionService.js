@@ -18,6 +18,8 @@
  */
 
 import { dbAll, dbGet, dbRun } from '../database.js';
+import { offeredAncestryFeats } from './ancestryFeatRulesService.js';
+import { loadSpeciesActor } from './speciesTraitService.js';
 
 /**
  * Default theme assignment by class. Chosen to feel thematically fitting for
@@ -125,6 +127,11 @@ export async function autoAssignCompanionTheme(companionId, className, currentLe
   }
 }
 
+/** The feats of a list that would do something for this companion. */
+async function offeredToCompanion(companionId, feats) {
+  return offeredAncestryFeats(feats, await loadSpeciesActor('companion', companionId));
+}
+
 /**
  * If the companion has no ancestry-feat row yet (first-ever tier), seed one
  * at tier 1 based on the NPC's race. Silently skips if the race can't be
@@ -149,11 +156,11 @@ export async function autoSeedCompanionAncestryFeatTier1(companionId, raceText, 
     const listId = normalizeRaceToAncestryList(raceText);
     if (!listId) return null;
 
-    const options = await dbAll(
-      `SELECT id, choice_index FROM ancestry_feats
+    const options = await offeredToCompanion(companionId, await dbAll(
+      `SELECT id, choice_index, feat_name FROM ancestry_feats
        WHERE list_id = ? AND tier = 1 ORDER BY choice_index`,
       [listId]
-    );
+    ));
     if (options.length === 0) return null;
 
     const picked = options[0];
@@ -243,13 +250,13 @@ export async function computeCompanionProgressionDecisions(companionId, newLevel
         [companionId, tier]
       );
       if (!tierExisting) {
-        const options = await dbAll(
+        const options = await offeredToCompanion(companionId, await dbAll(
           `SELECT id, choice_index, feat_name, description, mechanics, flavor_text
            FROM ancestry_feats
            WHERE list_id = ? AND tier = ?
            ORDER BY choice_index`,
           [listId, tier]
-        );
+        ));
         if (options.length > 0) {
           const picked = options[0];
           result.ancestry_feat_auto_pick = {

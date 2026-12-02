@@ -237,7 +237,7 @@ function abilityModOf(abilities, key, full) {
   return Math.floor((score - 10) / 2);
 }
 
-export function resourceMaxima({ className, level, abilityScores, subclassName = null, subclassChoices = null, classLevels = null, species = null, subrace = null }) {
+export function resourceMaxima({ className, level, abilityScores, subclassName = null, subclassChoices = null, classLevels = null, species = null, subrace = null, mixedAncestry = null }) {
   const cls = String(className || '').toLowerCase().trim();
   const l = Number(level) || 1;
   const chaMod = abilityModOf(abilityScores, 'cha', 'charisma');
@@ -264,8 +264,8 @@ export function resourceMaxima({ className, level, abilityScores, subclassName =
   }
   // D4 Heroic Inspiration: Human Resourceful grants it on a long
   // rest; max 1 (the 2024 rule: only one at a time). Species-gated,
-  // not subclass-gated — see isHumanSpecies below.
-  if (isHumanSpecies(species, subrace)) maxima.heroicInspiration = 1;
+  // not subclass-gated — see isResourceful below.
+  if (isResourceful(species, subrace, mixedAncestry)) maxima.heroicInspiration = 1;
   return maxima;
 }
 
@@ -283,6 +283,14 @@ export function isHumanSpecies(species, subrace) {
   return false;
 }
 
+/** Gets Heroic Inspiration from a long rest: a Human, or a Mixed Ancestry
+ *  character who took the Resourceful power. */
+export function isResourceful(species, subrace, mixedAncestry = null) {
+  if (isHumanSpecies(species, subrace)) return true;
+  const mixed = typeof mixedAncestry === 'string' ? safeParse(mixedAncestry, null) : mixedAncestry;
+  return (mixed?.traits || []).some((t) => String(t?.trait || '').trim().toLowerCase() === 'resourceful');
+}
+
 /**
  * Rest reset, pure: long rest restores everything and clears Rage /
  * held inspiration; short rest restores +1 Rage, +1 Second Wind,
@@ -298,10 +306,11 @@ export function isHumanSpecies(species, subrace) {
  * fully, 'short+1' restores 1 (Soulknife), 'long+1-if-empty'
  * restores 1 only when none remain (Psi Warrior) — and leaves
  * long-rest-only pools (Healing Light, Portent, Grave, Balm, and the
- * rest) untouched. Heroic Inspiration (D4) is granted on a long rest
- * (used.heroicInspiration → 0) and untouched on a short rest.
+ * rest) untouched. Heroic Inspiration (D4) is granted on a long rest to
+ * the Resourceful (used.heroicInspiration → 0); anyone else keeps what
+ * they had. A short rest never touches it.
  */
-export function resetResourcesForRest(resources, { className, level, type, subclassName = null, subclassChoices = null, classLevels = null, abilityScores = null, species = null, subrace = null }) {
+export function resetResourcesForRest(resources, { className, level, type, subclassName = null, subclassChoices = null, classLevels = null, abilityScores = null, species = null, subrace = null, mixedAncestry = null }) {
   // Artificer base class: parse the RAW resources here, not through
   // parseClassResources (which strips every top-level key except
   // used/raging/bardicHeld). Unknown top-level keys (e.g. .artificer)
@@ -317,7 +326,9 @@ export function resetResourcesForRest(resources, { className, level, type, subcl
   const subMaxima = subclassPoolMaxima({ className, subclassName, level, classLevels }, abilityScores);
   const wardMax = subMaxima.ward;
   if (type === 'long') {
+    const inspiration = used.heroicInspiration;
     for (const k of Object.keys(used)) used[k] = 0;
+    if (inspiration != null && !isResourceful(species, subrace, mixedAncestry)) used.heroicInspiration = inspiration;
     // Arcane Ward is a value, not a used-count: a long rest restores
     // it to full (wardHp sibling key). A non-Abjurer keeps any stale
     // wardHp untouched — this function never cleans another pool's key.

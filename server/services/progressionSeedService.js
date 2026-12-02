@@ -183,7 +183,7 @@ async function seedAncestryFeats(db) {
   let updated = 0;
   for (const feat of ANCESTRY_FEATS) {
     const existing = await db.execute({
-      sql: 'SELECT id, description, mechanics, choices FROM ancestry_feats WHERE list_id = ? AND tier = ? AND choice_index = ?',
+      sql: 'SELECT id, feat_name, description, mechanics, flavor_text, choices FROM ancestry_feats WHERE list_id = ? AND tier = ? AND choice_index = ?',
       args: [feat.list_id, feat.tier, feat.choice_index]
     });
 
@@ -207,13 +207,16 @@ async function seedAncestryFeats(db) {
       });
       inserted++;
     } else {
-      // Refresh description, mechanics + choices so a seed rewrite propagates to existing DBs
+      // Refresh name and text so a seed rewrite (a rename too) reaches existing
+      // DBs; the row id, and so every character's pick, stays.
       const row = existing.rows[0];
-      if (row.description !== feat.description || (row.mechanics || null) !== (feat.mechanics || null)
+      if (row.feat_name !== feat.feat_name || row.description !== feat.description
+        || (row.mechanics || null) !== (feat.mechanics || null)
+        || (row.flavor_text || null) !== (feat.flavor || null)
         || (row.choices || null) !== choicesJson) {
         await db.execute({
-          sql: 'UPDATE ancestry_feats SET description = ?, mechanics = ?, choices = ? WHERE id = ?',
-          args: [feat.description, feat.mechanics || null, choicesJson, row.id]
+          sql: 'UPDATE ancestry_feats SET feat_name = ?, description = ?, mechanics = ?, flavor_text = ?, choices = ? WHERE id = ?',
+          args: [feat.feat_name, feat.description, feat.mechanics || null, feat.flavor || null, choicesJson, row.id]
         });
         updated++;
       }

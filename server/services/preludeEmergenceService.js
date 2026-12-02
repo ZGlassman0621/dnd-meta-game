@@ -37,6 +37,7 @@
 
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { getPreludeCharacter } from './preludeService.js';
+import { ancestryFeatRefusal } from './ancestryFeatRulesService.js';
 
 // ---------------------------------------------------------------------------
 // Caps
@@ -264,6 +265,8 @@ export async function validateAncestryFeat(characterId, featIdRaw) {
   if (!row) {
     return { ok: false, reason: `feat_id "${featIdRaw}" does not match any catalog row` };
   }
+  const refusal = ancestryFeatRefusal(row.feat_name, character);
+  if (refusal) return { ok: false, reason: refusal };
   return { ok: true, feat: row };
 }
 

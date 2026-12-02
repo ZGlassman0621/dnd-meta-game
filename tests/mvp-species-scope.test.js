@@ -206,8 +206,9 @@ group('(b) gnome ancestry list — seed + table + progression route');
   check(t1.status === 200 && Array.isArray(t1.json) && t1.json.length === 3,
     `GET ancestry-feats/gnome?tier=1 returns 3 (got ${t1.status}/${t1.json?.length})`);
   const all = await getJson('/api/progression/ancestry-feats/gnome');
-  check(all.status === 200 && Array.isArray(all.json) && all.json.length === 15,
-    `GET ancestry-feats/gnome returns 15 (got ${all.status}/${all.json?.length})`);
+  // 15 rows; Wary Mind is parked and never listed (ancestry-feat-refit).
+  check(all.status === 200 && Array.isArray(all.json) && all.json.length === 14,
+    `GET ancestry-feats/gnome returns 14 (got ${all.status}/${all.json?.length})`);
   const toolFeat = (all.json || []).find((f) => f.feat_name === "Tinkerer's Hands");
   check(Array.isArray(toolFeat?.choices) && toolFeat.choices.length > 0,
     "Tinkerer's Hands carries its tool subchoice picker through the route");

@@ -213,8 +213,13 @@ export default function PlayerJournalPage({ character, onBack }) {
       let data = await res.json();
       // A second ask is a reroll (Halfling Luck).
       while (res.ok && data.needsRoll) {
-        const answer = window.prompt(`🎲 ${data.prompt}\n\nEnter the number on your d20:`);
+        const answer = window.prompt(`🎲 ${data.prompt}\n\nEnter the number on your d20${data.luck ? ', or type keep' : ''}:`);
         if (answer === null) return;
+        if (data.luck && /^\s*keep\b/i.test(answer)) {
+          res = await post({ keep: true });
+          data = await res.json();
+          break;
+        }
         const d20 = parseInt(String(answer).trim(), 10);
         if (!Number.isInteger(d20) || d20 < 1 || d20 > 20) { alert('Enter a whole number from 1 to 20.'); return; }
         res = await post({ d20 });

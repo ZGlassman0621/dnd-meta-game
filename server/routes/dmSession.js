@@ -126,6 +126,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
+import { ancestryFeatNames } from '../services/speciesMagicService.js';
 import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
@@ -636,6 +637,10 @@ router.post('/start', async (req, res) => {
     // the DM prompt can surface their theme abilities + ancestry feats.
     // Lazy-backfill + silent failure — a progression hiccup must not block a
     // session start.
+    // Some ancestry feats change a species trait's uses in the prompt line.
+    character.ancestry_feat_names = await ancestryFeatNames(character.id);
+    for (const c of companions) c.ancestry_feat_names = await ancestryFeatNames(c.id, 'companion');
+
     for (const c of companions) {
       if (c.progression_type !== 'class_based') continue;
       try {
@@ -1551,8 +1556,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (freshCfg) session.session_config = freshCfg.session_config;
     } catch { /* the counter is best-effort */ }
 
-    // Halfling Luck: a natural 1 the player reports is not resolved. They
-    // reroll it, and the new numbers go on in its place. Held turns write no
+    // Halfling Luck: a natural 1 the player reports is held. They reroll it
+    // and the new numbers go on in its place, or answer "keep" and it stands. Held turns write no
     // messages and call no model.
     let luckLine = null;
     try {

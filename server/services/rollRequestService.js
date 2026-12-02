@@ -23,6 +23,7 @@
  * (verified 2026-10-20); if you change one, change both.
  */
 import { isPlayerRef } from '../utils/playerName.js';
+import { isResourceful } from './classFeatureService.js';
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
@@ -260,7 +261,7 @@ export function resolveDice({ dice, modifier, dc, advantage = null }) {
 
 // ---------------------------------------------------------------------------
 // Family 6 / D4 — Heroic Inspiration (2024 PHB). One instance at a time
-// (max 1): gained on finishing a Long Rest (Human Resourceful; the
+// (max 1): gained on finishing a Long Rest (Human Resourceful only; the
 // pools family owns the rest grant — this file owns the SPEND), spent
 // to reroll a d20 Test, once per roll, and the new roll stands even
 // if it is lower ("must use the new roll").
@@ -282,11 +283,18 @@ export const HEROIC_INSPIRATION_KEY = 'heroicInspiration';
 async function readHeroicUsed(kind, id) {
   const table = kind === 'player' ? 'characters' : kind === 'companion' ? 'companions' : null;
   if (!table || !id) return null;
-  const row = await dbGet(`SELECT class_resources_json FROM ${table} WHERE id = ?`, [id]);
+  const row = await dbGet(`SELECT * FROM ${table} WHERE id = ?`, [id]);
   if (!row) return null;
   const raw = safeParse(row.class_resources_json, {}) || {};
   const used = (raw.used && typeof raw.used === 'object') ? raw.used : {};
-  return { raw, used: Number(used[HEROIC_INSPIRATION_KEY] || 0) };
+  // Nothing recorded yet: the Resourceful start out holding it; anyone else
+  // has to earn it in play.
+  if (used[HEROIC_INSPIRATION_KEY] == null) {
+    const npc = kind === 'companion' ? await dbGet('SELECT race FROM npcs WHERE id = ?', [row.npc_id]) : null;
+    const held = isResourceful(npc?.race ?? row.race, row.subrace, row.mixed_ancestry_json);
+    return { raw, used: held ? 0 : HEROIC_INSPIRATION_MAX };
+  }
+  return { raw, used: Number(used[HEROIC_INSPIRATION_KEY]) };
 }
 
 async function writeHeroicUsed(kind, id, raw, usedCount) {

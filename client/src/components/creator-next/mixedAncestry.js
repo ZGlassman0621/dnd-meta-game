@@ -434,6 +434,11 @@ export async function fetchMixedAncestryTables() {
   return res.json()
 }
 
+/** Who the picker is for, so the server leaves out feats that would do nothing. */
+export function ancestryFeatContextQuery(context) {
+  return context ? `&character=${encodeURIComponent(context)}` : ''
+}
+
 export async function fetchMixedAncestryLists(parents) {
   const query = (parents || []).map(p => encodeURIComponent(p)).join(',')
   const res = await fetch(`/api/mixed-ancestry/ancestry-lists?parents=${query}`)
@@ -447,12 +452,12 @@ export async function fetchMixedAncestryLists(parents) {
  * feat on two parents' lists appears once). Returns [] when the
  * parents are not yet two.
  */
-export async function fetchMixedAncestryFeatUnion(parents) {
+export async function fetchMixedAncestryFeatUnion(parents, context = null) {
   const listIds = (await fetchMixedAncestryLists(parents))?.lists || []
   if (!listIds.length) return []
   const settled = await Promise.all(listIds.map(async (listId) => {
     try {
-      const res = await fetch(`/api/progression/ancestry-feats/${encodeURIComponent(listId)}?tier=1`)
+      const res = await fetch(`/api/progression/ancestry-feats/${encodeURIComponent(listId)}?tier=1${ancestryFeatContextQuery(context)}`)
       if (!res.ok) return []
       const data = await res.json()
       return Array.isArray(data) ? data : []

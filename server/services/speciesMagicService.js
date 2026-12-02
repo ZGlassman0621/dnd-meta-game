@@ -14,8 +14,9 @@ import { parseSpeciesChoices } from './speciesChoicesService.js';
 import { canonicalizeSpellName } from './spellSelectionService.js';
 import { lookupSpell } from '../data/spellCatalog.js';
 import { ELVEN_LINEAGES, GNOMISH_LINEAGES, FIENDISH_LEGACIES, THAUMATURGY, DWARF } from '../data/species/base2024.js';
-import { CASTING_ABILITIES } from '../../client/src/data/speciesChoices.js';
-import { dbGet, dbRun } from '../database.js';
+import { CASTING_ABILITIES, LINEAGE_OPTIONS } from '../../client/src/data/speciesChoices.js';
+import { isFinishedCharacter } from './creationLockService.js';
+import { dbGet, dbAll, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 
 const MIXED_LINEAGES = [
@@ -36,6 +37,18 @@ function mixedRecord(row) {
 
 const hasTrait = (record, species, trait) => (record?.traits || [])
   .some((t) => lower(t?.species) === species && lower(t?.trait) === lower(trait));
+
+/** Names of the ancestry feats a character or companion holds. */
+export async function ancestryFeatNames(id, kind = 'player') {
+  const [table, owner] = kind === 'companion'
+    ? ['companion_ancestry_feats', 'companion_id']
+    : ['character_ancestry_feats', 'character_id'];
+  const rows = await dbAll(
+    `SELECT af.feat_name FROM ${table} h JOIN ancestry_feats af ON h.feat_id = af.id WHERE h.${owner} = ?`,
+    [id]
+  );
+  return rows.map((r) => r.feat_name);
+}
 
 export function parseSpeciesUses(value) {
   const parsed = typeof value === 'string' ? safeParse(value, null) : value;
@@ -179,6 +192,12 @@ export async function resetSpeciesUses(id, restType, kind = 'player') {
       traitsReset = true;
     }
   }
+  // Breath Practiced: a short rest gives back one Breath Weapon use.
+  const breathSpent = Number(uses.traits?.breath_weapon) || 0;
+  if (restType === 'short' && breathSpent > 0 && (await ancestryFeatNames(id, kind)).includes('Breath Practiced')) {
+    uses.traits = { ...uses.traits, breath_weapon: breathSpent - 1 };
+    traitsReset = true;
+  }
   const opens = restType === 'long' && magic.swap && !magic.swap.ready && kind === 'player';
   if (opens) uses.cantrip_swap_ready = true;
   if (reset.length || opens || traitsReset) await writeUses(id, uses, kind);
@@ -218,4 +237,60 @@ export function speciesHpPerLevel(row) {
   const resolved = resolveSpecies(row?.race, row?.subrace || null);
   const traits = resolved ? (resolved.variant?.traits || resolved.entry.traits || []) : [];
   return traits.includes(DWARF.toughness) ? 1 : 0;
+}
+
+// --- One-time lineage pick (ancestry-feat-refit, 2026-12-02) ---------------
+// A character saved before lineages existed has none. They may choose once, on
+// a finished character; after that it is locked like every species pick.
+
+/** The lineage or legacy picks still owed:
+ *  [{ slot, label, options: [{key,name,summary}], abilities: [{key,name}] }] */
+export function pendingLineagePicks(row) {
+  if (!isFinishedCharacter(row)) return [];
+  const ask = (m) => ({ slot: m.pick, label: m.trait, options: LINEAGE_OPTIONS[m.pick], abilities: CASTING_ABILITIES });
+  const mixed = mixedRecord(row);
+  if (mixed) {
+    const choices = parseSpeciesChoices(row.species_choices_json) || {};
+    return MIXED_LINEAGES.filter((m) => hasTrait(mixed, m.species, m.trait) && !m.table.some((l) => l.key === choices[m.pick])).map(ask);
+  }
+  const resolved = resolveSpecies(row.race, row.subrace || null);
+  if (!resolved || resolved.variant) return [];
+  return MIXED_LINEAGES.filter((m) => m.species === resolved.entry.id).map(ask);
+}
+
+export async function chooseLineage(characterId, { slot, lineage, ability } = {}) {
+  const row = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
+  if (!row) return { ok: false, status: 404, error: 'Character not found' };
+  const pending = pendingLineagePicks(row);
+  const owed = pending.find((p) => p.slot === slot) || (!slot && pending.length === 1 ? pending[0] : null);
+  if (!owed) return { ok: false, status: 409, error: 'This character has no lineage left to choose. A lineage is chosen once and cannot be changed.' };
+  const m = MIXED_LINEAGES.find((x) => x.pick === owed.slot);
+  const picked = m.table.find((l) => l.key === lower(lineage));
+  if (!picked) return { ok: false, status: 400, error: `'${lineage}' is not a choice for ${owed.label}` };
+  const casting = CASTING_ABILITIES.find((a) => a.key === lower(ability));
+  if (!casting) return { ok: false, status: 400, error: 'Choose Intelligence, Wisdom or Charisma as the spellcasting ability' };
+
+  const mixed = mixedRecord(row);
+  const choices = { ...(parseSpeciesChoices(row.species_choices_json) || {}) };
+  if (mixed) {
+    choices[m.pick] = picked.key;
+    choices[m.ability] = casting.key;
+  } else {
+    choices.lineage_ability = casting.key;
+  }
+  const next = {
+    ...row,
+    subrace: mixed ? row.subrace : picked.variant,
+    species_choices_json: JSON.stringify(choices),
+    speed: picked.speed > 30 ? Math.max(Number(row.speed) || 30, picked.speed) : row.speed,
+  };
+  const known = safeParse(row.known_cantrips, []);
+  const list = Array.isArray(known) ? known : [];
+  const have = new Set(list.map((c) => lower(c?.name ?? c)));
+  const added = speciesMagicFor(next).cantrips.map((c) => c.name).filter((n) => !have.has(lower(n)));
+  await dbRun(
+    'UPDATE characters SET subrace = ?, species_choices_json = ?, speed = ?, known_cantrips = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+    [next.subrace, next.species_choices_json, next.speed, JSON.stringify([...list, ...added]), characterId]
+  );
+  return { ok: true, lineage: picked.variant, ability: casting.name, cantripsAdded: added };
 }

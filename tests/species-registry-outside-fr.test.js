@@ -70,21 +70,20 @@ ok(EBERRONMARKS.flatMap(e => e.variants).length === 13, '13 mark variants (Findi
 
 group('ASI resolution for new variants');
 const asi = (r, v, k) => resolvedASIFor(r, v)?.[k];
-ok(asi('dragonborn', 'Draconblood', 'int') === 2 && asi('dragonborn', 'Draconblood', 'cha') === 1, 'draconblood Int+2/Cha+1');
-ok(asi('dragonborn', 'Ravenite', 'str') === 2 && asi('dragonborn', 'Ravenite', 'con') === 1, 'ravenite Str+2/Con+1');
-ok(asi('elf', 'Pallid Elf', 'wis') === 1 && asi('elf', 'Sea Elf', 'con') === 1, 'pallid Wis+1, sea Con+1');
-ok(asi('halfling', 'Lotusden Halfling', 'wis') === 1, 'lotusden Wis+1');
+// ancestry-feat-refit (2026-12-02): variants of the 2024 species give no ability
+// scores; the theme carries the +2/+1.
+const none = (r, v) => Object.keys(resolvedASIFor(r, v) || { missing: 1 }).length === 0;
+ok(none('dragonborn', 'Draconblood') && none('dragonborn', 'Ravenite'), 'draconblood and ravenite give no scores');
+ok(none('elf', 'Pallid Elf') && none('elf', 'Sea Elf'), 'pallid and sea elf give no scores');
+ok(none('halfling', 'Lotusden Halfling'), 'lotusden gives no scores');
 ok(asi('shifter', 'Beasthide', 'con') === 2 && asi('shifter', 'Longtooth', 'str') === 2
   && asi('shifter', 'Swiftstride', 'dex') === 2 && asi('shifter', 'Wildhunt', 'wis') === 2, 'shifter subrace ASIs');
 ok(asi('genasi', 'Air Genasi', 'dex') === 1 && asi('genasi', 'Fire Genasi', 'int') === 1
   && asi('genasi', 'Earth Genasi', 'str') === 1 && asi('genasi', 'Water Genasi', 'wis') === 1, 'genasi subrace ASIs');
 ok(asi('half-elf', 'Mark of Detection', 'wis') === 2 && asi('half-elf', 'Mark of Detection', 'choice') === 1, 'detection Wis+2 + 1 pick');
 ok(asi('half-elf', 'Mark of Storm', 'cha') === 2 && asi('half-elf', 'Mark of Storm', 'dex') === 1, 'storm Cha+2/Dex+1');
-ok(asi('dwarf', 'Mark of Warding', 'con') === 2 && asi('dwarf', 'Mark of Warding', 'int') === 1, 'warding Con+2/Int+1');
-ok(asi('gnome', 'Mark of Scribing', 'int') === 2 && asi('gnome', 'Mark of Scribing', 'cha') === 1, 'scribing Int+2/Cha+1');
-ok(asi('elf', 'Mark of Shadow', 'dex') === 2 && asi('elf', 'Mark of Shadow', 'cha') === 1, 'shadow Dex+2/Cha+1');
-ok(asi('halfling', 'Mark of Healing', 'dex') === 2 && asi('halfling', 'Mark of Healing', 'wis') === 1, 'healing Dex+2/Wis+1');
-ok(asi('halfling', 'Mark of Hospitality', 'dex') === 2 && asi('halfling', 'Mark of Hospitality', 'cha') === 1, 'hospitality Dex+2/Cha+1');
+ok(none('dwarf', 'Mark of Warding') && none('gnome', 'Mark of Scribing') && none('elf', 'Mark of Shadow')
+  && none('halfling', 'Mark of Healing') && none('halfling', 'Mark of Hospitality'), 'the five marks on 2024 species give no scores');
 ok(asi('human', 'Mark of Finding', 'wis') === 2 && asi('half-orc', 'Mark of Finding', 'wis') === 2
   && asi('half-orc', 'Mark of Finding', 'con') === 1, 'finding on both races');
 ok(asi('human', 'Mark of Making', 'int') === 2 && asi('human', 'Mark of Passage', 'dex') === 2

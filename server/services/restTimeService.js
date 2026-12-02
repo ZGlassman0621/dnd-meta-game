@@ -484,6 +484,7 @@ async function restPc(pc, type, diceCount) {
     await applyResourceRest('characters', pc.id, pc.class_resources_json, pc.class, pc.level, 'long', {
       subclassName: pc.subclass ?? null, classLevels: pc.class_levels ?? null,
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
+      mixedAncestry: pc.mixed_ancestry_json ?? null,
     });
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'long');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'long');
@@ -658,6 +659,7 @@ async function restPc(pc, type, diceCount) {
     await applyResourceRest('characters', pc.id, pc.class_resources_json, pc.class, pc.level, 'short', {
       subclassName: pc.subclass ?? null, classLevels: pc.class_levels ?? null,
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
+      mixedAncestry: pc.mixed_ancestry_json ?? null,
     });
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'short');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'short');
@@ -769,7 +771,7 @@ async function restCompanion(comp, type, diceCount) {
  */
 export async function applyRest({ sessionId = null, characterId, type, actor = null, dice = null }) {
   const pc = await dbGet(
-    'SELECT id, name, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json FROM characters WHERE id = ?',
+    'SELECT id, name, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
     [characterId]
   );
   if (!pc) return { success: false, reason: 'character not found' };
@@ -946,7 +948,7 @@ export async function applyDowntimeRest({ characterId, type }) {
     return { success: false, reason: 'type must be short or long' };
   }
   const pc = await dbGet(
-    'SELECT id, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, class_resources_json, spellbook_json FROM characters WHERE id = ?',
+    'SELECT id, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, class_resources_json, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
     [characterId]
   );
   if (!pc) return { success: false, reason: 'character not found' };
@@ -990,6 +992,7 @@ export async function applyDowntimeRest({ characterId, type }) {
     await applyResourceRest('characters', pc.id, pc.class_resources_json, pc.class, pc.level, 'long', {
       subclassName: pc.subclass ?? null, classLevels: pc.class_levels ?? null,
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
+      mixedAncestry: pc.mixed_ancestry_json ?? null,
     });
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'long');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'long');

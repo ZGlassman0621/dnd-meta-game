@@ -258,7 +258,7 @@ assert(add.success === false && add.immune === true, 'Mindless Rage: Frightened 
 group('7. DB — Heroic Inspiration: grant, spend, reroll (D4)');
 
 const heroId = await insertRow('characters', {
-  name: 'TestHuman', class: 'fighter', subclass: 'champion', level: 5,
+  name: 'TestHuman', race: 'human', class: 'fighter', subclass: 'champion', level: 5,
   ability_scores: JSON.stringify(SCORES), skills: JSON.stringify([]),
   current_hp: 40, max_hp: 40, class_resources_json: JSON.stringify({ used: {} }),
 });
