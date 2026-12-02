@@ -5,9 +5,10 @@
 // names a superseded trait); `resolvedASI` is the TOTAL. `markSpells`
 // are the spells ADDED TO THE SPELL LIST of a spellcasting class — they
 // are not free casts; the free casts live in `innateSpells` (the magic
-// trait). Human marks build on Variant Human (bonus feat + skill kept,
-// ASI replaced); halfling / dwarf / gnome / elf marks keep the base ASI
-// and add +1; half-elf marks replace ASI + Skill Versatility. Aberrant
+// trait). Marks on a 2024 species (human, halfling, dwarf, gnome, elf)
+// give no ability scores: the theme carries them. The half-elf and
+// half-orc marks sit on legacy species and keep theirs; the half-elf
+// marks replace ASI + Skill Versatility. Aberrant
 // Dragonmark is a feat, not a subrace, and is deliberately excluded.
 const HUMAN_MARK_BASE = [
   "Skills - Proficiency in one skill of your choice",
@@ -74,7 +75,7 @@ export const EBERRONMARKS = [
         traits: [...HUMAN_MARK_BASE, "Hunter's Intuition - When you make a Wisdom (Perception) or Wisdom (Survival) check, you can roll a d4 and add the number rolled to the ability check", "Finder's Magic - You can cast the Hunter's Mark spell with this trait; starting at 3rd level, you can also cast the Locate Object spell with it; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Wisdom is your spellcasting ability"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,
-        resolvedASI: {"wis": 2, "choice": 1},
+        resolvedASI: {},
         replaces: [VARIANT_HUMAN_ASI],
         innateSpells: [{"name": "Hunter's Mark", "level": 1, "uses": "once per long rest"}, {"name": "Locate Object", "level": 2, "atLevel": 3, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Faerie Fire", "Longstrider"]}, {level: 2, spells: ["Locate Animals or Plants", "Locate Object"]}, {level: 3, spells: ["Clairvoyance", "Speak with Plants"]}, {level: 4, spells: ["Divination", "Locate Creature"]}, {level: 5, spells: ["Commune with Nature"]}],
@@ -85,7 +86,7 @@ export const EBERRONMARKS = [
         traits: [...HUMAN_MARK_BASE, "Wild Intuition - When you make a Wisdom (Animal Handling) check, you can roll a d4 and add the number rolled to the ability check", "Handling Magic - You can cast the Animal Friendship and Speak with Animals spells with this trait; once you cast either spell with this trait, you can't cast that spell with it again until you finish a long rest; Wisdom is your spellcasting ability", "The Bigger They Are - Starting at 3rd level, you can target a beast or monstrosity when you cast Animal Friendship or Speak with Animals, provided the creature's Intelligence score is 3 or lower"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,
-        resolvedASI: {"wis": 2, "choice": 1},
+        resolvedASI: {},
         replaces: [VARIANT_HUMAN_ASI],
         innateSpells: [{"name": "Animal Friendship", "level": 1, "uses": "once per long rest"}, {"name": "Speak with Animals", "level": 1, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Animal Friendship", "Speak with Animals"]}, {level: 2, spells: ["Beast Sense", "Calm Emotions"]}, {level: 3, spells: ["Beacon of Hope", "Conjure Animals"]}, {level: 4, spells: ["Aura of Life", "Dominate Beast"]}, {level: 5, spells: ["Awaken"]}],
@@ -96,7 +97,7 @@ export const EBERRONMARKS = [
         traits: [...HUMAN_MARK_BASE, "Artisan's Intuition - When you make an Arcana check or an ability check involving artisan's tools, you can roll a d4 and add the number rolled to the ability check", "Spellsmith - You know the Mending cantrip; you can also cast the Magic Weapon spell once with this trait, regaining the ability when you finish a long rest; when you cast it this way, the spell lasts for 1 hour and doesn't require concentration; Intelligence is your spellcasting ability"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,
-        resolvedASI: {"int": 2, "choice": 1},
+        resolvedASI: {},
         replaces: [VARIANT_HUMAN_ASI],
         innateSpells: [{"name": "Mending", "level": 0, "uses": "at will"}, {"name": "Magic Weapon", "level": 2, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Identify", "Tenser's Floating Disk"]}, {level: 2, spells: ["Continual Flame", "Magic Weapon"]}, {level: 3, spells: ["Conjure Barrage", "Elemental Weapon"]}, {level: 4, spells: ["Fabricate", "Stone Shape"]}, {level: 5, spells: ["Creation"]}],
@@ -107,7 +108,7 @@ export const EBERRONMARKS = [
         traits: [...HUMAN_MARK_BASE, "Magical Passage - You can cast the Misty Step spell once with this trait, regaining the ability when you finish a long rest; Dexterity is your spellcasting ability"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,
-        resolvedASI: {"dex": 2, "choice": 1},
+        resolvedASI: {},
         replaces: [VARIANT_HUMAN_ASI],
         innateSpells: [{"name": "Misty Step", "level": 2, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Expeditious Retreat", "Jump"]}, {level: 2, spells: ["Misty Step", "Pass without Trace"]}, {level: 3, spells: ["Blink", "Phantom Steed"]}, {level: 4, spells: ["Dimension Door", "Freedom of Movement"]}, {level: 5, spells: ["Teleportation Circle"]}],
@@ -118,7 +119,7 @@ export const EBERRONMARKS = [
         traits: [...HUMAN_MARK_BASE, "Sentinel's Intuition - When you make a Wisdom (Insight) or Wisdom (Perception) check, you can roll a d4 and add the number rolled to the ability check", "Guardian's Shield - You can cast the Shield spell once with this trait, regaining the ability when you finish a long rest; Wisdom is your spellcasting ability"],
         grants: { skills: [{ choose: 1, from: "any_skill" }] },
         speeds: null,
-        resolvedASI: {"con": 2, "wis": 1},
+        resolvedASI: {},
         replaces: [VARIANT_HUMAN_ASI],
         innateSpells: [{"name": "Shield", "level": 1, "uses": "once per long rest"}],
         markSpells: [{level: 1, spells: ["Compelled Duel", "Shield of Faith"]}, {level: 2, spells: ["Warding Bond", "Zone of Truth"]}, {level: 3, spells: ["Counterspell", "Protection from Energy"]}, {level: 4, spells: ["Death Ward", "Guardian of Faith"]}, {level: 5, spells: ["Bigby's Hand"]}],

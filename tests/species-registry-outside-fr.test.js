@@ -84,10 +84,9 @@ ok(asi('half-elf', 'Mark of Detection', 'wis') === 2 && asi('half-elf', 'Mark of
 ok(asi('half-elf', 'Mark of Storm', 'cha') === 2 && asi('half-elf', 'Mark of Storm', 'dex') === 1, 'storm Cha+2/Dex+1');
 ok(none('dwarf', 'Mark of Warding') && none('gnome', 'Mark of Scribing') && none('elf', 'Mark of Shadow')
   && none('halfling', 'Mark of Healing') && none('halfling', 'Mark of Hospitality'), 'the five marks on 2024 species give no scores');
-ok(asi('human', 'Mark of Finding', 'wis') === 2 && asi('half-orc', 'Mark of Finding', 'wis') === 2
-  && asi('half-orc', 'Mark of Finding', 'con') === 1, 'finding on both races');
-ok(asi('human', 'Mark of Making', 'int') === 2 && asi('human', 'Mark of Passage', 'dex') === 2
-  && asi('human', 'Mark of Sentinel', 'con') === 2 && asi('human', 'Mark of Handling', 'wis') === 2, 'human mark ASIs');
+ok(asi('half-orc', 'Mark of Finding', 'wis') === 2 && asi('half-orc', 'Mark of Finding', 'con') === 1, 'the half-orc mark of finding keeps its scores');
+ok(none('human', 'Mark of Finding') && none('human', 'Mark of Handling') && none('human', 'Mark of Making')
+  && none('human', 'Mark of Passage') && none('human', 'Mark of Sentinel'), 'the five human marks give no scores');
 
 group('speeds');
 ok(walkSpeedFor('centaur') === 40, 'centaur 40');

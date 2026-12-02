@@ -16,6 +16,7 @@ import { lookupSpell } from '../data/spellCatalog.js';
 import { ELVEN_LINEAGES, GNOMISH_LINEAGES, FIENDISH_LEGACIES, THAUMATURGY, DWARF } from '../data/species/base2024.js';
 import { CASTING_ABILITIES, LINEAGE_OPTIONS } from '../../client/src/data/speciesChoices.js';
 import { isFinishedCharacter } from './creationLockService.js';
+import { shortRestSpell } from './ancestryFeatEngineService.js';
 import { dbGet, dbAll, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 
@@ -109,10 +110,24 @@ export function speciesMagicFor(row) {
     if (Number(s.atLevel) > level) { out.locked.push({ name, atLevel: Number(s.atLevel) }); continue; }
     const max = /proficiency bonus/i.test(s.uses || '') ? proficiency(level) : 1;
     const used = Math.min(max, Math.max(0, Number(uses.used[key(name)]) || 0));
-    const reset = /short or long/i.test(s.uses || '') ? 'short' : 'long';
+    // Hellish Wrath: the legacy's Hellish Rebuke returns on a short rest.
+    const quick = shortRestSpell(row);
+    const reset = /short or long/i.test(s.uses || '') || (quick && key(quick) === key(name)) ? 'short' : 'long';
     out.spells.push({ name, level: Number(s.level), ability: s.ability, max, used, left: max - used, reset });
   }
   return out;
+}
+
+/** The save DC of a species spell, from the ability chosen for it
+ *  (8 + Proficiency Bonus + modifier), or null when the actor has none. */
+export function speciesSpellDc(row, spellName) {
+  const spell = speciesMagicFor(row).spells.find((s) => key(s.name) === key(spellName));
+  const ability = CASTING_ABILITIES.find((a) => a.name === spell?.ability)?.key;
+  if (!ability) return null;
+  const scores = typeof row.ability_scores === 'string' ? safeParse(row.ability_scores, {}) : (row.ability_scores || {});
+  const score = Number(scores?.[ability]);
+  if (!Number.isFinite(score)) return null;
+  return 8 + proficiency(row.level) + Math.floor((score - 10) / 2);
 }
 
 /** DM prompt line; empty when the species gives no spells. */
@@ -136,7 +151,8 @@ async function readRow(id, kind = 'player') {
     const { loadSpeciesActor } = await import('./speciesTraitService.js');
     return loadSpeciesActor('companion', id);
   }
-  return dbGet('SELECT id, level, race, subrace, mixed_ancestry_json, species_choices_json, species_uses_json, known_cantrips FROM characters WHERE id = ?', [id]);
+  const row = await dbGet('SELECT id, level, race, subrace, mixed_ancestry_json, species_choices_json, species_uses_json, known_cantrips FROM characters WHERE id = ?', [id]);
+  return row ? { ...row, ancestry_feat_names: await ancestryFeatNames(row.id) } : row;
 }
 
 async function writeUses(id, uses, kind = 'player') {
@@ -150,7 +166,7 @@ async function writeUses(id, uses, kind = 'player') {
  * { free: false } — pay as usual; { free: true, source, left, max };
  * { refused: true, reason } — a free cast was asked for and cannot be made.
  */
-export async function speciesFreeCast(id, spellName, level, { free = false, slotsLeft = 0, kind = 'player' } = {}) {
+export async function speciesFreeCast(id, spellName, level, { free = false, slotsLeft = 0, kind = 'player', peek = false } = {}) {
   const row = await readRow(id, kind);
   if (!row) return { free: false };
   const spell = speciesMagicFor(row).spells.find((s) => key(s.name) === key(spellName));
@@ -162,9 +178,11 @@ export async function speciesFreeCast(id, spellName, level, { free = false, slot
   if (spell.left <= 0) {
     return free ? { refused: true, reason: `no free casts of ${spell.name} left (${spell.max}/${spell.max} spent) — they return on a rest` } : { free: false };
   }
-  const uses = parseSpeciesUses(row.species_uses_json);
-  uses.used[key(spell.name)] = spell.used + 1;
-  await writeUses(id, uses, kind);
+  if (!peek) {
+    const uses = parseSpeciesUses(row.species_uses_json);
+    uses.used[key(spell.name)] = spell.used + 1;
+    await writeUses(id, uses, kind);
+  }
   return { free: true, source: 'Species', left: spell.left - 1, max: spell.max };
 }
 
@@ -185,16 +203,15 @@ export async function resetSpeciesUses(id, restType, kind = 'player') {
   // Trait uses (speciesTraitService): a long rest returns all of them, a short
   // rest the short-rest ones.
   let traitsReset = false;
-  for (const k of Object.keys(uses.traits || {})) {
-    if (restType === 'long' || k === 'forceful_presence') {
-      uses.traits = { ...uses.traits };
-      delete uses.traits[k];
-      traitsReset = true;
-    }
+  const { traitKeysForRest } = await import('./speciesTraitService.js');
+  for (const k of traitKeysForRest(row, restType, Object.keys(uses.traits || {}))) {
+    uses.traits = { ...uses.traits };
+    delete uses.traits[k];
+    traitsReset = true;
   }
   // Breath Practiced: a short rest gives back one Breath Weapon use.
   const breathSpent = Number(uses.traits?.breath_weapon) || 0;
-  if (restType === 'short' && breathSpent > 0 && (await ancestryFeatNames(id, kind)).includes('Breath Practiced')) {
+  if (restType === 'short' && breathSpent > 0 && row.ancestry_feat_names.includes('Breath Practiced')) {
     uses.traits = { ...uses.traits, breath_weapon: breathSpent - 1 };
     traitsReset = true;
   }

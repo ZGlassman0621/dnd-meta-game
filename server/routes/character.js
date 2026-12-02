@@ -39,7 +39,7 @@ import {
 import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemoved, classUnavailableNote, REMOVED_CLASS_NOTE } from '../services/classValidationService.js';
 import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
-import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip, pendingLineagePicks, chooseLineage } from '../services/speciesMagicService.js';
+import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip, pendingLineagePicks, chooseLineage, ancestryFeatNames } from '../services/speciesMagicService.js';
 import { speciesAcBonus, hasSpeciesTrait } from '../services/speciesTraitService.js';
 import { speciesSlots, parseSpeciesChoices } from '../services/speciesChoicesService.js';
 import { slotPicks } from '../../client/src/data/speciesChoices.js';
@@ -3199,7 +3199,8 @@ router.get('/:id', async (req, res) => {
     if (!character) {
       return notFound(res, 'Character');
     }
-    res.json({ ...character, species_magic: speciesMagicFor(character), lineage_picks: pendingLineagePicks(character) });
+    const withFeats = { ...character, ancestry_feat_names: await ancestryFeatNames(character.id) };
+    res.json({ ...character, species_magic: speciesMagicFor(withFeats), lineage_picks: pendingLineagePicks(character) });
   } catch (error) {
     handleServerError(res, error, 'fetch character');
   }

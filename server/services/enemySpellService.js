@@ -34,6 +34,7 @@ import { findActiveEnemy, applyPartyDamageToEnemy } from './enemyCombatService.j
 import { lookupBestiaryFull } from './bestiaryLookupService.js';
 import { rollForNpc, requestPcRoll, crScaledModifier } from './rollRequestService.js';
 import { spellProfileFor } from './combatStatsService.js';
+import { hellishRebukeDamage } from './ancestryFeatEngineService.js';
 import { getTurnState } from './combatTurnService.js';
 import { ledgerKeyForPlayer, ledgerKeyForCompanion, getBudget, updateBudget } from './turnLedgerService.js';
 
@@ -150,7 +151,7 @@ export async function enemySpellAttack(enemyRow, declaredAtk = null) {
   return sc?.attackBonus ?? null;
 }
 
-async function enemyCr(enemyRow) {
+export async function enemyCr(enemyRow) {
   try {
     const entry = await lookupBestiaryFull(enemyRow?.name);
     // Canonical + legacy entries carry `cr`; only flat DB rows use
@@ -336,7 +337,7 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
       markReasons = imposed.reasons;
     } catch { /* marks are best-effort; the save proceeds without them */ }
   }
-  const disadv = fx.disadvantage || markDisadvantage;
+  const disadv = fx.disadvantage || markDisadvantage || !!opts.disadvantage;
   let dice = null;
   let takenDie = null;
   let autoFail = false;
@@ -368,7 +369,7 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
  *  Inspiration for a reroll (D4, rollRequestService). */
 export async function rollCompanionSave(sessionId, characterId, compName, ability, dc, spellName, opts = {}) {
   const res = await rollForNpc({ sessionId, characterId, actorName: compName, kind: 'save', name: ABILITY_FULL[ability], dc, rerollWithHeroic: opts.rerollWithHeroic || false,
-    against: lookupSpell(spellName)?.appliesCondition || null });
+    against: lookupSpell(spellName)?.appliesCondition || null, advantage: opts.disadvantage ? 'disadvantage' : null });
   const success = res.autoFail ? false : (typeof res.total === 'number' ? res.total >= dc : res.outcome === 'success');
   await stashRoll(sessionId, {
     spell: spellName, actor: compName, check: ABILITY_FULL[ability], kind: 'save',
@@ -890,9 +891,9 @@ async function refundDamage(reactor, amount) {
  * last-damage record, so it can itself be answered (chains terminate
  * on the 1-reaction-per-round budget).
  */
-async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, saveAbility, dc, diceCount, diceSides, damageType, sessionCharacterId }) {
+async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, saveAbility, dc, diceCount, diceSides, damageType, sessionCharacterId, flat = null }) {
   if (attacker.kind === 'player') {
-    const effect = { spell, saveAbility, dc, diceCount, diceSides, damageType, target: attacker, reactor, encounterSeq, sessionCharacterId };
+    const effect = { spell, saveAbility, dc, diceCount, diceSides, damageType, flat, target: attacker, reactor, encounterSeq, sessionCharacterId };
     const posted = await postPendingSave(sessionId, attacker.id, ABILITY_FULL[saveAbility], dc, 'pendingRetaliation', effect);
     if (!posted) return { pending: false, success: false, reason: 'could not post the retaliation save' };
     await pushDmNotice(sessionId, `Ask ${attacker.name} for a ${ABILITY_FULL[saveAbility]} save vs ${spell} DC ${dc} — the retaliation damage applies from it.`);
@@ -918,7 +919,7 @@ async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, sa
     } catch { /* unknown caster class — Brand limb fails closed */ }
     save = await rollEnemySave(sessionId, encounterSeq, row, saveAbility, dc, spell, { casterKind: reactor.kind, casterClass });
   }
-  const total = roll(diceSides, diceCount, { reason: `retaliation: ${spell}` }).total;
+  const total = flat ?? roll(diceSides, diceCount, { reason: `retaliation: ${spell}` }).total;
   const applied = save.success ? Math.floor(total / 2) : total;
   const dmg = await damageToTarget(sessionId, encounterSeq, attacker, applied, { type: damageType, attacker: reactor, spell, sessionCharacterId });
   await stashSpellOutcome(sessionId, { spell, kind: 'damage', caster: reactor.name, target: attacker.name, total, applied: dmg.applied, saveSuccess: save.success, killed: dmg.killed || false });
@@ -976,12 +977,26 @@ export async function resolveTrioReaction(sessionId, encounterSeq, reactor, spel
     if (!record.attackerKind || record.attackerId == null) {
       return { type: 'reaction_spell', success: false, reason: 'nothing to rebuke — the triggering damage had no attacker (trap, fall, or environment)' };
     }
+    // The Infernal legacy's own Rebuke has the lineage's casting ability: the
+    // DC for its free cast, and for anyone whose class gives none.
+    if (reactor.kind !== 'enemy' && (opts.speciesCast || dc == null)) {
+      const { loadSpeciesActor } = await import('./speciesTraitService.js');
+      const { speciesSpellDc } = await import('./speciesMagicService.js');
+      dc = speciesSpellDc(await loadSpeciesActor(reactor.kind, reactor.id), 'Hellish Rebuke') ?? dc;
+    }
     if (dc == null) {
       return { type: 'reaction_spell', success: false, reason: 'no save DC available for the rebuke', remedy: 'Declare Dc= on the cast or use a caster with a spell save DC.' };
     }
     const diceCount = 2 + Math.max(0, Number(level || 1) - 1);
+    // HOMEBREW ancestry feat Hellish Wrath: damage equal to character level
+    // instead of the spell's dice.
+    let flat = null;
+    if (reactor.kind !== 'enemy') {
+      const { loadSpeciesActor } = await import('./speciesTraitService.js');
+      flat = hellishRebukeDamage(await loadSpeciesActor(reactor.kind, reactor.id));
+    }
     const attacker = { kind: record.attackerKind, id: record.attackerId, name: record.attackerName };
-    const ret = await retaliate(sessionId, encounterSeq, reactor, attacker, { spell: spellName, saveAbility: 'dex', dc, diceCount, diceSides: 10, damageType: 'fire', sessionCharacterId: opts.sessionCharacterId });
+    const ret = await retaliate(sessionId, encounterSeq, reactor, attacker, { spell: spellName, saveAbility: 'dex', dc, diceCount, diceSides: 10, damageType: 'fire', sessionCharacterId: opts.sessionCharacterId, flat });
     return { type: 'reaction_spell', success: true, spell: spellName, retaliation: ret, record };
   }
   if (key === 'backlash') {
@@ -1218,7 +1233,8 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
         : combatFallbackId(sessionId, encounterSeq, target.id);
       const shield = await shieldBonusFor(sessionId, encounterSeq, tKey);
       const baseAc = await targetAcFor(sessionId, encounterSeq, target);
-      const targetAc = baseAc + shield;
+      const { stateAcBonus } = await import('./speciesTraitService.js');
+      const targetAc = baseAc + shield + (target.kind === 'enemy' ? 0 : await stateAcBonus(sessionId, target.kind, target.id));
       const die = rollD20(`spell attack: ${spellName}`);
       const totalToHit = die + atk;
       const isCrit = die === 20;
@@ -1457,7 +1473,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     return { slot, applied: dmg.applied, total, saveSuccess: success, condition };
   }
   if (slot === 'pendingRetaliation') {
-    const total = roll(effect.diceSides, effect.diceCount, { reason: `retaliation: ${effect.spell}` }).total;
+    const total = effect.flat ?? roll(effect.diceSides, effect.diceCount, { reason: `retaliation: ${effect.spell}` }).total;
     const damage = success ? Math.floor(total / 2) : total;
     const dmg = await damageToTarget(sessionId, effect.encounterSeq, effect.target, damage, { type: effect.damageType, attacker: effect.reactor, spell: effect.spell, sessionCharacterId: effect.sessionCharacterId });
     await stashSpellOutcome(sessionId, { spell: effect.spell, kind: 'damage', caster: effect.reactor?.name, target: effect.target.name, total, applied: dmg.applied, saveSuccess: success });

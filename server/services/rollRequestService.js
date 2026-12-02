@@ -1007,6 +1007,40 @@ async function dodgeAdvantage(context, actor, isPc, kind, name) {
 /** The player's own declared search: these still roll Perception openly. */
 const ACTIVE_SEARCH_RE = /\b(search(?:es|ing)?|look(?:s|ing)? (?:for|around|closely)|inspect(?:s|ing)?|examin(?:e|es|ing)|scan(?:s|ning)?|check(?:s|ing)? (?:for|the|around)|listen(?:s|ing)?|peer(?:s|ing)?|keep (?:an|my) eye)\b/i;
 
+/** The auto-success result, or null when the check rolls as usual. */
+async function aspectAutoSuccess(context, { kind, name, dc, actor, target }) {
+  if (kind !== 'skill' || !/^intimidation$/i.test(String(name).trim()) || !target || !context.characterId) return null;
+  const character = await dbGet('SELECT name, campaign_id FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(actor, character?.name);
+  const id = isPc ? context.characterId : await findCompanionIdByName(context.characterId, actor).catch(() => null);
+  if (!id) return null;
+  const { aspectIntimidationLimit } = await import('./speciesTraitService.js');
+  const limit = await aspectIntimidationLimit(context.sessionId, isPc ? 'player' : 'companion', id);
+  if (limit == null) return null;
+  // Only a creature the engine has a Challenge Rating for.
+  const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
+  const seq = await getCurrentEncounterSeq(context.sessionId);
+  const enemy = seq ? await findActiveEnemy(context.sessionId, seq, target) : null;
+  if (!enemy) return null;
+  const { enemyCr } = await import('./enemySpellService.js');
+  const raw = await enemyCr(enemy);
+  const [top, bottom] = String(raw ?? '').split('/').map(Number);
+  const cr = raw == null || raw === '' ? NaN : bottom ? top / bottom : top;
+  if (!Number.isFinite(cr) || cr > limit) return null;
+  const who = isPc ? character?.name ?? 'Player' : actor;
+  await logRoll({
+    sessionId: context.sessionId, campaignId: character?.campaign_id ?? null, characterId: context.characterId,
+    actorType: isPc ? 'pc' : 'companion', actorName: who, checkKind: kind, checkName: name, dc,
+    modifier: 0, dice: null, takenDie: null, total: null, outcome: 'success', source: 'auto',
+    context: `auto-success: Dragon Aspect against ${enemy.name} (CR ${raw})`,
+  });
+  return {
+    type: 'roll_request', success: true, autoSuccess: true, actor: who, check: name, outcome: 'success',
+    line: `⚙ Dragon Aspect: ${who}'s Intimidation of ${enemy.name} succeeds — no roll needed.`,
+    systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${who}'s Intimidation of ${enemy.name} SUCCEEDS automatically (Dragon Aspect). No roll was asked for. Narrate the success.`,
+  };
+}
+
 registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
   if (!context?.sessionId) return null;
   try {
@@ -1019,6 +1053,11 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
     const advantage = parsed?.Advantage ? 'advantage' : parsed?.Disadvantage ? 'disadvantage' : null;
     const advantageReason = parsed?.Advantage || parsed?.Disadvantage || null;
     const actor = (parsed?.Actor || 'Player').trim();
+
+    // HOMEBREW ancestry feat Dragon Aspect: while it runs, Intimidation
+    // succeeds outright against a creature of low enough Challenge Rating.
+    const cowed = await aspectAutoSuccess(context, { kind, name, dc, actor, target: parsed?.Target });
+    if (cowed) return cowed;
 
     // PC actors: the session character, addressed as Player/PC or by name.
     const character = context.characterId

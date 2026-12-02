@@ -128,6 +128,15 @@ export const FEATURE_FLAGS = {
   },
 
   /**
+   * HOMEBREW ancestry feats: the engine counts and applies what a held feat
+   * changes on a species trait (ancestryFeatEngineService). ON. Off, the
+   * engine counts the base 2024 trait and the feats are text again.
+   */
+  get HOMEBREW_ANCESTRY_FEAT_ENGINE() {
+    return flag('FF_HOMEBREW_ANCESTRY_FEAT_ENGINE', true);
+  },
+
+  /**
    * Reconciles canon-fact deaths into NPC lifecycle state at session start.
    * ON: this is a consistency reconciler, not simulation. Disabling it lets an
    * NPC the chronicle records as dead walk back into the DM prompt alive.

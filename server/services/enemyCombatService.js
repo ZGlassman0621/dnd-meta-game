@@ -283,7 +283,15 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
     const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
     shieldBonus = await shieldBonusFor(sessionId, encounterSeq, await ledgerKeyForTarget(target.type, target.id));
   } catch { /* best-effort; shield never blocks an attack */ }
-  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus;
+  // Dragon Aspect (Warder) adds to a party defender's Armor Class while it runs.
+  let aspectBonus = 0;
+  if (target.type !== 'enemy') {
+    try {
+      const { stateAcBonus } = await import('./speciesTraitService.js');
+      aspectBonus = await stateAcBonus(sessionId, target.type, target.id);
+    } catch (e) { console.error('[enemyCombat] species AC state failed:', e.message); }
+  }
+  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus + aspectBonus;
   const critThreshold = enemyCritThreshold(enemy);
   const isCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
   const hit = isCrit || (!isFumble && totalToHit >= targetAc);

@@ -523,7 +523,14 @@ export const MARKER_SCHEMAS = {
       Targets: { type: 'string', required: false },
       Shape: { type: 'string', required: false },
       Form: { type: 'string', required: false },
-      End: { type: 'bool', required: false }
+      End: { type: 'bool', required: false },
+      // ancestry-feat-engine: what a held ancestry feat adds.
+      Cure: { type: 'string', required: false },
+      Aspect: { type: 'string', required: false },
+      Fury: { type: 'bool', required: false },
+      Elder: { type: 'bool', required: false },
+      Reaction: { type: 'bool', required: false },
+      Bonus: { type: 'bool', required: false }
     }
   },
   WINNING_WORDS: {
@@ -545,6 +552,8 @@ export const MARKER_SCHEMAS = {
       DC: { type: 'number', required: true },
       Looks: { type: 'string', required: true },
       Actor: { type: 'string', required: false },
+      // Who an Intimidation check is aimed at (Dragon Aspect reads their CR).
+      Target: { type: 'string', required: false },
       Advantage: { type: 'string', required: false },
       Disadvantage: { type: 'string', required: false },
       // Combat item 8: a hearing-tagged request auto-fails for a

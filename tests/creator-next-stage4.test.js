@@ -347,10 +347,10 @@ group('(b) Scores + variant ASI + theme ASI (validator unit)');
     `unknown generation method names generationMethod (got ${errText(badMethod)})`);
   // Consistent over-18 final passes arithmetic (cap clamps at submit/Review, not here).
   check(validateCreatorNextStage4({
-    creator: MARKER, class: 'fighter', race: 'human', subrace: 'Mark of Sentinel', generation_method: 'manual',
-    base_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 17, cha: 18 },
-    ability_scores: { str: 18, dex: 18, con: 20, int: 18, wis: 18, cha: 18 },
-  }).ok === true, 'consistent over-18 final (Mark of Sentinel con 20) passes arithmetic');
+    creator: MARKER, class: 'fighter', race: 'half-elf', subrace: 'Mark of Storm', generation_method: 'manual',
+    base_scores: { str: 18, dex: 17, con: 18, int: 18, wis: 18, cha: 18 },
+    ability_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 18, cha: 20 },
+  }).ok === true, 'consistent over-18 final (Mark of Storm cha 20) passes arithmetic');
   // Choice picks: count, distinctness, dwarf (choice 0) refuses any pick.
   check(validateCreatorNextStage4(dwarfClericBody({ ability_choice_picks: { str: 1 } })).ok === false,
     'dwarf (choice 0) sending a choice pick refuses');

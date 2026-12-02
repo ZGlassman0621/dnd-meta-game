@@ -206,6 +206,21 @@ export function speedForSpecies(race, subrace) {
 }
 
 export async function speedFor(sessionId, kind, id) {
+  const walk = await baseSpeedFor(sessionId, kind, id);
+  if (kind !== 'player' && kind !== 'companion') return walk;
+  // Ancestry feats on running species states: Dragon Aspect (Hunter) adds to
+  // Speed; Wings of Mercy sets a Fly Speed the movement budget may use.
+  try {
+    const { stateSpeeds } = await import('./speciesTraitService.js');
+    const { bonus, fly } = await stateSpeeds(sessionId, kind, id);
+    return Math.max(walk + bonus, fly ? fly + bonus : 0);
+  } catch (e) {
+    console.error('[movement] species speed state failed:', e.message);
+    return walk;
+  }
+}
+
+async function baseSpeedFor(sessionId, kind, id) {
   try {
     if (kind === 'player') {
       const row = await dbGet('SELECT * FROM characters WHERE id = ?', [id]);

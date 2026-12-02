@@ -2448,7 +2448,9 @@ export function formatAvailableNames(availableNames) {
 }
 
 export function createDMSystemPrompt(character, sessionContext) {
-  const char1 = formatCharacterInfo(character, 'PLAYER CHARACTER');
+  // Held ancestry feats change some species trait numbers in the lines below.
+  const feats = sessionContext.progression?.ancestry_feats?.map((f) => f.feat_name);
+  const char1 = formatCharacterInfo(feats ? { ...character, ancestry_feat_names: feats } : character, 'PLAYER CHARACTER');
   const characterNames = char1.nickname || char1.firstName;
 
   // Build Forgotten Realms context (for custom adventures)

@@ -127,7 +127,7 @@ import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, scen
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
-import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
+import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
 import { formatTurnStateBlock } from '../services/turnLedgerService.js';
@@ -1455,6 +1455,9 @@ function combatResultLines(handlerResults, playerName = null) {
       // A refusal carries no enemy name; the marker's Enemy= names it.
       const t = enemyAttackResultText({ enemyName: hr.parsed?.Enemy, ...hr.result }, playerName);
       if (t) { lines.push(t.line); notes.push(t.note); if (t.math) math.push(t.math); }
+    } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.autoSuccess) {
+      // The note rides the ROLL_REQUEST surfacing below; the player reads the line.
+      lines.push(hr.result.line);
     } else if (hr.schemaKey === 'SPECIES_TRAIT') {
       if (hr.result.line) lines.push(hr.result.line);
       if (hr.result.systemNote) notes.push(hr.result.systemNote);
@@ -1811,12 +1814,30 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let initiativeRes = null;
     let deathSaveRes = null;
     let concentrationRes = null;
+    // Elder's Breath: the recharge d6 asked for at the start of the player's
+    // turn. It settles first (it was the only ask), and the turn stays open.
+    let rechargeRes = null;
+    if (!rollOutcome) {
+      try {
+        const die = Number.isInteger(checkRoll) ? checkRoll : (/^\s*[1-6]\s*$/.test(action) ? Number(action) : null);
+        if (die != null) rechargeRes = await resolveBreathRecharge(sidN, session.character_id, die);
+        if (rechargeRes) {
+          engineLines.push(rechargeRes.line);
+          engineFacts.push(rechargeRes.fact);
+          actionForLlm = `${actionForLlm}\n\n${rechargeRes.fact}`;
+          const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+          if (fresh) session.session_config = fresh.session_config;
+        }
+      } catch (err) {
+        console.warn('[species] breath recharge settlement failed (non-fatal):', err.message);
+      }
+    }
     // Out-of-combat player rolls (player-rolls-out-of-combat job): a short
     // rest's Hit Dice and the cold's hourly saves wait on the player's
     // numbers. Settled only when no in-combat roll or DM-requested check
     // is waiting — those settle above and below, and take precedence.
     let oocRoll = null;
-    if (!rollOutcome) {
+    if (!rollOutcome && !rechargeRes) {
       try {
         if ((await pendingPlayerRolls(sidN)).length === 0) {
           oocRoll = await settleOutOfCombatRoll(sidN, action);
@@ -1834,7 +1855,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         console.warn('[rolls] out-of-combat roll settlement failed (non-fatal):', err.message);
       }
     }
-    if (!rollOutcome && !oocRoll) {
+    if (!rollOutcome && !oocRoll && !rechargeRes) {
       try {
         let d = reportedD20(action, Number.isInteger(checkRoll) ? checkRoll : dice.value.attackRoll);
         // feat-addition-14: while an initiative is pending, "14 3" (d20 +
@@ -1894,7 +1915,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         console.warn('[combatLoop] initiative/death-save resolution failed (non-fatal):', err.message);
       }
     }
-    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll || intentOutcome);
+    const preRollConsumed = !!(rollOutcome || initiativeRes || deathSaveRes || concentrationRes || oocRoll || intentOutcome || rechargeRes);
 
     // ATTACK resolution (combat-real B2): a pending party attack from
     // last turn resolves from the player's reported dice — the
@@ -2018,6 +2039,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           const effectOutcome = await resolveReportedSpellEffect(parseInt(sessionId), session.character_id, reportedTotal);
           if (effectOutcome) {
             actionForLlm = action;
+            if (effectOutcome.line) engineLines.push(effectOutcome.line);
+            if (effectOutcome.concentrationCheck?.pending) await queueConcentrationSaves(sidN, [effectOutcome.concentrationCheck]);
             const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
             if (fresh) session.session_config = fresh.session_config;
           }
@@ -3043,7 +3066,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (loopSeq && loopStateNow && !holdLoop) {
         // Settling a concentration save (a reaction to damage) or a bonus-action
         // heal (Second Wind) leaves the player's turn open: their action is still to come.
-        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
+        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
         const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
         const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
         const npcHistory = result.messages.filter((m) => m.role !== 'system');
@@ -3251,7 +3274,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       if (pcfg.pendingSpellEffect?.species) {
         const ps = pcfg.pendingSpellEffect;
-        rollPrompts.push(`🎲 Roll ${ps.spec} for your ${ps.spell}${ps.kind === 'healing' ? ` on ${ps.targets?.[0]?.kind === 'player' ? 'yourself' : ps.targets?.[0]?.name}` : ''} and send the total.`);
+        rollPrompts.push(`🎲 Roll ${ps.spec} for your ${ps.spell}${ps.kind === 'healing' ? ` on ${ps.targets?.[0]?.kind === 'player' ? 'yourself' : ps.targets?.[0]?.name}` : ''} and send the total${ps.note ? ` — ${ps.note}` : ''}.`);
       }
       if (pcfg.pendingHeal) {
         rollPrompts.push(`🎲 Roll ${pcfg.pendingHeal.dice} for ${pcfg.pendingHeal.feature} — the engine adds ${signedNum(pcfg.pendingHeal.flat)} after.`);
@@ -3271,6 +3294,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Out-of-combat asks (Hit Dice, cold saves) — only while no
       // in-combat roll is waiting, so the player has one ask at a time.
       if (rollPrompts.length === 0) rollPrompts.push(...await outOfCombatRollPrompts(sidN));
+      // Elder's Breath: at the start of the player's turn the recharge die is
+      // asked for on its own.
+      const recharge = await offerBreathRecharge(sidN, session.character_id);
+      if (recharge) rollPrompts.splice(0, rollPrompts.length, recharge);
       // A reroll still owed (Halfling Luck) is the one thing asked for.
       if (pcfg.pendingLuck) rollPrompts.splice(0, rollPrompts.length, luckPrompt(pcfg.pendingLuck));
       if (rollPrompts.length) cleanNarrative += `\n\n${rollPrompts.join('\n')}`;

@@ -933,11 +933,14 @@ async function addRevelationDamage(sessionId, seq, characterId, kind, id, outcom
 export async function resolveReportedSpellEffect(sessionId, characterId, reportedTotal) {
   const pending = await getPendingSpellEffect(sessionId);
   if (!pending) return null;
-  const total = Math.max(0, Math.trunc(reportedTotal) || 0);
+  const rolled = Math.max(0, Math.trunc(reportedTotal) || 0);
+  // The player reports the dice; a feat's flat part or multiplier is the engine's.
+  const total = rolled * (Number(pending.multiplier) || 1) + (Number(pending.flat) || 0);
   const { cfg } = await readSessionCfg(sessionId);
   delete cfg.pendingSpellEffect;
   await writeSessionCfg(sessionId, cfg);
   const outcomes = [];
+  let concentrationCheck = null;
   let revelationDone = !!pending.species;
   for (const t of pending.targets || []) {
     if (t.kind === 'companion' && pending.kind === 'damage') {
@@ -960,6 +963,15 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
       const outcome = { spell: pending.spell, kind: 'damage', target: t.name, total, applied, saveSuccess: t.saveSuccess, killed, damageAdjustment };
       if (!revelationDone) revelationDone = await addRevelationDamage(sessionId, pending.encounterSeq, characterId, 'player', characterId, outcome);
       outcomes.push(outcome);
+    } else if (pending.healer) {
+      // Healing Hands: Mourner's Gift halves it and wounds the healer.
+      const { applyHandsHealing } = await import('./speciesTraitService.js');
+      const res = await applyHandsHealing({ sessionId, encounterSeq: pending.encounterSeq, healer: pending.healer, target: t, total, halve: pending.halve });
+      outcomes.push({ spell: pending.spell, kind: 'healing', target: t.name, total, applied: res.healed });
+      if (res.backlash) {
+        outcomes.push({ spell: "Mourner's Gift", kind: 'damage', target: pending.healer.name, total: res.backlash.owed, applied: res.backlash.applied, saveSuccess: null, killed: false });
+        concentrationCheck = res.backlash.concentrationCheck;
+      }
     } else {
       const applied = await applyHealing(t, total, pending.spell);
       outcomes.push({ spell: pending.spell, kind: 'healing', target: t.name, total, applied });
@@ -969,7 +981,11 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
     outcomes.push({ spell: pending.spell, kind: pending.kind, target: 'no declared target', total, applied: 0, saveSuccess: null, killed: false });
   }
   for (const o of outcomes) await stashSpellEffectOutcome(sessionId, o);
-  return { spell: pending.spell, total, outcomes };
+  const changed = total !== rolled || !!pending.halve;
+  const line = changed
+    ? `⚙ ${pending.spell}: you rolled ${rolled}${pending.multiplier > 1 ? ` × ${pending.multiplier}` : ''}${pending.flat ? ` + ${pending.flat}` : ''} = ${total}. ${outcomes.map((o) => `${o.target} ${o.kind === 'healing' ? 'regains' : 'takes'} ${o.applied}`).join(', ')}.`
+    : null;
+  return { spell: pending.spell, total, outcomes, line, concentrationCheck };
 }
 
 function dedupeNames(names) {
@@ -1673,15 +1689,28 @@ async function castPartySpell(context, parsed, spell, level) {
       // Availability peek first: a slot refusal must not eat the
       // last-damage record the trio would answer.
       const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level);
-      if (!peek.ok) return slotFail(peek);
-      const reactor = { kind: casterKind, id: isPc ? context.characterId : compId, key: casterKey, name: casterName };
-      const trio = await ess.resolveTrioReaction(sessionId, encounterSeq, reactor, spell, level, { dc: parsed?.Dc != null ? Number(parsed.Dc) : null, sessionCharacterId: context.characterId });
+      // A species spell (the Infernal legacy's Hellish Rebuke) has its free
+      // cast as a reaction too: asked for, or used when no slot is left.
+      const reactorId = isPc ? context.characterId : compId;
+      const freeOpts = { free: parsed?.Free === true || parsed?.Free === 'true', slotsLeft: peek.ok ? peek.slotsRemaining : 0, kind: casterKind };
+      const { speciesFreeCast } = await import('./speciesMagicService.js');
+      const free = await speciesFreeCast(reactorId, spell, level, { ...freeOpts, peek: true });
+      if (free.refused) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: free.reason };
+      if (!free.free && !peek.ok) return slotFail(peek);
+      const reactor = { kind: casterKind, id: reactorId, key: casterKey, name: casterName };
+      const trio = await ess.resolveTrioReaction(sessionId, encounterSeq, reactor, spell, level, { dc: parsed?.Dc != null ? Number(parsed.Dc) : null, sessionCharacterId: context.characterId, speciesCast: !!free.free });
       if (trio.success === false) return { type: 'spell_cast', success: false, reason: trio.reason, remedy: trio.remedy };
-      const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
-      if (!spent.ok) return slotFail(spent);
+      let spent;
+      if (free.free) {
+        await speciesFreeCast(reactorId, spell, level, freeOpts);
+        spent = { ok: true, consumed: false, freeCast: { source: free.source, left: free.left, max: free.max } };
+      } else {
+        spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+        if (!spent.ok) return slotFail(spent);
+      }
       await ess.spendReaction(sessionId, encounterSeq, reactionName);
       const { type: _trioType, ...trioRest } = trio;
-      return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, ...trioRest, success: true, ...slotOk(spent) };
+      return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, ...trioRest, success: true, ...(spent.freeCast ? { freeCast: spent.freeCast } : slotOk(spent)) };
     }
     // Generic reaction spells: slot + reaction, effects DM-narrated.
     const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);

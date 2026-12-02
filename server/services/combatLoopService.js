@@ -41,7 +41,7 @@ async function writeCfg(sessionId, cfg) {
 export const PLAYER_ROLL_KEYS = Object.freeze([
   'pendingAttack', 'pendingDamage', 'pendingRoll', 'pendingSpellEffect',
   'pendingBacklashReduction', 'pendingWildMagicOffer', 'pendingInitiative', 'pendingDeathSave',
-  'pendingConcentration', 'pendingHeal',
+  'pendingConcentration', 'pendingHeal', 'pendingRecharge',
 ]);
 
 export async function pendingPlayerRolls(sessionId) {
