@@ -103,5 +103,12 @@ export const shortRestSpell = (row) => (holdsEngineFeat(row, 'Hellish Wrath') ? 
 
 // --- Dark Sight -------------------------------------------------------------
 
-export const DARK_SIGHT_FEET = 120;
+export const DARK_SIGHT_FEET = 240;
+export const DARK_SIGHT_MAGICAL_FEET = 60;
 export const darkSightFeet = (row) => (holdsEngineFeat(row, 'Dark Sight') ? DARK_SIGHT_FEET : null);
+
+/** The DM's line for a holder, or null. Nothing in the engine knows where the
+ *  sun is, so the DM flags the penalty and the engine applies it to the dice. */
+export const darkSightRule = (row) => (holdsEngineFeat(row, 'Dark Sight')
+  ? `Dark Sight: sees normally in dim light and magical darkness within ${DARK_SIGHT_MAGICAL_FEET} ft; in direct sunlight has disadvantage on attack rolls and all ability checks (add Disadvantage="true" to their [ATTACK] and Disadvantage="Dark Sight in sunlight" to their check [ROLL_REQUEST]; not saves)`
+  : null);

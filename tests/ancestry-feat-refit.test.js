@@ -88,7 +88,7 @@ group('text and renames');
   await seedProgressionData(db);
   check((await feat('Tremor Adept'))?.id === renamed.id, 'a reseed renames the existing row and keeps its id');
   const dark = await feat('Dark Sight');
-  check(!/sunlight|disadvantage/i.test(`${dark.description} ${dark.mechanics}`), 'Dark Sight carries no sunlight penalty');
+  check(/sunlight/i.test(dark.description) && /disadvantage/i.test(dark.description), 'Dark Sight carries its sunlight penalty');
   check(/regain one use/.test((await feat('Breath Practiced')).description), 'Breath Practiced says one use');
   const shroud = await feat('Necrotic Shroud Expanded');
   check(!/save DC/i.test(`${shroud.description} ${shroud.mechanics}`), 'Necrotic Shroud Expanded no longer repeats the DC');

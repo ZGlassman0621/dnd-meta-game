@@ -5,8 +5,7 @@
 // that offers one asks here: the picker route, creation commit, level-up, the
 // companion auto-pick and the Prelude's hints. A character who already holds a
 // feat keeps it.
-import { speciesTraitNames, darkvisionFeet } from './speciesTraitService.js';
-import { DARK_SIGHT_FEET } from './ancestryFeatEngineService.js';
+import { speciesTraitNames } from './speciesTraitService.js';
 import { parseSpeciesChoices } from './speciesChoicesService.js';
 import { safeParse } from '../utils/safeParse.js';
 
@@ -52,9 +51,6 @@ export function ancestryFeatRefusal(featName, row = null) {
   if (!row) return null;
   const lineage = REQUIRED_LINEAGE.get(featName);
   if (lineage && !hasLineage(row, lineage)) return `${featName} is offered only to ${lineage.label}`;
-  if (featName === 'Dark Sight' && darkvisionFeet(row) >= DARK_SIGHT_FEET) {
-    return `Dark Sight gives nothing to a character who already has ${DARK_SIGHT_FEET} ft of Darkvision`;
-  }
   const trait = REQUIRED_TRAIT.get(featName);
   if (trait) {
     const names = speciesTraitNames(row);

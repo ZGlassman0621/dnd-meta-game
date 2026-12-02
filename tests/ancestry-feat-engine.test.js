@@ -376,10 +376,14 @@ group('Hellish Wrath');
 group('Dark Sight, the DM lines and the switch');
 {
   const dark = await dbGet("SELECT * FROM ancestry_feats WHERE feat_name = 'Dark Sight'");
-  check(/120 feet/.test(dark.description) && !/240|60 ft|magical dark sight/.test(`${dark.description} ${dark.mechanics}`), 'Dark Sight is 120 ft, no magical darkness sight');
-  check(!/sunlight/i.test(`${dark.description} ${dark.mechanics}`), 'and no sunlight penalty');
-  check(/already has 120 ft/.test(ancestryFeatRefusal('Dark Sight', { race: 'Elf', subrace: 'Drow' }) || ''), 'a Drow is not offered it');
-  check(ancestryFeatRefusal('Dark Sight', { race: 'Elf', subrace: 'Wood Elf' }) === null, 'a shorter-sighted elf may be');
+  check(/240 feet/.test(dark.description) && /magical darkness within 60 feet/.test(dark.description), 'Dark Sight is 240 ft with 60 ft in magical darkness');
+  check(/direct sunlight/.test(dark.description) && /disadvantage on attack rolls AND on all ability checks/.test(dark.description), 'with the sunlight penalty');
+  const drow = { race: 'Elf', subrace: 'Drow', level: 7 };
+  check(ancestryFeatRefusal('Dark Sight', drow) === null, 'a Drow is offered it');
+  const seen = traits.formatSpeciesTraitLine({ ...drow, ancestry_feat_names: ['Dark Sight'] });
+  check(/Darkvision 240 ft/.test(seen) && /magical darkness within 60 ft/.test(seen), 'the DM is told the sight');
+  check(/direct sunlight/.test(seen) && /\[ATTACK\]/.test(seen) && /Disadvantage="Dark Sight in sunlight"/.test(seen), 'and how to flag the penalty');
+  check(!/sunlight/.test(traits.formatSpeciesTraitLine(drow)), 'a Drow without the feat has no penalty');
 
   const f = await dragonborn(['Breath Intensified', "Elder's Breath"], { level: 18 });
   const line = traits.formatSpeciesTraitLine(await traits.loadSpeciesActor('player', f.characterId));

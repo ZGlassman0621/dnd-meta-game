@@ -28,7 +28,7 @@ import { isPlayerRef } from '../utils/playerName.js';
 import {
   FEAT_POOLS, holdsEngineFeat, breathProfile, RECHARGE_ON, healingHandsProfile, LISTED_CURES, UNTRACKED_CURES,
   extraUseForms, revelationMinutes, revelationExtraDamage, revelationFlySpeed, ASPECTS, aspectIntimidationCr,
-  darkSightFeet,
+  darkSightFeet, darkSightRule,
 } from './ancestryFeatEngineService.js';
 
 const lower = (v) => String(v || '').trim().toLowerCase();
@@ -1353,6 +1353,7 @@ export function formatSpeciesTraitLine(row, { user = null } = {}) {
   const darkSight = darkSightFeet(row);
   const darkvision = darkSight ? Math.max(darkSight, darkvisionFeet(row)) : mixedSight;
   if (darkvision != null) parts.push(darkvision ? `Darkvision ${darkvision} ft` : 'no Darkvision');
+  if (darkSight) parts.push(darkSightRule(row));
   const pools = speciesPoolsFor(row).filter((p) => !p.locked);
   const who = user ? ` User="${user}"` : '';
   const breath = breathProfile(row);
