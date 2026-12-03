@@ -50,6 +50,7 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { rollD20 } from '../utils/rng.js';
+import { perceptionLight, reliesOnSight, DIM_PASSIVE_PENALTY } from './lightService.js';
 import {
   resolveDice, getPcCheckModifier, getNpcCheckModifier,
   getPendingRoll, logRoll, resolveCheckParty
@@ -368,7 +369,7 @@ export async function pcCoveredByBank(sessionId) {
  * object (also stashed on session_config.recentRolls for next-turn
  * injection as a system fact).
  */
-export async function useBankedPerception({ sessionId, characterId, target, trigger, dc }) {
+export async function useBankedPerception({ sessionId, characterId, target, trigger, dc, sense = null, distance = null }) {
   if (!PERCEPTION_USE_TRIGGERS.includes(trigger)) {
     return { success: false, reason: `PERCEPTION_USE trigger must be one of: ${PERCEPTION_USE_TRIGGERS.join(', ')}` };
   }
@@ -384,12 +385,39 @@ export async function useBankedPerception({ sessionId, characterId, target, trig
     return { success: false, reason: 'no dungeon banked — the party has not entered a dungeon yet' };
   }
   const actorType = party.kind === 'player' ? 'pc' : 'companion';
+  // light-and-components: the room's light is read through this character's
+  // own eyes at the moment the number is used. The stored number never changes.
+  let lit = { effect: 'none', reason: null };
+  if (reliesOnSight({ sense })) {
+    const id = party.kind === 'player' ? characterId : await findCompanionIdByName(characterId, party.name);
+    if (id) lit = await perceptionLight({ characterId, sessionId, kind: party.kind === 'player' ? 'player' : 'companion', id, distance });
+  }
+  if (lit.effect === 'unseen') {
+    // Nothing to see by: a failure, and no banked number is used up.
+    const uRow = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
+    const uRollId = await logRoll({
+      sessionId, campaignId: uRow?.campaign_id ?? null, characterId,
+      actorType, actorName: party.name, checkKind: 'skill', checkName: 'Perception', dc,
+      modifier: 0, dice: [], takenDie: null, total: null, outcome: 'failure', source: 'auto',
+      context: `auto-fail: ${lit.reason} (${trigger})`
+    });
+    const uObj = { perceptionUse: true, unseen: true, rollId: uRollId, actor: party.name, actorType,
+      trigger, dungeon, check: 'Perception', kind: 'skill', dc, outcome: 'failure', light: lit.reason };
+    try {
+      const cfg = await readSessionConfig(sessionId);
+      cfg.recentRolls = [...(Array.isArray(cfg.recentRolls) ? cfg.recentRolls : []), uObj].slice(-5);
+      await writeSessionConfig(sessionId, cfg);
+    } catch { /* best-effort — the use is still in roll_log */ }
+    return { success: true, ...uObj };
+  }
+  const penalty = lit.effect === 'disadvantage' ? DIM_PASSIVE_PENALTY : 0;
+  const lightNote = penalty ? `; ${lit.reason}: −${penalty}` : '';
   const row = await getBankedRow(sessionId, dungeon, actorType, party.name);
   // The PC's numbers ran out in this dungeon: passive Perception judges,
   // with no die and no ask (Muse, 2026-11-23).
   const pcSpares = actorType === 'pc' ? await getSpares(sessionId, dungeon) : null;
   if (!row && pcSpares?.exhausted) {
-    const passiveOnly = 10 + (Number(pcSpares.modifier) || 0);
+    const passiveOnly = 10 + (Number(pcSpares.modifier) || 0) - penalty;
     const pOutcome = passiveOnly >= dc ? 'success' : 'failure';
     const pRow = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
     const pRollId = await logRoll({
@@ -398,13 +426,14 @@ export async function useBankedPerception({ sessionId, characterId, target, trig
       checkKind: 'skill', checkName: 'Perception', dc,
       modifier: pcSpares.modifier, dice: [], takenDie: null,
       total: passiveOnly, outcome: pOutcome, source: 'passive',
-      context: `passive Perception (${trigger}) — no banked number left in ${dungeon}`
+      context: `passive Perception (${trigger}) — no banked number left in ${dungeon}${lightNote}`
     });
     const pObj = {
       perceptionUse: true, passiveOnly: true, rollId: pRollId, actor: party.name, actorType,
       trigger, dungeon, check: 'Perception', kind: 'skill', dc,
       modifier: pcSpares.modifier, die: null, bankedTotal: null,
-      passive: passiveOnly, effective: passiveOnly, viaPassive: true, outcome: pOutcome
+      passive: passiveOnly, effective: passiveOnly, viaPassive: true, outcome: pOutcome,
+      ...(penalty ? { lightPenalty: penalty, light: lit.reason } : {})
     };
     try {
       const cfg = await readSessionConfig(sessionId);
@@ -424,8 +453,8 @@ export async function useBankedPerception({ sessionId, characterId, target, trig
       reason: `no banked Perception for ${party.name} in ${dungeon} — use a normal ROLL_REQUEST`
     };
   }
-  const res = resolveDice({ dice: [row.banked_die], modifier: row.modifier, dc });
-  const passive = 10 + row.modifier;
+  const res = resolveDice({ dice: [row.banked_die], modifier: row.modifier - penalty, dc });
+  const passive = 10 + row.modifier - penalty;
   let outcome = res.outcome;
   let effective = res.total;
   let viaPassive = false;
@@ -433,15 +462,18 @@ export async function useBankedPerception({ sessionId, characterId, target, trig
     outcome = 'success';
     effective = passive;
     viaPassive = true;
+  } else if (penalty && outcome === 'failure') {
+    // In poor light the number taken is the higher of the two reduced ones.
+    effective = Math.max(res.total, passive);
   }
   const session = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
   const rollId = await logRoll({
     sessionId, campaignId: session?.campaign_id ?? null, characterId,
     actorType, actorName: party.name,
     checkKind: 'skill', checkName: 'Perception', dc,
-    modifier: row.modifier, dice: [row.banked_die], takenDie: row.banked_die,
+    modifier: row.modifier - penalty, dice: [row.banked_die], takenDie: row.banked_die,
     total: effective, outcome, source: 'banked',
-    context: `banked Perception (${trigger}); banked ${res.total} vs passive ${passive}${viaPassive ? ' — passive carried it' : ''}`
+    context: `banked Perception (${trigger}); banked ${res.total} vs passive ${passive}${viaPassive ? ' — passive carried it' : ''}${lightNote}`
   });
 
   // Consume the used number. The PC's replacement is their own next
@@ -481,7 +513,8 @@ export async function useBankedPerception({ sessionId, characterId, target, trig
     perceptionUse: true, rollId, actor: party.name, actorType,
     trigger, dungeon, check: 'Perception', kind: 'skill', dc,
     modifier: row.modifier, die: row.banked_die,
-    bankedTotal: res.total, passive, effective, viaPassive, outcome
+    bankedTotal: res.total, passive, effective, viaPassive, outcome,
+    ...(penalty ? { lightPenalty: penalty, light: lit.reason } : {})
   };
   try {
     const cfg = await readSessionConfig(sessionId);
@@ -530,9 +563,12 @@ export function formatPerceptionUseBlock(o) {
   }
   const triggerWord = o.trigger === 'trap' ? 'a trap'
     : o.trigger === 'secret_door' ? 'a secret door' : 'a stealthed enemy';
-  const line = o.passiveOnly
-    ? `${o.actor} — passive Perception ${o.passive} vs ${triggerWord}, DC ${o.dc} (no banked number left).`
-    : `${o.actor} — Perception (banked) vs ${triggerWord}: die ${o.die} ${modStr} = ${o.bankedTotal}; passive ${o.passive}; effective ${o.effective} vs DC ${o.dc}.`;
+  const dimmed = o.lightPenalty ? ` −${o.lightPenalty} (${o.light})` : '';
+  const line = o.unseen
+    ? `${o.actor} — Perception vs ${triggerWord}, DC ${o.dc}: ${o.light}.`
+    : o.passiveOnly
+      ? `${o.actor} — passive Perception ${o.passive}${o.lightPenalty ? ` (already${dimmed})` : ''} vs ${triggerWord}, DC ${o.dc} (no banked number left).`
+      : `${o.actor} — Perception (banked) vs ${triggerWord}: die ${o.die} ${modStr}${dimmed} = ${o.bankedTotal}; passive ${o.passive}; effective ${o.effective} vs DC ${o.dc}.`;
   return `\n\n══════════════ PERCEPTION (BANKED) — system, this outcome is fact ══════════════\n` +
     `${line}\n${verdict}\n` +
     `Do NOT mention any banked number, never say a banked number was read, and never ask for a Perception roll. Narrate only what ${o.actor} notices (or misses).\n` +
@@ -601,7 +637,8 @@ registerMarkerHandler('PERCEPTION_USE', async (parsed, context) => {
       return { type: 'perception_use', success: false, reason: 'PERCEPTION_USE needs Target=, Trigger=, and a numeric DC' };
     }
     const r = await useBankedPerception({
-      sessionId: context.sessionId, characterId: context.characterId, target, trigger, dc
+      sessionId: context.sessionId, characterId: context.characterId, target, trigger, dc,
+      sense: parsed?.Sense || null, distance: parsed?.Distance != null ? Number(parsed.Distance) : null
     });
     return { type: 'perception_use', ...r };
   } catch (e) {

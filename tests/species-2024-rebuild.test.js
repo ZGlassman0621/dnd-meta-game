@@ -102,7 +102,7 @@ group('free casts');
   const atOne = await magicOf(id);
   check(atOne.cantrips.map((c) => c.name).join() === 'Dancing Lights' && atOne.cantrips[0].ability === 'Charisma', 'drow level 1: Dancing Lights with the chosen ability');
   check(atOne.spells.length === 0 && atOne.locked.map((s) => s.atLevel).join() === '3,5', 'its two spells are still locked');
-  await db.dbRun('UPDATE characters SET level = 5 WHERE id = ?', [id]);
+  await db.dbRun('UPDATE characters SET level = 5, inventory = ? WHERE id = ?', [JSON.stringify([{ name: 'Component Pouch', quantity: 1 }]), id]);
   const first = await castSpell(id, 'Faerie Fire', 1, { free: true });
   check(first.success && !first.slotConsumed, `a free cast spends no slot (${first.reason || 'ok'})`);
   check((await spellOf(id, 'Faerie Fire')).left === 0, 'and is counted');

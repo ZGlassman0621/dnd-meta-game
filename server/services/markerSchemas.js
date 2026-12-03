@@ -559,6 +559,11 @@ export const MARKER_SCHEMAS = {
       // Combat item 8: a hearing-tagged request auto-fails for a
       // deafened roller (no roll, no pending).
       Hearing: { type: 'bool', required: false },
+      // light-and-components: a Perception check by another sense
+      // ("hearing", "smell") is untouched by light; Distance= is how far
+      // off the thing is, in feet.
+      Sense: { type: 'string', required: false },
+      Distance: { type: 'number', required: false },
       // The condition a save is to avoid or end ("frightened", "charmed",
       // "poisoned"), so traits that answer only that can apply.
       Against: { type: 'string', required: false },
@@ -600,7 +605,28 @@ PERCEPTION_PREROLL: {
     fields: {
       Target: { type: 'string', required: true },
       Trigger: { type: 'enum', enum: ['trap', 'secret_door', 'stealthed_enemy'], required: true },
-      DC: { type: 'number', required: true }
+      DC: { type: 'number', required: true },
+      Sense: { type: 'string', required: false },
+      Distance: { type: 'number', required: false }
+    }
+  },
+
+  // light-and-components: the light is a property of the room.
+  ROOM_LIGHT: {
+    position: 'inline',
+    fields: {
+      Level: { type: 'enum', enum: ['bright', 'dim', 'dark', 'magical_dark'], required: false },
+      Place: { type: 'string', required: false },
+      Scene: { type: 'number', required: false },
+      Room: { type: 'string', required: false }
+    }
+  },
+
+  LIGHT_SOURCE: {
+    position: 'inline',
+    fields: {
+      Source: { type: 'string', required: true },
+      End: { type: 'bool', required: false }
     }
   },
 
@@ -681,6 +707,8 @@ PERCEPTION_PREROLL: {
           'blinded', 'charmed', 'deafened', 'frightened', 'grappled',
           'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned',
           'prone', 'restrained', 'stunned', 'unconscious',
+          // light-and-components: cannot speak / cannot use the hands.
+          'silenced', 'hands_bound',
           'exhaustion_1', 'exhaustion_2', 'exhaustion_3',
           'exhaustion_4', 'exhaustion_5', 'exhaustion_6'
         ],

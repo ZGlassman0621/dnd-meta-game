@@ -737,7 +737,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     const prereq = await ess.enemyCastPrereqs(context.sessionId, encounterSeq, enemy, spell, {
       reaction, level, dc, atkBonus: parsed?.AtkBonus != null ? Number(parsed.AtkBonus) : null,
     });
-    if (!prereq.allowed) return { type: 'enemy_cast', success: false, reason: prereq.reason, remedy: prereq.remedy };
+    if (!prereq.allowed) return { type: 'enemy_cast', success: false, reason: prereq.reason, remedy: prereq.remedy, ...(prereq.componentRefusal ? { componentRefusal: true, spell } : {}) };
     // (b) Reaction budget, checked before the slot spend.
     if (reaction) {
       const rc = await ess.checkReaction(context.sessionId, encounterSeq, enemy.name);
@@ -1320,7 +1320,10 @@ registerMarkerHandler('HELP', async (parsed, context) => {
 // player-rolled total comes in as the override (with the die when
 // it was a natural 1 or 20), otherwise the system rolls. Natural 1
 // never succeeds, natural 20 always succeeds (Zach, 2026-10-20).
-async function resolveCheckTotal(context, actor, skill, dc, given, givenDie) {
+async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { distance = null } = {}) {
+  // light-and-components: a party member looking for something in poor light.
+  const lit = skill === 'Perception' ? await partyPerceptionLight(context, actor, distance) : null;
+  if (lit?.effect === 'unseen') return { total: 0, die: null, modifier: null, passed: false, light: lit.reason };
   if (Number.isFinite(given)) {
     const die = Number.isFinite(givenDie) ? givenDie : null;
     const passed = die === 1 ? false : die === 20 ? true : given >= dc;
@@ -1335,9 +1338,40 @@ async function resolveCheckTotal(context, actor, skill, dc, given, givenDie) {
     const mod = await getNpcCheckModifier(actor.name, 'skill', skill, context.characterId);
     modifier = mod?.modifier ?? 0;
   }
-  const die = rngRollD20();
-  const judged = resolveDice({ dice: [die], modifier, dc });
-  return { total: judged.total, die, modifier, passed: judged.outcome === 'success' || judged.outcome === 'critical_success' };
+  const dim = lit?.effect === 'disadvantage';
+  // A player's check rolled here takes both dice from the engine too (Search
+  // has no player prompt of its own).
+  const dice = dim ? [rngRollD20(), rngRollD20()] : [rngRollD20()];
+  const judged = resolveDice({ dice, modifier, dc, advantage: dim ? 'disadvantage' : null });
+  return { total: judged.total, die: judged.takenDie, modifier, ...(dim ? { dice, light: lit.reason } : {}), passed: judged.outcome === 'success' || judged.outcome === 'critical_success' };
+}
+
+/** The light's effect on a player or companion looking; null for anyone else
+ *  (enemy sight is not modelled). `actor` needs kind or type, and name. */
+async function partyPerceptionLight(context, actor, distance = null) {
+  const kind = actor.kind || actor.type;
+  if (kind !== 'player' && kind !== 'companion') return null;
+  try {
+    const { perceptionLight } = await import('./lightService.js');
+    let id = context.characterId;
+    if (kind === 'companion') {
+      const { findCompanionIdByName } = await import('./conditionService.js');
+      id = await findCompanionIdByName(context.characterId, actor.name);
+      if (!id) return null;
+    }
+    return await perceptionLight({ characterId: context.characterId, sessionId: context.sessionId, kind, id, distance });
+  } catch (e) {
+    console.error('[combatMarkerService] light check failed:', e.message);
+    return null;
+  }
+}
+
+/** Known distance in feet between two combatants, or null. */
+async function feetBetween(context, encounterSeq, a, b) {
+  try {
+    const { distanceBetween } = await import('./movementService.js');
+    return (await distanceBetween(context.sessionId, encounterSeq, a, b)).feet;
+  } catch { return null; }
 }
 
 // Opposing combatants whose passive Perception meets the Stealth
@@ -1362,6 +1396,9 @@ async function passiveSpotters(context, encounterSeq, target, total) {
           const mod = await getNpcCheckModifier(entry.name, 'skill', 'Perception', context.characterId);
           if (mod) passive = 10 + mod.modifier;
         }
+        const lit = await partyPerceptionLight(context, entry, await feetBetween(context, encounterSeq, entry.key, target.key));
+        if (lit?.effect === 'unseen') continue;
+        if (lit?.effect === 'disadvantage' && passive != null) passive -= 5;
         if (passive != null && passive >= total) spotters.push({ name: entry.name, passive });
       } catch { /* one unresolvable passive never blocks the hide */ }
     }
@@ -1469,9 +1506,11 @@ registerMarkerHandler('SEARCH', async (parsed, context) => {
     if (!entry.hidden) return { type: 'search', success: false, reason: `${target.name} is not hidden` };
     // A total-less hidden (pre-v2 state) falls back to the hide DC.
     const dc = Number.isFinite(entry.hidden?.total) ? entry.hidden.total : 15;
-    const check = await resolveCheckTotal(context, searcher, 'Perception', dc, Number(parsed?.Perception), Number(parsed?.PerceptionDie));
+    const check = await resolveCheckTotal(context, searcher, 'Perception', dc, Number(parsed?.Perception), Number(parsed?.PerceptionDie),
+      { distance: await feetBetween(context, encounterSeq, searcher.key, target.key) });
     if (!check.passed) {
-      const reason = check.die === 1
+      const reason = check.light && !check.dice ? `${searcher.name} cannot see in this light — ${target.name} stays hidden`
+        : check.die === 1
         ? `${searcher.name} rolled a natural 1 — ${target.name} stays hidden`
         : `${searcher.name} failed to find ${target.name} (Perception ${check.total} vs Stealth ${dc})`;
       const failResult = { type: 'search', success: false, searcher: searcher.name, target: target.name, perceptionTotal: check.total, stealthTotal: dc, reason };
@@ -1585,11 +1624,16 @@ registerMarkerHandler('READY', async (parsed, context) => {
       // mechanical-reactions item 2: readying a spell CASTS it (2024
       // PHB Ready: "you cast it as normal but hold its energy"), so an
       // armed enemy Counterspell answers it here, like any party cast.
+      // light-and-components: components first — a spell that cannot be
+      // cast draws no Counterspell.
+      const { checkSpellComponents } = await import('./spellComponentService.js');
+      const parts = await checkSpellComponents(context.characterId, spellRaw, { casterKind: target.kind === 'player' ? 'player' : 'companion', casterId: target.kind === 'player' ? null : target.id });
+      if (!parts.ok) return { type: 'ready', success: false, componentRefusal: true, spell: spellRaw, reason: parts.reason, remedy: parts.remedy };
       const counterResult = await counterReadiedHold(context, encounterSeq, target, spellRaw, parsed, { action, trigger });
       if (counterResult) return counterResult;
       const { holdSpellSlot } = await import('./spellCastService.js');
       const held = await holdSpellSlot({ characterId: context.characterId, casterName: target.kind === 'player' ? null : target.name, spellName: spellRaw, level: parsed?.Level != null ? Number(parsed.Level) : null });
-      if (!held.success) return { type: 'ready', success: false, reason: held.reason };
+      if (!held.success) return { type: 'ready', success: false, reason: held.reason, ...(held.componentRefusal ? { componentRefusal: true, spell: spellRaw, remedy: held.remedy } : {}) };
       await setField(context.sessionId, encounterSeq, target.key, 'ready', { action, trigger, until: await untilFor(context.sessionId, encounterSeq, target.key), heldSpell: { spell: held.spell, level: held.level } });
       return { type: 'ready', success: true, target: target.name, action, trigger, heldSpell: held.spell, heldLevel: held.level, slotConsumed: held.slotConsumed, ...(held.replacedConcentration ? { replacedConcentration: held.replacedConcentration } : {}) };
     }

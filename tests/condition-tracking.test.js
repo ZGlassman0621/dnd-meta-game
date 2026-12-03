@@ -34,7 +34,7 @@ function assertEqual(actual, expected, message) {
 console.log('\nCONDITION_NAMES:');
 
 {
-  assertEqual(CONDITION_NAMES.length, 20, 'Has 20 condition names (14 base + 6 exhaustion)');
+  assertEqual(CONDITION_NAMES.length, 22, 'Has 22 condition names (14 base + silenced and hands bound + 6 exhaustion)');
   assert(CONDITION_NAMES.includes('Blinded'), 'Includes Blinded');
   assert(CONDITION_NAMES.includes('Charmed'), 'Includes Charmed');
   assert(CONDITION_NAMES.includes('Deafened'), 'Includes Deafened');

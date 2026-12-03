@@ -72,6 +72,8 @@ async function insertRow(table, overrides = {}) {
 async function addPc(over = {}) {
   const id = await insertRow('characters', {
     name: 'Tester', class: 'Fighter', level: 5,
+    // light-and-components: casters carry a pouch.
+    inventory: JSON.stringify([{ name: 'Component Pouch', quantity: 1 }]),
     current_hp: 40, max_hp: 40, armor_class: 16,
     ability_scores: JSON.stringify({ str: 16, dex: 16, con: 14, int: 10, wis: 12, cha: 8 }),
     skills: JSON.stringify([]),

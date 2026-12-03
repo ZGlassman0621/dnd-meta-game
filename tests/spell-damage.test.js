@@ -82,6 +82,8 @@ const marker = async (text, ctx) => {
 // Garrick: the wounded friend everyone heals. HP 10/30.
 const pcId = await insertRow('characters', {
   name: 'Garrick', class: 'Fighter', level: 3,
+  // light-and-components: casters carry a pouch (the party's goods sit here).
+  inventory: JSON.stringify([{ name: 'Component Pouch', quantity: 1 }]),
   current_hp: 10, max_hp: 30, armor_class: 16,
   ability_scores: JSON.stringify({ str: 16, dex: 16, con: 14, int: 10, wis: 12, cha: 8 }),
   skills: JSON.stringify([])
@@ -89,6 +91,7 @@ const pcId = await insertRow('characters', {
 // Sera: L5 cleric, WIS 16 → modifier +3, PB 3, spell save DC 14.
 const seraId = await insertRow('characters', {
   name: 'Sera', class: 'Cleric', level: 5,
+  inventory: JSON.stringify([{ name: 'Component Pouch', quantity: 1 }]),
   current_hp: 30, max_hp: 30, armor_class: 16,
   ability_scores: JSON.stringify({ str: 12, dex: 10, con: 14, int: 10, wis: 16, cha: 12 }),
   spell_slots: JSON.stringify({ 1: 4, 2: 3, 3: 2 }), spell_slots_used: JSON.stringify({}),

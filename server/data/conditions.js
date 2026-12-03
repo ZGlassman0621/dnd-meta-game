@@ -8,6 +8,8 @@ export const CONDITION_NAMES = [
   'Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled',
   'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned',
   'Prone', 'Restrained', 'Stunned', 'Unconscious',
+  // light-and-components: engine states that stop spell components.
+  'Silenced', 'Hands Bound',
   'Exhaustion 1', 'Exhaustion 2', 'Exhaustion 3', 'Exhaustion 4', 'Exhaustion 5', 'Exhaustion 6'
 ];
 

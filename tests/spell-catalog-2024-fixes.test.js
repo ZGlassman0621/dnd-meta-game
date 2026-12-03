@@ -301,8 +301,11 @@ try {
   r = await castSpell(id, 'Swift Quiver', 5);
   check(r?.success === true && (await inv(id)).length === 1, 'Swift Quiver casts with a 1 GP quiver, which is kept');
   // A spell with no enforced material is untouched.
+  // light-and-components: a plain material needs a pouch, a focus or itself.
   id = await caster('Wizard', []); ids.push(id);
-  check((await castSpell(id, 'Fireball', 3))?.success === true, 'Fireball (plain M) needs no carried component');
+  check((await castSpell(id, 'Fireball', 3))?.success === false, 'Fireball (plain M) is refused with no pouch, focus or material');
+  id = await caster('Wizard', [{ name: 'Component Pouch', quantity: 1 }]); ids.push(id);
+  check((await castSpell(id, 'Fireball', 3))?.success === true, 'Fireball (plain M) needs only a component pouch');
 } finally {
   for (const id of ids) await dbRun('DELETE FROM characters WHERE id = ?', [id]);
   await dbRun('DELETE FROM campaigns WHERE id = ?', [CAMP]);

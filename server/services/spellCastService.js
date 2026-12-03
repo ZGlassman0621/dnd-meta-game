@@ -41,6 +41,7 @@ import { findActiveEnemy, getCurrentEncounterSeq, applyPartyDamageToEnemy } from
 import { lookupBestiary } from './bestiaryService.js';
 import { damageAdjustmentFor } from './bestiaryLookupService.js';
 import { checkSpellMaterial, spendSpellMaterial } from './spellMaterialService.js';
+import { checkSpellComponents } from './spellComponentService.js';
 import { crScaledModifier } from './rollRequestService.js';
 // Family 5: Life pure math + Wild Magic trigger/table live in
 // subclassService / wildMagicService. NOTE (cached-mirror gap): the
@@ -1179,9 +1180,11 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   // consumed material; spent after the cast.
   let materialCheck = null;
   if (!opts.skipMaterials) {
+    const parts = await checkSpellComponents(characterId, spellName, { casterKind: 'companion', casterId: compId });
+    if (!parts.ok) return { ...componentRefusal(spellName, lvl, parts), caster: casterName };
     materialCheck = await checkSpellMaterial(characterId, spellName);
     if (!materialCheck.ok) {
-      return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: materialCheck.reason, remedy: materialCheck.remedy };
+      return { type: 'spell_cast', componentRefusal: true, caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: materialCheck.reason, remedy: materialCheck.remedy };
     }
   }
   let concentrationStarted = false;
@@ -1292,6 +1295,11 @@ export async function holdSpellSlot({ characterId, casterName, spellName, level 
   // repo-check-fixes-spells item 9: readying casts the spell now, so a
   // costly/consumed material is checked (and spent) at hold time; the
   // release then passes skipMaterials.
+  const holderId = isPc ? null : await findCompanionIdByName(characterId, casterName);
+  if (isPc || holderId) {
+    const parts = await checkSpellComponents(characterId, spellName, { casterKind: isPc ? 'player' : 'companion', casterId: holderId });
+    if (!parts.ok) return { type: 'spell_hold', success: false, componentRefusal: true, gate: parts.gate, reason: parts.reason, remedy: parts.remedy, spell: spellName, level: lvl };
+  }
   const materialCheck = await checkSpellMaterial(characterId, spellName);
   if (!materialCheck.ok) return { type: 'spell_hold', success: false, reason: materialCheck.reason, remedy: materialCheck.remedy, spell: spellName, level: lvl };
   if (isPc) {
@@ -1346,6 +1354,11 @@ export async function holdSpellSlot({ characterId, casterName, spellName, level 
   return { type: 'spell_hold', success: true, spell: spellName, level: lvl, slotConsumed, replacedConcentration, ...(materialSpent ? { materialSpent } : {}) };
 }
 
+/** A cast stopped by its components: nothing is spent. */
+function componentRefusal(spell, level, parts) {
+  return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, componentRefusal: true, gate: parts.gate, reason: parts.reason, remedy: parts.remedy };
+}
+
 /** Combat item 8: is this spell harmful for charmed-caster gating?
  *  Damage (spellEffectSpec damage, including damage-plus-healing),
  *  a saving throw, or an applied condition all count. Healing-only
@@ -1383,9 +1396,11 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
   // a readied release (paid at ready time) or a Wild Magic random cast.
   let materialCheck = null;
   if (!opts.skipMaterials) {
+    const parts = await checkSpellComponents(characterId, spellName);
+    if (!parts.ok) return componentRefusal(spellName, lvl, parts);
     materialCheck = await checkSpellMaterial(characterId, spellName);
     if (!materialCheck.ok) {
-      return { type: 'spell_cast', spell: spellName, level: lvl, slotConsumed: false, success: false, reason: materialCheck.reason, remedy: materialCheck.remedy };
+      return { type: 'spell_cast', componentRefusal: true, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: materialCheck.reason, remedy: materialCheck.remedy };
     }
   }
   if (lvl === 0) {
@@ -1652,6 +1667,10 @@ async function castPartySpell(context, parsed, spell, level) {
   if (await hasIncapacitatingCondition(isPc ? 'player' : 'companion', isPc ? context.characterId : compId)) {
     return { type: 'spell_cast', success: false, reason: `${casterName} is incapacitated and cannot take actions` };
   }
+  // light-and-components: verbal, somatic and pouch/focus, before any
+  // reaction, counter or slot is touched. A readied release paid already.
+  const parts = await checkSpellComponents(context.characterId, spell, { casterKind, casterId: isPc ? null : compId });
+  if (!parts.ok) return { ...componentRefusal(spell, level, parts), ...(isPc ? {} : { caster: casterName }) };
   const ess = await import('./enemySpellService.js');
   const info = lookupSpell(spell);
   // A reaction-only spell (Shield, Counterspell, …) implies Reaction="true".
@@ -1777,7 +1796,7 @@ async function castPartySpell(context, parsed, spell, level) {
   // material refuses here, before a counter or slot is touched. The
   // cast below (castSpell) re-checks and spends it.
   const materialGate = await checkSpellMaterial(context.characterId, spell);
-  if (!materialGate.ok) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: materialGate.reason, remedy: materialGate.remedy };
+  if (!materialGate.ok) return { type: 'spell_cast', componentRefusal: true, spell, level, slotConsumed: false, success: false, reason: materialGate.reason, remedy: materialGate.remedy };
   // (7) Armed enemy counter — after gating, so a counter never
   // launders an illegal off-turn cast. Slot peek first so a slot
   // refusal never eats an armed counter.
@@ -1878,6 +1897,14 @@ registerMarkerHandler('SPELL_CAST', async (parsed, context) => {
           }
         }
       } catch { /* verbal-clear never breaks a cast */ }
+    }
+    // light-and-components: Light, Daylight, Continual Flame and Darkvision
+    // change what the party sees.
+    if (res?.success && !res.countered && !res.counterArmed) {
+      try {
+        const { noteSpellLight } = await import('./lightService.js');
+        await noteSpellLight(context.characterId, spell, parsed?.Target || parsed?.Caster || null);
+      } catch (e) { console.error('[spellCastService] spell light failed:', e.message); }
     }
     return res;
   } catch (e) {

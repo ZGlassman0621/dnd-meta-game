@@ -25,6 +25,20 @@ export const CONDITIONS = {
     autoClear: ['long_rest'],
     category: 'sensory'
   },
+  silenced: {
+    name: 'Silenced',
+    description: 'Unable to make a sound: gagged, or inside magical silence. No spell with a verbal component can be cast.',
+    color: '#6b7280',
+    autoClear: ['long_rest'],
+    category: 'sensory'
+  },
+  hands_bound: {
+    name: 'Hands Bound',
+    description: 'Wrists tied or held. No spell with a somatic or material component can be cast.',
+    color: '#ef4444',
+    autoClear: [],
+    category: 'movement'
+  },
   frightened: {
     name: 'Frightened',
     description: 'Gripped by fear. Disadvantage on ability checks and attacks while the source of fear is in line of sight. Cannot willingly move closer to it.',

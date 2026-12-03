@@ -2291,6 +2291,12 @@ Outside combat, when an action's outcome is genuinely uncertain AND the stakes m
 • Natural 1 ALWAYS fails — completely, often comically, usually with a consequence you must attach. Natural 20 ALWAYS succeeds — often miraculously, with something beyond the ask going right. The system note tells you when a critical happened; honor it fully — never soften a critical failure or inflate an ordinary success into one.
 • Do NOT request a roll for what a character would simply know or trivially do (earned knowledge is passive), nor for the truly impossible — refuse in fiction instead. One request at a time: ask, stop, wait.`);
 
+  blocks.push(`──────────── LIGHT (ROOM_LIGHT / LIGHT_SOURCE) ────────────
+How well a room is lit belongs to the ROOM and is the same for everyone in it. Say it once, when the party comes into a place that is not well lit, and again when the room's own light changes:
+[ROOM_LIGHT: Level="dim" Place="the collapsed cellar"] — INLINE. Level: bright, dim, dark, magical_dark. A place keeps its level when the party returns; Place= alone with no new Level= is not enough, so give both. A well-lit place needs no marker unless the party just left a darker one — then write Level="bright" Place="...".
+[LIGHT_SOURCE: Source="Torch"] when a party member lights a torch, candle, lamp or lantern they carry; add End="true" when it goes out or is doused (End="true" Source="all" puts out everything). The Light, Daylight and Continual Flame spells light up by themselves when cast.
+NEVER judge who can see what: the system knows each character's Darkvision and senses and applies the penalties. When the prompt has a LIGHT HERE section, narrate exactly what it says each character can see. For a Perception check by ear or nose add Sense="hearing" or Sense="smell" to ROLL_REQUEST or PERCEPTION_USE, and Distance=60 when the thing is far off.`);
+
   blocks.push(`──────────── PERCEPTION PRE-ROLL (BANKED) ────────────
 When the party ENTERS a dungeon, bank one Perception roll per character FIRST — before anything hidden happens:
 [PERCEPTION_PREROLL: Dungeon="Sunless Citadel"] — INLINE, then STOP. The engine asks the player for three d20s (their banked number plus two spares) and banks them; it rolls the companions' numbers itself. Write this marker — NOT a ROLL_REQUEST for Perception — when the party steps into a dungeon, cave, mine, crypt, ruin or lair. Use the dungeon's name as the party knows it; a new dungeon means a fresh bank.
@@ -2322,7 +2328,8 @@ Time does not pass unless the system moves the clock — and the clock moves onl
 [CONDITION_ADD: Target="Player" Condition="frightened"] — INLINE. Target="<Companion Name>" for companions.
 [CONDITION_REMOVE: Target="Player" Condition="poisoned"] — INLINE.
 
-Valid conditions: blinded, charmed, deafened, frightened, grappled, incapacitated, invisible, paralyzed, petrified, poisoned, prone, restrained, stunned, unconscious, exhaustion_1 through exhaustion_6.
+Valid conditions: blinded, charmed, deafened, frightened, grappled, incapacitated, invisible, paralyzed, petrified, poisoned, prone, restrained, stunned, unconscious, silenced, hands_bound, exhaustion_1 through exhaustion_6.
+Add silenced the moment a character is gagged, underwater with no way to speak, or inside magical silence (the Silence spell), and hands_bound when their wrists are tied or their hands are held; remove each as soon as it ends. The system refuses the spells those stop, and also refuses a spell whose caster has no free hand or no component pouch, focus or material.
 
 Conditions are recorded and ENFORCED by the system — disadvantage, auto-failed saves, and attack modifiers are applied mechanically. Narrate the outcome; never apply a condition's penalty a second time, and never declare a condition over without CONDITION_REMOVE. A long rest reduces exhaustion by one level on its own; you don't remove it.
 

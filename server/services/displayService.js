@@ -389,6 +389,9 @@ registerMarkerHandler('DISPLAY', async (parsed, context) => {
     if (await hasIncapacitatingCondition(isPc ? 'player' : 'companion', isPc ? context.characterId : compId)) {
       return { type: 'display', success: false, reason: `${casterName} is incapacitated and cannot take actions` };
     }
+    const { checkSpellComponents } = await import('./spellComponentService.js');
+    const parts = await checkSpellComponents(context.characterId, spell, { casterKind, casterId: isPc ? null : compId });
+    if (!parts.ok) return { type: 'display', success: false, componentRefusal: true, spell, gate: parts.gate, reason: parts.reason, remedy: parts.remedy };
     const encounterSeq = await getCurrentEncounterSeq(context.sessionId);
     const level = parsed?.Level != null ? Number(parsed.Level) : (lookupSpell(spell)?.level ?? 0);
     const tls = await import('./turnLedgerService.js');

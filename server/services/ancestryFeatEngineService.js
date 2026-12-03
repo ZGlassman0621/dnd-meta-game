@@ -101,6 +101,26 @@ export const hellishRebukeDamage = (row) => (holdsEngineFeat(row, 'Hellish Wrath
 /** The species spell whose free cast returns on a short rest, or null. */
 export const shortRestSpell = (row) => (holdsEngineFeat(row, 'Hellish Wrath') ? 'Hellish Rebuke' : null);
 
+// --- Sight feats ------------------------------------------------------------
+
+/** HOMEBREW ancestry feats that change what a holder sees (light-and-components).
+ *  Numbers are the feat text in server/data/ancestryFeats.js. `magicNormal`:
+ *  sees normally in magical darkness within that many feet. */
+export function ancestrySight(row, speciesDarkvision = 0) {
+  let darkvision = speciesDarkvision;
+  let magicNormal = 0;
+  let dimAsBright = false;
+  const from = [];
+  if (holdsEngineFeat(row, 'Draconic Eyes')) { darkvision = darkvision ? darkvision + 30 : 60; from.push('Draconic Eyes'); }
+  if (holdsEngineFeat(row, 'Dark Sight')) { darkvision = Math.max(darkvision, DARK_SIGHT_FEET); magicNormal = Math.max(magicNormal, DARK_SIGHT_MAGICAL_FEET); dimAsBright = true; from.push('Dark Sight'); }
+  for (const name of ['Deep Sight', 'Elvensight']) {
+    if (holdsEngineFeat(row, name)) { darkvision = Math.max(darkvision, 120); magicNormal = Math.max(magicNormal, 30); from.push(name); }
+  }
+  if (holdsEngineFeat(row, 'Infernal Sight')) { magicNormal = Math.max(magicNormal, 30); from.push('Infernal Sight'); }
+  if (holdsEngineFeat(row, 'Twilight Walker')) { dimAsBright = true; from.push('Twilight Walker'); }
+  return { darkvision, magicNormal, dimAsBright, from };
+}
+
 // --- Dark Sight -------------------------------------------------------------
 
 export const DARK_SIGHT_FEET = 240;

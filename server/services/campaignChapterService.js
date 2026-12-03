@@ -19,6 +19,7 @@
  * what later chapters are built from. A secret's payload is never read here: its mask
  * is public, and what has been revealed comes through campaignKnowledgeService.
  */
+import { enterPlace as enterLitPlace } from './lightService.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
@@ -452,6 +453,8 @@ export async function movePartyTo(chapter, place) {
   await dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [place.name, chapter.character_id]);
   await dbRun("UPDATE locations SET discovery_status = 'visited', times_visited = COALESCE(times_visited, 0) + 1 WHERE id = ?", [place.location_id]);
   await witnessPlace(chapter.campaign_id, place.id, (await presence(chapter.campaign_id)).company.map((c) => c.npcId));
+  // light-and-components: the light is now this place's.
+  await enterLitPlace(chapter.character_id, place.name);
 }
 
 registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
@@ -682,7 +685,7 @@ export async function startingPlace(campaignId) {
 export async function deleteCampaignRows(campaignId) {
   await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
   await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
-  for (const t of ['fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
+  for (const t of ['room_lights', 'fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
     await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
   }
   await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);

@@ -48,7 +48,7 @@ import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCom
 import { getMoraleBuff } from './moraleService.js';
 import { loadSpeciesActor, hasSpeciesTrait, claimRevelationDamage, luckyDie } from './speciesTraitService.js';
 import { crScaledModifier } from './rollRequestService.js';
-import { spellEffectSpec } from '../data/spellCatalog.js';
+import { spellEffectSpec, lookupSpell } from '../data/spellCatalog.js';
 import { critThresholdFor, featuresAtLevel, survivorHealAtTurnStart, zealotDivineFuryBonus, forgeDivineStrikeDice, orderDivineStrikeDice, featuresForActor, critThresholdForActor, hasSubclassFeature, featureByKey } from './subclassService.js';
 // Re-exported so callers that resolved these through this module (the
 // F1 attack/crit tests, and any live caller doing the same) keep
@@ -2186,6 +2186,18 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
     if (!encounterSeq) return { type: 'party_attack', success: false, reason: 'no active encounter' };
     const enemy = await findActiveEnemy(context.sessionId, encounterSeq, targetRaw);
     if (!enemy) return { type: 'party_attack', success: false, reason: `no active enemy named "${targetRaw}"` };
+    // light-and-components: a spell attack made on the spot needs its
+    // components. A lasting spell's later attacks were paid for at the cast.
+    if (parsed?.Spell && /^instantaneous/i.test(String(lookupSpell(parsed.Spell)?.duration || ''))) {
+      const pcName = (await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]))?.name;
+      const isPcCast = isPlayerRef(attackerRaw, pcName);
+      const compId = isPcCast ? null : await findCompanionIdByName(context.characterId, attackerRaw);
+      if (isPcCast || compId) {
+        const { checkSpellComponents } = await import('./spellComponentService.js');
+        const parts = await checkSpellComponents(context.characterId, parsed.Spell, { casterKind: isPcCast ? 'player' : 'companion', casterId: compId });
+        if (!parts.ok) return { type: 'party_attack', success: false, componentRefusal: true, gate: parts.gate, reason: parts.reason, remedy: parts.remedy };
+      }
+    }
     const marker = { advantage: parsed?.Advantage, disadvantage: parsed?.Disadvantage };
     const handRaw = String(parsed?.Hand || '').toLowerCase().trim();
     const truthyFlag = (v) => ['true', 'yes', '1'].includes(String(v || '').toLowerCase().trim());

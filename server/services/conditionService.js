@@ -35,6 +35,9 @@ export const CONDITION_KEYS = [
   'blinded', 'charmed', 'deafened', 'frightened', 'grappled',
   'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned',
   'prone', 'restrained', 'stunned', 'unconscious',
+  // light-and-components: not book conditions. silenced stops verbal
+  // spells; hands_bound stops somatic and material ones.
+  'silenced', 'hands_bound',
   'exhaustion_1', 'exhaustion_2', 'exhaustion_3',
   'exhaustion_4', 'exhaustion_5', 'exhaustion_6'
 ];

@@ -486,6 +486,10 @@ async function restPc(pc, type, diceCount) {
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
       mixedAncestry: pc.mixed_ancestry_json ?? null,
     });
+    try {
+      const { endLightOnLongRest } = await import('./lightService.js');
+      await endLightOnLongRest(pc.id);
+    } catch (e) { console.error('[restTimeService] light reset failed:', e.message); }
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'long');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'long');
     try {
@@ -721,7 +725,7 @@ async function restCompanion(comp, type, diceCount) {
     // stepped it down once, and it must step exactly once.
     try {
       const before = await getConditions('companion', comp.id);
-      const toClear = before.filter(c => c !== 'petrified' && !c.startsWith('exhaustion_'));
+      const toClear = before.filter(c => c !== 'petrified' && c !== 'hands_bound' && !c.startsWith('exhaustion_'));
       for (const key of toClear) {
         await removeCondition('companion', comp.id, key);
       }
@@ -994,6 +998,10 @@ export async function applyDowntimeRest({ characterId, type }) {
       abilityScores: pc.ability_scores, species: pc.race ?? null, subrace: pc.subrace ?? null,
       mixedAncestry: pc.mixed_ancestry_json ?? null,
     });
+    try {
+      const { endLightOnLongRest } = await import('./lightService.js');
+      await endLightOnLongRest(pc.id);
+    } catch (e) { console.error('[restTimeService] light reset failed:', e.message); }
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'long');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'long');
     try {

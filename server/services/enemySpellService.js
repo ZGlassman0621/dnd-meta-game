@@ -670,6 +670,10 @@ export function validateReactionUsage(spellName, reactionFlag) {
  * invents a DC or bonus — a missing one refuses with remedy.
  */
 export async function enemyCastPrereqs(sessionId, encounterSeq, enemyRow, spellName, opts = {}) {
+  // light-and-components: a silenced or bound enemy is stopped like anyone.
+  const { voiceAndHandsGate } = await import('./spellComponentService.js');
+  const parts = voiceAndHandsGate(spellName, safeParse(enemyRow?.active_conditions, []), enemyRow?.name || 'The enemy');
+  if (!parts.ok) return { allowed: false, componentRefusal: true, reason: parts.reason, remedy: parts.remedy };
   const v = validateReactionUsage(spellName, !!opts.reaction);
   if (!v.allowed) return v;
   if (v.tracking) return { allowed: true, tracking: true };
@@ -772,6 +776,15 @@ export async function fireEnemyCounter(sessionId, encounterSeq, counter) {
   if (counter.enemyId != null && !(await reactorAlive({ kind: 'enemy', id: counter.enemyId }))) {
     await pushDmNotice(sessionId, `${counter.enemyName}'s held Counterspell did not fire: ${counter.enemyName} can no longer react.`);
     return { fired: false, reason: 'counterspeller cannot react' };
+  }
+  if (counter.enemyId != null) {
+    const { voiceAndHandsGate } = await import('./spellComponentService.js');
+    const { getConditions } = await import('./conditionService.js');
+    const parts = voiceAndHandsGate('Counterspell', await getConditions('enemy', counter.enemyId).catch(() => []), counter.enemyName);
+    if (!parts.ok) {
+      await pushDmNotice(sessionId, `${counter.enemyName}'s held Counterspell did not fire: ${parts.reason}.`);
+      return { fired: false, reason: parts.reason };
+    }
   }
   const rc = await checkReaction(sessionId, encounterSeq, counter.enemyName);
   if (!rc.allowed) {

@@ -23,6 +23,7 @@
  * (verified 2026-10-20); if you change one, change both.
  */
 import { isPlayerRef } from '../utils/playerName.js';
+import { perceptionLight, reliesOnSight, DIM_PASSIVE_PENALTY } from './lightService.js';
 import { isResourceful } from './classFeatureService.js';
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -666,7 +667,10 @@ export async function resolveReportedRoll(sessionId, dice) {
 // Server-side rolls (companions / NPCs / enemies)
 // ---------------------------------------------------------------------------
 
-export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null }) {
+/** light-and-components: is this a Perception check the eyes do? */
+const isSightPerception = (kind, name, how) => kind === 'skill' && /^perception$/i.test(String(name || '').trim()) && reliesOnSight(how);
+
+export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null, sense = null, distance = null }) {
   const modInfo = await getNpcCheckModifier(actorName, kind, name, characterId);
   // feat-addition-14 (Sage Advice): an advised ally who is not proficient
   // adds the advisor's PB once; spent on this roll.
@@ -746,6 +750,27 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
         }
         if (fx.disadvantage) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
         penalty = fx.penalty || 0;
+        // light-and-components: the companion's own eyes in this room's light.
+        if (isSightPerception(kind, name, { hearing, sense })) {
+          const lit = await perceptionLight({ characterId, sessionId, kind: 'companion', id: compId, distance });
+          if (lit.effect === 'unseen') {
+            const charRow = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
+            const rollId = await logRoll({
+              sessionId, campaignId: charRow?.campaign_id ?? null, characterId,
+              actorType: modInfo.actorType, actorName,
+              checkKind: kind, checkName: name, dc, modifier: modInfo.modifier,
+              dice: null, takenDie: null, total: null, outcome: 'failure',
+              source: 'auto', context: `auto-fail: ${lit.reason}`
+            });
+            return { rollId, actor: actorName, actorType: modInfo.actorType, check: name,
+                     kind, dc, modifier: modInfo.modifier, dice: null, takenDie: null,
+                     total: null, outcome: 'failure', autoFail: true, conditions: [lit.reason] };
+          }
+          if (lit.effect === 'disadvantage') {
+            effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
+            context = [context, lit.reason].filter(Boolean).join('; ');
+          }
+        }
         // Family 6: subclass save modifiers for the companion, beside
         // the condition effects above (same algebra). Auto-fail already
         // returned above, so these can never resurrect an impossible roll.
@@ -862,8 +887,15 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
 export async function checkPassive({ sessionId = null, characterId, skillName, dc, context = null }) {
   const mod = await getPcCheckModifier(characterId, 'skill', skillName);
   if (!mod) return null;
-  const passive = 10 + mod.modifier;
-  const outcome = passive >= dc ? 'passive_success' : 'passive_failure';
+  let passive = 10 + mod.modifier;
+  let unseen = false;
+  if (isSightPerception('skill', skillName, {})) {
+    const lit = await perceptionLight({ characterId, sessionId });
+    if (lit.effect !== 'none') passive -= DIM_PASSIVE_PENALTY;
+    unseen = lit.effect === 'unseen';
+    if (lit.reason) context = [context, lit.reason].filter(Boolean).join('; ');
+  }
+  const outcome = !unseen && passive >= dc ? 'passive_success' : 'passive_failure';
   const character = await dbGet('SELECT name, campaign_id FROM characters WHERE id = ?', [characterId]);
   const rollId = await logRoll({
     sessionId, campaignId: character?.campaign_id ?? null, characterId,
@@ -1093,8 +1125,7 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       // hidden layer, and a deafened roller auto-fails it below.
       // feat-addition-14: a Hound scent check is a declared sense, like a
       // hearing-tagged one — it rolls openly.
-      if (kind === 'skill' && /^perception$/i.test(String(name).trim()) && !parsed?.Hearing
-          && !/^\s*hound\b/i.test(String(parsed?.Feat || ''))
+      if (isSightPerception(kind, name, { hearing: parsed?.Hearing, sense: parsed?.Sense, feat: parsed?.Feat })
           && !ACTIVE_SEARCH_RE.test(String(context.playerAction || ''))
           && !(await pcHasCheckHelp(context, kind, name))) {
         const { pcCoveredByBank, getActiveDungeon, bankAtDoor } = await import('./perceptionPreRollService.js');
@@ -1187,6 +1218,31 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
           }
         } catch { /* condition lookup is best-effort; fall through */ }
       }
+      // light-and-components: sight-based Perception in this room's light.
+      // Nothing to see by: no roll. Dim to these eyes: Disadvantage.
+      let pcLight = null;
+      if (isSightPerception(kind, name, { hearing: parsed?.Hearing, sense: parsed?.Sense, feat: parsed?.Feat })) {
+        pcLight = await perceptionLight({ characterId: context.characterId, sessionId: context.sessionId, distance: parsed?.Distance != null ? Number(parsed.Distance) : null });
+        if (pcLight.effect === 'unseen') {
+          const mod = await getPcCheckModifier(context.characterId, kind, name);
+          const charRow = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
+          const rollId = await logRoll({
+            sessionId: context.sessionId, campaignId: charRow?.campaign_id ?? null,
+            characterId: context.characterId, actorType: 'pc', actorName: character?.name ?? 'Player',
+            checkKind: kind, checkName: name, dc, modifier: mod?.modifier ?? 0, dice: null, takenDie: null, total: null,
+            outcome: 'failure', source: 'auto', context: `auto-fail: ${pcLight.reason}`
+          });
+          const outcomeObj = { rollId, autoFail: true, actor: character?.name ?? 'Player',
+            check: name, kind, dc, modifier: mod?.modifier ?? 0, conditions: [pcLight.reason], outcome: 'failure' };
+          try {
+            const cfg = await readSessionConfig(context.sessionId);
+            cfg.recentRolls = [...(Array.isArray(cfg.recentRolls) ? cfg.recentRolls : []), outcomeObj].slice(-5);
+            await writeSessionConfig(context.sessionId, cfg);
+          } catch { /* best-effort — the roll is still in roll_log */ }
+          return { type: 'roll_request', success: true, pending: false, lightUnseen: true, ...outcomeObj,
+            line: `⚙ It is too dark for you to see that: your sight-based Perception fails without a roll. A light would change this.` };
+        }
+      }
       // Pressing somebody about what they avoid is the engine's to judge
       // (campaign-secrets-knowledge): its number replaces the DM's.
       if (kind === 'skill') {
@@ -1217,6 +1273,10 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
           pcAdvantage = mergeAdvantageState(pcAdvantage, 'advantage');
           pcAdvantageReason = [pcAdvantageReason, dodge.reason].filter(Boolean).join('; ');
         }
+      }
+      if (pcLight?.effect === 'disadvantage') {
+        pcAdvantage = mergeAdvantageState(pcAdvantage, 'disadvantage');
+        pcAdvantageReason = [pcAdvantageReason, pcLight.reason].filter(Boolean).join('; ');
       }
       // feat-addition-14: Elegant Maneuver's stored advantage is spent on
       // the next Acrobatics/Athletics check (this turn only — the field
@@ -1297,7 +1357,9 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
     }
     const npcArgs = {
       actorName: actor, kind, name, dc, advantage: npcAdvantage, context: npcContext, against: parsed?.Against || null,
-      hearing: parsed?.Hearing === true || ['true', 'yes', '1'].includes(String(parsed?.Hearing || '').toLowerCase().trim())
+      hearing: parsed?.Hearing === true || ['true', 'yes', '1'].includes(String(parsed?.Hearing || '').toLowerCase().trim()),
+      sense: parsed?.Sense || (/^\s*hound\b/i.test(String(parsed?.Feat || '')) ? 'smell' : null),
+      distance: parsed?.Distance != null ? Number(parsed.Distance) : null
     };
     const r = await rollForNpc({ sessionId: context.sessionId, characterId: context.characterId, ...npcArgs });
     // class-audit gap 8 (Heroic Reroll): remember a companion's roll so a

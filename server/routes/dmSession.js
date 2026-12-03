@@ -129,6 +129,8 @@ import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '.
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
 import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
+// light-and-components: registers ROOM_LIGHT / LIGHT_SOURCE.
+import { formatLightBlock, lightActionDirective } from '../services/lightService.js';
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
 import { formatTurnStateBlock } from '../services/turnLedgerService.js';
@@ -1450,12 +1452,29 @@ function combatResultLines(handlerResults, playerName = null) {
       continue;
     }
     if (hr.result.queued) continue;
+    // light-and-components: a cast stopped by its components, or a light
+    // source the party does not carry, is said out loud with the way out.
+    if (hr.result.componentRefusal && hr.schemaKey !== 'ATTACK') {
+      const r = hr.result;
+      const what = r.spell || hr.parsed?.Spell || 'The spell';
+      if (hr.schemaKey !== 'ENEMY_CAST') lines.push(`⚙ ${what} was not cast: ${r.reason}.${r.remedy ? ` ${r.remedy}` : ''} Nothing was spent.`);
+      notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${what} was REFUSED and had no effect: ${r.reason}. Nothing was spent. Do not narrate the spell happening.`);
+      continue;
+    }
+    if (hr.result.lightRefusal) {
+      lines.push(`⚙ No light: ${hr.result.reason}.`);
+      notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: LIGHT_SOURCE refused: ${hr.result.reason}. Nothing is lit.`);
+      continue;
+    }
     if (hr.schemaKey === 'HP_CHANGE' && (hr.result.refusedSelfDamage || hr.result.refusedInCombat)) {
       notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.reason}`);
     } else if (hr.schemaKey === 'ENEMY_ATTACK') {
       // A refusal carries no enemy name; the marker's Enemy= names it.
       const t = enemyAttackResultText({ enemyName: hr.parsed?.Enemy, ...hr.result }, playerName);
       if (t) { lines.push(t.line); notes.push(t.note); if (t.math) math.push(t.math); }
+    } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.lightUnseen) {
+      lines.push(hr.result.line);
+      notes.push('[SYSTEM NOTE - DO NOT RESPOND TO THIS]: The player cannot see in this light: that sight-based Perception check FAILED without a roll. Narrate darkness, not what is there.');
     } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.autoSuccess) {
       // The note rides the ROLL_REQUEST surfacing below; the player reads the line.
       lines.push(hr.result.line);
@@ -1641,6 +1660,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
               reportedDice = d2 === null ? [d1] : [d1, d2];
             }
           }
+        }
+        // light-and-components: advantage and disadvantage take the
+        // player's own two dice; one die never settles such a roll.
+        if (reportedDice && pendingRoll.bank !== 'perception' && pendingRoll.advantage && reportedDice.length < 2) {
+          perceptionBankNote = `⚙ Not rolled yet: this ${pendingRoll.name} roll has ${pendingRoll.advantage}. Roll two d20s and send both (e.g. "14 and 8").`;
+          reportedDice = null;
         }
         if (reportedDice) {
           // Item 6: a pending save request may carry a pending spell
@@ -2136,7 +2161,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // every turn forever. Anchoring on whichever tail block comes first and
     // cutting from there rebuilds the suffix cleanly.
     const TURN_SUFFIX_RE =
-      /\n*══════════════════════════════════════════════════════════════\n(?:RECENTLY USED IMAGERY|CURRENT VITALS|PERCEPTION PRE-ROLL)[\s\S]*/;
+      /\n*══════════════════════════════════════════════════════════════\n(?:RECENTLY USED IMAGERY|CURRENT VITALS|PERCEPTION PRE-ROLL|LIGHT HERE)[\s\S]*/;
 
     let augmentedMessages = messages;
     try {
@@ -2182,6 +2207,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // above). Lists who holds a number — never the numbers.
       const bankBlock = await formatActiveBankBlock(parseInt(sessionId));
       if (bankBlock) suffix += bankBlock;
+
+      // light-and-components: the room's light and what each party member
+      // sees in it.
+      try {
+        const lightBlock = await formatLightBlock(session.character_id, parseInt(sessionId));
+        if (lightBlock) suffix += lightBlock;
+      } catch (e) { console.error('[light] prompt block failed (non-fatal):', e.message); }
 
       if (suffix && messages[0] && messages[0].role === 'system' && messages[0].content) {
         const cleaned = messages[0].content.replace(TURN_SUFFIX_RE, '');
@@ -2432,6 +2464,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const speciesRow = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
         actionForLlm += speciesActionDirective(speciesRow, action);
       } catch { /* the directive is best-effort */ }
+      actionForLlm += lightActionDirective(action);
       if (scene) {
         const note = await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;

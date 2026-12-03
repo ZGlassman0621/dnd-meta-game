@@ -198,8 +198,11 @@ try {
   id = await caster('Wizard', []); ids.push(id);
   check((await castSpell(id, 'True Strike', 0))?.success === true, 'True Strike (held) is not refused for a weapon the check cannot see');
   // A plain M spell is untouched by its new data.
+  // light-and-components: a plain material needs a pouch, a focus or itself.
   id = await caster('Wizard', []); ids.push(id);
-  check((await castSpell(id, 'Fireball', 3))?.success === true, 'Fireball (plain M) still needs no carried component');
+  check((await castSpell(id, 'Fireball', 3))?.success === false, 'Fireball (plain M) is refused with no pouch, focus or material');
+  id = await caster('Wizard', [{ name: 'Component Pouch', quantity: 1 }]); ids.push(id);
+  check((await castSpell(id, 'Fireball', 3))?.success === true, 'Fireball (plain M) needs only a component pouch');
 } finally {
   for (const id of ids) await dbRun('DELETE FROM characters WHERE id = ?', [id]);
   await dbRun('DELETE FROM campaigns WHERE id = ?', [CAMP]);

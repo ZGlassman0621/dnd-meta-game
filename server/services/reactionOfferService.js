@@ -111,6 +111,10 @@ export async function playerReactionState(sessionId, encounterSeq, characterId) 
 export async function playerSpellReady(characterId, spell, minLevel = 1) {
   const row = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [characterId]);
   if (!row || !(listHas(row.known_spells, spell) || listHas(row.prepared_spells, spell))) return { ok: false, reason: `${spell} is not known` };
+  // Never offer a reaction spell the player cannot supply the components of.
+  const { checkSpellComponents } = await import('./spellComponentService.js');
+  const parts = await checkSpellComponents(characterId, spell);
+  if (!parts.ok) return { ok: false, reason: parts.reason };
   const { peekSpellSlot } = await import('./spellCastService.js');
   for (let lvl = Math.max(1, minLevel); lvl <= 9; lvl++) {
     const p = await peekSpellSlot(characterId, null, true, null, lvl).catch(() => null);
