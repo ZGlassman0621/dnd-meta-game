@@ -495,6 +495,49 @@ console.log('\n=== Test 8: Full Prompt Generation ===\n');
 }
 
 // ============================================================
+// 9. Creator story fields reach the DM (creator-dm-fields-pointbuy)
+// ============================================================
+console.log('\n=== Test 9: Allies, Enemies, Organizations, Other notes, Build ===\n');
+
+{
+  // Long values with a marker at the very end: nothing may be cut off.
+  const long = (tag) => `${tag}_START ${'many more words '.repeat(300)}${tag}_END`;
+  const five = {
+    physical_build: long('BUILD'),
+    organizations: long('ORGS'),
+    allies: long('ALLIES'),
+    enemies: long('ENEMIES'),
+    other_notes: long('NOTES')
+  };
+  const labels = { physical_build: 'Build', organizations: 'Organizations', allies: 'Allies', enemies: 'Enemies', other_notes: 'Other notes' };
+  const story = {
+    alignment: 'Neutral Good', faith: 'Tempus', lifestyle: 'Modest', age: '31', height: '5 ft 11', weight: '190 lb',
+    hair_color: 'black', eye_color: 'grey', skin_color: 'tan', personality_traits: 'PERSONALITY_TEXT',
+    ideals: 'IDEALS_TEXT', bonds: 'BONDS_TEXT', flaws: 'FLAWS_TEXT', backstory: 'BACKSTORY_TEXT'
+  };
+
+  const filled = createDMSystemPrompt(makeCharacter({ ...story, ...five }), makeSessionContext());
+  for (const [field, label] of Object.entries(labels)) {
+    assert(filled.includes(`\n- ${label}: ${five[field]}\n`), `${label} is in the DM prompt, whole`);
+    assertEqual(filled.split(`\n- ${label}:`).length - 1, 1, `the ${label} label appears once`);
+  }
+  assert(filled.includes('\n- Height: 5 ft 11\n') && filled.includes('\n- Weight: 190 lb\n'), 'height and weight have their own labels');
+  for (const line of ['- Alignment: Neutral Good', '- Faith: Tempus', '- Lifestyle: Modest', '- Age: 31',
+    '- Appearance: hair black, eyes grey, skin tan', '- Personality: PERSONALITY_TEXT', '- Ideals: IDEALS_TEXT',
+    '- Bonds: BONDS_TEXT', '- Flaws: FLAWS_TEXT', '- Backstory: BACKSTORY_TEXT']) {
+    assert(filled.includes(line), `still reaches the DM: ${line}`);
+  }
+
+  for (const [name, blank] of [['missing', undefined], ['null', null], ['empty', ''], ['whitespace', '  \n ']]) {
+    const prompt = createDMSystemPrompt(makeCharacter({
+      ...story, ...Object.fromEntries(Object.keys(five).map((f) => [f, blank]))
+    }), makeSessionContext());
+    const found = Object.values(labels).filter((label) => prompt.includes(`\n- ${label}:`));
+    assertEqual(found.join(', '), '', `five fields ${name}: none of the five labels`);
+  }
+}
+
+// ============================================================
 // Summary
 // ============================================================
 console.log(`\n========================================`);

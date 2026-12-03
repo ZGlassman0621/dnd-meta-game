@@ -1116,6 +1116,24 @@ group('(k) Bundled Stage 4 client logic (real esbuild bundle)');
     check(stage4.pointBuyCost(15) === 9, 'bundled pointBuyCost(15) is 9');
     check(stage4.pointBuyCost(14) === 7 && stage4.pointBuyCost(8) === 0, 'bundled pointBuyCost(14) is 7, (8) is 0');
     check(stage4.pointsSpent(DWARF_BASE) === 27, 'bundled pointsSpent(dwarf bases) is exactly 27');
+    // creator-dm-fields-pointbuy: the budget limits increases only.
+    const all15 = { str: 15, dex: 15, con: 15, int: 15, wis: 15, cha: 15 };
+    check(stage4.pointsSpent(all15) === 54, 'six 15s carried in from Manual cost 54');
+    const once = { ...all15, str: 14 };
+    check(stage4.pointBuyChangeAllowed(all15, once) === true, 'over budget (54): lowering a score is accepted');
+    const twice = { ...once, str: 13 };
+    check(stage4.pointBuyChangeAllowed(once, twice) === true, 'still over budget (52): lowering again is accepted');
+    check(stage4.pointBuyChangeAllowed(twice, once) === false, 'still over budget (50): raising is refused');
+    check(stage4.pointBuyChangeAllowed(DWARF_BASE, DWARF_BASE) === true, 're-entering a score at exactly 27 is accepted');
+    const empty = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
+    check(stage4.pointBuyChangeAllowed(empty, { ...empty, str: 15 }) === true, 'under budget: raising is accepted');
+    const at27 = { str: 15, dex: 15, con: 15, int: 8, wis: 8, cha: 8 };
+    check(stage4.pointBuyChangeAllowed(at27, { ...at27, int: 9 }) === false, 'at 27: raising past the budget is refused');
+    check(stage4.pointBuyBudgetText(54) === '27 points over the budget of 27. Lower scores to get back within it.',
+      `54 spent reads as 27 points over (got "${stage4.pointBuyBudgetText(54)}")`);
+    check(stage4.pointBuyBudgetText(28).startsWith('1 point over'), '28 spent reads as 1 point over');
+    check(stage4.pointBuyBudgetText(27) === '0 of 27 points left.', '27 spent reads as 0 points left');
+    check(stage4.pointBuyBudgetText(0) === '27 of 27 points left.', '0 spent reads as 27 points left');
     check(stage4.abilityModifier(16) === 3 && stage4.abilityModifier(8) === -1, 'bundled abilityModifier(16) is +3, (8) is -1');
     // Variant resolvedASI wins outright (built from the live registry,
     // not hardcoded): base half-elf {cha:2, choice:2}, mark {wis:2, choice:1}.

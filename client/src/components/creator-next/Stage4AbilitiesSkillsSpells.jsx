@@ -154,6 +154,24 @@ export function pointsSpent(baseScores) {
   return ABILITIES.reduce((sum, ab) => sum + pointBuyCost((baseScores || {})[ab] ?? 8), 0)
 }
 
+/**
+ * Whether a point-buy edit may be applied. The budget limits increases
+ * only: a change that lowers the total cost is always accepted, so a
+ * player who carried an over-budget set in from another method can lower
+ * their way back under it.
+ */
+export function pointBuyChangeAllowed(current, next) {
+  const cost = pointsSpent(next)
+  return cost <= POINT_BUY_POINTS || cost < pointsSpent(current)
+}
+
+/** The points line under Point Buy: points left, or how far over the budget. */
+export function pointBuyBudgetText(spent) {
+  const over = spent - POINT_BUY_POINTS
+  if (over <= 0) return `${-over} of ${POINT_BUY_POINTS} points left.`
+  return `${over} ${over === 1 ? 'point' : 'points'} over the budget of ${POINT_BUY_POINTS}. Lower scores to get back within it.`
+}
+
 export function abilityModifier(finalScore) {
   if (finalScore == null) return null
   return Math.floor((finalScore - 10) / 2)
@@ -829,7 +847,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       const next = { ...baseScores }
       for (const a of ABILITIES) if (next[a] == null) next[a] = 8
       next[ab] = v
-      if (pointsSpent(next) > POINT_BUY_POINTS) return
+      if (!pointBuyChangeAllowed(baseScores, next)) return
       update({ base_scores: next })
       return
     }
@@ -976,7 +994,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       {method === 'point_buy' && (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          {pointsLeft} of {POINT_BUY_POINTS} points left.
+          {pointBuyBudgetText(spent)}{' '}
           Costs: 8 free, 9 → 1, 10 → 2, 11 → 3, 12 → 4, 13 → 5, 14 → 7, 15 → 9.
         </div>
       )}

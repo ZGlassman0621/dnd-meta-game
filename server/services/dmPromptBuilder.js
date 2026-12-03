@@ -60,6 +60,13 @@ const MOOD_RP_GUIDANCE = {
 
 // calculateCombatStats now lives in combatStatsService.js (imported above).
 
+// A line of the player's own writing: left out when blank, otherwise sent
+// whole. These fields are never capped, cut short or summarized.
+function playerTextLine(label, value) {
+  const text = String(value ?? '').trim();
+  return text ? `- ${label}: ${text}` : null;
+}
+
 /**
  * Format a character's info for the system prompt
  */
@@ -241,8 +248,10 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
   //   staticText  — identity that does NOT change during a session: name,
   //                 race, class, level, abilities, skills, feats, spells,
   //                 alignment/faith/personality/ideals/bonds/flaws,
-  //                 backstory, demographics. Lands in tier 2 (per-character
-  //                 cache, stable across all turns of a session).
+  //                 organizations/allies/enemies/other notes,
+  //                 backstory, demographics, physical build. Lands in
+  //                 tier 2 (per-character cache, stable across all turns
+  //                 of a session).
   //
   //   dynamicText — state that DOES change during play: HP, AC, weapon
   //                 (depends on equipped item), key equipment, current
@@ -299,8 +308,9 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
     character.faith ? `- Faith: ${character.faith}` : null,
     character.lifestyle ? `- Lifestyle: ${character.lifestyle}` : null,
     character.age ? `- Age: ${character.age}` : null,
-    [character.height, character.weight].filter(Boolean).length > 0
-      ? `- Build: ${[character.height, character.weight].filter(Boolean).join(', ')}` : null,
+    character.height ? `- Height: ${character.height}` : null,
+    character.weight ? `- Weight: ${character.weight}` : null,
+    playerTextLine('Build', character.physical_build),
     [
       character.hair_color ? `hair ${character.hair_color}` : null,
       character.eye_color ? `eyes ${character.eye_color}` : null,
@@ -317,7 +327,11 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
     character.ideals ? `- Ideals: ${character.ideals}` : null,
     character.bonds ? `- Bonds: ${character.bonds}` : null,
     character.flaws ? `- Flaws: ${character.flaws}` : null,
-    character.backstory ? `- Backstory: ${character.backstory}` : null
+    playerTextLine('Organizations', character.organizations),
+    playerTextLine('Allies', character.allies),
+    playerTextLine('Enemies', character.enemies),
+    character.backstory ? `- Backstory: ${character.backstory}` : null,
+    playerTextLine('Other notes', character.other_notes)
   ].filter(Boolean);
 
   // Artificer base class: dynamic state (uses, created items, attunement)
