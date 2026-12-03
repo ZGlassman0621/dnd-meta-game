@@ -97,7 +97,7 @@ Not measurable from inside this session.
 | 7 | Every advantage or disadvantage check the player rolls now needs both dice; one die used to be accepted. | Very small. |
 | 8 | Hands Bound survives a companion's long rest; Silenced does not. | Very small. |
 | 9 | Species spells cast by non-spellcasters need their material too. | Small. |
-| 10 | A cast spell that targets a hidden or distant thing is judged for light only on Perception; the Dungeon Master can pass a distance, otherwise the thing is taken to be within 5 feet. | Small. |
+| 10 | When the Dungeon Master gives no distance for a Perception check, the thing looked for is taken to be within 5 feet. | Small. |
 
 ## Needs Zach's decision
 
