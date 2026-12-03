@@ -1094,8 +1094,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
         <Field
           label="Region"
-          help="The land where you grew up or made your home."
-          help={regionMode === 'dropdown' ? (showRegionCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'Pick a region — or Other to type your own.') : 'Type your own. The examples are only examples.'}
+          help={`The land where you grew up or made your home. ${regionMode === 'dropdown' ? (showRegionCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'Pick a region — or Other to type your own.') : 'Type your own. The examples are only examples.'}`}
         >
           {regionMode === 'dropdown' ? (
             <>
