@@ -94,7 +94,9 @@ group('Items 5–6 — alignment, faith and lifestyle descriptions');
   ok(JSON.stringify(sc.LIFESTYLES.map((l) => [l.name, l.costPerDayCp])) === JSON.stringify(SERVICES.lifestyles.map((l) => [l.name, l.costPerDayCp])), 'lifestyle daily costs match the server table exactly');
   ok(['Free', '1 sp a day', '2 sp a day', '1 gp a day', '2 gp a day', '4 gp a day', '10 gp a day'].join() === sc.LIFESTYLES.map((l) => sc.formatDailyCost(l.costPerDayCp)).join(), 'costs read Free / 1 sp / 2 sp / 1 gp / 2 gp / 4 gp / 10 gp a day');
   const deities = Object.values(JSON.parse(read('client/src/data/deities.json')));
-  ok(deities.length === 55 && deities.every((d) => d.description), 'all 55 faith entries have a description to show');
+  // The registry gives these five no portfolio, so there is no description to show.
+  const bare = deities.filter((d) => !d.description).map((d) => d.name).sort().join();
+  ok(deities.length === 73 && bare === 'Gwaeron Windstrom,Hoar,Jergal,Red Knight,Valkur', 'every faith entry but five short registry profiles has a description to show');
   ok(/const selectField = \(key, label, tip, options, describe = null\)/.test(stage5) && /data-choice-description=\{key\}/.test(stage5), 'the select shows the chosen option\'s description under it');
   ok(/'faith'[\s\S]{0,400}deitiesData\)\.find\(d => d\.name === v\)\?\.description/.test(stage5), 'Faith shows the chosen deity\'s description');
   ok(/'lifestyle'[\s\S]{0,500}formatDailyCost\(l\.costPerDayCp\)/.test(stage5), 'Lifestyle shows the description and the daily cost');

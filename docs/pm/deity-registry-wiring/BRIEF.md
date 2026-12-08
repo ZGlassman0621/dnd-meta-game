@@ -1,0 +1,55 @@
+# Wire the deity registry into the game
+
+Job slug: `deity-registry-wiring`. Status: **APPROVED — next to build** (the creator-fields job already built 2026-12-03, the light job verified 2026-12-07; courier this now, one job at a time). Source: Zach's direction 2026-12-07 ("Once all the work is done on deities on the chat side, move it to the build queue to put it all together"), PM-verified against the live build at commit 8b9526a (v1.0.248) the same day. The compact registry travels with this brief: `deity-registry-compact-2026-12-07.md` (1,087 lines, 55 deities, only the fields this job needs) — read that, not the full 2,782-line registry (`deity-registry-extraction-2026-12-07.md`, 96 entries, 55 unique deities), which travels as reference only because it is too big to read in one chat.
+
+## Goal in gameplay terms
+
+The Dungeon Master knows the character's god — not just the name, but what the god stands for, what their holy days are, what their symbol and favored weapon are, where their temples stand — so a cleric of Lathander gets a DM who knows dawn prayers and the Song of Dawn, and a follower of any god gets a DM who knows that faith instead of inventing one. And the game's god lists carry the full registry instead of one-line summaries.
+
+## Background (verified 2026-12-07 at 8b9526a)
+
+**The registry (source of truth for this job).** The compact extract `deity-registry-compact-2026-12-07.md` — transcribed from Faiths & Avatars (1996) and Faiths of the Forgotten Realms (Pyromaniac Press v1.1), 55 deities with only the fields this job wires: power, alignment, portfolio, symbol, favored weapon, dogma, holy days, major centers of worship, avatar, plus the Pyromaniac supplement (characterization, holy days, temples and shrines, background story options as a d4 table). The full registry `deity-registry-extraction-2026-12-07.md` (96 entries, 55 unique deities: 46 full Faiths & Avatars entries, 50 Pyromaniac profiles, all 41 gods that appear in both books carrying a folded supplement inside their full entry, Lathander-style) is the reference behind it — read the compact file for the work; go to the full file only if a compact entry is unclear. Six real disagreements between the books are noted in place (see item 4 below). Waukeen's dogma gaps are settled: filled by invention at Zach's direction 2026-12-07 ('and the sharing' / 'The bold'), marked as invented in the registry — do not treat them as the book's wording and do not re-guess them. Bhaal's full Faiths & Avatars entry (book pp. 44–46) was extracted 2026-12-07 — no known gaps remain; wire him in full like the other 45.
+
+**What the game has now (live code, verified today).**
+- `client/src/data/deities.json` — 55 entries (a dictionary, not a list). 53 carry the full field set (alignment, description, domain, knownFor, name, pantheon); 2 carry name + description only (Atheist, Agnostic — not deities, leave them alone).
+- `server/config/mythicProgression.js` line 766 — `PIETY_DEITIES`, 53 entries keyed lowercase (for example `lathander`), each with title, domains, and piety-gaining acts (`increases`). Looked up at lines 3440/3445.
+- The DM prompt carries faith as a name only: `server/services/dmPromptBuilder.js` line 308 (`- Faith: ${character.faith}`), and line 951 for companions (`Faith/Deity:`). Nothing about the god itself reaches the DM today.
+- Deities in the game's lists but NOT in either faith book (per the registry's coverage note — verify against the lists when you build): Bahamut, Tiamat, Gruumsh, Lolth, Sehanine, Yondalla, Avandra, Erathis, Ioun, Kord, Melora, Pelor, Raven Queen, Torog, Vecna, Zehir. These have no registry entry and stay as they are.
+
+## What to build
+
+1. **Extend the deity data with the registry's fields, for all 55 registry deities.** In `deities.json` and `PIETY_DEITIES` (whichever each field belongs to — survey both files and put each field where it is used): symbol, favored weapon, dogma, holy days, major centers of worship, avatar, and the Pyromaniac supplement (characterization, temples and shrines, background story options as data). Keep every existing field intact (alignment, domain, description, pantheon, knownFor, piety title/domains/increases). Do not invent a field the registry does not give a god; where the registry is silent, leave the field out for that god and say so in the report.
+2. **Reconcile the lists.** Every registry deity is present in both lists with the full fields. Deities in the lists but not in the registry, and Atheist/Agnostic, stay exactly as they are — thin, untouched, no fields added from anywhere else.
+3. **The DM prompt carries the god.** When a character's (or a companion's) faith names a registry deity, the regular-play DM prompt includes that god's dogma, holy days, symbol, favored weapon, and major centers of worship — in full, each included only when the faith is set, absent when blank. The full entry stays in the data; the prompt carries the playable fields. Measure and report the prompt size before and after with a realistic example, the way the creator-fields job does — if you judge a cap necessary, stop and name it as a decision for Zach in the report; do not implement one.
+4. **Disagreements between the books: store both, era-tagged, prompt picks by campaign date.** The real disagreements are six: the dead gods active again — Bane, Leira, Myrkul, Amaunator, Bhaal — and Gond's festival (before vs after Greengrass; settled by Zach as Mirtul 1–12, right after Greengrass, so the older book's version is the game's). Mystra and Kossuth are NOT disagreements (settled 2026-12-07: Marpenoth IS Leafall, so God's Day is 15 Marpenoth either way; the Eternal Flame IS the head cleric, so the festival is the head cleric's birthday either way) — do not store two versions for them. Lathander's twilight devotions and Kelemvor's Shieldmeet + Feast of the Moon are inclusions, not disagreements — include them. Each of the six real disagreements stores both versions, tagged by which book they come from (1996 book / 5e-era book). The prompt selects the version matching the campaign date — survey how the game tracks the campaign date (the situation clock) and use it. Report the selection rule and every case where neither version fits the date. Where the date gives no answer, default to the Faiths & Avatars version and say so in the report.
+5. **Piety untouched.** Thresholds, piety-gaining acts, and piety mechanics stay exactly as they are. This job adds data and prompt wiring, not new piety rules. Do not add acts from the dogma, do not re-balance anything.
+
+## What NOT to touch
+
+- The d4 background story options are stored as data only — do NOT wire them into character creation in this job. Creation is mid-polish with a design brief pending; that is a follow-on, not this job.
+- Pyromaniac Chapters 2–4 (archetypes, holy texts, magic items and holy artifacts) — out of registry scope, not this job.
+- Faiths and Pantheons — not held. The nine Pyromaniac-only deities (Asmodeus, Corellon Larethian, Gwaeron Windstrom, Hoar, Jergal, Moradin, Red Knight, Savras, Valkur) stay as short profiles; do not lengthen them from anywhere else. (Bhaal is not in that nine: his full Faiths & Avatars entry was extracted 2026-12-07, so he is wired in full like the other 45.)
+- Waukeen's dogma gap — settled by invention at Zach's direction (see above); do not re-open it.
+- The registry markdown files themselves — they are the source documents. Read the compact extract from the handover copy; write the data into the repo's deity files from it. Go to the full registry only if a compact entry is unclear. Do not rewrite either file.
+- The creator redesign, the light-and-components job, and the creator-fields job — separate jobs, separate queues.
+
+## Acceptance criteria (observable, with numbers)
+
+- A test builds the deity data and shows each of the 55 registry deities carrying the new fields; the non-registry deities and Atheist/Agnostic are unchanged from before (byte-identical in the fields they had).
+- A test builds the regular-play DM prompt for a character whose faith is Lathander and shows dogma, holy days, symbol, favored weapon, and major centers of worship present; the same character with faith blank shows no god block. (Zach's done-when shape.)
+- A disagreement case (Gond's festival, or Bane's dead-or-active status) stores both versions with era tags; the prompt picks by campaign date; the report states the rule it used.
+- Existing behavior holds: piety thresholds and piety-gaining acts unchanged; the faith line still appears as before for non-registry deities; touched suites green.
+
+## Gate
+
+Builder runs only the suites it touches; Zach runs the full gate on the Mac (the Mac is the working copy until the desktop returns December 9 — build, commit, and push from the Mac; do not wait on the PC version for anything). Pull `phase-4-hybrid-combat` first; main is stale, never use it. This job starts only after `creator-dm-fields-pointbuy` is built and pushed. Report to `docs/pm/reports/deity-registry-wiring-REPORT.md`, opening with an Understanding section, including the before/after prompt-size figures from item 3.
+
+## Decisions already made
+
+- The registry is the source; the builder reads it from the handover copy and writes data into the repo's deity files from it (Zach's direction, 2026-12-07: put it all together).
+- The DM knows the god's dogma, holy days, symbol, favored weapon, and temples — the playable fields, in full (PM scope).
+- Disagreements stored both, era-tagged, prompt picks by campaign date; Faiths & Avatars default where the date gives no answer (PM decision, vetoable at the gate).
+- **Settled discrepancy answers (Zach + search, 2026-12-07 — build these in, do not re-decide):** chronology rules — a god dead in an era is dead, alive is alive (Zach: "This is a non-question"); the Dead Three ascend c. −357 DR, so at the −360 DR start they are still mortals and Jergal still holds death. Gond's Ippensheir is Mirtul 1–12, right after Greengrass (Zach). Mystra's God's Day is 15 Marpenoth (Leafall is Marpenoth's common name — same day, not a disagreement). Kossuth's yearly festival is the head cleric's birthday (the Eternal Flame IS the head cleric — same festival, not a disagreement). Lathander's twilight devotions included (the Going Down is the funeral ceremony at dusk, a different thing). Kelemvor's Shieldmeet and Feast of the Moon included. Tyr's "Tales" is a misprint for Talos (Zach). Waukeen's dogma gaps filled by invention at Zach's direction ("and the sharing" / "The bold" — marked as invented in the registry, not the book's wording). Nothing from the discrepancies list remains open.
+- Piety mechanics untouched; d4 story options stored only, not wired into creation (PM scope, follow-on).
+- Never silently cut off what a player wrote (Zach, 2026-12-03). The prompt fields here are book text, included in full; prompt size is measured and reported, not solved by truncation.
+- Nothing mechanical is narrative-only (Zach, 2026-11-08) — a god the DM knows only by name is that shape.

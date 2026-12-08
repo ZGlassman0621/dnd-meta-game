@@ -54,7 +54,7 @@ import { WARLOCK_INVOCATIONS } from '../../data/warlockInvocations.js'
  *   supplied names); no structured feat-cantrip source exists in
  *   the mirror, so none are invented here.
  * - God picker (cleric/paladin): the same state.faith Stage 5
- *   collects, from client/src/data/deities.json (55 entries) —
+ *   collects, from client/src/data/deities.json (73 entries) —
  *   the Faerûnian pantheon + None, or the origin setting's own
  *   pantheon when deities.json carries one (Exandria, Greyhawk).
  * - Level-1 invocation picker (warlock): the five invocations with no
@@ -254,7 +254,7 @@ export default function Stage2ClassCalling({
 
   // God picker options (cleric/paladin): the origin setting's own
   // pantheon when deities.json carries one, else Faerûnian + None.
-  // A god picked elsewhere (Stage 5 offers all 55) stays offered
+  // A god picked elsewhere (Stage 5 offers all of them) stays offered
   // here so the stored value never blanks the picker.
   const originSettingName = resolveOriginSetting(state.origin_setting, state.origin_setting_custom)
   const godPantheon = SETTING_PANTHEONS[originSettingName] || 'Faerûnian'

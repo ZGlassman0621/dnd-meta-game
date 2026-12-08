@@ -39,6 +39,7 @@ import { formatSpeciesLine, formatOriginLine } from './speciesService.js';
 import { discoveryPromptSection, discoveryStateOf, DISCOVERY_IDENTIFIED } from './magicItemDiscoveryService.js';
 import { lookupItemByName } from '../data/merchantLootTables.js';
 import { formatMixedAncestryLine } from './mixedAncestryService.js';
+import { deityPromptLines } from './deityService.js';
 
 // QUALITY_BONUSES, ARMOR_DATA and calculateCombatStats moved to
 // combatStatsService.js (v1.0.191, combat-real B1) — one combat-stats
@@ -70,7 +71,7 @@ function playerTextLine(label, value) {
 /**
  * Format a character's info for the system prompt
  */
-function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
+function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null) {
   const abilities = typeof character.ability_scores === 'string'
     ? JSON.parse(character.ability_scores)
     : character.ability_scores;
@@ -306,6 +307,7 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER') {
     `- Skills: ${skills.length > 0 ? skills.join(', ') : 'None specified'}${featsSection}${spellSection}`,
     character.alignment ? `- Alignment: ${character.alignment}` : null,
     character.faith ? `- Faith: ${character.faith}` : null,
+    ...deityPromptLines(character.faith, year),
     character.lifestyle ? `- Lifestyle: ${character.lifestyle}` : null,
     character.age ? `- Age: ${character.age}` : null,
     character.height ? `- Height: ${character.height}` : null,
@@ -797,7 +799,7 @@ export function formatCompanionProgressionLines(progression) {
   return parts.join('\n');
 }
 
-function formatCompanions(companions, awayCompanions = []) {
+function formatCompanions(companions, awayCompanions = [], year = null) {
   if ((!companions || companions.length === 0) && awayCompanions.length === 0) return '';
 
   const companionDescriptions = companions.map(companion => {
@@ -949,6 +951,7 @@ function formatCompanions(companions, awayCompanions = []) {
       backgroundName ? `  Background: ${backgroundName}` : null,
       companion.alignment ? `  Alignment: ${companion.alignment}` : null,
       companion.faith ? `  Faith/Deity: ${companion.faith}` : null,
+      ...deityPromptLines(companion.faith, year, '    '),
       statsLine,
       companion.armor_class ? `  AC: ${companion.armor_class}, Speed: ${companion.companion_speed || companion.speed || 30} ft.` : null,
       equipmentLine || null,
@@ -2471,7 +2474,7 @@ export function formatAvailableNames(availableNames) {
 export function createDMSystemPrompt(character, sessionContext) {
   // Held ancestry feats change some species trait numbers in the lines below.
   const feats = sessionContext.progression?.ancestry_feats?.map((f) => f.feat_name);
-  const char1 = formatCharacterInfo(feats ? { ...character, ancestry_feat_names: feats } : character, 'PLAYER CHARACTER');
+  const char1 = formatCharacterInfo(feats ? { ...character, ancestry_feat_names: feats } : character, 'PLAYER CHARACTER', sessionContext.sessionYear);
   const characterNames = char1.nickname || char1.firstName;
 
   // Build Forgotten Realms context (for custom adventures)
@@ -2790,7 +2793,7 @@ ${char1.dynamicText}
 ${sessionContext.usedNames?.length > 0 ? `\nNAMES ALREADY USED IN THIS CAMPAIGN (never reuse): ${sessionContext.usedNames.join(', ')}\n` : ''}
 ${formatAvailableNames(sessionContext.availableNames)}CAMPAIGN STRUCTURE:
 ${pacingGuidance}
-${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions)}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState)}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
+${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions, sessionContext.sessionYear)}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState)}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
 
 ═══════════════════════════════════════════════════════════════
 BEFORE YOU SEND — SELF-CHECK

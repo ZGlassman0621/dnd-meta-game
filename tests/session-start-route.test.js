@@ -45,6 +45,7 @@ async function cleanup({ campaignId, characterId }) {
 const llm = installLlmStub({ strict: false, fallback: 'You stand at the gates of TEST_START Town.' });
 const server = await startTurnServer();
 const fx = await seed('TEST_START');
+await dbRun("UPDATE characters SET faith = 'Bane' WHERE id = ?", [fx.characterId]);
 const fx2 = await seed('TEST_START_DOWN');
 try {
   console.log('\n=== A session starts through the real route ===\n');
@@ -62,6 +63,10 @@ try {
   check(row?.model === modelFor('dm'), `the row records the DM role's model (got ${row?.model})`);
   const messages = JSON.parse(row?.messages || '[]');
   check(messages[0]?.role === 'system' && messages[0].content.length > 1000, 'messages[0] is the full DM system prompt');
+  // The god reaches the stored prompt, dated by the world clock (1492).
+  const system = messages[0]?.content || '';
+  check(system.includes('What the faith of Bane holds') && system.includes('The campaign year is 1492 DR'), 'the prompt carries the god, dated');
+  check(system.includes('resurrected, active faith'), 'and the year picks the active account of Bane');
   check(llm.calls.some((c) => c.model === modelFor('dm') && /Begin the adventure/.test(c.lastUserMessage)), 'the opening call ran on the DM role');
 
   console.log('\n=== A missing local model is refused before anything is written ===\n');

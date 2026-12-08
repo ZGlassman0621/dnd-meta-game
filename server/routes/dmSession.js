@@ -165,6 +165,7 @@ import { lookupItemByName } from '../data/merchantLootTables.js';
 import { detectConditionChanges, formatConditionsForAI } from '../data/conditions.js';
 // Phase 0 (clock unification): all clock reads/writes go through scheduleService.
 import { advanceDays as advanceClockDays, setClockDate, getClock } from '../services/scheduleService.js';
+import { sessionYear } from '../services/deityService.js';
 import { safeParse } from '../utils/safeParse.js';
 import { buildRefusal, campaignForCharacter, campaignRequiredBody, requireSessionCampaign } from '../utils/campaignGate.js';
 import { validateDmMarkers } from '../services/markerSchemas.js';
@@ -1094,8 +1095,18 @@ router.post('/start', async (req, res) => {
     // for the session brings one into the prompt from their own row.
     if (rowBuilt && Array.isArray(customNpcs)) for (const n of customNpcs) if (n) Object.assign(n, { secret: null, hidden_agenda: null });
 
+    // The year picks which book's account of a god the DM is given.
+    const faithYear = sessionYear({
+      rowBuilt,
+      clockYear: (await getClock(character.campaign_id)).year,
+      eraYears: era?.years,
+      planYear: campaignPlanSummary?.campaign_metadata?.year,
+      characterYear: character.game_year
+    });
+
     // Build session config with the custom Forgotten Realms context
     const sessionConfig = {
+      sessionYear: faithYear,
       startingLocation,
       era,
       arrivalHook,

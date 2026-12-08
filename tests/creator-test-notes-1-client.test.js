@@ -161,9 +161,9 @@ group('#9 Quick Build removed — complete');
 group('#10 god picker on Stage 2 (cleric/paladin)');
 {
   const entries = Object.values(deities);
-  ok(entries.length === 55, `deities.json carries 55 entries (got ${entries.length})`);
+  ok(entries.length === 73, `deities.json carries 73 entries (got ${entries.length})`);
   const faerunian = entries.filter(d => d.pantheon === 'Faerûnian');
-  ok(faerunian.length === 35, `the Faerûnian pantheon is ${faerunian.length} entries (derived from deities.json)`);
+  ok(faerunian.length === 53, `the Faerûnian pantheon is ${faerunian.length} entries (derived from deities.json)`);
   ok(entries.filter(d => d.pantheon === 'Exandrian').length === 8, 'the Exandrian pantheon is 8 entries (derived)');
   ok(entries.filter(d => d.pantheon === 'Greyhawk').length === 2, 'the Greyhawk pantheon is 2 entries (derived)');
   ok(stage2.includes('SETTING_PANTHEONS'), 'Stage 2 maps origin settings to their own pantheon');
