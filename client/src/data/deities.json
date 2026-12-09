@@ -85,12 +85,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 30–33",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 30–33",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Aurilan",
       "favoredWeapon": {
         "weapon": "battleaxe",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Icy breath accompanied by a cold, ruthless chuckling and a blue-white radiance that leaves a thin line of frost; or a blank-eyed face of frost with long, wind-whipped white hair that radiates intense cold — she uses the face to speak, slay (with her life-chilling kiss), or confer items of power. She also acts through water elementals, ice para-elementals, undead, winter wolves, frost giants, and other arctic creatures.",
+      "spells": {
+        "names": [
+          "Frost Fingers",
+          "Frost Whip",
+          "Ice Blade",
+          "Heart of Ice"
+        ],
+        "text": "Frost Fingers, Frost Whip, Ice Blade, Heart of Ice."
       }
     }
   },
@@ -142,13 +162,19 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 34–35",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Azuthan",
       "favoredWeapon": {
         "weapon": "quarterstaff",
         "source": "Faiths and Pantheons (2002)"
-      }
+      },
+      "manifestations": "A glowing, intangible floating mouth surrounded by mustache and beard; a white, glowing, upright hand with forefinger extended, outlined with a shimmering silver aura; most often an electric blue radiance; sometimes merely an echoing, dry, male voice (which may accompany another manifestation). In all manifestations he can unleash spells, identify an item or spell from a distance without triggering its powers, and know the end result of any magic he sees cast before it takes effect. He shows favor through pure gray cats and dogs (considered lucky by Azuthans), gray owls, gray mice, golems, watchghosts, devas, and the Favored — human archmages given a second life by Azuth to serve him with spells and research, who can fly and employ ESP at will."
     }
   },
   "bahamut": {
@@ -215,12 +241,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 36–41",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 36–41",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Banite",
       "favoredWeapon": {
         "weapon": "morningstar",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Bane often manifested as eyes of red blazing flame surrounded by darkness, whether it was night or not. Another favored form was a black, taloned hand whose touch was like ice (in fact a *chill touch*) reaching out of a cloud of darkness. In either manifestation he retained the mighty magical powers of his avatar form, including the ability to cause instant death by touch or glance at will. He enforced his will, gave aid to his faithful, or showed his favor through a variety of servitor creatures as well, including baatezu, beholders and their kin, black dragons, death tyrants, imps, maelephants, banelar, simpathetics, and creatures possessed by pride incarnates. He sometimes showed his presence through the imprint of a giant footprint from a mailed boot beneath which the very earth was charred. The discovery of a single black sapphire or the presence of red powder (often powdered carnelian) was said to indicate Bane's approval or disapproval, respectively.",
+      "spells": {
+        "names": [
+          "The Doom of Bane",
+          "Dark Promise",
+          "Mystic Lash",
+          "Spirit Annihilation"
+        ],
+        "text": "The Doom of Bane, Dark Promise, Mystic Lash, Spirit Annihilation."
       }
     }
   },
@@ -268,13 +314,19 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 42–43",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Beshaban",
       "favoredWeapon": {
         "weapon": "scourge",
         "source": "Faiths and Pantheons (2002)"
-      }
+      },
+      "manifestations": "Prefers to appear as a 12-foot-tall giant head wreathed in snow-white, swirling hair, features twisted into a sneer of madness as she laughs maniacally; her cold laughter can have the same effect as a banshee's wail on individuals whose gaze she meets, and even seeing the manifestation from afar brings down misfortune on all who do not worship her (−6 penalty on all saving throws and ability checks for 1d4 days). She can spit spell effects from her mouth when so manifested, but prefers to work subtly — stout weapons and walls suddenly giving way, freak accidents, fell coincidences. At other times she is seen only as a grotesque shadow where no shadow should be, accompanied by faint, far-off, maniacal laughter. She also acts through alu-fiends, bebiliths, bodaks, eyewings, fetches, quasits, rats, cockroaches, and insane watchghosts (the latter in Anauroch especially)."
     }
   },
   "bhaal": {
@@ -350,12 +402,50 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 44–46",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 44–46",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 44–46",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 44–46",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Bhaalist or Bhaalyn",
       "favoredWeapon": {
         "weapon": "dagger",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": [
+        "Bhaal manifested as a pair of flying crawling claws (animated skeletal hands — in Bhaal's case, always a matching human pair) that could point, carry or wield things, or grow or fire bone daggers that emerged from their finger ends but did not diminish the hands themselves. (The daggers fired as light crossbow quarrels with a THAC0 of 4.) Alternately, the Lord of Murder sometimes appeared as a laughing human skull that hurtled about at MV Fl 16 (A) trailing teardrops. In either manifestation, Bhaal could speak or cause darkness 15' radius around a focal point anywhere within 90 feet of his manifestation. He could also awaken in any lawful evil-aligned being an urge to slay. If he did so and the being failed a saving throw vs. spell, the being would rush to attack whatever target Bhaal directed it to, striking twice per round with whatever weapon came to hand at THAC0 4 and moaning and sobbing uncontrollably (in other words, normal speech or warnings were impossible) with its need to take life. Bhaal could affect up to a dozen lawful evil creatures per round with an urge to slay if that many were within 90 feet of his avatar or manifestation.",
+        "The Lord of Murder often acted through a variety of violent, deadly monsters, including skeletal undead of all sorts, from deathfangs to dread, and many species of tentacled monsters, from darktentacles to philosopher grell. It is said that harrla of hate were created by Bhaal to stalk the Realms and that the hand of the Lord of Murder guided their choice of victims."
+      ],
+      "church": "Clergy: clerics, specialty priests. Clergy's alignment: LE, NE, CE. Turn undead: clerics no, specialty priests no; command undead: clerics yes, specialty priests yes. All clerics and specialty priests of Bhaal received religion (Faerûnian) as a bonus nonweapon proficiency. Priests of the Lord of Murder were known as either Bhaalists or Bhaalyn (the latter term being most favored east of the Dragonreach, the former westward to the Sword Coast) and were always a disorganized web of strictly local hierarchies. Bhaalists/Bhaalyn tended to be clerics in the urban areas of the Realms, while in remote areas (such as the Moonshaes), they tended to be specialty priests known as deathstalkers.",
+      "specialtyPriests": {
+        "name": "Deathstalkers",
+        "summary": "Requirements Constitution 12, Wisdom 14; prime requisites Constitution and Wisdom; alignment LE; weapons all bludgeoning and piercing (Type B, Type P, and Type P/B) weapons; armor all armor types up to and including chain mail; no shields; major spheres all, astral, charm, combat, elemental, healing, law, necromantic, summoning; minor spheres divination, creation, guardian, time; magical items same as clerics; required proficiencies hunting, ceremonial dagger; bonus proficiency tracking. Powers: there is a ½% chance per level (round up) that any physical blow inflicted with a ceremonial dagger by a deathstalker on a man-sized or smaller creature is devastatingly potent in aim and effect (fatal or nearly fatal) — the victim is immediately reduced to 0 hit points (whether or not the optional -10 hp death rule is in use) or the total indicated by the normal damage of the blow including all applicable bonuses and penalties, whichever is lower. At 7th level, deathstalkers may cast finger of death (as the 7th-level wizard spell) once per month. At 10th level, deathstalkers may engage in plane skipping — traveling to Bhaal's area of Gehenna, moving through that plane, and then traveling back into the Prime Material Plane at the destination; in general, each 10 feet moved through Gehenna equals one mile of distance on the Prime Material Plane; direction does not matter in Gehenna, since the will of Bhaal and the intention of the traveler determine where she or he comes out; the plane skip takes a turn to prepare for the movement into Gehenna and another turn to return plus travel time while in Gehenna; this form of travel is 100% reliable under normal circumstances, but it cannot pierce magical shields, areas sanctified to the forces of good, antimagical areas, or areas that cannot be reached from the Outer Planes; plane-skipping deathstalkers are not protected while in Gehenna, since Bhaal considers those capable of traveling to his homeland capable of protecting themselves; deathstalkers may take another person with them for every two levels of experience over 10th they possess. At 11th level, deathstalkers may summon an aerial servant (as per the 6th-level priest spell aerial servant); this servant will fight for the deathstalker (contrary to normal restrictions on the spell) and can act as a magical assassin; only one aerial servant may be summoned per month (30 days), and only one may be controlled at a time.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Attraction",
+          "Decay",
+          "Wound"
+        ],
+        "text": "Attraction (2nd), Decay (3rd), Wound (5th)."
       }
     }
   },
@@ -404,12 +494,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 47–50",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 47–50",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Chauntean",
       "favoredWeapon": {
         "weapon": "scythe",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Often a flower where none has been or should be, sprouting, rising, and blossoming with lightning speed — a sign of approval or a \"yes\" answer to a question in prayer; the blooming can also accompany the sudden appearance of seeds, a garden tool, or helpful plants or herbs, or mark the parting of growing things to reveal a sought path, door, or feature. She also uses sprites, brownies, firestars, and messenger spirits (larks, robins, red hens, talking trees, or motes of light) to do her bidding.",
+      "spells": {
+        "names": [
+          "Favor of the Goddess",
+          "Phantom Plow",
+          "Plant Lance"
+        ],
+        "text": "Favor of the Goddess, Phantom Plow, Plant Lance."
       }
     }
   },
@@ -493,12 +602,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 51–53",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 51–53",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Cyricists",
       "favoredWeapon": {
         "weapon": "longsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Cyric prefers to haunt the dreams of his worshipers as a bloody wraith, or manifest as a cloud of poisonous smoke before his enemies, rather than sending an avatar. He sometimes manifests as a sudden gloom containing the phantom images of whirling human skulls and the dark, intent gaze of two black eyes; at other times he sends nightmares or various undead creatures to do his bidding or show his favor or displeasure. He is not above masquerading as another deity to gain the worship of mortals.",
+      "spells": {
+        "names": [
+          "Black Talon",
+          "Dark Aura",
+          "Skull of Secrets"
+        ],
+        "text": "Black Talon, Dark Aura, Skull of Secrets."
       }
     }
   },
@@ -550,12 +678,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 54–56",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 54–56",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Deneirrath",
       "favoredWeapon": {
         "weapon": "dagger",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Deneir prefers to manifest as a glowing nimbus of light around a book. If a mortal opens the book, he may move the radiance about to indicate things, telekinese the book and other nearby objects, or extend a glowing, humanlike hand out of the light to cast spells, wield or carry things, or point and gesture. As this nimbus he rarely speaks, though he sometimes writes with silent letters of fire in midair or in a mortal's mind, causing actual letters to be written on nothingness. He also shows approval or disapproval and aids followers through baku holy ones, einheriar formed from the essences of great sages (fumbling warriors but great storehouses of knowledge), light aasimons, movanic devas, planetars, wisdom incarnates, calico cats, white dogs with golden eyes, pinto and piebald horses, candles, quill pens and writing brushes, gold- or yellow-colored flowers, topazes, iolites, tourmalines, and star sapphires.",
+      "spells": {
+        "names": [
+          "glyph of revealing",
+          "amanuensis",
+          "shift glyph"
+        ],
+        "text": "*glyph of revealing*, *amanuensis*, *shift glyph*."
       }
     }
   },
@@ -607,12 +754,39 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 57–61",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 57–61",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Eldathyn",
       "favoredWeapon": {
         "weapon": "net",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Eldath appears most frequently as a whispering wind that brings a message and revives plants it touches to the blooming height of health, or a green glowing aura that has all the healing powers of the goddess, can speak aloud and in the minds of those within 120 feet, and can telekinese nonliving items within its confines. She shows favor through bears, raccoons, brownies, dryads, sylphs, nereids, feystags, sprites, stags, talking owls, unicorns, and other woodland creatures, water lilies and lotuses, and aquamarines, clear quartz, blue topazes, sapphires, and other stones in watery hues.",
+      "spells": {
+        "names": [
+          "wailing wind",
+          "touchsickle",
+          "flame shield",
+          "greenwood",
+          "mold touch",
+          "wheel of bones",
+          "control vapor",
+          "greater touchsickle",
+          "water of Eldath",
+          "spring mastery",
+          "mist of the goddess"
+        ],
+        "text": "*wailing wind*, *touchsickle*, *flame shield*, *greenwood*, *mold touch*, *wheel of bones*, *control vapor*, *greater touchsickle*, *water of Eldath*, *spring mastery*, *mist of the goddess*."
       }
     }
   },
@@ -674,12 +848,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 62–65",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 62–65",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Gondar",
       "favoredWeapon": {
         "weapon": "warhammer",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Gond appears most often as a forge hammer wreathed in gray smoke. He has also manifested as a pair of black, piercing eyes in a gray cloud accompanied by the faint ringing of distant forge hammers. Either manifestation can speak or cast spells, issuing spells forth as a burst of smoke that changes into the spell effect or touches the target. Most often he inspires ideas for new inventions or new applications for old inventions in his faithful. He also gives out magical or normal items geared to aid worshipers in particularly sticky dilemmas, though he often does not explain why the item he gives someone is suitable; frequently the items he gives out evaporate in smoke after serving their purpose. Gond also sends baku holy ones, einheriar (who were in mortal life inventors), golems, lightning mephits, maruts, pseudodragons, steel dragons, crystal dragons, and animated furniture or equipment to aid mortals or to show his favor or presence.",
+      "spells": {
+        "names": [
+          "Wieldskill",
+          "Probing Arm",
+          "Fantastic Machine"
+        ],
+        "text": "Wieldskill, Probing Arm, Fantastic Machine."
       }
     }
   },
@@ -739,12 +932,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 68–70",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 68–70",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Helmite",
       "favoredWeapon": {
         "weapon": "bastard sword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Helm often manifests as an upright, palm-out metal gauntlet making a \"stop\" or warding gesture or a closed, watchful war helm. From such images emanate heal or imbue with spell ability spells to aid or empower guardians, defensive magical barriers, wardmist magics, fields that reveal illusions and hidden or disguised attackers for what they truly are, and beams that force out-of-phase, ethereal, astral, or otherwise inaccessible beings fully into phase on the Prime Material Plane on Faerûn so they can be attacked by guardians. It is rare for offensive spells to lash out from a manifestation of Helm, but it has occurred; most often such spells come from the war helm apparition and tend to be thin beams of lightning. When Helm manifests, all guardians and defenders within 10 miles wake up and become alert, and he banishes all sleepiness, weakness, nausea, or magics that place guardians and defenders under the influence of others. Helm also sometimes works through the presence or action of einheriar, helmed horrors, spectators, maruts, watchghosts, and living steels. In addition, Helm can choose to send vivid warnings in dreams, and if a believer sleeps touching an unsheathed weapon, the visions imparted to the believer by Helm can sometimes also be seen by the next being to touch the weapon, regardless of how much time has passed. Weapons consecrated to Helm can also thrum, sing, glow, dance, or vibrate in warning when the god desires them to.",
+      "spells": {
+        "names": [
+          "Sentry of Helm",
+          "Exaltation",
+          "Forceward"
+        ],
+        "text": "Sentry of Helm, Exaltation, Forceward."
       }
     }
   },
@@ -796,12 +1008,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 75–77",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 75–77",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Ilmateri",
       "favoredWeapon": {
         "weapon": "unarmed strike",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Ilmater appears as an unseen, watchful presence accompanied by a whimpering or howling sound. In this form he speaks, telekineses items about, and hurls spells. Alternatively, the Crying God can choose to possess any good-aligned creature who is being tortured without having done anything to earn such treatment under the laws of the realm in which the torture is taking place. When such a manifestation occurs, the tortured being's body glows with a bright white aura, the being is healed and regenerated, all pain is banished, any restraints are broken asunder and torture devices smashed, and the being is set free, vigorous and alert. If Ilmater is angered enough by what has been done, he empowers the freed being to cast destructive spells for a turn or so (typically *chain lightning*, *flame strike*, *lightning bolt*, *meteor swarm*, *imprisonment*, and *sink*). Ilmater also acts through the appearance or presence of devas, einheriar (formed from martyrs), hollyphants, incarnates of courage, planetars, solars, and other not yet identified beings. More commonly he sends white doves, donkeys, daisies, white roses, field mice, and sparrows to show his favor and as a sign to encourage his faithful to persevere.",
+      "spells": {
+        "names": [
+          "Favor of Ilmater",
+          "Endurance of Ilmater",
+          "Blast of Pain"
+        ],
+        "text": "Favor of Ilmater, Endurance of Ilmater, Blast of Pain."
       }
     }
   },
@@ -853,12 +1084,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 84–87",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 84–87",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerNameNotGiven": "not given",
       "favoredWeapon": {
         "weapon": "bastard sword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Kelemvor prefers to send a translucent image of a floating skull enfolded by a hood and surrounded by the flapping tatters of a diaphanous gray robe, accompanied by the mournful whistle of winds. If necessary a real wind can accompany this image, and a tangible skeletal arm can reach out from it to point, handle items, carry beings, or attack; the arm possesses a Strength of 24 and can *chill touch* as the 1st-level wizard spell. The image can speak with the voice of the god (though Kelemvor prefers not to speak aloud), or speak directly into the minds of beings present. It can drift about, dispel (permanently disrupt, with no saving throw) all undead within 90 feet, or animate dead all corpses within the same range to command them or turn their control over to a mortal, usually one of his priests. Kelemvor also indicates his favor or disfavor or sends aid through the demipower Jergal, pers, a few einheriar (whom he transforms into minor deaths when his senior specialty priests summon them), and watchghosts — but never any evil or corporeal undead.",
+      "spells": {
+        "names": [
+          "Chilling Scythe",
+          "Dead March",
+          "Deny Death"
+        ],
+        "text": "Chilling Scythe, Dead March, Deny Death."
       }
     }
   },
@@ -914,12 +1164,60 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 90–92",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 90–92",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 90–92",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 90–92",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "avatarSource": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 90–92",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Lathanderian / Lathanderite",
       "favoredWeapon": {
         "weapon": "light or heavy mace",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Lathander manifests as an intense rosy radiance surrounding the bodies of those he favors; the radiance also appears around objects to mark special qualities and at confusing or dangerous junctures to mark a safe or preferred path. Those it surrounds are healed of all wounds and purged of diseases, poisons, foreign objects, afflictions (including lycanthropy, feeblemindedness, insanity, blindness), magical or psionic compulsions, fear, and curses; it telekineses people short distances out of harm's way. The faithful surrounded by it also receive a brief guiding message. If the radiance appears around a corpse of one of the faith, resurrection survival is automatically successful while it is present. He also uses robins, sunpeacocks, sunpeacock feathers, butterflies, and aster blossoms as signs of his presence or favor.",
+      "church": "Clergy: clerics, specialty priests, crusaders. Clergy's alignment: LG, NG, CG, LN. Turn undead: clerics yes, specialty priests yes, crusaders no; command undead: no. All clerics, specialty priests, and crusaders receive religion (Faerûnian) as a bonus nonweapon proficiency. Wealthy and popular: opulent temples throughout the North (some pushing back the borders of good taste) and serviceable structures in most towns and cities across Faerûn. The main room of a temple faces east and is open to the horizon, at least in part, so the faithful can see the dawn. The high priest or priestess is often called a prior or an abbess, though titles vary. Specialty priests call themselves morninglords; clerics call both themselves and their specialty-priest and crusader brethren dawn priests. About 35% of the organized priesthood are specialty priests. There is no overarching hierarchy or central authority; when doctrine or policy must be decided, a conference is called at the church that presented the problem, and each priest is considered master of the temple, shrine, or parish they are responsible for. Novices are called the Awakened and gain the title Dawnbringer on becoming full priests. Ranks in ascending order: Dawngreeter, Dawnlord, High Dawnlord, Dawnmaster, Morninglord, High Morninglord, Mornmaster, High Mornmaster, Sunrise Lord.",
+      "specialtyPriests": {
+        "name": "Morninglords",
+        "summary": "Requirements Wisdom 14, Charisma 12; prime requisites Wisdom and Charisma; alignment NG; weapons as clerics; armor all types up to plate mail and shield; major spheres all, astral, charm, creation, elemental, healing, necromantic (restorative forms only), plant, thought, sun, wards, weather; minor spheres combat, divination, guardian, time. Powers: turn undead at four levels higher against undead affected by direct sunlight; create light three times a day; faerie fire once a day at 3rd level; sunrise once a day at 5th; boon of Lathander once a day at 7th; false dawn once a day at 9th; +2 base bonus on appraising, artistic ability, carpentry, cooking, juggling, leatherworking, musical instrument, and pottery proficiencies; +10% bonus to the resurrection survival check of any being on which they cast raise dead or resurrection (maximum 99%).",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Rosemantle",
+          "Rosetouch",
+          "Sunrise",
+          "Boon of Lathander",
+          "Shield of Lathander",
+          "False Dawn",
+          "Greater Shield of Lathander"
+        ],
+        "text": "Rosemantle (1st), Rosetouch (2nd), Sunrise (3rd), Boon of Lathander (4th), Shield of Lathander (5th), False Dawn (6th), Greater Shield of Lathander (7th). (Full spell text not transcribed here.)"
+      },
+      "avatarSource": {
+        "text": "Second-edition statistics as printed: Fighter 36, Cleric 25; AC −5; HP 234; MR 80%; SZ L, 10 feet; STR 21, DEX 20, CON 24, INT 22, WIS 18, CHA 25; Spells P: 11/11/10/10/9/8/4. Dawnspeaker has been known to be loaned to people or quests Lathander deems worthy; when the need is over it teleports back to him.",
+        "status": "second-edition source reference only; not active 2024 rules"
       }
     }
   },
@@ -976,12 +1274,33 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 100–104",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 100–104",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Loviatan / Lovite",
       "favoredWeapon": {
         "weapon": "scourge",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A flying black whip that moves as her avatar does and has the same properties as the whips her avatar can create, or a floating, disembodied human female head that laughs maniacally as it flies about, platinum blond tresses streaming behind it. In either form she can use her kiss ability, speak, write (leaving letters in black blood), or cast illusions. She also acts through baatezu (exiles), imps, tieflings, nightmares, hell hounds, black rats, black poisonous spiders, wolf spiders, jet, ivory, snowflake obsidian, webstone, black violets, and black and red poppies.",
+      "spells": {
+        "names": [
+          "Loviatar's Caress",
+          "Whip of Flame",
+          "Dance of Pain",
+          "Whip of Pain",
+          "Kiss of Torment"
+        ],
+        "text": "Loviatar's Caress, Whip of Flame, Dance of Pain, Whip of Pain, Kiss of Torment."
       }
     }
   },
@@ -1030,12 +1349,34 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 105–108",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 105–108",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Malarite",
       "favoredWeapon": {
         "weapon": "claw bracer",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A cloud of darkness in which two large, red, feral eyes gleam, from which may issue his voice, bestial roars or snarls, or (most often) deep, snarling laughter. He may also manifest as, or change in one round to, a disembodied, animated furry beast limb that can point, draw symbols or write in the air in letters of floating, blazing blood, carry or manipulate items, or fight. He acts frequently through all sorts of predators — bears, wild hunting cats, displacer beasts, fang dragons, jackalweres, gargantua, leucrotta, evil lycanthropes, owlbears, perytons, wolfweres, wolverines, aurumvorae, wolves, and even (very rarely) the tarrasque — and has been known to place appropriately seeded deepspawns in regions where predators and/or prey are scarce so the hunt never ends.",
+      "spells": {
+        "names": [
+          "Beast Claw",
+          "Animal Sight",
+          "Find Companion",
+          "Rage",
+          "Animal Transfer",
+          "Faithful Mount"
+        ],
+        "text": "Beast Claw, Animal Sight, Find Companion, Rage, Animal Transfer, Faithful Mount."
       }
     }
   },
@@ -1085,12 +1426,30 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 109–111",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 109–111",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Maskarran",
       "favoredWeapon": {
         "weapon": "longsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A drifting, amorphous darkness that may or may not have or grow a cowled human head; whispery, soft, chuckling laughter; or an utterly black, nailless human hand that can carry or wield items, point, emit dust and write in it, or grasp and choke beings, chilling and strangling them and preventing forward movement, speech, or spellcasting, but always releasing the foe at the end of a round. The cloud of darkness can enter or pass through any known barrier without taking harm, but vanishes if struck by spells dealing 20 points of damage or more. The touch of these manifestations opens locks and causes manacles, chains, and bindings to crumble and fall away. Mask also acts through annis, dopplegangers, ettercaps, kenku, verbeeg, wererats, werewolves, werefoxes, shadow monsters, shadow dragons, and undead shadows; more commonly he sends a shadow where there should be none, smoke-gray horses, iron-gray or black cats, gray dogs, gloomwing moths or tenebrous worms, gray goats, vapor flowers, smoky quartz, gray chalcedony, gray and banded onyx, ravenar, rogue stone, common crows, condors, and gray doves to show his favor or displeasure.",
+      "spells": {
+        "names": [
+          "Listening Shadow",
+          "Shadowcloak"
+        ],
+        "text": "Listening Shadow, Shadowcloak."
       }
     }
   },
@@ -1142,12 +1501,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 112–115",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 112–115",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Mielikkian",
       "favoredWeapon": {
         "weapon": "scimitar",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "When Mielikki manifests, it is most often as a glowing white unicorn who gallops through the air and can teleport freely from place to place in Faerûn. This manifestation can cast spells by touch from its horn and speak mind-to-mind with any living being. At times, Mielikki also appears as a drifting radiance of blue-white or green, gold, and rust that speaks with her voice, can move objects that it envelops about from place to place, and can unleash magic as she does. To test their behavior, the Lady of the Forest often appears to rangers as a mortal woman lost and alone in the forest; the alert will notice that her feet never touch the ground, and therefore she leaves no trail. Mielikki also works through the actions of dryads, satyrs, hawks, songbirds, sprites, swanmays, treants, unicorns, wolves, and other woodland creatures.",
+      "spells": {
+        "names": [
+          "Banish Blight",
+          "Stalk",
+          "Wood Sword",
+          "Tree Healing"
+        ],
+        "text": "Banish Blight, Stalk, Wood Sword, Tree Healing."
       }
     }
   },
@@ -1198,12 +1577,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 116–118",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 116–118",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Sorlyn",
       "favoredWeapon": {
         "weapon": "rapier",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Milil often manifests as haunting music, particularly in clearings deep in woodlands. He appears as a wordless, lone male voice soaring through the air where no singer can be seen. At times Milil draws the image of two dancing hollyphants in the air in glowing yellow lines, or in ink (that appears from nowhere) on parchment, to signify his approval — seeming to indicate his delight in watching such creatures dance to his music. More often, Milil manifests as a radiance surrounding a bard, storyteller, or epic poet in the throes of inspiration — a sight always heralding a performance that moves an audience to tears, blind obedience, enthusiastic offerings of money, or whatever else the performer desires them to do. He often places helpful visions (mental pictures of the whereabouts of treasure, lost loved ones, or directions overland) in the mind of a singer or musician who pleases him. He also acts through aasimar (all accomplished singers), hollyphants, light aasimons, movanic devas, and solars. More commonly he sends songbirds (especially nightingales), white horses or pegasi, calico cats, red or yellow roses, lilies, peonies, perfect gemstones of any sort, and peregrine falcons to show his favor and inspire his faithful.",
+      "spells": {
+        "names": [
+          "battle song",
+          "dispel silence",
+          "song of compulsion",
+          "singing stone"
+        ],
+        "text": "*battle song*, *dispel silence*, *song of compulsion*, *singing stone*."
       }
     }
   },
@@ -1307,12 +1706,48 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 124–127",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 124–127",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 124–127",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 124–127",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Myrkulyte",
       "favoredWeapon": {
         "weapon": "scythe",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": "Myrkul could also choose to appear as a swooping human skull with blazing lights for eyes. It was normal-sized or larger (up to about 6 feet in height) as he desired, and in all versions was AC 3, moved at MV Fl 27 (A), and vanished in flame if dealt more than 66 points of damage. (If it were so destroyed, Myrkul could not manifest or appear in avatar form anywhere on Toril for three days.) Myrkul could also appear as a disembodied flying skeletal arm that pointed, gestured, or wielded a slashing scimitar. (The statistics for the arm were same as for the skull; the scimitar did 1d8+8 points of damage and caused the temporary loss of 1 point of Strength, similar to his avatar's scythe.) All of Myrkul's manifestations retained all the powers of his avatar except the ability to materialize a scythe and to cast two necromantic spells in a round; manifestations can unleash only one. (If Myrkul's spectral arm form loses its scimitar, the weapon dissolves and cannot be replaced by that manifestation.) Some sages hold that Myrkul could only manifest thrice per day on any plane other than the Gray Waste, but the truth of this assertion is severely doubted, as other powers of greater stature are not so limited. Myrkul's influence on the Realms was manifested through a variety of servitor creatures. He sent \"Deaths\" (identical to the minor death associated with the Skull card of a deck of many things), skeletons (all types, from crawling claws to blazing bones and crypt things), zombies (all sorts), and a wide range of other undead horrors to work his will. Myrkul unleashed armies of night riders astride gaunts against the still-living on more than one occasion. Myrkul sent bats, black panthers or leopards, hell hounds, nightmares, deepest red roses (that looked black and crumbled into dust when touched), jet, obsidian, onyx, ravens, and crows to show his favor or disfavor and to aid the faithful or harass his enemies.",
+      "church": "Clergy: clerics, specialty priests. Clergy's alignment: LE, NE, CE. Turn undead: clerics yes, specialty priests yes; command undead: clerics yes, specialty priests yes. All clerics and specialty priests of Myrkul received religion (Faerûnian) as a bonus nonweapon proficiency. The faith of Myrkul was not popular, nor were its priests numerous. Many venerated Myrkul out of fear, and offerings were made in his name at funerals and other solemn occasions, but few actually worshiped him as their primary faith. Myrkulyte priests tended to be morbid loners who enjoyed scaring others or enjoyed the power that widespread rumors that it is death to touch or act against a priest of Myrkul brings. They took care to conceal their identities, always leaving the locales where they were born and raised. Some who were romantically attracted to the notion of death followed the god and his teachings, and of these priests about three-quarters were specialty priests. Relationships between the various branches of the faith of Myrkul were very good, primarily because no single person held enough power to confidently direct it against others. Myrkulytes all addressed each other as \"Death\" or \"Most Holy Death\" (for senior or elderly priests), adding the honorific before a known name or title, as in \"Death Williamson,\" or \"Most Holy Death Trollslayer.\" Their titles (in ascending order of rank) were: Daring One (novice, addressed formally by other Myrkulytes as \"Daring Death X,\" where \"X\" is the novice's name); Night Walker, Bone Talker, Shroud Wearer, Crypt Carver, Bone Dancer, Ritual Consecrator, Undead Master, Withering Lord, Deathbringer, and Elder Doom (a title used by all clergy who ascended in rank and influence beyond rule over a temple). All of these level titles described a duty or ritual of the faith that the priest assumed for the first time upon ascending to the named rank. For instance, Bone Dancers lead the bone dance ritual (a variant of animate dead), wherein guardian undead were conjured up and placed around something to be guarded; Ritual Consecrators dedicated altars, scythes, and the materials to be used in the making of magical items to the service of the god; Withering Lords were taught wither, a prayer that brought them a spell able to duplicate the powers of a staff of withering, and Deathbringers gained quench the spirit, a priestly version of finger of death. Specialty priests are known as gray ones or, less politely, as \"fingerbones.\" Temples of Myrkul were typically massive mausoleums built above ghastly subterranean necropolises. Most were covered in a dim haze of smoke belched from ever-burning crematoriums. Leering gargoyles adorned the outsides, and stone statues of men, women, and children in various stages of death and decay lined the walls of the interior halls. All sorts of undead creatures, particularly skeletal undead, stalked the halls and dungeons in ancient pursuits. Both living and undead temple guards employed special consecrated scythes (which did 1d12 points of damage) and wielded rechargeable manyskull wands that fired \"bone balls\" (akin to some reportedly used by ships that sail the skies to other worlds) that streaked up to 120 feet, veering to avoid all mammalian life, and then burst apart to become 4d6 skeletons who would attack all intelligent living things around them until destroyed. The changeover from Myrkul to Cyric, whom the former followers of Myrkul refer to as Cyruk in their writings, was smooth and took place without any of the tensions or incidents that plagued followers of Bane or Bhaal. It was, in the words of one Zeboaster of Ordulin (known to Myrkulytes as Zeboaster \"the Still Alive-For Now\"), \"merely changing the name on the letterhead and putting a purple sunburst around the skull outside the temples.\" Of the three evil gods who were slain and their powers given to Cyric, the followers of Myrkul provided the best response. The utter placid neutrality of the change (actually relatively enthusiastic for the morbid Myrkulytes) was emblematic of the stoic, unflappable priests of the dead, but might also have been due to the similarity of the two gods, as well as indicating that the church had gone through this changeover before. The abilities of the priesthood changed somewhat, but that was all taken in stride by the Myrkulytes. With Cyric's defeat in the City of Strife, the portfolio of death and the dead has been rested in the once-mortal Kelemvor Lyonsbane. Most of the Myrkul-worshiping priests have now just as easily shifted to Kelemvor (though some, mainly those of chaotic evil alignment, chose to remain with Cyric), although many find Kelemvor's more peaceful and less fear-inspiring ways hard to learn. This easy shift in allegiance has been aided by the fact that all three gods had the same base of operations and the same support hierarchy. (All three employed Jergal, the Scribe of the Doomed, as their seneschal and assistant, and while the nature of the death palace has shifted from a castle of bones to a crystalline tower, it has remained at the same location.) Kelemvor is more even-handed than Cyric, but far less tolerant of the undead than Myrkul was, and so the former priests of Myrkul who are Kelemvontes are now going about laying to rest many of the same creatures they raised to undeath not that many years ago, a task they find ironic but are not unwilling to undertake. Unless Myrkul is resurrected or some other shakeup occurs in the divine hierarchy of Faerûn, the church of Myrkul is officially dead and only lives on as part of the new church of Kelemvor.",
+      "specialtyPriests": {
+        "name": "Gray Ones",
+        "summary": "Requirements Strength 14, Wisdom 14, Intelligence 14; prime requisites Strength, Wisdom; alignment NE; weapons all bludgeoning (wholly Type B) weapons, scimitars, and scythes; armor any; major spheres all, astral, chaos, combat, guardian, healing, necromantic, summoning, time; minor spheres charm, divination, elemental, war; magical items same as clerics; required proficiencies scythe or scimitar, astrology; bonus proficiencies none. Gray ones command triple the normal number of skeletons and zombies. Gray ones know a great deal about undead creatures and the ultimate destinations of the spirits of living creatures after they die. This knowledge is separated into two fields: necrology and netherworld knowledge. (These fields of knowledge are identical to the necrology and netherworld knowledge nonweapon proficiencies from the Complete Book of Necromancers.) Necrology: gray ones are well versed in necrology, the lore of undead creatures. When checking their necrology knowledge, gray ones make an ability check against their Wisdom score. Their knowledge may be used to help determine the probable lairs, dining habits, and history of such creatures (no ability check needed). Whenever a gray one confronts an undead creature, she or he may be able to specifically identify the creature (discerning between a ghast and a common ghoul, for instance) with a successful ability check. In addition, provided the gray one makes another successful ability check, she or he recalls the creature's specific weaknesses and natural defenses or immunities. At the DM's discretion a failed ability check (in either of these cases) reveals misleading or even completely erroneous information which may actually strengthen or otherwise benefit the undead creature. Netherworld Knowledge: gray ones steadfastly serve Myrkul, who sees to the disposition of the dead, and so obtain a great deal of arcane knowledge. When checking their netherworld knowledge, gray ones make an ability check against their Wisdom score minus three. Gray ones learn about the cosmology and organization of the Outer Planes and how this specifically relates to the Realms, focusing primarily on the ultimate destination of spirits after death. In addition, gray ones learn about the dangerous behavior of the creatures that inhabit the nether regions, including such fiends as tanar'ri and baatezu. With a successful ability check to the modified Wisdom score, netherworld knowledge can reveal the specific weaknesses and natural immunities of beings from the Outer Planes. Netherworld knowledge can also be used to classify the exact type of extraplanar creature encountered with a successful ability check. Gray ones are unaffected by disease or parasites. They are not immune to parasites or disease as paladins are, but are unaffected by a disease's debilitating game effects. A gray one could have the gray death obvious in his rotting, dry face, and be spreading it throughout the land, but he would suffer no penalties from the disease. Fatal diseases continue to rot the body until the gray one drops over dead, but they have no game effect until that time. Gray ones gain a +1 on their saving throws vs. death magic. This bonus does not apply when using or defending against the Hand of Myrkul (see below). Gray ones are able to feign death once per day (as the 3rd-level priest spell, but affecting only themselves). At 5th level, gray ones are able to animate dead (as the 3rd-level priest spell) or corrupt (as the 4th-level priest spell) once per day. At 9th level, gray ones are able to wither once per day (as the 5th-level priest spell). At 10th level, gray ones can summon a minor death to fight for them. A minor death appears as a skeleton wearing a robe and wielding a scythe. A minor death can be summoned once per tenday. The summoned minor death fights obediently for 10 rounds (1 turn) or until the fight is over, whichever comes first, and then disappears. If the minor death disappears before killing its opponent, another minor death cannot be summoned until the gray one kills a living creature. Characters slain by a minor death can be raised again. At 15th level, gray ones can call up the Hand of Myrkul. This is a very dangerous power and is only used by gray ones in the most dire of situations. It may be called forth only once a tenday. Invoking the Hand of Myrkul causes a gray one's hands to flame for six rounds. The Hand must be used to touch a creature (with a successful attack roll) in this time, or the power is wasted, never to be used by that gray one again. (A wish can reverse this.) If the Hand of Myrkul touches any living being (regardless of size), the being must make a saving throw vs. death magic. If the target fails, it is instantly slain, its body is reduced to dust, and the Hand of Myrkul is extinguished until a tenday has passed. If the target succeeds, the gray one must then make a saving throw vs. death magic (without the usual bonuses for being a gray one) or suffer the same fate as the target would have. If both target and gray one succeed at their saving throws, then the Hand of Myrkul is still operating and may be used the next round (up to the six-round time limit).",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Bone Bite",
+          "Corrupt",
+          "Wither",
+          "quench the spirit"
+        ],
+        "text": "Bone Bite (2nd), Corrupt (4th), Wither (5th); gray ones also gain quench the spirit (a priestly version of finger of death)."
       }
     }
   },
@@ -1364,12 +1799,30 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 128–130",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 128–130",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Mystran",
       "favoredWeapon": {
         "weapon": "shuriken",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A blue-white, pulsing glow on items, beings, or places the goddess wishes to draw attention to (such as a hidden door or item); a slender, graceful, disembodied human female hand outlined in blue-white motes of light that points, gestures, writes, or unleashes spells. She also works through agathinons, devas, maruts, light aasimons, einheriar, hope/faith/courage incarnates, radiant mephits, guardinals, hollyphants, gem and metallic dragons, pseudodragons, selkies, bluejays, sparrowhawks, and white cats, dogs, donkeys, horses, pegasi, unicorns, and mules (all with blue or mismatched eyes), among others.",
+      "spells": {
+        "names": [
+          "Starflight",
+          "Anyspell"
+        ],
+        "text": "Starflight, Anyspell."
       }
     }
   },
@@ -1421,12 +1874,27 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 131–133",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 131–133",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Oghmanyte",
       "favoredWeapon": {
         "weapon": "longsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Oghma most often manifests as a blue-green radiance accompanied by distinctive crawling chords of rising, almost menacing music. These are always the same, and only Oghma dare use them. Others who try to imitate the chords are visited by an immediate warning manifestation; if they persist, this is accompanied by a blue ring of flame that encircles and burns them either severely or fatally, depending on the anger of the god. The radiance is always accompanied by a strong sensation of being watched, and Oghma may even speak in an elderly, echoing, cultured voice, using words sparingly to say, for example: \"Well said,\" \"'Tis well done,\" \"Desist from thy course, or perish,\" or \"What ye seek is to be found in . . . .\" Oghma has also been known to manifest as a blinding white light that may from time to time extrude two blazing eyes of fire, emit beams of colored force that bestow magical effects, or project hands that can point, carry, or wield items. He also uses various golems, translators, electrum dragons, feystags, watchers, and watchghosts to demonstrate his approval or disapproval or to send aid to his faithful.",
+      "spells": {
+        "names": [],
+        "text": "None named in the entry (the Oghma pages contain no Oghmanyte spell section within the extracted range)."
       }
     }
   },
@@ -1512,12 +1980,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 134–137",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 134–137",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Selunite",
       "favoredWeapon": {
         "weapon": "heavy mace",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Trails of dancing light motes known as \"moondust\" or \"moon motes\" that resemble will-o'-wisps, which guide folk who are lost at night or who must travel over treacherous ground, and also appear in order for her faithful to provide the light necessary to perform a delicate task. These moon motes may exude sparkling, glowing drops of pearly liquid — \"drops fallen from the moon\" — which Selûnite clergy gather and prize highly, using as an ingredient of power in many helpful potions and healing ointments. She also sends owls, weredragons, certain lycanthropes and shapechanging creatures, and the Shards to aid mortals or to show her favor or presence.",
+      "spells": {
+        "names": [
+          "Moonblade",
+          "Moon Path",
+          "Starshine",
+          "Moonbeam"
+        ],
+        "text": "Moonblade, Moon Path, Starshine, Moonbeam."
       }
     }
   },
@@ -1569,13 +2057,19 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 138–141",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Sharran",
       "favoredWeapon": {
         "weapon": "chakram",
         "source": "Faiths and Pantheons (2002)"
-      }
+      },
+      "manifestations": "Shar frequently manifests as amorphous tendrils of darkness where there should be none. These tendrils swirl and writhe constantly and are surrounded by a purple aura; such darkness sometimes has a single steadily gazing purple eye at its heart, but even if this orb is absent, beings within the darkness always feel the ceaseless regard of a fell awareness. These tendrils of darkness can touch the faithful and transmit messages from Shar directly to their minds, indicate items of importance or direction, or grant numbness and the ability to ignore pain. The tendrils do not heal, just allow the faithful to continue on until they drop dead of fatigue or accumulated injury. Shar also works through darktentacles, doom tyrants (undead beholders), and mysterious shadow monsters, using them as messengers, guards, and enforcers of her will."
     }
   },
   "silvanus": {
@@ -1626,12 +2120,34 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 145–148",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 145–148",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Silvanite",
       "favoredWeapon": {
         "weapon": "maul",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Rather than appearing as an avatar, Silvanus prefers to appear as an oak leaf blown out of nowhere as a sign, or if he must take direct physical action, as a fire-quenching, eerie green glow always accompanied by the sounds of faintly whistling wind and running or dripping water. Alternatively, he may manifest as a stag-horned, silent man with burning white eyes who appears among the trees and has shaggy brown fur that is almost barklike. As the Horned Man, Silvanus speaks only in the minds of those he touches and can point, lift, and carry things (even hurling trees or logs), inscribe words on wood by pointing with a fingertip, and cast spells (notably *telekinesis* of awesome weight capacity). The Horned Man most often simply materializes to show himself and indicate something by a gesture, a shake or nod of the head, or by pointing, and then fades away. Silvanus also indicates his favor or disfavor or sends aid through the presence or actions of treants, brownies, dryads, deer, badgers, unicorns, satyrs, atomies, sprites, pixies, and other woodland monsters.",
+      "spells": {
+        "names": [
+          "Briartangle",
+          "Oakheart",
+          "Smoke Ghost",
+          "Thorn Spray",
+          "Fireward",
+          "Mulch"
+        ],
+        "text": "Briartangle, Oakheart, Smoke Ghost, Thorn Spray, Fireward, Mulch."
       }
     }
   },
@@ -1680,12 +2196,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 149–151",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 149–151",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Sunite",
       "favoredWeapon": {
         "weapon": "whip",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A gentle, phantom caress or kiss, usually accompanied by a soft crooning that only the goddess and those truly loyal to her can emit (performed endlessly in most temples); an unseen surge of excitement in the air that makes all beings in a locale happier, more energetic, and acutely aware of the smells, tastes, and feel of their surroundings; and her favor shown through fire doves, flame poppies, rubies, roses or rose petals (especially deep red ones), chestnut horses, satyrs, sylphs, nymphs, and dryads. An individual enjoying her special favor often glows with a red, pink, and white scintillating aura.",
+      "spells": {
+        "names": [
+          "Love Bite",
+          "Rapture",
+          "Veil of Djalice",
+          "Merge with Nature"
+        ],
+        "text": "Love Bite, Rapture, Veil of Djalice, Merge with Nature."
       }
     }
   },
@@ -1734,12 +2270,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 155–157",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 155–157",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Talassan",
       "favoredWeapon": {
         "weapon": "spear",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Usually titanic, bellowing laughter in the heart of a gale, sometimes accompanied by two eyes like giant blazing coals surrounded by swirling maelstroms of air (at sea, this always means the loss of at least one ship). In urban areas, more often two fist-sized, swirling storm clouds with a clap of thunder and lightning arcing between them: if displeased, a bolt of lightning strikes the beings or objects that offend him; if bestowing favor, red-hued lightning crackles forth in a straight beam, bestowing healing or spells, and can even temporarily confer infravision, the ability to fly, or X-ray vision. He also works through vargouilles, yeth hounds, quasits, wind walkers, and the elemental spirits known as tempests; as Bhaelros in Calimshan, he often manifests as a turbaned genie with dusky skin rising out of a sandstorm.",
+      "spells": {
+        "names": [
+          "Wind Lash",
+          "Storm Shield",
+          "Storm Cone"
+        ],
+        "text": "Wind Lash, Storm Shield, Storm Cone."
       }
     }
   },
@@ -1788,12 +2343,30 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 158–161",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 158–161",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Tempuran",
       "favoredWeapon": {
         "weapon": "battleaxe",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Sometimes manifests before a battle, appearing to one side or the other: if he rides Veiros upon one side, that army will succeed; if he rides Deiros, defeat is in the offing; most often he appears riding with one foot on each horse as they gallop across the battlefield, indicating the chaotic nature of battle. The favor of Tempus may also manifest as a weapon appearing beside a worshiper who is weaponless. He also uses einheriar (former warriors of all sorts), eagles, badgers, war horses, war dogs, panthers, tigers, special weapons that appear where none were before, ghostly figures in the form of lost battle companions, and items made of steel. Priests praying for spells or guidance may see visions of the god himself, of his mounts, or of a famous dead warrior (only the images of dead warriors ever speak the will of the war god directly; Tempus himself only snarls in battle-fury or keeps silent, and has never been known to speak while in Faerûn).",
+      "spells": {
+        "names": [
+          "Holy Flail",
+          "Reveal"
+        ],
+        "text": "Holy Flail, Reveal."
       }
     }
   },
@@ -1853,12 +2426,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 162–165",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 162–165",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Tormish / Tormtar",
       "favoredWeapon": {
         "weapon": "greatsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Torm often appears as a floating, flying metal gauntlet of gigantic size (up to 12 feet in length) that glows with a white aura and is surrounded from time to time with arcs of lightning. It can point, speak with Torm's voice, carry beings or even quite tiny, fragile items, and smite walls, doors, or creatures. Torm also occasionally manifests his favor as a blinding white diamond set into a door or stone wall, the image of a gauntlet, shield, or sword burned into fabric, or as a pure white rose growing in a castle gate or narrow mountain pass. He is served by gold and silver dragons, ki-rins, lammasus, pegasi, shedu, watchghosts, xavers, and the Ghost Guard: the souls of the most loyal warriors who ever lived, who live on as einheriar or similar beings who ride pegasi across the sky into battle at Torm's direction.",
+      "spells": {
+        "names": [
+          "Compel",
+          "Hand of Torm",
+          "Lion's Roar (quest spell)"
+        ],
+        "text": "Compel, Hand of Torm, Lion's Roar (quest spell)."
       }
     }
   },
@@ -1906,12 +2498,31 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 166–168",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 166–168",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Tymoran",
       "favoredWeapon": {
         "weapon": "shuriken",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Often a silver bird or a silver pegasus; she also sends servant creatures in these shapes, and those of einheriar, faerie dragons, foo lions, swanmays, and unicorns. To a particularly blessed gambler she has sometimes manifested as a silver glow about the gambler, evident only to that person, after which something favorable happens in regard to the wager — even a rigged bet being forced to be called off.",
+      "spells": {
+        "names": [
+          "Favor of Tymora",
+          "Feat",
+          "Luckbolt"
+        ],
+        "text": "Favor of Tymora (also known as \"Tymora's Smile\"), Feat, Luckbolt."
       }
     }
   },
@@ -1966,12 +2577,32 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 169–172",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 169–172",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Tyrran",
       "favoredWeapon": {
         "weapon": "longsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "To denote his favor or the occurrence of important deeds, decisions, or utterances, Tyr frequently manifests as the echoing stroke of a gong, accompanied by an exultant wordless chord sung by unseen male voices. Tyr also shows his will through the image of an upright, glowing war hammer accompanied by telekinesis effects that demonstrate the god's intent and feelings; the hammer may also move, point, strike, or emit spells to further the will of Tyr. In addition, Tyr sometimes acts through extremely obedient, intelligent, large, and well-groomed war dogs that appear out of nowhere.",
+      "spells": {
+        "names": [
+          "Wolfjaws",
+          "Hammer of Justice",
+          "Sword and Hammer",
+          "Resplendence of Renewed Youth"
+        ],
+        "text": "Wolfjaws, Hammer of Justice, Sword and Hammer, Resplendence of Renewed Youth."
       }
     }
   },
@@ -2020,12 +2651,33 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 173–175",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 173–175",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Umberlant",
       "favoredWeapon": {
         "weapon": "trident",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Rather than sending her avatar, she prefers to manifest as wind or waves, often accompanied by her cold, cruel laughter or a hissed message; she can manifest as wind only four times a day. She also sends a gale blast of wind that smashes into all things in its path, and waves hurled one per round — either striking beings within 160 feet for damage and forcing a save or drown, or striking one spot to wrest items away (she can even snatch rings off fingers). She acts through sea monsters of all sorts, especially sharks of monstrous size, krakens, and all types of aquatic undead, including (inland) undead lake monsters.",
+      "spells": {
+        "names": [
+          "Speak with the Drowned Dead",
+          "Striking Wave",
+          "Oars to Snakes",
+          "Stormcloak",
+          "Waterspout"
+        ],
+        "text": "Speak with the Drowned Dead, Striking Wave, Oars to Snakes, Stormcloak, Waterspout."
       }
     }
   },
@@ -2080,12 +2732,34 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 176–181",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 176–181",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Waukeenar",
       "favoredWeapon": {
         "weapon": "nunchaku",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Waukeen usually manifests as a glowing shower of gold coins that materializes from nowhere and undulates like a serpent or orbits a chosen being or item the goddess wants attention drawn to, before the light dies and the stream of coins collapses in a spray of bouncing, rolling coinage. The coins are real and can be snatched up by anyone present; Waukeenar always try to grab them, seeing them as \"divine essence of the goddess.\" She also appears as a pair of gleaming golden eyes (in dreams, often only half seen), watching from an impenetrable shadow. She acts through ferrumachs and plumachs. More commonly she sends money where none is expected to be found (such as a face-up copper piece on a path), palomino horses, golden cats, golden lions, lock lurkers, daffodils, citrines, pyrite, gold nuggets, and eagles (especially golden ones) to show her favor and inspire her faithful.",
+      "spells": {
+        "names": [
+          "truemetal",
+          "summon lock lurker",
+          "doublecoin",
+          "minor wealthtwist",
+          "wealthtwist",
+          "wealthword"
+        ],
+        "text": "*truemetal*, *summon lock lurker*, *doublecoin*, *minor wealthtwist*, *wealthtwist*, *wealthword*."
       }
     }
   },
@@ -2231,13 +2905,19 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 96–99",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Lliiran",
       "favoredWeapon": {
         "weapon": "shuriken",
         "source": "Faiths and Pantheons (2002)"
-      }
+      },
+      "manifestations": "Lliira appears as a will-o'-wisp that leaves a sparkling trail and can emit dancing lights at will to illuminate areas, signal, or form symbols or words in the air. The wisp speaks with Lliira's voice, has all the properties of a true will-o'-wisp, and can unleash spells just as the avatar does; it is almost always flickering and dancing and often accompanied by a wordless, ululating song (the goddess singing, sounding like a human female voice crooning from afar). If she intends to take no active part in events, she may manifest as a sudden dancing radiance about an item or favored person — short-lived, accompanied by joyous laughter or exultant wordless singing; the light can convey silent mental messages and one priest spell per round to those entering its confines (spells cast upon the being or placed in their minds for later one-time use, requiring no material components; recipients need not be spellcasters). She also acts through aasimar, coures, einheriar (all one-time mortal jokesters, dancers, revelers, and party folk), firres, lillend, movanic devas, and shieres. More commonly she turns beverages into fine wines and liquors unexpectedly and sends multicolored butterflies, robins, sparrows, bluebirds, rainbows, kittens, puppies, pinto or piebald horses, gold or white goats, daisies, violets, snapdragons, pansies, other wildflowers, opals, agates of all sorts, lynx eyes, microclines, silkstones, rhodochrosites, rosalines, phenalopes, star rose quartzes, tabasheers, tremairs, jasmals, fire opals, and diamonds to show her favor and inspire her faithful."
     }
   },
   "kossuth": {
@@ -2283,13 +2963,19 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 88–89",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Kossuthan",
       "favoredWeapon": {
         "weapon": "spiked chain",
         "source": "Faiths and Pantheons (2002)"
-      }
+      },
+      "manifestations": "Any significant blaze is viewed as a manifestation of the Firelord; followers report seeing him among the flames of every burning building. He sometimes sends servant creatures from the Elemental Plane of Fire (fire elementals, salamanders, fire snakes, efreet, fire bats, smoke and magma para-elementals, azers). Starting a fire successfully, or successfully forging a piece of smithwork, is seen as a sign of his favor."
     }
   },
   "talona": {
@@ -2335,12 +3021,30 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 152–154",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 152–154",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Talonite / Talontar",
       "favoredWeapon": {
         "weapon": "unarmed strike",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "A flickering brown-and-yellow radiance above a place of disease or death (such as a battlefield), shaped like a dancing flame able to teleport itself for short distances; in this form she can by touch bestow spells, enact her Touch, and communicate mind-to-mind with mental visions (in practice, only Talontar are so favored). She also sends chasme, gulguthras, imps and quasits, ironmaws, rats, sewerms, shadowdrakes, spiders, terlens, and vorrs. Her presence is sometimes indicated by the sudden appearance and rapid growth of a black lily or a poisonous herb or fungus. The discovery of a solitary piece of amber or jasper is believed to indicate her favor — but if such a gem shatters when touched, the victim will soon die of disease (amber) or poison (jasper).",
+      "spells": {
+        "names": [
+          "Poison Touch",
+          "Cloud of Pestilence"
+        ],
+        "text": "Poison Touch, Cloud of Pestilence."
       }
     }
   },
@@ -2395,12 +3099,51 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 23–26",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 23–26",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 23–26",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 23–26",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerNameNotGiven": "not given (the entry's heading falls on the previous PDF page; the extracted text begins mid-entry)",
       "favoredWeapon": {
         "weapon": "heavy flail",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Akadi has sent manifestations to the Realms more frequently than she has sent an avatar, but even these appearances are extremely rare compared to the frequency with which other powers manifest. The Lady of Air has appeared in the form of almost any normal flying creature, and her voice has been heard as a gentle whisper upon the breeze. She frequently sends an aerial servant to deliver private messages (or demands) to those she deems worthy or useful. A rising breeze or a change in the wind is usually seen as a sign of her favor.",
+      "church": "Clergy: specialty priests, crusaders, mystics, shamans. Clergy's alignment: NG, CG, N, CN, NE, CE. Turn undead: specialty priests no, crusaders no, mystics no, shamans yes, if good; command undead: specialty priests no, crusaders no, mystics no, shamans yes, if neutral or evil. All specialty priests, crusaders, mystics, and shamans of Akadi receive religion (Faerûnian) as a bonus nonweapon proficiency. Akadian priests are strongly encouraged to learn weather sense and to acquire skill in playing a musical instrument that involves blowing air through it to produce sound (such as woodwind instruments, brass instruments, organs, and bagpipes) in addition to their required proficiencies. All shamans of Akadi receive elemental air as one of their major spheres in addition to their normal spheres of magic. Before the Time of Troubles, all of the elemental cults had clerics in their ranks. Now, only specialty priests remain. Why Akadi decided to gradually convert her clerics to specialty priests is unknown. Since the Godswar, the Akadian church has added a small order of mystics and an order of crusaders to the church to round out the capabilities of the priesthood. In primitive or nomadic societies (such as those of the Tuigan), Akadi is served by shamans. Few priests of Akadi ever settle down in one place, so few communities feel threatened or benefited by the appearance of an Akadian priest. Akadian priests blow into a town or village upon the morning breeze and are typically gone by the time the sun sets. A philosophy of incessant movement and wanderlust has ingrained itself into the church of Akadi, and few temples exist to the Lady of the Winds. Those that do are most often open-air circles of wooden poles adorned with feathers and streamers that flutter in the slightest breeze. Priests of the faith travel across Faerûn, spreading the word of Akadi at each opportunity. They often lecture on the joys that the freedom of Akadi brings, but seldom stop to argue semantics or principles with those who would them, choosing instead to sow the seeds of the Queen of Air and then continue along to \"wherever the winds take them.\" This tendency to spout high-sounding verbiage has led to more than one Akadian priest being called a \"windbag\" in several senses of the word. The priests of Akadi are divided up between the Whisper and the Roar. These are not rankings within the church or even a division between those clergy members with parish territories and those of an adventuring bent. Rather, these are distinctions in philosophy of action. Those who follow the Whisper typically work behind the scenes, seldom showing themselves to be a member of the church of Akadi. Members of the Roar are much more direct about their involvement in the affairs of Faerûn. The disparate and unfocused nature of the activities of the church of Akadi as a whole has left few in Faerûn viewing it as any sort of threat, although personally ambitious members of the church can sometimes wreak havoc in a particular region. Akadi's priests are organized mostly into \"churches\" formed of small cliques who follow a particularly charismatic Akadian. These cliques shift and flow over time as the group politics lead to some members rising in status, others falling, and others leaving in disgust or empowered by the inspiring message of their leader to begin a new church in a far-off land. This sort of organization is very fluid and often very confusing to those outside the faith, as such folk are never sure who will be in charge in a tenday and therefore who to hold responsible for living up to agreements and contracts. Most Akadians have a reputation for being untrustworthy because of this very problem in their faith's organization. When time comes due for an Akadian to live up to a promise, frequently the answer received is: \"I'm so sorry, that's not my job anymore\" — if one can find the Akadian the deal was struck with in the first place! Novice Akadians are referred to as Fledglings. Upon undergoing a personally designed rite of empowerment supervised by at least two senior clergy (and usually involving flying), they become full priests. In ascending order of rank, the titles in general use by the priesthood are: Winged One (full priest), Air of the Goddess, Breeze of Light, Zephyr (senior priest), Mistral, Sirocco (leader of a large \"church\"), and Whirlwind (leader of a very large church or priest of great experience). A priest who has slain or soundly defeated an enemy of the church (usually a high-ranking priest of Grumbar or an earth-based creature of power) may add the honorific \"High\" to the beginning of his or her title. Specialty priests of Akadi are known as airwalkers.",
+      "specialtyPriests": {
+        "name": "Airwalkers",
+        "summary": "Requirements Constitution 12, Wisdom 12; prime requisites Constitution and Wisdom; alignment CG, N, CN, CE; weapons any one melee weapon, all other weapons must be missile or thrown weapons (no arquebuses or other firearms); armor all armor types up to and including chain mail and shield; major spheres all, astral, elemental air, healing, protection, travelers, weather; minor spheres combat, divination, elemental fire, elemental water, necromantic; magical items same as clerics, except forbidden from using magical items with earth-based effects; required proficiency riding, airborne (pick one mount); bonus proficiencies tightrope walking, direction sense. Karsus and aarakocra may be airwalkers. Airwalkers may cast wizard spells from the elemental air school in addition to priest spells, cast as if the airwalker were a mage of the same level; airwalkers pray for their wizard spells instead of studying to memorize them, and chosen wizard spells replace priest spells potentially available for use that day. Airwalkers gain access to 8th-level wizard spells at 16th level and 9th-level wizard spells at 18th level (requiring Wisdom 18 or higher and Intelligence 16 for 8th-level spells, Wisdom 18 or higher and Intelligence 18 for 9th-level spells). Airwalkers gain a +2 bonus to saving throws vs. the harmful effects of air- or wind-related spells or cloudlike or gaseous breath weapons. Airwalkers are never injured from a fall so long as the distance of the fall does not exceed 10 feet per level of the airwalker (an ability to feather fall at will, even when unconscious, up to this distance limit). At 5th level, airwalkers gain the ability to assume wraithform once per day, and can summon one 8-HD air elemental once a day. At 7th level, airwalkers gain the ability to fly once per day. At 9th level, airwalkers gain the ability to cast cloudkill once per day and can summon one 12-HD air elemental once a tenday. At 13th level, airwalkers can summon one 16-HD air elemental once a tenday. At 15th level, airwalkers can move through the Elemental Plane of Air without need for food or water. Airwalkers who work together can summon an elemental of greater Hit Dice than they would otherwise be able to alone.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Windbearer",
+          "Calm Winds",
+          "Clear Air",
+          "Winds of Akadi",
+          "Akadi's Vortex",
+          "Conjure Air Elemental",
+          "Whirlwind"
+        ],
+        "text": "Windbearer (3rd), Calm Winds (4th), Clear Air (4th), Winds of Akadi (4th), Akadi's Vortex (7th), Conjure Air Elemental (7th), Whirlwind (7th). (Full spell text not transcribed here.)"
       }
     }
   },
@@ -2466,12 +3209,48 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 27–29",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 27–29",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 27–29",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 27–29",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Amaunatori",
       "favoredWeapon": {
         "weapon": "light mace",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": "Amaunator often appeared as a glowing woman dressed in a flowing opalescent dress bearing a balance of the purest gold — an almost translucent gold. It was said that if the scales tipped toward the right, the one seeing the apparition had met with disfavor. She or he could expect to lose all profits and to bear the weight of seven years of poverty, debt, and servitude. If the balance tipped to the left, the viewer had met with favor. She or he could expect rewards and contractual pledges to fill his or her pockets with the profits of the world. Those who saw an apparition with perfectly balanced scales were said to be met with the greatest of favor: to be invited to join Amaunator's priesthood. The clergy were probably notified by Amaunator himself of such favored folk since they always approached such people within a tenday to take them to Amaunator's temple in Unity (now long dust) for rigorous study and instruction. Amaunator brought revenge to those who deserved it, righted wrongs, punished the wicked, and avenged those who could not avenge themselves. He did this by sending a group of 13 giant hyenas with maximum hit points and a Morale of 20 that appeared from thin air to rip and tear at the flesh of the condemned until his or her body was spread over an acre of land. Finally, Amaunator sometimes acted or showed his favor or disfavor through emerald dragons, sapphire dragons, steel dragons, golems, takos, birds of prey (especially sunfalcons), sunflowers, yellow-eyed daisies, golden lilies, topazes, fire-colored or red gemstones of all sorts, tan dogs, cream-colored cats, pure white wolves, and white stallions.",
+      "church": "Clergy: clerics, specialty priests, monks. Clergy's alignment: LG, LN, LE. Turn undead: clerics yes, specialty priests yes, beginning at 2nd level, monks no; command undead: no. All clerics, specialty priests, and monks of Amaunator receive religion (Faerûnian) as a bonus nonweapon proficiency. Priests of Amaunator were powerful political figures at the height of the Netherese empire. Many served as regional rulers and political advisors. Despite the clergy members' efforts to halt the creeping desert, Anauroch approached relentlessly after the magical catastrophe brought on by Karsus's pride. When the population rose up in revolt after seven years of bad harvests, the priests of Amaunator responded without mercy to suppress the uprising. This slide towards tyranny led to the overthrow of the political and religious authority of Amaunator's clergy. Amaunator's clergy were extremely hierarchical and rulebound. Each Righteous Potentate (high priest of a temple, called a \"Court\") oversaw all aspects of church functions. No one could perform or be relieved of their duties without the consent of the Righteous Potentate or one of his seven Monastic Abbots. Under each of the seven Monastic Abbots, there were an additional seven High Jurists (priests) who served relentlessly, performing whatever duties were assigned to them. Lower ranks of clergy members served beneath the High Jurists, but their titles are lost in the mists of time. Specialty priests of Amaunator were known as sunlords and sunladies. The Righteous Potentate was in charge of teaching the masses of people who flocked to the temple on a regular basis and overseeing the preparation of Court members (novices) to move into positions of power in the church. The seven Monastic Abbots each tended to a different supplemental duty, including the upkeep of the grounds and temple farms, upkeep of the church interior, upkeep of the church exterior, procurement of the necessities of the spirit, procurement of the necessities of the flesh (food, supplies, etc.), upkeep and expansion of the law library, and cultivation and supervision of itinerant monk missionaries who walked the world, preaching the peace that could be found in the understanding of law. These monks of Amaunator were the only clergy members not tied intimately to temple duties at least part of the time, though they were required to report to the temple or shrine they were assigned to at least once a year.",
+      "specialtyPriests": {
+        "name": "Sunlords/Sunladies",
+        "summary": "Requirements Constitution 11, Intelligence 12, Wisdom 15, Charisma 12; prime requisites Wisdom, Charisma; alignment LN, LE; weapons all bludgeoning (wholly Type B) weapons; armor any; major spheres all, charm, creation, elemental fire, elemental air, law, summoning, sun, time; minor spheres divination, elemental earth, healing, necromantic, numbers, protection, thought; magical items same as clerics; required proficiency reading/writing; bonus proficiencies etiquette, reading lips. Sunlords and sunladies cast all sun, law, and elemental fire sphere spells as if they had an additional three levels of experience. Sunlords and sunladies know the laws and legal codes of the land, the city, and the province they live in and the land, the city, and the province they were raised in (which may be two different places). They automatically know all commonly known and uncommonly known information within that body of law and its attendant procedures. If asked to call to mind an incredibly obscure point of the law of their homeland or native land, they may make an ability check against their Wisdom or Intelligence, whichever is higher, to recall the point in question. They must make a similar ability check to know the common laws of other lands; to recall the uncommon legal practices or obscure legal points of order of foreign lands, this ability check is at a −3 penalty or a −6 penalty, respectively. Sunlords and sunladies are able to detect lie once per day, and an additional time per day for every four levels of experience they gain beyond 1st level (twice at 5th level, three times at 9th level, etc.). At 2nd level, sunlords and sunladies gain the ability to turn undead creatures. They affect undead creatures as a cleric of half their actual level (round down) throughout the rest of their careers. Lawful evil sunlords and sunladies, as well as those of lawful neutral alignment, may never command undead creatures because of a combination of the aversion to the sunlight represented by their deity that most undead creatures have and the fact that undead creatures violate the \"laws of nature\" — something legal-minded Amaunator dislikes intensely. At 3rd level, sunlords and sunladies are able to impose rigid thinking once a day. At 5th level, sunlords and sunladies are able to cast compulsive order once a day and impeding permission once every three days. At 7th level, sunlords and sunladies are able to impose legal thoughts once a day. At 10th level, sunlords and sunladies are able to cast Sol's searing orb once a day. At 13th level, sunlords and sunladies instinctively can tell the ethical component (lawful, chaotic, or neutral) of the alignment of anyone they view whenever they invoke this ability. At 15th level, sunlords and sunladies are able to cast sunray twice a day.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Amaunator's Uncertainty",
+          "Advanced Sunshine",
+          "Illumination",
+          "Sun Scepter"
+        ],
+        "text": "Amaunator's Uncertainty (2nd), Advanced Sunshine (4th), Illumination (5th), Sun Scepter (6th). (Full spell text not transcribed here.)"
       }
     }
   },
@@ -2512,11 +3291,33 @@
         "favoredWeapon": {
           "book": "Favored weapons appendix (no weapon in the approved sources)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "p. 30; intro pp. 15–16",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "p. 30; intro pp. 15–16",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "p. 30; intro pp. 15–16",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "favoredWeapon": {
         "weapon": null,
         "note": "The appendix gives Ao no favored weapon."
+      },
+      "manifestationsNotGiven": "Not given — the entry describes only the single avatar appearance above; Ao has appeared only once.",
+      "church": "Clergy: ministers, who may be of any class except those of the priest group. Clergy's alignment: any, but most are neutral. Immediately following the Time of Troubles, cults grew up that worshiped Ao directly. These cults appeared suddenly and then evaporated just as quickly when it became clear that Ao did not answer prayers, offer protection, or grant spells to faithful priests. Direct worship of Ao has subsided, save for a cult in Waterdeep itself and a cult in Ao's name in Zazesspur in Tethyr which turned out to be backed by Cyric, not Ao. The group in Waterdeep tends to behave more like a debating society than a church, and its members act in accordance with the tenets they believe Ao espoused by seeking to maintain the balance among the various deities and their faiths. The established faiths of Faerûn do not see any reason to speak out against or act against the cult of Ao, because they do not fear it. Their high priests have been informed by their deities that Ao does not interact with mortals. Cult members and ministers receive no spells or special powers at all from Ao. The cult of Ao has no priests. Cults of Ao which do receive spells or special powers are not truly cults of Ao, and their abilities are being supplied by another deity (such as Cyric) or through the clever use of magical items.",
+      "specialtyPriestsNone": "None — the cult of Ao has no priests; its ministers may be of any class except those of the priest group, and they receive no spells or special powers from Ao.",
+      "spells": {
+        "names": [],
+        "text": "None."
       }
     }
   },
@@ -2571,12 +3372,46 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 66–67",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 66–67",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 66–67",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 66–67",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Grumbarryn",
       "favoredWeapon": {
         "weapon": "warhammer",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Grumbar has sent manifestations more often than he has sent his avatar to the Realms. Every appearance of an earth elemental in the Realms is viewed as direct divine intervention by the followers of Grumbar. (Of course, it follows that enslaved earth elementals must be freed at any cost.) Grumbar is also said to send servant creatures from the Elemental Plane of Earth such as xorn, crysmals, khargra, or lava children to do his bidding or aid followers. Earthquakes are signs of his anger, and the location of a rich vein of metal, mineral, or gemstone ore is always viewed as a sign of his favor.",
+      "church": "Clergy: specialty priests, crusaders, monks, shamans. Clergy's alignment: LG, NG, LN, N, LE, NE. Turn undead: specialty priests no, crusaders no, monks no, shamans yes if good; command undead: specialty priests no, crusaders no, monks no, shamans yes if neutral or evil. All specialty priests, crusaders, monks, and shamans of Grumbar receive religion (Faerûnian) as a bonus nonweapon proficiency. Grumbarryn priests are strongly encouraged to learn engineering or survival (mountain) in addition to their required proficiencies. All shamans of Grumbar receive elemental earth as one of their major spheres in addition to their normal spheres of magic. Before the Time of Troubles, all of the elemental cults had clerics in their ranks. Now, only specialty priests remain. Why the elemental lords decided to convert their clerics to specialty priests is unknown, but most actions that they take are cryptic and difficult to grasp. Since the Godswar, the Grumbarryn church has added a small order of monks and an order of crusaders to the church to fulfill duties in the ranks of the priesthood left ill attended with the loss of Grumbarryn clerics. Members of the Grumbarryn priesthood often take it upon themselves to resist change at every possible turn. The expansionist activities of other churches frequently face opposition from devout followers of the Earthlord; this opposition takes many forms, both passive and active. Priests of Grumbar gather together to summon an elemental for the purpose of destroying the foundation of a church under construction, or they may instigate an armed attack against followers of other powers. Their resistance to change does not limit itself to other churches, and includes changes in government, in organizations, and even in geography. Despite their fervent resistance to change, Grumbar's priests are not considered fanatics. Their actions tend to be well thought out, and few of the decisions made by the church are ever arrived at in haste. Grumbar's priests are organized into Holds. Each Hold comprises 21 priests — seven specialty priests, seven monks, and seven crusaders — and as many members of the laity as the Hold can support. The high priest is always a specialty priest. Each Hold is composed of members of a similar alignment. Most priests stay in the same geographic area as other members of their Hold, but others wander the face of Faerûn, spreading the Grumbarryn faith and watching for threats to their religion. Most Holds of devout followers are small and their congregations and clergy members remain intent on whatever task the Grumbarryn church elders have set them for the year. In primitive or nomadic societies (such as those of the Tuigan), Grumbar is served by shamans allied to no particular Hold. Novice Grumbarryn are referred to as the Unspoken. Upon taking the Oath of Landwalking, they become full priests and are known as the Oathbound. In ascending order of rank, the titles in general use by the Oathbound are: Faithful Bedrock, Granite Flagstone, Righteous Rock, Buttress of the Faith, Steadfast Pillar, Devoted Tribune, Loyal Architrave, Founding Fist, Unchanging Bastion, Surmounting Arch, Loyal Vault, and Keystone of Grumbar. Specialty priests of Grumbar are known as earthwalkers. Monks of Grumbar are known as Cornerstones.",
+      "specialtyPriests": {
+        "name": "Earthwalkers",
+        "summary": "Requirements Strength 12, Wisdom 12; prime requisites Strength and Wisdom; alignment LG, LN, N, LE; weapons all bludgeoning (wholly Type B) weapons; armor any, but the bulkier the better; major spheres all, elemental earth, combat, healing, protection; minor spheres divination, elemental fire, elemental water, necromantic, travelers, wards; magical items same as clerics, except forbidden from using magical items with air-based or flying effects (flying carpet, ring of feather falling, cloak of the bat, etc.); required proficiency stonemasonry; bonus proficiency gem cutting or mountaineering (pick one). Mountain dwarves, duergar, gnomes (rock gnomes), and svirfneblin may be earthwalkers, though the cultural peer pressure against dwarves and gnomes walking such a life path is very strong in their societies. Earthwalkers may cast wizard spells from the elemental earth school in addition to priest spells, cast as if the earthwalker were a mage of the same level; earthwalkers pray for their wizard spells instead of studying to memorize them, and chosen wizard spells replace priest spells potentially available for use that day (the wizard spell occupies a priest spell slot). Earthwalkers gain access to 8th-level wizard spells at 16th level and 9th-level wizard spells at 18th level; an earthwalker must have a Wisdom of 18 or higher and an Intelligence of 16 to gain access to the 8th-level spells, and a Wisdom of 18 or higher and an Intelligence of 18 to gain access to the 9th-level spells. Every 8th-level spell prayed for occupies a 6th-level priest spell slot and every 9th-level spell prayed for occupies a 7th-level priest spell slot. No more than three-quarters of an earthwalker's total number of spells available (round down) can be taken as wizard spells. All earthwalkers gain a +2 bonus to saving throws vs. the harmful effects of earth-related spells and pelletlike, granular, or electrical breath weapons. As Grumbar's boon to them, earthwalkers are not deterred in their movement by any type of metal armor or armor fashioned of other materials mined from the earth; this type of armor feels as light as air to them, they do not count the weight of such armor against their carrying limits, nor does it affect their encumbrance. At 5th level, earthwalkers can summon one 8-HD earth elemental once a day (remains under the earthwalker's control for one hour and cannot be taken control of by another creature; if the summoner is killed or struck unconscious, the summoned elemental goes on a rampage, attacking everyone in sight except its summoner until its one-hour time limit upon the Prime Material has elapsed; the elemental is looked upon as an agent of Grumbar that is to be respected, not a servant). At 7th level, earthwalkers have the ability to cast stoneskin (as the 4th-level wizard spell) once per day. At 9th level, earthwalkers have the ability to cast earthenport (as the 5th-level priest spell) once per day, and can summon one 12-HD earth elemental once a tenday. At 13th level, earthwalkers can summon one 16-HD earth elemental once a tenday. At 15th level, earthwalkers can move through the Elemental Plane of Earth without need for food, water, or air. Earthwalkers who work together can summon an elemental of greater Hit Dice than they would otherwise be able to alone (for example, a 5th- and 9th-level priest could summon a 16-HD elemental); as long as both summoners remain alive, the elemental remains under their control for one full hour.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Earthenair",
+          "Earthenport"
+        ],
+        "text": "Earthenair (3rd), Earthenport (5th)."
       }
     }
   },
@@ -2618,11 +3453,47 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 71–74",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 71–74",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 71–74",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 71–74",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "favoredWeapon": {
         "weapon": "greatclub",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": "Ibrandul commonly manifests as sounds: footsteps around the bend, breathing (which is often mistaken for wind moaning in the caverns), dripping water (often in arid regions of the Underdark), cave-ins (which rumble in understandable words and phrases), and in curious rock formations and erosion patterns. Many adventurers aided by Ibrandul have no idea that they have been visited by him; rather, they find themselves guided to their destinations by avoiding natural hazards and following peculiar-yet-natural signs — typically a trail of warm spots on tunnel walls (visible by infravision and lasting for only a few moments per spot). Ibrandul sometimes works through free-willed earth elementals, horgars (giant sluglike creatures that tunnel through the earth by melting stone), ibrandlin and other lizards of all sizes, skulks, oozes (gray and crystal varieties), and will o' deeps.",
+      "church": "Clergy: clerics, specialty priests. Clergy's alignment: N, CN, NE, CE. Turn undead: clerics yes if neutral, specialty priests no; command undead: clerics yes if evil, specialty priests no. All clerics and specialty priests of Ibrandul receive religion (Faerûnian) as a bonus nonweapon proficiency. Any creature who loved the darkness with a passion used to be able to join Ibrandul's priesthood. Shar (masquerading as Ibrandul) now keeps watch over the sect of Ibrandul and grants his priests their spells. Shar is pleased with her new followers and makes all new initiates specialty priests, although numerous clerics of Ibrandul — about 20% of the total clergy — still exist from prior to the Fall of the Gods. Ibrandul's clergy members used to include a few gray druids (druids with the Underdark as their primary terrain), but since the Time of Troubles they have stopped receiving spells from the Lord of the Dry Depths and now worship dwarf, gnome, or other Underdark deities. In Calimshan and the Shining South, Ibrandul's worship has declined significantly over the centuries among humans. Ibrandul is still worshiped with great fervor by the once-human bands of skulks who stalk the Underdark in the Calishite region of Faerûn and emerge only to raid the surface. As a result, the Skulking God is considered far more of an evil power in Calimshan than elsewhere in the Realms. In the Sword Coast North, Ibrandul's faith is a relatively recent arrival. Here the Lord of the Dry Depths attracts worshipers of a wide variety of alignments and races, and his priests emphasize his defender aspect more than his love of darkness. It is likely that Shar will shift this focus in the near future. Before Ibrandul was slain, he provided his priests with spells to modify fire lizards into ibrandlin, the \"lurkers in darkness\" created in the image of the Stalker, which priests could train to guard Ibrandul's temples. With Shar's favor, the ibrandlin are now beginning to breed true. Before the Avatar crisis Ibrandul tended to ignore his followers once they were relatively safe, leaving all his clergy members as clerics and not providing enough divine power to turn the ibrandlin into a self-propagating species. It was probably this inattention to his worshipers and corresponding weakening in his power that led to his defeat by Shar. Novice Ibrandulin (priests of Ibrandul) are called Children of Ibrandul, and addressed as \"child\" by priests. When initiated into the priesthood, they earn the title Lurker. Senior priests (those above 5th level) are Mysterious Lurkers, and the leader of a temple is an Impenetrable Lurker. Priests often take distinctive personal titles, and the recognition of such title by the Impenetrable Lurker of a temple is all that is required to make them official.",
+      "specialtyPriests": {
+        "name": "Darkwalkers",
+        "summary": "Requirements Wisdom, Constitution 11; prime requisites Wisdom, Constitution; alignment CN; weapons any; armor all armor types up to and including chain mail, no shields; major spheres all, elemental, guardian, protection, sun (only the darkness-creating versions of reversible spells), travelers; minor spheres chaos, combat, creation, divination, healing, necromantic; magical items same as clerics; required proficiencies animal training (ibrandlin), mining; bonus proficiencies blind-fighting, direction sense. Although his darkwalkers are primarily humans and (in the area of Calimshan) skulks, Ibrandul is known to also have rare dwarf, gnome, dark elf, and half-elf (of dark elf descent) specialty priests. Darkwalkers cast all darkness-related spells with twice the normal area of effect and duration; this doubling also affects their darkness-related spell-like abilities. All darkwalkers are granted 30-foot infravision; if they already possess infravision due to their race, darkwalkers receive a 10-foot extension to their range. Darkwalkers are able to cast darkness (as the reverse of the 1st-level priest spell light) or dark path (as the 1st-level priest spell) once per day. At 3rd level, darkwalkers are able to cast continual darkness (as the reverse of the 3rd-level priest spell continual light) once per day. At 5th level, darkwalkers must undergo the elah'ranak ceremony like all of Ibrandul's priests; the ceremony gives the darkwalker a base Armor Class of 5 but results in the permanent loss of 1d3 points of Charisma. At 5th level, darkwalkers are able to cast blacklight or meld into stone (as the 3rd-level priest spells) once per day. At 7th level, darkwalkers can cast stone shape (as the 5th-level wizard spell) or skulk (as the 4th-level priest spell) once per day. At 10th level, darkwalkers' eyes have been magically adapted so well to darkness by their years in Ibrandul's service that they can see in absolute darkness as if it were daylight. However, they are nearly blind within twilight conditions (-1 penalty to saving throws and attack rolls) and totally blind within daylight or equivalent conditions (-4 penalty to Armor Class, saving throws, and attack rolls).",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Dark Path",
+          "Blacklight",
+          "Skulk",
+          "Create Ibrandlin"
+        ],
+        "text": "Dark Path (1st), Blacklight (3rd), Skulk (4th), Create Ibrandlin (6th)."
       }
     }
   },
@@ -2677,12 +3548,51 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 78–81",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 78–81",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 78–81",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 78–81",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Istishian",
       "favoredWeapon": {
         "weapon": "warhammer",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Istishia has manifested many more times than he has sent an avatar to the Realms. Any significant source of water is viewed as a manifestation of the Water Lord by his faithful. Rivers, lakes, and streams are all viewed as sacred, as are the oceans and seas, fountains, rain, and even puddles. Istishia sometimes sends servant creatures from the Elemental Plane of Water such as water elementals, nereids, marids, and tritons to do his bidding or aid followers. He also sends water creatures such as fish, dolphins, whales, octopuses, or even the leviathan. The discovery of water when drilling for a well or when in a barren land is viewed as a sign of Istishia's favor.",
+      "church": "Clergy: specialty priests, crusaders, mystics, shamans. Clergy's alignment: NG, CG, N, CN, NE, CE. Turn undead: specialty priests no, crusaders no, mystics no, shamans yes if good; command undead: specialty priests no, crusaders no, mystics no, shamans yes if neutral or evil. All specialty priests, crusaders, mystics, and shamans of Istishia receive religion (Faerûnian) as a bonus nonweapon proficiency. Istishian priests are strongly encouraged to learn seamanship or acquire weather sense in addition to their required proficiencies. All shamans of Istishia receive elemental water as one of their major spheres in addition to their normal spheres of magic. Special candles made by Istishian mystics burn even under water and are not extinguished by being exposed to liquids, though they may still be snuffed out with fingers or a snuffer. Before the Time of Troubles, all of the elemental cults had clerics in their ranks. Now, only specialty priests remain. Why Istishia decided to convert his clerics to specialty priests over the years is unknown, though the church of Istishia teaches that the change was made to allow specialty priests to focus on their lord's element to the exclusion of other tasks. Since the Godswar, the Istishian church has added a small order of mystics and an order of crusaders to the church to fill niches in the priesthood that the more generalized clerics used to fill. In primitive or nomadic societies, Istishia is often served by shamans. The Water Lord's faith has four major sects: the Church of the Magnificent Storm, the Church of the Sacred Sea, the Church of Watery Paths, and the Church of the Eternal Transformation. These sects work together with each other, though disagreements have been known to occur. In general, the Istishian faith is constantly evolving and new sects are diverted from or absorbed by old ones as the decades pass. The church holds a unified ranking system throughout the faith, and the sects may dictate how the priests of a particular house of worship view and practice their religion. The Church of the Magnificent Storm believes in the cleansing power of Istishia. In its eyes, Istishia washes away the impurities of both the land and sea and purifies the air. \"Stormers,\" as they are known, always try to be present during thunderstorms and other severe weather. The Church of the Sacred Sea believes that large expanses of water represent the body of Istishia. Its members pray for calm seas and to protect both ships and ports from the Water Lord's power, but they also call upon the oceans to deliver Istishia's wrath against those who oppose the church. Many sages think that the difficulties that Thay, whose zulkirs have often courted the church of Kossuth, has had with its navy at various times are not the result of interference by Umberlee or even powerful wizardly rivals, but rather the work of this sect of the Istishian church. The Church of Watery Paths believes that the rivers and streams of Toril represent the far reach of Istishia's power. Its members view rivers and streams as the veins and capillaries of Istishia and point out that no place on Toril is not shaped in some way by water, even if it is shaped by the absence of water. Finally, the Church of the Eternal Transformation believes that just as water moves from one state to another yet remains eternally present, so life moves from one state to another yet continues. Life exists on terrestrial bodies like Abeir-Toril on the Prime Material Plane and across the many planes of existence, and when life ends on one plane it is merely transformed to a form more suitable for its existence on another. All of the universe is therefore symbolized in the water cycle. Priests of Istishia tend to establish shrines on the shores of bodies of water. Large temples exist primarily in port towns and cities. Other Istishian houses of worship are entirely under water and so inaccessible to most surface dwellers and uncommented on in their history or lore, though such Istishian holy sites have figured prominently in the oral and written histories of the aquatic races. Most Istishian priests minister to the needs of the faithful in one region or are attached to a particular shrine, temple, or holy site. However, the church believes that those who remain in one location and are immersed in the same company for too long become stagnant, so all Istishian priests move on to new postings on a rotating basis (so that all priests are not traveling to or learning new positions at the same time). In general, a priest serves in one locale for five years and rotates to a new posting at the anniversary of the closest major holiday (Midwinter, Greengrass, Midsummer, Higharvestide, or the Feast of the Moon) to the date at which she or he became a full priest. Postings may be extended by petition from a priest or his or her congregation for year-long periods until 10 years of service at one locale is reached. At that point, a priest must move to a new post. Postings are overseen by the prestigious Elder Oversight Committee, and most of the church politics in the Istishian faith surround the actions of the Oversight Committee or attempts to influence its future actions. Needless to say, the life-long appointments to the committee are fiercely fought over — when such positions open up due to death or retirement. The head of the Istishian faith — the Delphine Regent — is a hereditary position passed down to the firstborn (of either gender) of the line of Grand Oracle Seldeetha Darinaalis, the first high priestess of the faith (and a half-elf of aquatic descent). Currently, the Delphine Regent is Aquaril Sethanilar, a 12-year-old male aquatic elf who lives in a hidden court city somewhere in the Trackless Sea. However, the position is more a titular than a functional one. The actual control of the church is in the hands of a council of the seven regional heads of the faith known as the Primatus. Novice Istishians priests are called Searchers. After completing a series of at three one-on-one courses of learning (a sort of apprenticeship in the faith) with Istishian senior priests, novice Istishians become full priests. In ascending order of rank, the titles in general use by the priesthood are: Essential Servant (full priest), Spring of the God, Tidal Messenger, Cephalian, Full Flood (senior priest), Monsoon, Typhonic Oracle (head of a temple or large shrine), Grand Oracle (senior or elder head of a temple), Stratus Primae (leader of a region's temples and shrines) and Delphine Regent (hereditary leader of the faith). A priest who has slain or soundly defeated an enemy of the church (usually a high-ranking priest of Kossuth or a fire-based creature of power) may add the honorific \"True\" to the beginning of his or her title. Specialty priests of Istishia are known as waterwalkers.",
+      "specialtyPriests": {
+        "name": "Waterwalkers",
+        "summary": "Requirements Strength 12, Wisdom 12; weapons all bludgeoning (wholly Type B) weapons plus nets, harpoons, and tridents; alignment CG, CN, N; armor all armor types up to and including chain mail and shield; major spheres all, animal, creation, elemental water, healing, protection, weather; minor spheres combat, elemental air, elemental earth, necromantic, numbers, time; magical items same as clerics, except forbidden from using magical items with offensive fire-based effects (potion of fire breath, oil of fiery burning, wand of fire, etc.); required proficiency swimming; bonus proficiencies modern languages (pick one from: sea elvish, koalinth, kuo-toan, locathah, nereid, nixie, merman, morkoth, sahuagin, sirine, triton), navigation, pottery. Aquatic elves, half-elves of aquatic elf descent, sirines, mermen, tritons, locathah, reef giants, and selkies may be waterwalkers, although elf society looks with disdain upon such a career for an elf or a half-elf. Waterwalkers may cast wizard spells from the elemental water school in addition to priest spells, cast as if the waterwalker were a mage of the same level. Waterwalkers pray for their wizard spells instead of studying to memorize them, and chosen wizard spells replace priest spells potentially available for use that day (the wizard spell occupies a priest spell slot). Waterwalkers gain access to 8th-level wizard spells at 16th level and 9th-level wizard spells at 18th level; a waterwalker must have a Wisdom of 18 or higher and an Intelligence of 16 to gain access to the 8th-level spells, and a Wisdom of 18 or higher and an Intelligence of 18 to gain access to the 9th-level spells. Every 8th-level spell prayed for occupies a 7th-level priest spell slot and every 9th-level spell prayed for occupies a 7th-level priest spell slot. No more than three-quarters of a waterwalker's total number of spells available (round down) can be taken as wizard spells. All waterwalkers gain a +2 bonus to saving throws vs. the harmful effects of water- and cold-related spells or vaporous or acidlike breath weapons. While in the water, waterwalkers gain the effects of a ring of free movement. Their armor does not encumber them or drag them down in the water. At 3rd level, waterwalkers gain the abilities to breathe normally under water (as the 3rd-level priest spell water breathing) and to walk on water at will (similar to the 3rd-level priest spell water walk). At 5th level, waterwalkers can summon one 8-HD water elemental once a day (remains under the waterwalker's control for one hour and cannot be taken control of by another creature; if the summoner is killed or struck unconscious, the summoned elemental goes on a rampage, attacking everyone in sight except its summoner until its one-hour time limit upon the Prime Material has elapsed; the elemental is looked upon as an agent of Istishia that is to be respected, not a servant). At 5th level, waterwalkers gain the ability to cast Melf's acid arrow (as the 2nd-level wizard spell) or watery double (as the 3rd-level wizard spell) once per day. At 7th level, waterwalkers gain the ability to cast ice storm or wall of ice (as the 4th-level wizard spells) once per day. At 9th level, waterwalkers gain the ability to cast Otiluke's freezing sphere (as the 6th-level wizard spell) or acid storm (as the 7th-level wizard spell) once per day, and can summon one 12-HD water elemental once a tenday. At 13th level, waterwalkers can summon one 16-HD water elemental once a tenday. At 15th level, waterwalkers can move through the Elemental Plane of Water without need for food, water, or air. Waterwalkers who work together can summon an elemental of greater Hit Dice than they would otherwise be able to alone (for example, a 5th- and 9th-level priest could summon a 16-HD elemental); as long as both summoners remain alive, the elemental remains under their control for one full hour.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Precipitation",
+          "Cloudburst",
+          "Rites of Istishia",
+          "Waterwall",
+          "Conjure Water Elemental",
+          "Istishia's Port",
+          "Tsunami"
+        ],
+        "text": "Precipitation (1st), Cloudburst (3rd), Rites of Istishia (3rd), Waterwall (4th), Conjure Water Elemental (6th), Istishia's Port (7th), Tsunami (7th)."
       }
     }
   },
@@ -2724,11 +3634,46 @@
         "favoredWeapon": {
           "book": "Favored weapons appendix (no weapon in the approved sources)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 82–84",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 82–84",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 82–84",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 82–84",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "favoredWeapon": {
         "weapon": null,
         "note": "The approved sources give no favored weapon."
+      },
+      "manifestations": "Iyachtu Xvim usually manifests as a heavy, greasy black cloud lit by two green, glowing eyes as large as a man's head. The cloud can speak, cast spells, or hurl black bolts of lightning that burn rather than discharging electricity and deal 5d6 points of damage per strike (save for half damage). Alternately, Xvim occasionally manifests as a black snake roughly 70 feet long, with a diameter the size of a large wagon, a flat adderlike head, and blazing green eyes. In this form Xvim has a MV of 9, a THAC0 of 5, 72 hit points (effectively 16 HD), and bites once per round for 5d6 points of damage. He has no venom, but possesses a bone tail spike that can stab for 8d4 points of piercing damage; however, it strikes at a -2 attack penalty since Xvim is not yet used to this form. Xvim also acts through the appearance or presence of beholders and beholder-kin, fang dragons, green dragons, blue dragons, brown dragons, hell hounds, cockatrices, pyrolisks, imps, dark nagas, reaves, tso, nyths, and some undead creatures. More commonly he sends bats, black dogs, green-eyed black cats, black-and-green moths, flies, hematites, black star sapphires, sheens, emeralds, bloodstones, malachites, blood hawks, and vultures to show his favor or disfavor and as a sign to inspire his faithful.",
+      "church": "Clergy: clerics, specialty priests, crusaders. Clergy's alignment: LN, N, LE, NE, CE. Turn undead: clerics yes if neutral, specialty priests yes, crusaders no; command undead: clerics yes if evil, specialty priests yes, crusaders no. All clerics, specialty priests, and crusaders of Iyachtu Xvim receive religion (Faerûnian) as a bonus nonweapon proficiency. Iyachtu Xvim attracts the same sort of cruel, power-hungry folk who worshiped Bane. Some are fascinated by the awe and fear they feel in his presence, some take comfort in the rigid rules and the promise that humankind will prevail over all through might, taming all Faerûn, and others feel truly alive when engaged in the ruthless intrigue that is unending in the Church of Darkness. Followers of Xvim, priests and lay folk, are called Xvimists, while priests of the Godson are known as Xvimlar, and the elite specialty priests of the faith are known as authlims. Xvimlar exult in destruction and in oppressing others and enjoy casually dealing pain. Kicking folk they pass, slamming doors on people, and hurling stones down busy streets at random are not uncommon acts for Xvimlar. Some Xvimlar are former Banites, since Banite clergy members were actively courted and converted by the Xvimlar under orders from their Cruel Master. Xvimlar see Xvim as Bane's heir. Xvimlar jokingly title their novices \"Vermin\" and apply the title \"Oppressor\" to those of 3rd level or less, \"Hatemaster\" to clergy of 4th through 8th level, \"Ruinlord\" to those of 9th through 15th level, and \"Tyrannar\" to clergy of 16th or greater level. Titles in the church are the same regardless of gender, and temples are run in a strictly hierarchical manner, with the faith being led by a High Tyrannar. Crusaders of the faith, of which there are few as of yet, report directly to a temple's high priest (usually a Ruinlord or Tyrannar), with one exclusive unit of crusaders and battle-hardened warriors directly at the High Tyrannar's disposal.",
+      "specialtyPriests": {
+        "name": "Authlims",
+        "summary": "Requirements Strength 12, Wisdom 10; prime requisites Strength, Wisdom; alignment LE; weapons all nonmissile bludgeoning (wholly Type B) weapons and javelins; armor any; major spheres all, combat, divination, elemental, guardian, necromantic, summoning, thought, war; minor spheres creation, healing (reversed forms only), law, sun (reversed forms only); magical items same as clerics; required proficiency modern languages (pick one from: beholder, bugbear, gargoyle, common giant, gnoll, goblin, High Shou, kobold, kuo-toan, Midant, minotaur, Mulhorandi, ogre, orc, sahuagin, Undercommon, Untheric, urd, yuan-ti); bonus proficiencies blind-fighting, modern languages (pick another from the previous listing). Authlims gain a +1 to saving throws against spells cast by priests of Cyric or Bane. In addition, they gain a +1 to attack and damage rolls against these priests. Authlims are unaffected by fear spells, though they may be affected by other emotion-affecting spells and by spell-like abilities that engender fear. In the hands of an authlim, a rod of rulership works on 2d4+2×100 Hit Dice of creatures within 240 yards per charge, and a charge lasts for three turns. Saving throws vs. the rod of rulership's effects (when applicable) are at a -2 penalty. Authlims are able to heal themselves once a day at will by calling on the divine power of Xvim. They can restore 2 hit points per experience level using this ability; they may only heal themselves in this manner, however. At 3rd level, authlims are able to cast mace of Xvim (as the 2nd-level priest spell) once a day. At 5th level, authlims are able to cast neutralize poison or poison (as the 4th-level priest spells) once a day. At 5th level, authlims can generate an aura of fear in a 10-foot radius. This aura is similar to the fear 4th-level mage spell. Those who succeed in their saving throw against this effect still get an uneasy feeling, but this feeling does not affect their actions. The aura can be called up once per day, and lasts 1 round per level of the authlim. Fellow Xvimlar and other authlims, as well as diehard priests of Bane, are immune to its effects. At 7th level, authlims are able to cast reaving blades and cure serious wounds (as the 4th-level priest spells) once a day. At 9th level, authlims are able to cast a protection from good, 10' radius (as the reverse of the 4th-level priest spell protection from evil, 10' radius) once per day, lasting 1 round per level of the authlim. At 10th level, authlims are able to cast cure critical wounds (as the 5th-level priest spell) once a day. At 15th level, authlims are able to cast heal (as the 7th-level priest spell) once a tenday. At 17th level, authlims are able to cast gate (as the 7th-level priest spell) once a month. At 20th level, authlims are able to cast binding (as the 8th-level wizard spell) twice a month. They usually use this ability as a threat to bully a being they have gated into doing them a favor.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Mace of Xvim",
+          "Reaving Blades",
+          "Battletide"
+        ],
+        "text": "Mace of Xvim (2nd), Reaving Blades (4th), Battletide (5th). Iyachtu Xvim learned how to grant a great many of the spells his father was capable of granting to his followers while in his father's service; Dungeon Masters may wish to allow any or all of the spells exclusive to the church of Bane to be used also by the church of Iyachtu Xvim. The battletide spell was brought to the knowledge of the church by Fzoul Chembryl when he joined Xvim's faith."
       }
     }
   },
@@ -2796,12 +3741,47 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 93–95",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 93–95",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 93–95",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 93–95",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "followerName": "Leiran",
       "favoredWeapon": {
         "weapon": "dagger",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": "Leira usually manifested as gray, smokelike mists, often accompanied by two piercing black eyes or simply the sensation of being intensely watched, and by a chiming, unearthly, apparently random music that came out of nowhere and seemed unconcerned with anything (such as forming a tune, or even a rhythm). In mists or smoke, Leira could be heard as a disembodied voice, sometimes perceived only by those who worship her and not by other beings who were present. Leira also acted through the appearance or presence of marids, doppelgangers, mimics, will-o'-wisps, invisible stalkers, cloud dragons, mist dragons, displacer beasts, galeb duhr, blink dogs, and intelligent undead creatures who were former illusionists. More commonly she sent something that superficially looked like something else — talking sheep, outrageously colored cats and dogs (pink, green, blue, orange, purple), talking or flying pigs, giant talking rabbits or ponies who were invisible to anyone but those they were sent to help, giant lynxes, forget-me-nots, pyrites, sarbossas, irtioses, zioses, beljurils, tourmalines, talking owls, and eblis — to show her favor and as a sign to inspire her faithful.",
+      "church": "Clergy: clerics, specialty priests, illusionists. Clergy's alignment: CG, LN, N, CN, CE. Turn undead: clerics yes, specialty priests yes, illusionists no; command undead: no. All clerics and specialty priests of Leira receive religion (Faerûnian) as a bonus nonweapon proficiency. Exact numbers of each kind of clergy and the total number of Leiran clergy members are unknown because members of the faith cheerfully lie about its tenets, organization, numbers, and powers. An extremely loose estimation places the ratio of clerics, specialty priests, and illusionists at 20/45/35. Relations between the various members of the clergy are good, mainly because no one knows fully what is going on. Leiran clergy members (of all kinds) are called whatever they choose to be called, and official titles vary from day to day and from person to person. Pompous titles are often followed by misleading ones, and this tenday's high pontiff is next tenday's acolyte. This wild, constantly changing array of grandiose, silly, frivolous, and obviously spurious titles ranges from Supreme High Lord of the Heights and Depths to Most Holy Guttersweeper. Within the faith, specialty priests are known as mistcallers to distinguish their capabilities from those of clerics and illusionists, but they sport the same diverse and ever-changing titles as others of their kind when asked publicly what their duties and positions are. Compulsive liars and workers of illusions, both magical and otherwise, venerate the Lady, as do many wise thieves, but most other folk only make offerings to placate her. They otherwise mistrust her church entirely — a prudent judgment. The only time one can be sure that a priest of Leira is telling the truth is any words spoken between two utterances of the phrase \"By the Mistshadow,\" although a sure sign that she trusts someone is that she employs huge, impossible lies without a shred of plausibility rather than the sinister misleading half-truths that the folk of the Faith That is Not What it Seems usually deal in. (The Mistshadow is one of Leira's secret names, known only to her faithful.) Devout Leirans are unconcerned that the goddess may be dead, since that death may be an illusion, the original Leira may be an illusion, or Cyric, slyly rumored to have replaced Leira, may be an illusion. Official statements by the church say there is no trouble and Leira emerged from the Godswar more powerful than before. However, given the fact that most official statements are lies, most people believe her dead, though large numbers of her faithful (mainly those of good and neutral alignment) steadfastly are holding to the belief that she is not. She has not been definitely seen in avatar form since the Godswar, but then even her church could not definitely say she had ever been seen before the Time of Troubles, since every form that has appeared claiming to be an avatar of Leira has been different. She certainly has not failed in granting the spells or abilities her priests are accustomed to receiving to them. Temples of Leira are few and far between. Most are small, partially open structures of classical construction with large columns and porticos and a wide inner sanctum where services are held before low, flat, rectangular altars with horns or imitation horns of metal curving upward from their corners. No images or statues of Leira grace the sanctuary anywhere. Leira's temples are constantly filled with a light white mist that normally remains at ankle height but can rise to fill the room and thicken to obscure vision if the high priest or priestess of the temple desires.",
+      "specialtyPriests": {
+        "name": "Mistcallers",
+        "summary": "Requirements Dexterity 11, Intelligence 12, Wisdom 14; prime requisites Intelligence and Wisdom; alignment CN, CE; weapons all bludgeoning (wholly Type B) weapons; armor any, though armor of any type negates all spellcasting ability and the use of spell-like abilities; major spheres all, astral, charm, creation, divination, healing, protection, summoning, time, weather; minor spheres chaos, combat, elemental, guardian, necromantic; magical items same as clerics, plus all items involving illusions and deceptions usually restricted to wizards, including scrolls with illusion/phantasm spells; required proficiency disguise; bonus proficiencies modern languages (pick one), reading/writing (Ruathlek), ventriloquism. Gnomes may be mistcallers, though the cultural peer pressure against gnomes walking such a life path is very strong in their society. Mistcallers, starting at 2nd level, may cast illusion/phantasm wizard school spells in addition to priest spells, casting these as mages of half their actual level (drop fractions); chosen illusion/phantasm school spells replace clerical spells potentially available for use that day (they occupy a priest spell slot), and because of this mistcallers may never cast 8th- or 9th-level illusion/phantasm spells. Mistcallers may use certain types of wizard spells from scrolls without using a read magic spell to comprehend them: spells which are purely illusion/phantasm school spells may be used in this fashion. Mistcallers gain a +2 bonus to saving throws vs. illusion/phantasm spells and spell-like abilities. At 3rd level, mistcallers are able to cast impenetrable falsehood (as the 2nd-level priest spell) once a day, and phantasmal force or audible glamer (as the 1st-level wizard spells) once a day. At 5th level, mistcallers are able to cast misdirection (as the 2nd-level wizard spell) once per day, and may cast another misdirection for every additional five levels in experience they gain beyond 5th. At 7th level, mistcallers are able to cast shadow magic (as the 5th-level wizard spell) once a day. At 10th level, mistcallers are able to cast demi-shadow magic (as the 6th-level wizard spell) and disbelief (as the 6th-level priest spell) once a day. At 13th level, mistcallers are able to cast mislead (as the 6th-level wizard spell) once per day. At 20th level, mistcallers are able to create a permanent illusion (as the 6th-level wizard spell) three times a tenday. One spell is completely forbidden to both clerics of Leira and mistcallers — true seeing or devices that use true seeing. Any priest of Leira who uses this spell goes irrevocably insane (though the action of a deity may reverse this state). There is no penalty for casting the reverse of this spell, false detection.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Impenetrable Falsehood",
+          "Monstrous Illusion",
+          "Triple Mask"
+        ],
+        "text": "Impenetrable Falsehood (2nd), Monstrous Illusion (4th), Triple Mask (5th)."
       }
     }
   },
@@ -2846,11 +3826,50 @@
         "favoredWeapon": {
           "book": "Lost Empires of Faerûn",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 119–123",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 119–123",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 119–123",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 119–123",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "favoredWeapon": {
         "weapon": "heavy mace",
         "source": "Lost Empires of Faerûn"
+      },
+      "manifestations": "Moander could manifest as the intangible image of a rotting hulk that resembled a giant, floating, disembodied human middle head, with 20-foot-long, prehensile tendrils as hair, a many-fanged mouth, and two maliciously glittering red eyes. In this form, the god could speak, point and gesture with its tendrils, and establish a mental link with any creature it \"touched\" with those intangible tendrils — so that it could whisper to them later in their dreams by voice or visions. (The link could be broken by use of a remove curse or cure disease spell.) Moander could also manifest in any decaying matter in Toril, growing out of it as a 20-foot-long, vinelike tendril identical to those originating from the Abomination. If the tendril's movements brought it to any decaying matter (leaf mold, which is present on the ground anywhere in a forest, is enough), it could transfer its \"base\" to that new decaying mass, leapfrogging away from its initial location. In addition to their normal attacks, such tendrils could also possess immobilized, living creatures as described above. Often a tendril's victims were sleeping, but sometimes they were bound by the Darkbringer's Minions. If a tendril devoured (not possessed) a cumulative total of warm-blooded (mammalian) victims that had more than 77 hit points when alive, it grew a bud that in 1d4 days split into a second, separate vine or tendril that could operate independent of its parent. Tendrils lacking food or decaying matter within reach could go dormant for 1d8 months, but shrivelled and died if no sustenance came to them after that time. Moander was served by a variety of plant creatures and peculiar abominations including algoids, dark trees, gibbering mouthers, shambling mounds, and vegepygmies spawned from russet mold. It sometimes sent black or green dragons to serve as a steed for the Mouth of Moander (the head of its church). The Darkbringer also manifested through a variety of possessed beings including animals, humans, treants, and various monsters, who were recognizable as being sent from or controlled by it by the vines growing from their bodies. The Great Dread God particularly enjoyed corrupting beholders and their kin to serve its will, probably as the result of some ancient feud with Bane. Those that were slain while resisting possession by the Darkbringer are transformed into rotting death tyrants (undead beholders) upon their demises.",
+      "church": "Clergy: clerics, specialty priests. Clergy's alignment: NE, CE. Turn undead: clerics no, specialty priests no; command undead: clerics yes, specialty priests no. All clerics and specialty priests of Moander receive religion (Faerûnian) as a bonus nonweapon proficiency. Servants of Moander had to undergo a ceremony upon their initiation into the cult in which a seed of Moander was absorbed into the initiate. This seed slowly grew throughout the body until the recipient's entire internal structure was composed of rotting plant material. The only outward manifestation was a small flowered tendril emerging from one ear and winding through the hair. At all times the recipient was under the direct mental and physical control of Moander, whenever it so desired, and would always act according to the instructions of Moander and the cult. Moander's priests tended to be lonely, directionless folk who had found in the god's mind visions firm direction in life. Once Moander possessed a body directly, the god's control over that being became absolute, but the process of eating them away from within also began. In the case of extremely capable servants, the Darkbringer guaranteed their loyalty by its power to speedily slay them from within if they proved treacherous, but kept them alive for years by granting them spells that inhibited the inner rotting (such as slow rot). Prior to Moander's death at the hands of Finder Wyvernspur, his clergy included both specialty priests, known as darkbringers, and clerics. After the Darkbringer's destruction and the death of his remaining clerics, new cults included only specialty priests and lay members in the priesthood. All priests were known as Minions of Moander. Senior clergy of a temple were High Minions, and the leader or high priest of a temple was the Master Minion. The supreme Faerûnian priest of the Darkbringer was known as the Mouth of Moander. The clergy members of Moander used no other titles as they were all simply slaves and puppets of the Darkbringer. There was a 1% chance that any high priest of Moander would be transformed into a skuz upon death. Such undead were known as Undying Minions. The Mouth of Moander was its supreme servant in Faerûn and was usually (though not always) a human female priestess. Since the death of Mogion in ruined Yûlash, the Mouth has been the shrewd mistress of intrigues Dalchatha Maereegh, a once strikingly beautiful crone who dwells in the Hidden Glades temple somewhere in the Chondalwood near Torsch. She administers a network of capable spies and task forces that capture or slay creatures destined to feed Great Moander and then teleport them to her or establish new bodies for the god in remote areas. In return, Moander grants her youthful, lush beauty whenever she grows restless, and she can then venture into nearby human cities to enjoy satisfying (if fleeting) human companionship. Any newly formed Cult of Moander that includes true priests must be backed by some other dark power than Moander (such as the cult backed by Lolth). Assuming the cultists do not realize that their divine sponsor is other than Moander, it is likely that such a cult will continue as before (albeit with increased visitations by dark elf emissaries in the case of Lolth's cult). Temples of Moander tended to be located on stark hills in wilderness settings or in subterranean complexes in urban settings. Those in wilderness settings were marked by hilltop circles of red, fang-shaped plinths arranged to resemble a bloody, fanged mouth from above and typically contained an altar in the center of the circle. Those temples located in subterranean complexes were often constructed from forgotten sewer tunnels and saw much of the garbage and sewage of the city overhead pass through their halls. The walls of such temples were carved with tiny, intricate, flowing designs resembling tree sculptures grown and shaped by elves, but which depicted horrific images of heroes suffering deadly tortures at the hands of leering humanoids, being torn apart by chaotic beasts, and being fried, frozen, dissolved, and poisoned by dragons, beholders, and other deadly creatures. Temporary shrines to the Darkbringer were constructed in fetid swamps, verdant jungles, and rank sewers and consisted of massive compost piles meant to house the Abomination.",
+      "specialtyPriests": {
+        "name": "Darkbringers",
+        "summary": "Requirements Constitution 13, Wisdom 10; prime requisites Constitution, Wisdom; alignment NE, CE; weapons any; armor any; major spheres all, combat, elemental, healing, necromantic, plant, summoning; minor spheres animal, chaos, time, weather; magical items same as clerics; required proficiencies sharded cudgel (treat as horseman's mace) or scimitar; bonus proficiency herbalism. Darkbringers cast all spells from the plant sphere with double the normal area of effect and duration. When darkbringers cast plant growth either as spell-like power or normal spell, the spell varies from its normal effect: if the first form of plant growth is cast by a darkbringer, the normal riotous growth of vegetation results, but all affected plants immediately begin to rot and die after a tenday unless a successful dispel magic spell is cast before the tenday is up; if the second form of plant growth is cast and the initial saving throw is successful, any effect of the spell is negated, but if the saving throw is failed, all plants within the one-mile-square area become rotten and diseased and die within a month unless a bless spell followed by a successful dispel magic spell is cast on part of the one-mile-square area in the interim in the name of blessing the entire area affected. Darkbringers are able to cast entangle (as the 1st-level priest spell) or, if the DM allows it, puffball (as the 1st-level priest spell described in the Complete Druid's Handbook) once per day. At 3rd level, darkbringers are able to cast handfang (as the 2nd-level priest spell) once per day. At 5th level, darkbringers are able to cast speed rot (as the 3rd-level priest spell) or plant growth (as the above variant of the 3rd-level priest spell) once per day. At 9th level, darkbringers are able to cast rising rot or spirit trap of the Darkbringer (as the 5th-level priest spells) once per day. At 11th level, darkbringers are able to cast roots of the assassin or tentacle of withering (as the 6th-level priest spells) once per day.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Handfang",
+          "Speed Rot",
+          "Rising Rot",
+          "Seed of Moander",
+          "Spirit Trap of the Darkbringer",
+          "Roots of the Assassin",
+          "Tentacle of Withering"
+        ],
+        "text": "Handfang (2nd), Speed Rot (3rd), Rising Rot (5th), Seed of Moander (5th), Spirit Trap of the Darkbringer (5th), Roots of the Assassin (6th), Tentacle of Withering (6th)."
       }
     }
   },
@@ -2897,11 +3916,47 @@
         "favoredWeapon": {
           "book": "Faiths and Pantheons (2002)",
           "note": "added 2026-12-08 from the favored weapons appendix; separate from any avatar weapon"
+        },
+        "manifestations": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 142–144",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "church": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 142–144",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "specialtyPriests": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 142–144",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
+        },
+        "spells": {
+          "book": "Faiths & Avatars (TSR, 1996)",
+          "pages": "pp. 142–144",
+          "era": "source-era (after the Time of Troubles, 1358-1369 DR)"
         }
       },
       "favoredWeapon": {
         "weapon": "greatsword",
         "source": "Faiths and Pantheons (2002)"
+      },
+      "manifestations": "Shaundakul typically manifests as a great, disembodied hand glowing with unearthly radiance and surrounded by swirling winds. This hand speaks and points the way, and can issue forth spells from its forefinger. This appearance also accounts for Shaundakul's common appellation, the Helping Hand. Shaundakul has also been known to send one or more windghosts to aid besieged worshipers making a desperate stand in the wild. He may aid faithful worshipers by creating moving wind walls to guard them in battle situations or even turn a trapped worshiper into wraithform to allow escape. He has also been known to send squirrels, wolves, long-ranging birds (gulls, hawks), and rabbits to guide or aid his faithful. He manifests his displeasure with one of his faithful by creating a wind wall in his or her path.",
+      "church": "Clergy: specialty priests, crusaders, rangers. Clergy's alignment: NG, CG, N, CN. Turn undead: specialty priests no, crusaders no, rangers no; command undead: no. All specialty priests and crusaders of Shaundakul receive religion (Faerûnian) as a bonus nonweapon proficiency. Shaundakul has few temples in the Realms, as the members of his clergy are generally struck with wanderlust and rarely remain in one place. However, they have constructed numerous shrines to the Rider of the Winds throughout the Moonsea North. Typically, a shrine to Shaundakul is a stone dais built atop a high place, crowned with a stone seat or throne, and accompanied by one or more stone pillars pierced with holes that the wind whistles through. Many such shrines exist throughout the Moonsea North and the Stonelands, some of them over a thousand years old. All clerics of Shaundakul became specialty priests at the conclusion of the Time of Troubles. About 10% of Shaundakul's clergy members are crusaders (known as windfists), 20% are rangers (known as zephyrs or mistrals), and the rest are specialty priests (known as windwalkers). At the conclusion of the Godswar, Shaundakul's only known priests were Juxril Thammarcast of Waterdeep (hm P9), who held services at the Plinth; Eldrisel Tylosar of Huddagh (hm P6); Aszerra Untlimmer in Ordulin (a fat, motherly hf P6); Phelos Mistarn in Hillsfar (an elderly, grim hm P7), a noted scholar on the history of the Dragonreach; Maurith Slindearyl in Elventree (a beautiful, very young hf P4); and Waertin Nanszrai (an aging, bespectacled hem P8) in Elmwood. Shaundakul's clergy has expanded dramatically since the Time of Troubles, and his clergy members now number several hundred and his church continues to grow. There is no clear hierarchy in Shaundakul's faith, although those priests who served the Rider of the Winds prior to the Godswar hold positions of great respect in the church. Shaundakul's name is not well known in the cities of the Realms, but more and more travelers are visiting his shrines and invoking his name when traveling in the North. Priests of Shaundakul use a variety of self-chosen appellations, but a loose hierarchy of standard titles does exist. In ascending order of rank, these include: Seeker of the Wind, Scout, Trailblazer, Explorer, Guide of the Hidden Ways, Rider of the West Wind, Rider of the South Wind, Rider of the East Wind, Rider of the North Wind, and Lord High Windhand.",
+      "specialtyPriests": {
+        "name": "Windwalkers",
+        "summary": "Requirements Strength 13, Constitution 11, Wisdom 14; prime requisites Strength, Constitution, Wisdom; alignment CN, CG; weapons any; armor all armor types up to and including chain mail and medium or smaller shields; major spheres all, astral, combat, elemental air, healing, protection, travelers, weather; minor spheres animal, creation, divination, elemental earth, elemental water, guardian, necromantic, plant, sun; magical items same as clerics and rangers; required proficiencies herbalism or tracking (pick one), sword (any kind); bonus proficiencies either direction sense or navigation (pick one), and either survival (any terrain) or endurance (pick one). Humans and half-elves can become windwalkers. Half-elf windwalkers are allowed to multiclass as windwalker/rangers. (If the DM allows kits from The Complete Ranger's Handbook, they are allowed to take the explorer or pathfinder ranger kit.) Windwalkers can select nonweapon proficiencies from both the priest and warrior groups with no crossover penalty. Windwalkers can move silently and hide in shadows as a ranger of the same level. All normal Dexterity, race, and armor modifiers apply. Windwalkers are able to cast helping hand (as the 3rd-level priest spell), whispering wind (as the 2nd-level wizard spell), or unseen servant (as the 1st-level wizard spell) once a day. At 3rd level, windwalkers are able to cast gust of wind or wind wall (as the 3rd-level wizard spells) once per day. At 5th level, windwalkers are able to cast shield (as the 1st-level wizard spell) or wraithform (as the 3rd-level wizard spell) once per day. At 7th level, windwalkers are able to cast find the path (as the 6th-level priest spell) once per day, and can make three melee attacks every two rounds. At 10th level, windwalkers can never become lost on Abeir-Toril unless transported to a region through magic (such as through the use of a gate, a teleport spell, or astral spell). Once they again determine where they are, they can never get lost until again transported by magic. At 13th level, windwalkers can make two melee attacks per round. At 15th level, windwalkers are able to cast wind walk (as the 7th-level priest spell) once per day.",
+        "status": "second-edition source reference only; not active 2024 rules"
+      },
+      "spells": {
+        "names": [
+          "Favor of Shaundakul",
+          "Shadow Sword",
+          "Gauntlet of Winds",
+          "Dead Magic Shield"
+        ],
+        "text": "Favor of Shaundakul (2nd), Shadow Sword (3rd), Gauntlet of Winds (4th), Dead Magic Shield (5th)."
       }
     }
   },

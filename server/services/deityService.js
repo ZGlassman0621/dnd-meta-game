@@ -109,7 +109,8 @@ export function deityPromptLines(faith, year = null, indent = '  ') {
   return [
     `${indent}What the faith of ${god.name} holds (from the books; use it, do not invent another).${dated}`,
     ...rows.map(([label, text]) => `${indent}${label}: ${text}`),
-    ...deeperLoreLines(god, year, indent)
+    ...deeperLoreLines(god, year, indent),
+    ...churchLines(god, year, indent)
   ];
 }
 
@@ -147,6 +148,55 @@ function deeperLoreLines(god, year, indent) {
     `${indent}Deeper lore on ${god.name}: SOURCE-ERA REFERENCE from ${book}, ${pages}. That book describes the Realms in the years after the Time of Troubles (1358-1369 DR). It is background, not current fact. ${head} and what has been established in play come first: a "now dead" remark, an alliance, a feud, a church, an order, a leader or an event below is true only if ${when} and play agree, and anything that happens after ${when} has not happened yet. Use it to make the faith feel specific; do not state it as fact where it conflicts.`,
     ...rows.map(([label, text]) => `${indent}${label}: ${text}`)
   ];
+}
+
+/**
+ * Church, manifestations, specialist priests and named spells (deity-depth
+ * part 2). Same source-era rule as the deeper lore: Faiths & Avatars describes
+ * the years after the Time of Troubles, so the campaign date and play win.
+ * Second-edition mechanics in the text (damage, saves, compulsions, healing,
+ * turn undead, proficiencies, spheres) are reference only: nothing here is an
+ * engine rule, and the prompt says so. Absent fields are left out, never
+ * filled. Specialty-priest mechanics and avatar statistics (`avatarSource`)
+ * stay in the data and are NOT sent.
+ */
+function churchLines(god, year, indent) {
+  const d = god.depth;
+  if (!d) return [];
+  const paras = (v) => (Array.isArray(v) ? v.join(' ') : v);
+  const known = Number.isInteger(year);
+  const when = known ? `${year} DR` : 'the campaign date';
+  const head = known ? `The campaign date (${year} DR)` : 'The campaign date';
+  const cite = (field) => {
+    const pv = d.provenance?.[field];
+    return pv ? `${pv.book}, ${pv.pages}` : 'Faiths & Avatars (TSR, 1996)';
+  };
+  const out = [];
+
+  if (d.manifestations) {
+    out.push(
+      `${indent}How ${god.name} shows favor or displeasure: SIGNS AND OMENS, source-era reference from ${cite('manifestations')}. Use these as imagery for a sign, an omen or a felt presence, and for what the god's attention means to the faithful. The book also states game effects for some of them (damage, saving throws, compulsions, healing, penalties, powers); those are NOT rules in this game. Narrate the sign and its meaning only: never apply, roll for or enforce such an effect, and never change HP, conditions or abilities because of it. ${head} and play come first; a creature, a being or an event named here appears only if ${when} and play allow it.`,
+      `${indent}Manifestations and signs: ${paras(d.manifestations)}`
+    );
+  }
+
+  if (d.church) {
+    out.push(
+      `${indent}Church of ${god.name}: SOURCE-ERA REFERENCE from ${cite('church')}, written for the years after the Time of Troubles (1358-1369 DR). It is background, not current fact. ${head} and what has been established in play come first: who holds power, which church or order exists, who leads it, whether it still stands and whether ${god.name} is alive are true only if ${when} and play agree, and anything that happens after ${when} has not happened yet. Rules-style wording in it (turn undead, alignments, proficiencies, spheres) is second-edition book wording, not rules here. Use the structure and ranks to make a temple feel specific; do not state it as fact where it conflicts.`,
+      `${indent}Church structure: ${d.church}`
+    );
+  }
+
+  const sp = d.specialtyPriests;
+  if (sp?.name) {
+    out.push(`${indent}Specialist priests: the books call ${god.name}'s specialist priests "${sp.name}" (a second-edition term). It names who they are in the story only: there is no such character option here, and they have no powers beyond what play has established.`);
+  }
+
+  const names = d.spells?.names;
+  if (names?.length) {
+    out.push(`${indent}Spells the books name as belonging especially to this faith (names only: they are not implemented, so give none of them a level or an effect and do not grant them to anyone): ${names.join(', ')}.`);
+  }
+  return out;
 }
 
 // "1271 DR", "1350-1370 DR", "-360 DR" → the first year named.
