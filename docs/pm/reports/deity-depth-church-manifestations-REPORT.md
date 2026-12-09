@@ -142,7 +142,7 @@ Lighter, spell-casting or telekinesis only: Azuth, Deneir, Gond, Mielikki, Mystr
 
 ## Verification evidence
 
-Branch `phase-4-hybrid-combat`, Mac repo `/Users/zach/Documents/DnD Meta Game`, base commit `794a3bf`. Commit hash recorded in the follow-up note below once pushed.
+Branch `phase-4-hybrid-combat`, Mac repo `/Users/zach/Documents/DnD Meta Game`, base commit `794a3bf`. Work commit `2c345b5`, pushed to `origin/phase-4-hybrid-combat`. The SHA-256 list below is of the files at that commit; this report is amended in a follow-up commit that adds only this line.
 
 SHA-256:
 - `client/src/data/deities.json`: `800ca848e0b4eac0f2c1a0d01434d7752c184ddb7b375e95510ca9d25938d156`
