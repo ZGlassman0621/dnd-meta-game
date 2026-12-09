@@ -25,6 +25,12 @@ export const FIVE_E_ERA_FROM = 1485;
 // The Dead Three ascend (Zach, 2026-12-07). Before this they are mortals.
 const DEAD_THREE_ASCEND = -357;
 const DEAD_THREE = new Set(['bane', 'bhaal', 'myrkul']);
+// Amaunator is alive before this year. DERIVED, not a canon-stated date: he
+// lost most of his followers when Netheril fell and, about a thousand years
+// later, lacked the power to keep his divine realm (Zach, 2026-12-09). It is
+// the first year read as dead; no death year is ever told to the player or DM.
+// He is reborn as Lathander in 1385; that stays with the existing eras below.
+export const AMAUNATOR_FADES = 661;
 
 const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s_]+/g, ' ').trim();
 
@@ -54,8 +60,9 @@ export function godEra(key, year) {
   const known = Number.isInteger(year);
   if (known && DEAD_THREE.has(key) && year < DEAD_THREE_ASCEND) return 'mortal';
   if (known && year >= FIVE_E_ERA_FROM) return 'active';
-  // The registry does not say when Amaunator died, so no year shows him alive.
-  if (known && year < TROUBLES && key !== 'amaunator') return 'alive';
+  // Every other disputed god dies at the Time of Troubles; Amaunator fades
+  // about a thousand years after Netheril fell (see AMAUNATOR_FADES).
+  if (known && year < (key === 'amaunator' ? AMAUNATOR_FADES : TROUBLES)) return 'alive';
   return 'dead';
 }
 
@@ -86,6 +93,8 @@ export function deityPromptLines(faith, year = null, indent = '  ') {
     ['Status', status],
     ['Symbol', god.symbol],
     ['Favored weapon', god.favoredWeapon],
+    [`Favored weapon, ${god.depth?.favoredWeapon?.source}`, god.depth?.favoredWeapon?.weapon],
+    ['Followers are called', god.depth?.followerName],
     ['Dogma', god.dogma],
     ['Holy days', use1996 ? god.holyDays : null],
     ['Holy days (later book)', use5e && !skip5eDays ? god.supplement?.holyDays : null],
@@ -99,6 +108,43 @@ export function deityPromptLines(faith, year = null, indent = '  ') {
     : '';
   return [
     `${indent}What the faith of ${god.name} holds (from the books; use it, do not invent another).${dated}`,
+    ...rows.map(([label, text]) => `${indent}${label}: ${text}`),
+    ...deeperLoreLines(god, year, indent)
+  ];
+}
+
+/**
+ * The deeper lore (deity-depth part 1): identity, relationships and how the
+ * faith lives. It is Faiths & Avatars, a book written for the years after the
+ * Time of Troubles, so it is framed as source-era reference and the campaign
+ * date and play win over it. Absent fields are left out, never filled.
+ */
+function deeperLoreLines(god, year, indent) {
+  const d = god.depth;
+  if (!d?.provenance?.lore) return [];
+  const paras = (v) => (Array.isArray(v) ? v.join(' ') : v);
+  const rows = [
+    ['Pronounced', d.pronunciation],
+    ['Titles', d.titles],
+    ['Also known as', d.aliases],
+    ['Home domain', d.domainName],
+    ['Answers to', d.superior],
+    ['Allies', d.allies],
+    ['Foes', d.foes],
+    ["Worshippers' alignment", d.worshippersAlignment],
+    ['Character and story', paras(d.description)],
+    ['Day to day', paras(d.dayToDay)],
+    ['Affiliated orders', d.orders],
+    ['Priestly vestments', d.vestments],
+    ['Adventuring garb', d.adventuringGarb]
+  ].filter(([, text]) => text);
+  if (rows.length === 0) return [];
+  const { book, pages } = d.provenance.lore;
+  const known = Number.isInteger(year);
+  const when = known ? `${year} DR` : 'the campaign date';
+  const head = known ? `The campaign date (${year} DR)` : 'The campaign date';
+  return [
+    `${indent}Deeper lore on ${god.name}: SOURCE-ERA REFERENCE from ${book}, ${pages}. That book describes the Realms in the years after the Time of Troubles (1358-1369 DR). It is background, not current fact. ${head} and what has been established in play come first: a "now dead" remark, an alliance, a feud, a church, an order, a leader or an event below is true only if ${when} and play agree, and anything that happens after ${when} has not happened yet. Use it to make the faith feel specific; do not state it as fact where it conflicts.`,
     ...rows.map(([label, text]) => `${indent}${label}: ${text}`)
   ];
 }
