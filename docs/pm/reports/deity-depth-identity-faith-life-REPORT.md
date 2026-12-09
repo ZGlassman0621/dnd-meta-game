@@ -12,6 +12,10 @@ Differences from the brief:
 3. **Follower-name provenance** is tagged "Faiths of the Forgotten Realms (Pyromaniac Press), via the registry". Confirmed correct by Zach, 2026-12-09.
 4. **Working copy.** The handoff's Mac override ends on 2026-12-09 (today). I had no PC in this session and built on the Mac, as for the previous job. If the PC-only rule is back, pull this commit there.
 
+## Amendment, 2026-12-09
+
+After Zach's rulings: (1) follower-name provenance confirmed, and confirmed DM-only; (2) the first job's `favoredWeapon` text is labelled "Avatar's weapon" in the prompt for Mask and Iyachtu Xvim. Commit `31459d5`. Affected: `deityService.js`, both deity test files, CLAUDE.md, and this report.
+
 ## Verdict
 
 **BUILT + GREEN on the suites run.** The full `npm test` gate has not been run; it is Zach's.
@@ -23,9 +27,10 @@ Branch `phase-4-hybrid-combat`, Mac copy `/Users/zach/Documents/DnD Meta Game`. 
 | File | New/edited | Bytes | SHA-256 |
 |---|---|---|---|
 | `client/src/data/deities.json` | edited (+`depth` on 55 gods) | 519455 | `dded59a857ddc2a59133e9296e653580e970f6089c604061cf69af3b8888ff85` |
-| `server/services/deityService.js` | edited | 7849 | `e7ff86609d7b77808574eceb4eb24b7ed302e8e22c2ce2f6d6bdd1bdcfc0a19f` |
-| `tests/deity-depth-identity-faith-life.test.js` | new | 11433 | `26092442323b986ab4c8bc806944ffb9b8719aa5cbef0932b5dde4a21c5bcfb4` |
-| `CLAUDE.md` | edited (Gods section) | — | `4c027174b4a3677b10e497c82d88330a2f54d48f68118d1076bc3fb1585f9a27` |
+| `server/services/deityService.js` | edited | 7921 | `b8f6117d07bdc9802a36e4c2d72a8e01b08cceda6ada1c75d0baa4140d90a7b6` |
+| `tests/deity-registry-wiring.test.js` | edited (avatar-weapon label assertions) | 8830 | `61450d101416caaad4e43495033d2ee542567df4aba7c52a70b11dc594890efc` |
+| `tests/deity-depth-identity-faith-life.test.js` | new | 12037 | `21cfe4485da7d70dd672f2552311768bc8d740adfc6a9decba5e74e57c37a45b` |
+| `CLAUDE.md` | edited (Gods section) | — | `bba7450d8e6f254b9e38f3882ae1a6d37bba4117dbc58d354bb5e7037b6d300b` |
 | `docs/pm/deity-depth-identity-faith-life/BRIEF.md` | new | — | md5 `8c286ba5ef0c3efd684d7c05eee38e24` |
 | `package.json`, `client/package.json` | edited (version) | — | — |
 
