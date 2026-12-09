@@ -8,8 +8,8 @@ One small fix rides along: the build said Amaunator was dead at the −360 DR st
 
 Differences from the brief:
 1. **The data is stored as a `depth` block on each god, not as new top-level fields.** The brief left the layout open. This keeps one canonical home, leaves every first-job field untouched, and keeps the book provenance beside the text.
-2. **Mask and Iyachtu Xvim already had a top-level `favoredWeapon` field** from the first job. It holds the avatar's weapon text (Mask's Stealthwhisper). I left it alone and put the appendix weapon under `depth.favoredWeapon`. In the prompt, Mask now shows two lines: the first job's avatar-weapon line, and "Favored weapon, Faiths and Pantheons (2002): longsword". Xvim shows only the first.
-3. **Follower-name provenance is inferred.** The extract does not name the book for follower names. The brief ties them to the Pyromaniac profiles, so they are tagged "Faiths of the Forgotten Realms (Pyromaniac Press), via the registry". Please confirm.
+2. **Mask and Iyachtu Xvim already had a top-level `favoredWeapon` field** from the first job. It holds the avatar's weapon text (Mask's Stealthwhisper). I left it alone and put the appendix weapon under `depth.favoredWeapon`. **Resolved by Zach's ruling (2026-12-09):** the prompt now labels that first-job line "Avatar's weapon" (Mask's Stealthwhisper, Iyachtu Xvim's Scimitar of Souls), so Mask reads "Avatar's weapon: …Stealthwhisper" and "Favored weapon, Faiths and Pantheons (2002): longsword", and Xvim has only the avatar line. The stored field name is unchanged.
+3. **Follower-name provenance** is tagged "Faiths of the Forgotten Realms (Pyromaniac Press), via the registry". Confirmed correct by Zach, 2026-12-09.
 4. **Working copy.** The handoff's Mac override ends on 2026-12-09 (today). I had no PC in this session and built on the Mac, as for the previous job. If the PC-only rule is back, pull this commit there.
 
 ## Verdict
@@ -108,7 +108,7 @@ A faith block now runs from about 0.2k to 12.8k characters in total (median abou
 
 | Suite | Result |
 |---|---|
-| `deity-depth-identity-faith-life` (new) | 58 passed, 0 failed |
+| `deity-depth-identity-faith-life` (new) | 60 passed, 0 failed |
 | `deity-registry-wiring` | 101 passed, 0 failed |
 | `progression-prompt` | 43/43 |
 | `npc-prompt-handoff` | 38/38 |
@@ -138,9 +138,8 @@ Not run: the full `npm test`; other suites that load `deities.json` (e.g. `human
 
 ## Needs Zach's decision
 
-1. **Is the follower-name book right?** The extract does not say which book gives follower names. I tagged all of them as the Pyromaniac Press profiles via the registry, following the brief's wording. If some come from Faiths & Avatars, the tag in `depth.provenance.followerName` needs correcting for those gods.
-2. **Mask's two "favored weapon" lines.** Mask's first-job line is really his avatar's sword Stealthwhisper, while the new line says longsword. If that reads as a contradiction, the first job's label could be renamed to "Avatar's weapon". I did not change the first job's wording.
+None open. Both earlier questions were answered on 2026-12-09 (follower-name book confirmed; avatar weapon relabelled). Follower names and deeper lore are DM-only: the client reads only each god's name, pantheon and short description, and nothing reads `depth`.
 
 ## How to verify
 
-`npm test deity` (expect 2/2 files green, 159 assertions). To see the block, start a session as a Cleric with faith "Lathander" and read the `ai_call_log` system prompt for "Deeper lore on Lathander". For the era fix, a campaign dated −360 DR with faith "Amaunator" should show "Amaunator is alive and answers the faithful."
+`npm test deity` (expect 2/2 files green, 161 assertions). To see the block, start a session as a Cleric with faith "Lathander" and read the `ai_call_log` system prompt for "Deeper lore on Lathander". For the era fix, a campaign dated −360 DR with faith "Amaunator" should show "Amaunator is alive and answers the faithful."

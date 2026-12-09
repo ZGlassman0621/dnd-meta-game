@@ -54,6 +54,10 @@ ok(deities.lathander.depth.foes.includes('Moander (now dead)'), '"now dead" kept
 ok(deities.lathander.depth.vestments.includes('"sun robes"') && deities.lathander.depth.orders.startsWith('The Order of the Aster'), 'wording preserved (Lathander)');
 ok(deities.tyr.depth.orders.includes('Hammers of Grimjaws') && deities.tyr.depth.sourceNotes[0].includes('Tales'), 'Tyr: orders and the Tales misprint note');
 ok(deities.waukeen.depth.description.length === 3 && deities.bhaal.depth.dayToDay.length === 2, 'multi-paragraph text kept in order');
+const maskLines = deityPromptLines('Mask', 1492).join('\n');
+ok(maskLines.includes("Avatar's weapon: A long sword +4 named Stealthwhisper") && maskLines.includes('Favored weapon, Faiths and Pantheons (2002): longsword') && !maskLines.includes('Favored weapon: '), "Mask: Stealthwhisper labelled the avatar's weapon, longsword the favored weapon");
+const xvimLines = deityPromptLines('Iyachtu Xvim', 1492).join('\n');
+ok(xvimLines.includes("Avatar's weapon: The Scimitar of Souls") && !xvimLines.includes('Favored weapon'), "Xvim: Scimitar of Souls labelled the avatar's weapon, no favored weapon line");
 ok(deities.mask.favoredWeapon.includes('Stealthwhisper') && deities.mask.depth.favoredWeapon.weapon === 'longsword', 'avatar weapon text and favored weapon stay separate fields');
 
 group('Data: nothing existing changed');

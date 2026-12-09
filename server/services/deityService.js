@@ -92,7 +92,7 @@ export function deityPromptLines(faith, year = null, indent = '  ') {
   const rows = [
     ['Status', status],
     ['Symbol', god.symbol],
-    ['Favored weapon', god.favoredWeapon],
+    ["Avatar's weapon", god.favoredWeapon], // the first job's text: the avatar's own weapon, not a favored weapon
     [`Favored weapon, ${god.depth?.favoredWeapon?.source}`, god.depth?.favoredWeapon?.weapon],
     ['Followers are called', god.depth?.followerName],
     ['Dogma', god.dogma],
