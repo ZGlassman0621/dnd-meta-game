@@ -454,6 +454,15 @@ group('(b) Review validation, grouped by stage');
   check(noTheme.errors.some(e => e.stageIndex === 2 && e.field === 'theme'),
     'a missing theme blocks at Stage 3 (stageIndex 2)');
 
+  // A theme with a second pick (Soldier's Active Duty) blocks until it is made.
+  const twoPicks = { ...SOLDIER_THEME, creation_choice_second_field: { key: 'active_duty', label: 'Active Duty', options: [{ value: 'active', label: 'Still in active duty' }] } };
+  const dutyCtx = { ...ctx, themes: [twoPicks] };
+  const noDuty = validateReview({ ...completeState(), themePathData: '' }, dutyCtx);
+  check(!noDuty.canCommit && noDuty.errors.some(e => e.stageIndex === 4 && e.field === 'themePathData' && /Active Duty/.test(e.message)),
+    'a Soldier without Active Duty is blocked on Review, pointing at Gear & Story');
+  check(!validateReview({ ...completeState(), themePathData: 'active' }, dutyCtx).errors.some(e => e.field === 'themePathData'),
+    'once Active Duty is picked, Review no longer asks for it');
+
   const noScores = validateReview({ ...completeState(), base_scores: {} }, ctx);
   check(noScores.errors.some(e => e.stageIndex === 3 && e.field === 'base_scores'),
     'unplaced scores block at Stage 4 (stageIndex 3)');

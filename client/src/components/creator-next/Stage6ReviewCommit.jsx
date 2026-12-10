@@ -432,6 +432,13 @@ export function validateReview(state, ctx = {}) {
       const at = pathChoicesOnGear(theme) ? 4 : 2
       push(at, 'themePathChoice', `${what} is still needed. Pick one on ${at === 4 ? 'Gear & Story' : 'the Past screen'} before you create your character.`, `Choose your ${what.toLowerCase()}.`)
     }
+    // A theme's second pick (Soldier's Active Duty) is required by the server too.
+    const second = theme?.creation_choice_second_field
+    if (second?.options?.length > 0 && !state.themePathData) {
+      const what = second.label || 'Second choice'
+      const at = pathChoicesOnGear(theme) ? 4 : 2
+      push(at, 'themePathData', `${what} is still needed. Pick one on ${at === 4 ? 'Gear & Story' : 'the Past screen'} before you create your character.`, `Choose your ${what.toLowerCase()} status.`)
+    }
   }
 
   // Stage 4 — scores placed, languages present. Spell counts and

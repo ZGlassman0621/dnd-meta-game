@@ -98,9 +98,9 @@ The Story screen layout (nine question tiles) is unchanged, as the brief asked.
 3. **The brief and the design disagree on Gear & Story.** The design file draws three tabs; the brief says one screen. I followed the brief.
 4. **Light theme.** The design has no toggle and no light colour for a chosen card. I used its parchment colours and added a pale gold (`#f3e3bd`) for chosen. The toggle affects the creator only, not the rest of the app.
 
-## Needs your decision
+## Follow-up: Review now checks Active Duty (1.0.256)
 
-- **Review does not check Active Duty.** A Soldier with a rank but no Active Duty pick is told "Everything is filled in", then the server refuses on Create. This was already true before this job. The refusal now offers a jump to Gear & Story. Adding the check to Review is a few lines; I left it because the brief was presentation only.
+An older bug found during this job, fixed at your request. A Soldier with a rank but no Active Duty pick was told "Everything is filled in", then refused by the server on Create. Review now lists "Choose your active duty status." with a link to Gear & Story. Two assertions added; all 23 creator test files pass and the client builds.
 
 ## Test results
 
