@@ -91,7 +91,7 @@ group('#16 scroll to top on advance');
 {
   ok((shell.match(/window\.scrollTo\(0, 0\)/g) || []).length >= 3, 'window.scrollTo(0, 0) is called on advance, back, and jumps');
   ok(shell.includes('const advance = ()'), 'next() advances through one advance() helper that scrolls');
-  ok(shell.includes('const jumpTo = (s)'), 'Stepper/Review jumps go through one jumpTo() helper that scrolls');
+  ok(shell.includes('const jumpTo = (s, v)'), 'Stepper/Review jumps go through one jumpTo() helper that scrolls');
   ok(shell.includes('setStep={jumpTo}'), 'the Stepper jumps through jumpTo (scrolls)');
   ok(shell.includes('onJump={jumpTo}'), 'Review jumps through jumpTo (scrolls)');
 }
@@ -140,7 +140,8 @@ group('#7 deferred banner deleted, Tip clause carries it; #8 helper rewrite');
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the deferred-classes banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
   ok(stage2.includes('Classes listed under Coming soon are not yet open to you.'), 'the class description carries the gray-out clause (moved under the heading, creator-polish item 4)');
-  ok(/<option key=\{c\.id\} value=\{c\.id\} disabled=\{c\.pcCreatable === false\}>/.test(stage2), 'the gray-out itself stays (disabled options, in the Coming soon list)');
+  // 2026-12-10 redesign: the class picker is tiles, not a dropdown.
+  ok(/disabled=\{c\.pcCreatable === false\} onClick=\{\(\) => pickClass\(c\.id\)\}/.test(stage2), 'the gray-out itself stays (disabled tiles, in the Coming soon bank)');
   ok(!stage2.includes('Quick Build'), 'the class-screen helper no longer mentions Quick Build');
   ok(stage2.includes('Nothing here is pre-picked'), 'the rewritten helper keeps the no-pre-pick rule');
 }

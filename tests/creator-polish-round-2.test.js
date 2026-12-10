@@ -250,7 +250,9 @@ group('a human names the granted feat before Review');
   check(!needs({ ...human, race: 'dwarf' }, 'dwarf').includes('Human origin feat'), 'nothing is asked of a dwarf');
   const mixedState = { ...blankStage1State(), mixedAncestry: { parents: ['human', 'elf'], traits: [{ species: 'human', trait: 'Versatile', cost: 4 }], versatileFeat: '' } };
   check(validateStage1(mixedState, {}).needed.includes('Versatile origin feat'), 'a mixed character who took Versatile is asked too');
-  check(!/\(optional\)<\/option>/.test(readSrc('Stage1OriginIdentity.jsx').split('pickVersatileFeat(e.target.value)')[1].slice(0, 200)), 'the picker no longer calls itself optional');
+  // 2026-12-10 redesign: the human feat picker is a card list, not a dropdown.
+  const featPicker = readSrc('Stage1OriginIdentity.jsx').split('ariaLabel="Origin feats"')[1];
+  check(!!featPicker && !/\(optional\)/.test(featPicker.slice(0, 600)), 'the picker no longer calls itself optional');
   const { validateCreatorNextStage6 } = characterModule;
   if (validateCreatorNextStage6) {
     const run = async (body, ctx = {}) => (await validateCreatorNextStage6(body, ctx)).errors.filter((e) => /versatileFeat/.test(e));

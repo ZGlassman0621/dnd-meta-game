@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Stepper, WizardFoot } from '../creator/creatorPrimitives.jsx'
+import { WizardFoot } from '../creator/creatorPrimitives.jsx'
+import { CHAPTERS, VIEW_LABELS, CharacterSoFar, CreatorHeader, DecisionRail, OriginHeading, chapterIndexFor, headerTitle, originDecisions, viewsFor } from './CreatorChrome.jsx'
 import racesData from '../../data/races.json'
 import { adaptLegacySpecies, findSpeciesEntry, resolveOriginSetting } from './speciesAdapter.js'
 import Stage1OriginIdentity from './Stage1OriginIdentity.jsx'
@@ -10,14 +11,17 @@ import Stage5GearStory from './Stage5GearStory.jsx'
 import Stage6ReviewCommit from './Stage6ReviewCommit.jsx'
 import { validateStage1 } from './stage1Validation.js'
 import { isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
-import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip } from './mixedAncestry.js'
+import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry } from './mixedAncestry.js'
 import { isStaleThemePathChoice } from './themeLocation.js'
 
 /**
  * Creator-next shell — Stages 1–6 built (2026-11-07).
  *
- * Renders the 6-stage wizard frame (Stepper jump menu) with Stages 1–6
- * built, Review & Commit included. 2026-11-05
+ * Renders the 6-stage wizard frame with Stages 1–6 built, Review &
+ * Commit included. The frame (redesign, 2026-12-10, CreatorChrome.jsx)
+ * shows seven chapter tabs over the six stages and walks the views
+ * inside a stage before leaving it; saving still happens only when a
+ * stage is left. 2026-11-05
  * unhook: this is THE character creator — the only creation path.
  * Save-and-exit returns to the roster.
  *
@@ -77,24 +81,8 @@ import { isStaleThemePathChoice } from './themeLocation.js'
  * mirrors locally).
  */
 
-const STAGE_LABELS = [
-  'Origin & Identity',
-  'Class & Calling',
-  'Past & Path',
-  'Abilities, Skills, & Spells',
-  'Gear & Story',
-  'Review'
-]
-
-// Notes for the not-yet-built stages only (keys are the step index).
-// Key 4 is Stage 5's scope line, kept for the record now that the
-// stage is built — heirloom dropped from it, 2026-11-07: the stage
-// ships equipment-or-gold, appearance, and story text only (heirloom
-// is deferred, no server home). Stage 6 (key 5) is built — its note
-// was removed with the stub block, 2026-11-07.
-const STAGE_NOTES = {
-  4: 'Equipment or gold, appearance, and story text.'
-}
+// Origin, Class, Past, Abilities/Skills/Spells, Gear & Story, Review.
+const STAGE_COUNT = 6
 
 export default function CreatorNextShell({ onExit, resumeCharacterId = null, onCommitted, mode = 'manual' }) {
   // Resolve the opening draft once — see resolveOpeningDraft in
@@ -130,6 +118,12 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   // here so the shell's Continue at step 5 IS the commit (same handler
   // as the component's own Commit button — one path, two buttons).
   const commitRef = useRef(null)
+  // Which view of each stage is open, keyed by step. Screen state only:
+  // never saved, and an unset step opens on its first view.
+  const [views, setViews] = useState({})
+  // Stage 1 holds the ancestry feat list; it reports the chosen feat's
+  // name so the frame can show it.
+  const [featSeen, setFeatSeen] = useState(null)
 
   // Resume rehydration (item 6): only when there is a resume id and
   // NO local mirror — the draft wins outright when present, and a
@@ -320,20 +314,41 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
       ? [energyAffinityCantrip(state.versatileFeatChoices)] : []),
   ]
 
-  // Scroll to top on every stage move (Continue, Back, Stepper jumps,
-  // Review jumps): the next stage renders at the top of the frame, so
-  // the player never lands mid-page on a new stage's lower half.
+  const viewContext = { speciesEntry, mixed: isMixedAncestry(state) }
+  const stageViews = viewsFor(step, viewContext)
+  const view = stageViews.includes(views[step]) ? views[step] : stageViews[0]
+  const viewAt = stageViews.indexOf(view)
+  const nextName = viewAt >= 0 && viewAt < stageViews.length - 1
+    ? VIEW_LABELS[stageViews[viewAt + 1]]
+    : CHAPTERS[chapterIndexFor(step, view) + 1]?.label
+
+  // Scroll to top on every move (Next, Back, chapter tabs, section tabs,
+  // Review jumps): the next view renders at the top of the frame, so
+  // the player never lands mid-page on its lower half.
+  const showView = (v) => {
+    window.scrollTo(0, 0)
+    setViews(prev => ({ ...prev, [step]: v }))
+  }
   const advance = () => {
     window.scrollTo(0, 0)
-    setStep(s => Math.min(STAGE_LABELS.length - 1, s + 1))
+    const to = Math.min(STAGE_COUNT - 1, step + 1)
+    setViews(prev => ({ ...prev, [to]: undefined }))
+    setStep(to)
   }
-  const jumpTo = (s) => {
+  const jumpTo = (s, v) => {
     window.scrollTo(0, 0)
+    setViews(prev => ({ ...prev, [s]: v }))
     setStep(s)
   }
 
   const next = async () => {
     if (saving) return
+    // More views in this stage: show the next one. Saving and the gates
+    // below run when the stage itself is left.
+    if (viewAt >= 0 && viewAt < stageViews.length - 1) {
+      showView(stageViews[viewAt + 1])
+      return
+    }
     // Step 5 is Review & Commit: Continue IS the commit. The Review
     // component owns the call (validation display + 400 handling) and
     // registers it on commitRef; the shell just invokes it. A failed
@@ -406,48 +421,70 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   }
 
   const back = () => {
-    window.scrollTo(0, 0)
-    setStep(s => Math.max(0, s - 1))
+    if (viewAt > 0) {
+      showView(stageViews[viewAt - 1])
+      return
+    }
+    const to = Math.max(0, step - 1)
+    const prior = viewsFor(to, viewContext)
+    jumpTo(to, prior[prior.length - 1])
   }
 
-  return (
-    <div className="creator-v2">
-      <div className="appbar">
-        <div className="brand">
-          D <span className="amp">&amp;</span> D
-          <span style={{ color: 'var(--ink-3)', fontStyle: 'normal', marginLeft: 6 }}>· Character Creator</span>
+  const featName = featSeen && featSeen.id === state.ancestry_feat_id ? featSeen.name : ''
+
+  const foot = (
+    <>
+      {saveError && (
+        <div className="cr-error">
+          Couldn't save: {saveError} (Your choices are kept — try Next again, or Save and exit.)
         </div>
-        <div className="crumbs">{mode === 'edit' ? 'Editing your character' : 'A new character'}</div>
-        <div className="spacer" />
-        {onExit && (
-          <button type="button" className="btn ghost" onClick={onExit}>Exit</button>
-        )}
-      </div>
+      )}
+      <WizardFoot
+        onBack={back}
+        onNext={next}
+        canBack={(step > 0 || viewAt > 0) && !saving}
+        canNext={!saving}
+        nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : `Next: ${nextName}`}
+        isLast={step === 5}
+      />
+    </>
+  )
+  const unreachable = serverUnreachable && (
+    <div className="help" style={{ marginBottom: 12 }}>
+      Some lists couldn&apos;t be shown, including subclasses and themes. Reload the page to try again.
+    </div>
+  )
 
-      <div className="stage">
-        <div className="frame">
-          {serverUnreachable && (
-            <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 12 }}>
-              Some lists couldn&apos;t be shown, including subclasses and themes. Reload the page to try again.
-            </div>
-          )}
-          <Stepper step={step} setStep={jumpTo} mode="manual" steps={STAGE_LABELS} />
-          <div style={{ height: 36 }} />
+  return (
+    <div className={`creator-v2 cr ${step === 5 ? 'cr-review' : ''}`}>
+      <CreatorHeader
+        heading={headerTitle({ state, speciesEntry, themes, mode })}
+        step={step} view={view} setStep={jumpTo} onExit={onExit}
+      />
 
-          {step === 0 && (
-            <>
-              <Stage1OriginIdentity state={state} set={setState} mode={mode} payload={null} species={species} mixedTables={mixedTables} />
-            </>
-          )}
+      {step === 0 ? (
+        <div className="cr-columns">
+          <DecisionRail decisions={originDecisions({ state, speciesEntry, featName })} current={view} onPick={showView} />
+          <main className="cr-main">
+            {unreachable}
+            <OriginHeading view={view} speciesEntry={speciesEntry} />
+            <Stage1OriginIdentity state={state} set={setState} mode={mode} payload={null} species={species} mixedTables={mixedTables} view={view} onFeatSeen={setFeatSeen} />
+            {foot}
+          </main>
+          <CharacterSoFar state={state} speciesEntry={speciesEntry} themes={themes} featName={featName} />
+        </div>
+      ) : (
+        <main className={`cr-page ${step === 3 || step === 5 ? 'narrow' : ''}`}>
+          {unreachable}
           {step === 1 && (
             <>
               {stage1Done && (
-                <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 12 }}>
-                  Your Stage 1 draft saved:{' '}
+                <div className="help" style={{ marginBottom: 12 }}>
+                  Saved so far:{' '}
                   {[state.first_name, state.last_name].filter(Boolean).join(' ') || '—'}
-                  {state.race ? ` · ${state.race}` : ''}
+                  {speciesEntry?.name ? ` · ${speciesEntry.name}` : ''}
                   {state.subrace ? ` (${state.subrace})` : ''}
-                  {resolveOriginSetting(state.origin_setting, state.origin_setting_custom) ? ` · origin ${resolveOriginSetting(state.origin_setting, state.origin_setting_custom)}` : ''}.
+                  {resolveOriginSetting(state.origin_setting, state.origin_setting_custom) ? ` · from ${resolveOriginSetting(state.origin_setting, state.origin_setting_custom)}` : ''}.
                 </div>
               )}
               <Stage2ClassCalling
@@ -465,10 +502,10 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
           )}
           {step === 3 && (
-            <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
+            <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
           )}
           {step === 4 && (
-            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
+            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
           )}
           {step === 5 && (
             <Stage6ReviewCommit
@@ -489,27 +526,9 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
               commitRef={commitRef}
             />
           )}
-
-          {saveError && (
-            <div style={{
-              marginTop: 16, padding: '12px 16px',
-              background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c',
-              color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15
-            }}>
-              Couldn't save: {saveError} (Your choices are kept — try Continue again, or Save and exit.)
-            </div>
-          )}
-          <WizardFoot
-            onBack={back}
-            onNext={next}
-            canBack={step > 0 && !saving}
-            canNext={!saving}
-            onSave={onExit}
-            nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}
-            isLast={step === 5}
-          />
-        </div>
-      </div>
+          {foot}
+        </main>
+      )}
     </div>
   )
 }

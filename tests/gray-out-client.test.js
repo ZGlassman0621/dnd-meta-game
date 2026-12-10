@@ -256,21 +256,30 @@ function classesJsonFailures(data, raw) {
   return failures;
 }
 
+// 2026-12-10 redesign: the class picker is a group of tiles, not a dropdown.
+function classPicker(tree) {
+  return allNodes(tree).find((n) => n.props?.id === 'stage2-class');
+}
+function classTiles(picker) {
+  const root = { type: 'x', props: {}, children: [picker] };
+  return allNodes(root).filter((n) => n.type === 'button' && n.props['data-class']);
+}
+
 function stage2Failures(tree) {
   const failures = [];
   const fail = (cond, msg) => { if (!cond) failures.push(msg); };
-  const select = findSelect(tree, (s) => s.props.id === 'stage2-class');
-  fail(!!select, 'Stage2 render: the #stage2-class select is present (render precondition)');
-  if (!select) return failures;
-  const opts = optionsOf(select);
-  fail(opts.length === 23, `Stage2 render: 23 options (placeholder + 22 classes, got ${opts.length})`);
+  const picker = classPicker(tree);
+  fail(!!picker, 'Stage2 render: the #stage2-class picker is present (render precondition)');
+  if (!picker) return failures;
+  const tiles = classTiles(picker);
+  fail(tiles.length === 22, `Stage2 render: 22 class tiles (got ${tiles.length})`);
   for (const key of DEFERRED_CLASSES) {
-    const opt = opts.find((o) => o.props.value === key);
-    fail(opt?.props.disabled === true, `Stage2 render: ${key} option is disabled`);
+    const tile = tiles.find((t) => t.props['data-class'] === key);
+    fail(tile?.props.disabled === true, `Stage2 render: ${key} tile is disabled`);
   }
-  const others = opts.filter((o) => o.props.value && !DEFERRED_CLASSES.includes(o.props.value));
-  fail(others.length === 19 && others.every((o) => o.props.disabled !== true),
-    `Stage2 render: the other 19 class options stay enabled (got ${others.length} others, ${others.filter((o) => o.props.disabled === true).length} disabled)`);
+  const others = tiles.filter((t) => !DEFERRED_CLASSES.includes(t.props['data-class']));
+  fail(others.length === 19 && others.every((t) => t.props.disabled !== true),
+    `Stage2 render: the other 19 class tiles stay enabled (got ${others.length} others, ${others.filter((t) => t.props.disabled === true).length} disabled)`);
   const helps = helpTexts(tree);
   // R2-7 (2026-11-09): the Q7 banner/help line under the select is
   // deleted — no rendered help line may carry the note. The one-line
@@ -378,14 +387,15 @@ group('(b) Stage2 class picker (true render)');
     // classId selected — the select still shows the disabled option
     // as its value; nothing here clears it.
     const draftTree = renderComponent(Stage2, stage2Props({ ...stage2BaseState, classId: 'magus' }));
-    const draftSelect = findSelect(draftTree, (s) => s.props.id === 'stage2-class');
-    check(draftSelect?.props.value === 'magus', 'draft edge: a stored magus classId stays the select value');
-    const draftMagus = draftSelect ? optionsOf(draftSelect).find((o) => o.props.value === 'magus') : null;
-    check(draftMagus?.props.disabled === true, 'draft edge: the stored magus option is present and disabled, not removed');
+    const draftPicker = classPicker(draftTree);
+    check(draftPicker?.props['data-value'] === 'magus', 'draft edge: a stored magus classId stays the picked value');
+    const draftMagus = draftPicker ? classTiles(draftPicker).find((t) => t.props['data-class'] === 'magus') : null;
+    check(draftMagus?.props.disabled === true && draftMagus?.props['aria-pressed'] === true,
+      'draft edge: the stored magus tile is present, shown as chosen and disabled, not removed');
     check(!helpTexts(draftTree).some((t) => t.includes(CLASS_NOTE)), 'draft edge: no Q7 note is rendered under a deferred draft (R2-7: banner deleted)');
     const scholarTree = renderComponent(Stage2, stage2Props({ ...stage2BaseState, classId: 'scholar' }));
-    check(findSelect(scholarTree, (s) => s.props.id === 'stage2-class')?.props.value === 'scholar',
-      'draft edge: a stored scholar classId stays the select value too');
+    check(classPicker(scholarTree)?.props['data-value'] === 'scholar',
+      'draft edge: a stored scholar classId stays the picked value too');
   }
 }
 

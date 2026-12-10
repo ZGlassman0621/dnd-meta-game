@@ -287,7 +287,8 @@ group('R2-7 deferred-classes banner deleted, Tip clause carries it');
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
   ok(stage2.includes('Classes listed under Coming soon are not yet open to you.'), 'the class description carries the gray-out clause');
-  ok(/<option key=\{c\.id\} value=\{c\.id\} disabled=\{c\.pcCreatable === false\}>/.test(stage2), 'the gray-out itself stays (disabled options, in the Coming soon list)');
+  // 2026-12-10 redesign: the class picker is tiles, not a dropdown.
+  ok(/disabled=\{c\.pcCreatable === false\} onClick=\{\(\) => pickClass\(c\.id\)\}/.test(stage2), 'the gray-out itself stays (disabled tiles, in the Coming soon bank)');
 }
 
 // --- R2-8: fighting-style effects (bundled Stage 2) ----------------------------------
@@ -364,7 +365,8 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   ok(stage3.includes('themeLocationOptions(theme, state)'), 'Stage 3 resolves location options through the shared helper');
   ok(themeLocationSrc.includes('theme?.creation_choice_options'), 'Stage 3 reads the served creation_choice_options (via themeLocation.js)');
   ok(themeLocationSrc.includes('theme?.creation_choice_label'), 'Stage 3 reads the served creation_choice_label (via themeLocation.js)');
-  ok(stage3.includes('locationOptions.map'), 'Stage 3 renders the resolved location options');
+  // 2026-12-10 redesign: both theme sub-choices are tiles, built by one helper.
+  ok(stage3.includes("choiceTiles('stage3-path-choice', locationLabel, locationOptions,"), 'Stage 3 renders the resolved location options');
   // Origin regions (g): the real region data, resolved client-side.
   const eberron = regionsForSetting('Eberron');
   ok(eberron.length === 22, `Eberron carries ${eberron.length} regions (derived from originSettings.js)`);
@@ -386,8 +388,8 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   // The old client-side two-part shape is struck (seam fix, 2026-11-09).
   ok(stage3.includes('theme?.creation_choice_second_field'), 'Stage 3 reads the second-field shape');
   ok(!stage3.includes('creation_choice_2_'), 'the struck two-part shape is gone from Stage 3');
-  ok(stage3.includes('stage3-path-choice-2'), 'Stage 3 renders a second select');
-  ok(stage3.includes('value={state.themePathData ||'), 'the second select binds state.themePathData');
+  ok(stage3.includes('stage3-path-choice-2'), 'Stage 3 renders a second picker');
+  ok(stage3.includes("state.themePathData || '', v => update({ themePathData: v })"), 'the second picker binds state.themePathData');
   ok(stage3.includes("themePathData: ''"), 'picking a theme clears the second field with the first');
   ok(blankStage1State().themePathData === '', 'blank state carries themePathData: "" (never defaulted)');
   const soldierThemes = [{ id: 'soldier', creation_choice_second_field: { key: 'active_duty', label: 'Active Duty', options: [{ value: 'active', label: 'Still in active duty' }, { value: 'veteran', label: 'No longer in active duty' }] } }];

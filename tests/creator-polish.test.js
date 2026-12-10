@@ -29,10 +29,11 @@ group('Item 1 + 6 — two alphabetical banks');
   ok(stage1.includes("sortedSpecies.filter(x => x.pcCreatable !== false)") && stage1.includes("sortedSpecies.filter(x => x.pcCreatable === false)"),
     'species: an available bank and a coming-soon bank, each filtered from the one alphabetical list');
   ok(stage1.indexOf("pcCreatable !== false)") < stage1.indexOf("pcCreatable === false)"), 'species: available bank renders first');
-  ok(/<optgroup label="Available">[\s\S]*<optgroup label="Coming soon">/.test(stage2), 'classes: Available list, then Coming soon list');
+  // 2026-12-10 redesign: the class picker is two banks of tiles, not a dropdown.
+  ok(/classList\.filter\(c => c\.pcCreatable !== false\)[\s\S]*<div className="cr-bank-heading">Coming soon<\/div>[\s\S]*classList\.filter\(c => c\.pcCreatable === false\)/.test(stage2), 'classes: available bank, then Coming soon bank');
   ok(/classList\.filter\(c => c\.pcCreatable !== false\)/.test(stage2) && /classList\.filter\(c => c\.pcCreatable === false\)/.test(stage2),
     'classes: both lists come from the one alphabetical classList');
-  ok(/<option key=\{c\.id\} value=\{c\.id\} disabled=\{c\.pcCreatable === false\}>/.test(stage2), 'classes: the coming-soon bank is shown disabled, never hidden');
+  ok(/disabled=\{c\.pcCreatable === false\} onClick=\{\(\) => pickClass\(c\.id\)\}/.test(stage2), 'classes: the coming-soon bank is shown disabled, never hidden');
 }
 
 group('Item 2 — Mixed Ancestry wording');

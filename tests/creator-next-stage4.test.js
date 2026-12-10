@@ -988,25 +988,35 @@ group('(j) Shell + persistence + component static guards');
   const shellSrc = readRepo('client/src/components/creator-next/CreatorNextShell.jsx');
   const persistSrc = readRepo('client/src/components/creator-next/stage1Persistence.js');
   const stage4Src = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
-  check(shellSrc.includes("'Abilities, Skills, & Spells'"), 'shell STAGE_LABELS[3] is "Abilities, Skills, & Spells"');
+  // 2026-12-10 redesign: the stage labels became chapter tabs in CreatorChrome.jsx.
+  const chromeSrc = readRepo('client/src/components/creator-next/CreatorChrome.jsx');
+  check(chromeSrc.includes("{ label: 'Abilities', step: 3, view: 'scores' }") && chromeSrc.includes("{ label: 'Spells', step: 3, view: 'spells' }"),
+    'the Abilities and Spells chapters both open step 3');
   check(shellSrc.includes('Stages 1–6 built'), 'shell crumbs read "Stages 1–6 built"');
   check(shellSrc.includes('Stage4AbilitiesSkillsSpells'), 'shell imports the Stage 4 component');
   check(shellSrc.includes('{step === 3 && ('), 'shell renders Stage 4 at step 3');
   check(shellSrc.includes('if (step === 5)'), 'shell step-5 branch is the commit (step > 4 stub guard is gone)');
   check(!shellSrc.includes("3: 'Scores (point-buy default)"), 'shell STAGE_NOTES[3] stub note is removed');
   check(shellSrc.includes("step === 1 || step === 2 || step === 3"), 'shell autosaves on the Stage 4 advance too');
-  check(shellSrc.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}"),
-    'shell Continue label becomes Create character / Save changes at step 5');
-  check(stage4Src.includes('<h1 className="h-step">Abilities, Skills, &amp; Spells</h1>'),
-    'Stage 4 renders the "Abilities, Skills, & Spells" heading');
+  check(shellSrc.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : `Next: ${nextName}`}"),
+    'shell Next label becomes Create character / Save changes at step 5');
+  check(['Set your six scores', 'Choose your class skills', 'Fill your spellbook', 'Choose your spells'].every(h => stage4Src.includes(`'${h}'`)),
+    'Stage 4 renders a heading for each of its views');
   // Scores breakdown: Base + Species + Choice + Theme + Final, NO feat line.
-  const headStart = stage4Src.indexOf('<th');
-  const headEnd = stage4Src.indexOf('</tr>', headStart);
-  const head = stage4Src.slice(headStart, headEnd);
-  for (const col of ['Base', 'Species', 'Choice', 'Theme', 'Final', 'Mod']) {
-    check(head.includes(`>${col}</th>`), `Scores table has a ${col} column`);
+  // 2026-12-10 redesign: the score table became one card per ability.
+  const cardStart = stage4Src.indexOf('<div className="cr-abilities">');
+  const card = stage4Src.slice(cardStart, stage4Src.indexOf('{speciesASI.fellBackToBase && (', cardStart));
+  for (const [part, needle] of [
+    ['base', '<span>{base}</span>'],
+    ['species increase', 'speciesASI.fixed[ab]} species'],
+    ['choice increase', "choicePicks[ab] ? '+1 your choice'"],
+    ['theme increase', 'themeASI[ab]} theme'],
+    ['final', "{final == null ? '—' : final}"],
+    ['modifier', 'modifier {formatModifier('],
+  ]) {
+    check(cardStart > 0 && card.includes(needle), `Each ability card shows the ${part}`);
   }
-  check(!head.includes('Feat'), 'Scores table has no Feat column (origin feats grant no ASI in 2024)');
+  check(!/feat/i.test(card), 'Ability cards show no feat increase (origin feats grant no ASI in 2024)');
   // Class skill-pick count is client-enforced: the component caps
   // picks at skillChoices and shows the running count.
   check(stage4Src.includes('effectiveClassPicks.length < skillChoices'),

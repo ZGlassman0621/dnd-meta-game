@@ -11,6 +11,7 @@ import { deferredNoteFor, isDeferredSpecies, resolveSpeciesGrants } from './spec
 import { chosenGrants, choiceSlotsFor } from '../../data/speciesChoices.js'
 import { innateFor, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
+import { SectionTabs } from './CreatorChrome.jsx'
 import { isMagicInitiateOriginFeat } from './stage1Persistence.js'
 import { energyAffinityCantrip } from './mixedAncestry.js'
 import { bundledSpellData, knownCountFor, loadCachedSpellData, preparedCountFor, preparedCountRuleText, saveCachedSpellData, spellbookSizeFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
@@ -390,7 +391,10 @@ function ManualScoreInput({ label, value, onCommit }) {
   )
 }
 
-export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null, speciesEntry = null }) {
+export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null, speciesEntry = null, view, onView }) {
+  // The frame shows scores, skills or spells and says which in `view`.
+  // A hidden section stays mounted. No view: everything shows.
+  const show = (id) => view === undefined || view === id
   const classList = useMemo(() => {
     const src = classesData
     const list = Array.isArray(src)
@@ -668,8 +672,11 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
   // --- Spells: fetch from /api/spells when class/subclass changes ------
   const [spellData, setSpellData] = useState(null)
   const [spellsLoading, setSpellsLoading] = useState(false)
-  // creator-round-3 item 4: which spellbook school groups the player has opened.
-  const [openSchools, setOpenSchools] = useState(() => new Set())
+  // Which spell list is open, and the search and school filter over it.
+  // Screen only; never saved.
+  const [spellTab, setSpellTab] = useState('')
+  const [spellSearch, setSpellSearch] = useState('')
+  const [spellSchool, setSpellSchool] = useState('')
   const [spellsFailed, setSpellsFailed] = useState(false)
   // Where the spell list came from: 'live' (endpoint), 'cached' (the
   // last-good fetch this browser saved), or 'bundled' (the generated
@@ -941,6 +948,31 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
   // renders as a warning with an unprepare button below, never as a
   // silent pick the server would refuse.
   const stalePreparedSpells = isWizard ? preparedSpells.filter(p => !knownSpells.includes(p)) : []
+  const spellTabs = [
+    knownCount > 0 ? { id: 'known', label: `Spells known · ${knownSpells.length} of ${knownCount}` } : null,
+    isWizard && bookCount > 0 ? { id: 'book', label: `Spellbook · ${knownSpells.length} of ${bookCount}` } : null,
+    preparedCount > 0 ? { id: 'prepared', label: `Prepared · ${preparedSpells.length} of ${preparedCount}` } : null,
+  ].filter(Boolean)
+  const openSpellTab = spellTabs.some(t => t.id === spellTab) ? spellTab : spellTabs[0]?.id
+  const showSpellList = (id) => view === undefined || openSpellTab === id
+  const searchable = !(isWizard && openSpellTab === 'prepared')
+  const query = spellSearch.trim().toLowerCase()
+  const visibleSpells = spellOptions.filter(s =>
+    (!spellSchool || (s.school || 'Other') === spellSchool)
+    && (!query || `${s.name} ${s.description}`.toLowerCase().includes(query)))
+  // The picks so far, each one a button that takes it back out.
+  const tray = (picks, max, onRemove) => (
+    <div className="cr-tray">
+      <strong>{picks.length} of {max}</strong>
+      {picks.map(k => {
+        const name = spellOptions.find(s => s.key === k)?.name || prettify(k)
+        return (
+          <button key={k} type="button" aria-label={`Remove ${name}`} onClick={() => onRemove(k)}>{name} ×</button>
+        )
+      })}
+      <span className="hint">{picks.length >= max ? 'All chosen. Remove one to swap.' : `${max - picks.length} left`}</span>
+    </div>
+  )
   const spellReason = !cls?.spellcasting
     ? 'This class does not cast spells — no spell picks here.'
     : (classId === 'warden' || classId === 'scholar')
@@ -949,9 +981,18 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
   return (
     <div className="card">
-      <div className="eyebrow">Stage 4 of 6</div>
-      <h1 className="h-step">Abilities, Skills, &amp; Spells</h1>
-      <p className="lede" style={{ marginTop: 12 }}>
+      {view !== undefined && view !== 'spells' && (
+        <SectionTabs current={view} onPick={onView} tabs={[
+          { id: 'scores', label: method === 'point_buy' ? `Scores · ${pointsLeft} points left` : `Scores · ${placedCount} of 6 set` },
+          { id: 'skills', label: cls ? `Skills · ${effectiveClassPicks.length} of ${skillChoices} chosen` : 'Skills' },
+        ]} />
+      )}
+      <h1 className="h-step">
+        {view === 'skills' ? 'Choose your class skills'
+          : view === 'spells' ? (isWizard ? 'Fill your spellbook' : 'Choose your spells')
+            : 'Set your six scores'}
+      </h1>
+      <p className="lede" style={{ marginTop: 12 }} hidden={!show('scores')}>
         Set your ability scores, then the skills, tools, languages, and
         spells that follow from them. You can change your scores later; a new Constitution changes your hit points. Nothing here is pre-picked:
         every picker starts empty.
@@ -966,6 +1007,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       )}
 
       {/* ---- Scores ---- */}
+      <div hidden={!show('scores')}>
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Ability scores
         <Tip text="At level 1, no score can be higher than 18, or lower than 3." />
@@ -975,7 +1017,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         <span style={labelStyle}>Generation method
           <Tip text="Point Buy: spend 27 points to raise your scores from 8, to no more than 15. Standard Array: place 15, 14, 13, 12, 10, and 8 as you see fit. Manual: enter your own scores, from 3 to 18. If you switch methods, any score the new one doesn’t allow is reset." />
         </span>
-        <div role="group" aria-label="Generation method">
+        <div role="group" aria-label="Generation method" className="cr-methods">
           {[
             ['point_buy', 'Point Buy'],
             ['standard_array', 'Standard Array'],
@@ -994,8 +1036,11 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       {method === 'point_buy' && (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          {pointBuyBudgetText(spent)}{' '}
-          Costs: 8 free, 9 → 1, 10 → 2, 11 → 3, 12 → 4, 13 → 5, 14 → 7, 15 → 9.
+          {pointBuyBudgetText(spent)}
+          <details>
+            <summary>Point costs</summary>
+            Costs: 8 free, 9 → 1, 10 → 2, 11 → 3, 12 → 4, 13 → 5, 14 → 7, 15 → 9.
+          </details>
         </div>
       )}
       {method === 'standard_array' && (
@@ -1006,39 +1051,36 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         </div>
       )}
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--serif)', fontSize: 15, marginTop: 10 }}>
-        <thead>
-          <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--rule, #888)' }}>
-            <th style={{ padding: '6px 4px' }}>Ability</th>
-            <th style={{ padding: '6px 4px' }}>Base</th>
-            <th style={{ padding: '6px 4px' }}>Species</th>
-            <th style={{ padding: '6px 4px' }}>Choice</th>
-            <th style={{ padding: '6px 4px' }}>Theme</th>
-            <th style={{ padding: '6px 4px' }}>Final</th>
-            <th style={{ padding: '6px 4px' }}>Mod</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ABILITIES.map(ab => {
-            const isPrimary = primarySet.has(ab)
-            const base = displayBase(ab)
-            const final = finals[ab]
-            const over = final != null && final > LEVEL_1_CAP
-            return (
-              <tr key={ab} style={{ borderBottom: '1px solid var(--rule, #ddd)', fontWeight: isPrimary ? 700 : 400 }}>
-                <td style={{ padding: '6px 4px' }}>
+      <div className="cr-abilities">
+        {ABILITIES.map(ab => {
+          const isPrimary = primarySet.has(ab)
+          const base = displayBase(ab)
+          const final = finals[ab]
+          const over = final != null && final > LEVEL_1_CAP
+          const bonuses = [
+            speciesASI.fixed[ab] ? `+${speciesASI.fixed[ab]} species` : '',
+            choicePicks[ab] ? '+1 your choice' : '',
+            themeASI[ab] ? `+${themeASI[ab]} theme` : '',
+          ].filter(Boolean)
+          return (
+            <div key={ab} className={`cr-ability ${isPrimary ? 'primary' : ''}`}>
+              <div className="top">
+                <span className="cr-ability-name">
                   {ABILITY_FULL[ab]}{isPrimary ? ' ★' : ''}
                   <Tip text={ABILITY_SCORES[ab]?.description || ''} />
-                </td>
-                <td style={{ padding: '6px 4px' }}>
+                </span>
+                <span style={{ color: 'var(--ink-3)' }}>modifier {formatModifier(final == null ? null : abilityModifier(final))}</span>
+              </div>
+              <div className="middle">
+                <div>
                   {method === 'point_buy' && (
-                    <span>
+                    <span className="cr-stepper">
                       <button type="button" aria-label={`Decrease ${ABILITY_FULL[ab]}`} disabled={base <= 8}
-                        onClick={() => setBaseScore(ab, base - 1)} style={{ width: 28 }}>−</button>
-                      <span style={{ display: 'inline-block', minWidth: 28, textAlign: 'center' }}>{base}</span>
+                        onClick={() => setBaseScore(ab, base - 1)}>−</button>
+                      <span>{base}</span>
                       <button type="button" aria-label={`Increase ${ABILITY_FULL[ab]}`}
                         disabled={base >= 15 || pointBuyCost(base + 1) - pointBuyCost(base) > (pointsLeft ?? 0)}
-                        onClick={() => setBaseScore(ab, base + 1)} style={{ width: 28 }}>+</button>
+                        onClick={() => setBaseScore(ab, base + 1)}>+</button>
                     </span>
                   )}
                   {method === 'standard_array' && (
@@ -1046,7 +1088,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                       aria-label={`${ABILITY_FULL[ab]} (standard array)`}
                       value={base === '' ? '' : base}
                       onChange={e => setBaseScore(ab, e.target.value === '' ? '' : Number(e.target.value))}
-                      style={{ padding: '4px 6px', fontFamily: 'var(--serif)', fontSize: 15 }}
                     >
                       <option value="">—</option>
                       {STANDARD_ARRAY.filter(v => arrayRemaining.includes(v) || v === base).map(v => (
@@ -1061,19 +1102,17 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                       onCommit={v => setBaseScore(ab, v)}
                     />
                   )}
-                </td>
-                <td style={{ padding: '6px 4px' }}>{speciesASI.fixed[ab] ? `+${speciesASI.fixed[ab]}` : '—'}</td>
-                <td style={{ padding: '6px 4px' }}>{choicePicks[ab] ? '+1' : '—'}</td>
-                <td style={{ padding: '6px 4px' }}>{themeASI[ab] ? `+${themeASI[ab]}` : '—'}</td>
-                <td style={{ padding: '6px 4px', color: over ? '#c0392b' : undefined }}>
-                  {final == null ? '—' : `${final}${over ? ' — over the level-1 cap of 18' : ''}`}
-                </td>
-                <td style={{ padding: '6px 4px' }}>{formatModifier(final == null ? null : abilityModifier(final))}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+                </div>
+                <div className="final" style={over ? { color: 'var(--cr-danger, #c0392b)' } : undefined}>
+                  {final == null ? '—' : final}
+                </div>
+              </div>
+              <div className="bonus">{bonuses.length ? `Includes ${bonuses.join(', ')}` : 'No bonuses'}</div>
+              {over && <div style={{ color: 'var(--cr-danger, #c0392b)' }}>{final} — over the level-1 cap of 18</div>}
+            </div>
+          )
+        })}
+      </div>
 
       {speciesASI.fellBackToBase && (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -1081,7 +1120,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         </div>
       )}
       {overCap.length > 0 && (
-        <div className="help" style={{ fontStyle: 'normal', color: '#c0392b' }}>
+        <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
           Warning: {overCap.map(ab => `${ABILITY_FULL[ab]} ${finals[ab]}`).join(', ')} {overCap.length === 1 ? 'is' : 'are'} over the level-1 limit of 18. A score over 18 is lowered to 18 when your character is created, and Review names it.
         </div>
       )}
@@ -1109,13 +1148,16 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         </div>
       )}
 
+      </div>
+
       {/* ---- Skills, tools, languages ---- */}
+      <div hidden={!show('skills')}>
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Skills, tools &amp; languages
         <Tip text="Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
       </h2>
 
-      <div style={{ marginTop: 14 }}>
+      <div className="cr-panel">
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Theme signature skills</strong>
         {theme ? (
           <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
@@ -1129,6 +1171,67 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
             No theme picked yet — pick one on Stage 3 and its two signature skills land here, granted.
           </div>
+        )}
+      </div>
+
+      <div style={{ marginTop: 14 }}>
+        <span style={labelStyle}>Class skills {cls ? `(choose ${skillChoices})` : ''}
+          <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
+        </span>
+        {!cls ? (
+          <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on Stage 2 first; its skill count and options list here.</div>
+        ) : (
+          <>
+            <div className="help" style={{ fontStyle: 'normal' }}>
+              {effectiveClassPicks.length} of {skillChoices} class skills picked
+              {classPicksRemaining > 0 ? ` — ${classPicksRemaining} left` : ' — complete'}.
+            </div>
+            <div className="cr-cardgrid">
+            {classSkillOptions.map(k => {
+              const held = heldSkillSet.has(k)
+              const checked = classSkillPicks.includes(k)
+              return (
+                <label key={k} className="cr-checkcard" style={{ ...checkStyle, opacity: held ? 0.55 : 1 }}>
+                  <input
+                    type="checkbox" style={checkInputStyle} disabled={held} checked={checked}
+                    onChange={() => toggleClassSkill(k)}
+                  />
+                  <span style={{ flex: '1 1 auto', minWidth: 0 }}>
+                    {held ? `${SKILLS[k]?.name || prettify(k)} — already granted` : (SKILLS[k]?.name || prettify(k))}
+                    {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
+                  </span>
+                </label>
+              )
+            })}
+            </div>
+            {needsFullListFallback && (
+              <div style={{ marginTop: 10 }}>
+                <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>
+                  Any skill (replacement picks)
+                  <Tip text="You already know so many of your class’s skills that its list cannot fill your choices. Take the rest from any skill." />
+                </span>
+                {fullListFallback.map(k => {
+                  const checked = classSkillPicks.includes(k)
+                  return (
+                    <label key={k} className="cr-checkcard" style={checkStyle}>
+                      <input type="checkbox" style={checkInputStyle} checked={checked} onChange={() => toggleClassSkill(k)} />
+                      <span style={{ flex: '1 1 auto', minWidth: 0 }}>
+                        {SKILLS[k]?.name || prettify(k)}
+                        {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+            {staleClassPicks.length > 0 && (
+              <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
+                {staleClassPicks.map(k => SKILLS[k]?.name || prettify(k)).join(', ')} now duplicate
+                {' '}a granted skill (theme or feat changed after the pick) — they no longer
+                count toward the class total above. Uncheck them and pick replacements.
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -1176,65 +1279,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       </div>
 
       <div style={{ marginTop: 14 }}>
-        <span style={labelStyle}>Class skills {cls ? `(choose ${skillChoices})` : ''}
-          <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
-        </span>
-        {!cls ? (
-          <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on Stage 2 first; its skill count and options list here.</div>
-        ) : (
-          <>
-            <div className="help" style={{ fontStyle: 'normal' }}>
-              {effectiveClassPicks.length} of {skillChoices} class skills picked
-              {classPicksRemaining > 0 ? ` — ${classPicksRemaining} left` : ' — complete'}.
-            </div>
-            {classSkillOptions.map(k => {
-              const held = heldSkillSet.has(k)
-              const checked = classSkillPicks.includes(k)
-              return (
-                <label key={k} style={{ ...checkStyle, opacity: held ? 0.55 : 1 }}>
-                  <input
-                    type="checkbox" style={checkInputStyle} disabled={held} checked={checked}
-                    onChange={() => toggleClassSkill(k)}
-                  />
-                  <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                    {held ? `${SKILLS[k]?.name || prettify(k)} — already granted` : (SKILLS[k]?.name || prettify(k))}
-                    {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
-                  </span>
-                </label>
-              )
-            })}
-            {needsFullListFallback && (
-              <div style={{ marginTop: 10 }}>
-                <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>
-                  Any skill (replacement picks)
-                  <Tip text="You already know so many of your class’s skills that its list cannot fill your choices. Take the rest from any skill." />
-                </span>
-                {fullListFallback.map(k => {
-                  const checked = classSkillPicks.includes(k)
-                  return (
-                    <label key={k} style={checkStyle}>
-                      <input type="checkbox" style={checkInputStyle} checked={checked} onChange={() => toggleClassSkill(k)} />
-                      <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                        {SKILLS[k]?.name || prettify(k)}
-                        {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-            {staleClassPicks.length > 0 && (
-              <div className="help" style={{ fontStyle: 'normal', color: '#c0392b' }}>
-                {staleClassPicks.map(k => SKILLS[k]?.name || prettify(k)).join(', ')} now duplicate
-                {' '}a granted skill (theme or feat changed after the pick) — they no longer
-                count toward the class total above. Uncheck them and pick replacements.
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      <div style={{ marginTop: 14 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Feat-granted picks</strong>
         <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
           {featPicks.skills.length === 0 && featPicks.tools.length === 0 && featPicks.languages.length === 0 ? (
@@ -1272,8 +1316,11 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         </div>
       </div>
 
+      </div>
+
       {/* ---- Spells ---- */}
-      <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
+      <div hidden={!show('spells')}>
+      <h2 hidden={view !== undefined} style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Spells
       </h2>
       <div className="help" style={{ fontStyle: 'normal', marginTop: -4 }}>Cantrips are chosen along with your class. Here you choose your Level 1 spells.</div>
@@ -1313,84 +1360,87 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
               </ul>
             </div>
           )}
+          {view !== undefined && spellTabs.length > 1 && (
+            <div style={{ marginTop: 14 }}>
+              <SectionTabs current={openSpellTab} onPick={setSpellTab} tabs={spellTabs} />
+            </div>
+          )}
+          {searchable && spellOptions.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <label style={labelStyle} htmlFor="stage4-spell-search">Search spells</label>
+              <input id="stage4-spell-search" type="text" value={spellSearch} placeholder="Name or effect, such as fire"
+                onChange={e => setSpellSearch(e.target.value)} style={{ width: '100%', maxWidth: 420 }} />
+              <div role="group" aria-label="School of magic" className="cr-tiles" style={{ marginTop: 10 }}>
+                <button type="button" className="cr-tile" aria-pressed={!spellSchool} onClick={() => setSpellSchool('')}>All</button>
+                {groupSpellsBySchool(spellOptions).map(({ school, spells }) => (
+                  <button key={school} type="button" className="cr-tile" aria-pressed={spellSchool === school}
+                    onClick={() => setSpellSchool(spellSchool === school ? '' : school)}>
+                    {school} ({spells.length})
+                  </button>
+                ))}
+              </div>
+              <div className="help" style={{ fontStyle: 'normal' }}>{visibleSpells.length} of {spellOptions.length} spells shown.</div>
+            </div>
+          )}
           {knownCount > 0 && (
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 6 }} hidden={!showSpellList('known')}>
               <span style={labelStyle}>Spells known (choose {knownCount})
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {knownSpells.length} of {knownCount} known spells picked — {Math.max(0, knownCount - knownSpells.length)} left.
               </div>
+              {tray(knownSpells, knownCount, k => toggleSpell('known_spells', k, knownCount))}
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
                   No spells are listed for this class yet, so none can be chosen here.
                 </div>
-              ) : spellOptions.map(s => {
-                const held = isHeldOption(s.name, [...grantedSpellNames])
-                const checked = knownSpells.includes(s.key)
-                return (
-                  <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
-                    atLimit={!checked && knownSpells.length >= knownCount}
-                    onToggle={() => toggleSpell('known_spells', s.key, knownCount)} />
-                )
-              })}
+              ) : (
+                <div className="cr-spellscroll"><div className="cr-cardgrid">
+                  {visibleSpells.map(s => {
+                    const held = isHeldOption(s.name, [...grantedSpellNames])
+                    const checked = knownSpells.includes(s.key)
+                    return (
+                      <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
+                        atLimit={!checked && knownSpells.length >= knownCount}
+                        onToggle={() => toggleSpell('known_spells', s.key, knownCount)} />
+                    )
+                  })}
+                </div></div>
+              )}
             </div>
           )}
           {isWizard && bookCount > 0 && (
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 6 }} hidden={!showSpellList('book')}>
               <span style={labelStyle}>Spellbook (choose {bookCount})
                 <Tip text="The spells you own. Your book gains 2 more each time you gain a Wizard level. On your adventures you may copy other spells into it, for 50 gold and 2 hours per spell level. If you lose the book, you cannot change your prepared spells until you recover or replace it." />
               </span>
               <div className="help" style={{ fontStyle: 'normal' }}>
                 {knownSpells.length} of {bookCount} spells in the book — {Math.max(0, bookCount - knownSpells.length)} left.
               </div>
+              {tray(knownSpells, bookCount, toggleBookSpell)}
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
                   No spells are listed for this class yet, so none can be chosen here.
                 </div>
               ) : (
-                // creator-round-3 item 4: the first-level list grouped by
-                // school of magic, each school a group you open, so the
-                // choice reads as bounded; a group holding a pick opens.
-                <>
-                  <div className="help" style={{ fontStyle: 'normal' }}>
-                    {spellOptions.length} first-level wizard spells, grouped by school of magic. Open a school to see its spells.
-                  </div>
-                  {groupSpellsBySchool(spellOptions).map(({ school, spells }) => {
-                    const inBook = spells.filter(s => knownSpells.includes(s.key)).length
-                    const open = openSchools.has(school) || inBook > 0
+                <div className="cr-spellscroll"><div className="cr-cardgrid">
+                  {visibleSpells.map(s => {
+                    const held = isHeldOption(s.name, [...grantedSpellNames])
+                    const checked = knownSpells.includes(s.key)
+                    const isPrepared = preparedSpells.includes(s.key)
                     return (
-                      <details key={school} open={open} style={{ margin: '6px 0' }}
-                        onToggle={e => {
-                          const isOpen = e.currentTarget.open
-                          setOpenSchools(prev => {
-                            const next = new Set(prev)
-                            if (isOpen) next.add(school); else next.delete(school)
-                            return next
-                          })
-                        }}>
-                        <summary style={{ fontFamily: 'var(--serif)', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>
-                          {school} ({spells.length}){inBook > 0 ? ` — ${inBook} in your book` : ''}
-                        </summary>
-                        {spells.map(s => {
-                          const held = isHeldOption(s.name, [...grantedSpellNames])
-                          const checked = knownSpells.includes(s.key)
-                          const isPrepared = preparedSpells.includes(s.key)
-                          return (
-                            <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
-                              note={isPrepared ? '— prepared ✓' : ''}
-                              atLimit={!checked && knownSpells.length >= bookCount}
-                              onToggle={() => toggleBookSpell(s.key)} />
-                          )
-                        })}
-                      </details>
+                      <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
+                        note={isPrepared ? '— prepared ✓' : ''}
+                        atLimit={!checked && knownSpells.length >= bookCount}
+                        onToggle={() => toggleBookSpell(s.key)} />
                     )
                   })}
-                </>
+                </div></div>
               )}
             </div>
           )}
           {preparedCount > 0 && (
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 6 }} hidden={!showSpellList('prepared')}>
               <span style={labelStyle}>Spells prepared (choose {preparedCount})
                 <Tip text={`The spells you hold ready to cast. You may change them as you adventure. How many: ${preparedCountRuleText(classId) || 'your spellcasting ability modifier + your character level (minimum 1)'}.${isWizard && knownSpells.length > 0 ? ' A wizard prepares them from the spellbook above.' : ''}`} />
               </span>
@@ -1406,7 +1456,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                 </div>
               )}
               {stalePreparedSpells.length > 0 && (
-                <div className="help" style={{ fontStyle: 'normal', color: '#c0392b' }}>
+                <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
                   Prepared but not in your spellbook, so they cannot stay prepared. Unprepare them, or add them to the book above:
                   {stalePreparedSpells.map(k => (
                     <span key={k} style={{ display: 'block' }}>
@@ -1416,19 +1466,24 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                   ))}
                 </div>
               )}
+              {tray(preparedSpells, preparedCount, k => toggleSpell('prepared_spells', k, preparedCount))}
               {spellOptions.length === 0 ? (
                 <div className="help" style={{ fontStyle: 'normal' }}>
                   No spells are listed for this class yet, so none can be chosen here.
                 </div>
-              ) : (isWizard ? spellOptions.filter(s => knownSpells.includes(s.key)) : spellOptions).map(s => {
-                const held = isHeldOption(s.name, [...grantedSpellNames])
-                const checked = preparedSpells.includes(s.key)
-                return (
-                  <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
-                    atLimit={!checked && preparedSpells.length >= preparedCount}
-                    onToggle={() => toggleSpell('prepared_spells', s.key, preparedCount)} />
-                )
-              })}
+              ) : (
+                <div className="cr-spellscroll"><div className="cr-cardgrid">
+                  {(isWizard ? spellOptions.filter(s => knownSpells.includes(s.key)) : visibleSpells).map(s => {
+                    const held = isHeldOption(s.name, [...grantedSpellNames])
+                    const checked = preparedSpells.includes(s.key)
+                    return (
+                      <SpellPickRow key={s.key} spell={s} held={held} checked={checked} inputStyle={checkInputStyle}
+                        atLimit={!checked && preparedSpells.length >= preparedCount}
+                        onToggle={() => toggleSpell('prepared_spells', s.key, preparedCount)} />
+                    )
+                  })}
+                </div></div>
+              )}
             </div>
           )}
           {spellSlotsText && (
@@ -1438,6 +1493,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           )}
         </>
       )}
+      </div>
 
     </div>
   )

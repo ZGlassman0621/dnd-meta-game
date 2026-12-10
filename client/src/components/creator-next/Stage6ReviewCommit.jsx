@@ -570,24 +570,32 @@ export async function commitCharacter({ state, characterId, mode = 'manual', onC
 // the code keys on and the player should not read.
 const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
 
-function EditJump({ onJump, stageIndex, label = 'Edit' }) {
+// Which view of a stage a set of missing items lives on.
+function viewForErrors(stageIndex, errors) {
+  const all = (re) => errors.every(e => re.test(e.message))
+  if (stageIndex === 3) return all(/spell/i) ? 'spells' : all(/skill/i) ? 'skills' : undefined
+  if (stageIndex === 4) return all(/gear|package|equipment/i) ? 'gear' : 'who'
+  return undefined
+}
+
+function EditJump({ onJump, stageIndex, view, label = 'Edit' }) {
   if (!onJump) return null
   return (
-    <button type="button" className="btn ghost" onClick={() => onJump(stageIndex)} style={{ fontSize: 13, padding: '4px 10px' }}>
+    <button type="button" className="btn ghost" onClick={() => onJump(stageIndex, view)}>
       {label} →
     </button>
   )
 }
 
-function Section({ title, tip, onJump, stageIndex, children }) {
+function Section({ title, tip, onJump, stageIndex, view, wide = false, children }) {
   return (
-    <div className="card" style={{ marginTop: 16 }}>
+    <div className={`cr-section ${wide ? 'span' : ''}`}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 17 }}>
           {title}
           {tip && <Tip text={tip} />}
         </strong>
-        <EditJump onJump={onJump} stageIndex={stageIndex} />
+        <EditJump onJump={onJump} stageIndex={stageIndex} view={view} />
       </div>
       <div style={{ marginTop: 10 }}>{children}</div>
     </div>
@@ -774,12 +782,17 @@ export default function Stage6ReviewCommit({
 
   return (
     <div>
-      <div className="eyebrow">Stage 6 of 6</div>
-      <h1 className="h-step">Review</h1>
+      <h1 className="h-step" style={{ overflowWrap: 'anywhere' }}>{fullName}</h1>
+      <div style={{ color: 'var(--ink-3)', fontSize: 18 }}>
+        {[`${speciesLabel}${variantLabel}`, cls?.name || prettify(state.classId), theme?.name || prettify(state.themeId), 'Level 1'].filter(Boolean).join(' · ')}
+      </div>
       <p className="lede" style={{ marginTop: 12, maxWidth: 640 }}>
         The last look, with nowhere to hide a mistake. Check every section — each one takes you back to where you chose it.
         {isEdit ? ' Then save your changes.' : ' Then create your character.'}
       </p>
+      {onJump && (
+        <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => onJump(0)}>Back to Origin</button>
+      )}
       {isEdit && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 12 }}>
           Your level, experience, belongings, and gold stay as they are. Species, class, and subclass cannot be changed.
@@ -787,13 +800,15 @@ export default function Stage6ReviewCommit({
       )}
 
       {errorsByStage.length > 0 && (
-        <div style={{ marginTop: 16, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)' }}>
-          <strong>Still needed:</strong>
+        <div className="cr-left">
+          <strong style={{ fontSize: 20 }}>
+            Still needed: {validation.errors.length} {validation.errors.length === 1 ? 'thing' : 'things'} left before you can {isEdit ? 'save' : 'create'}
+          </strong>
           {errorsByStage.map(g => (
             <div key={g.stageIndex} style={{ marginTop: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                 <strong>{g.stage}</strong>
-                <EditJump onJump={onJump} stageIndex={g.stageIndex} label={`Go to ${g.stage}`} />
+                <EditJump onJump={onJump} stageIndex={g.stageIndex} view={viewForErrors(g.stageIndex, g.errors)} label={`Go to ${g.stage}`} />
               </div>
               <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
                 {g.errors.map((e, i) => <li key={i}>{playerMessage(e.message.replace(/^Stage \d+ — /, ''))}</li>)}
@@ -808,6 +823,17 @@ export default function Stage6ReviewCommit({
         </div>
       )}
 
+      <div className="cr-scorestrip">
+        {breakdown.rows.map(r => (
+          <div key={r.ab}>
+            <div style={{ color: 'var(--ink-3)' }}>{r.ab.toUpperCase()}</div>
+            <div className="value">{r.final ?? '—'}</div>
+            <div style={{ color: 'var(--ink-3)' }}>{r.final == null ? '' : fmtMod(r.mod)}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="cr-sections">
       <Section
         title="Who is this?"
         onJump={onJump} stageIndex={0}
@@ -823,7 +849,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Ability scores"
-        onJump={onJump} stageIndex={3}
+        onJump={onJump} stageIndex={3} wide
       >
         {breakdown.complete ? (
           <>
@@ -902,7 +928,7 @@ export default function Stage6ReviewCommit({
       <Section
         title="Languages &amp; proficiencies"
         tip="Every proficiency you possess, whatever its source, each named once."
-        onJump={onJump} stageIndex={3}
+        onJump={onJump} stageIndex={3} view="skills"
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           <div>Languages: {(state.languages || []).length ? state.languages.join(', ') : '—'}</div>
@@ -914,7 +940,7 @@ export default function Stage6ReviewCommit({
       <Section
         title="Spells"
         tip="Cantrips and spells granted to you never count against the ones you choose."
-        onJump={onJump} stageIndex={3}
+        onJump={onJump} stageIndex={3} view="spells"
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           <div>
@@ -977,9 +1003,14 @@ export default function Stage6ReviewCommit({
         </div>
       </Section>
 
+      </div>
+
+      <details className="cr-fold">
+      <summary>Gear, appearance and story</summary>
+
       <Section
         title="Equipment &amp; gold"
-        onJump={onJump} stageIndex={4}
+        onJump={onJump} stageIndex={4} view="gear"
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           {state.gear_choice === 'packages' && (
@@ -1016,22 +1047,19 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Story"
-        onJump={onJump} stageIndex={4}
+        onJump={onJump} stageIndex={4} view="story"
       >
-        <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
+        <div className="cr-written" style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           {storyFields.length
             ? storyFields.map(([k, v]) => <div key={k}>{k}: {v}</div>)
             : <div>Story anchors not filled in yet.</div>}
           {storyText.map(([k, v]) => <div key={k} style={{ marginTop: 6 }}>{k}: {v}</div>)}
         </div>
       </Section>
+      </details>
 
       {commitError && (
-        <div style={{
-          marginTop: 16, padding: '12px 16px',
-          background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c',
-          color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15
-        }}>
+        <div className="cr-error">
           That didn&apos;t work: {commitError} (Your character is unchanged — fix it and try again.)
           {commitErrorStage != null && onJump && (
             <span>
@@ -1044,7 +1072,7 @@ export default function Stage6ReviewCommit({
         </div>
       )}
 
-      <div style={{ marginTop: 20, display: 'flex', gap: 12, alignItems: 'center' }}>
+      <div style={{ marginTop: 20, display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <button
           type="button"
           className="btn primary lg"
@@ -1052,6 +1080,7 @@ export default function Stage6ReviewCommit({
           disabled={!validation.canCommit || committing}
         >
           {committing ? (isEdit ? 'Saving…' : 'Creating…') : isEdit ? 'Save changes' : 'Create character'}
+          {!validation.canCommit && validation.errors.length > 0 ? ` (${validation.errors.length} left)` : ''}
         </button>
         {!validation.canCommit && (
           <span className="help" style={{ fontStyle: 'normal' }}>

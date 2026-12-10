@@ -87,7 +87,10 @@ function formatASI(asi) {
 // the code keys on and the player should not read.
 const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
 
-export default function Stage1OriginIdentity({ state, set, mode, payload, species = [], mixedTables: mixedTablesProp = null }) {
+export default function Stage1OriginIdentity({ state, set, mode, payload, species = [], mixedTables: mixedTablesProp = null, view, onFeatSeen }) {
+  // The frame shows one decision at a time and says which in `view`.
+  // A hidden decision stays mounted. No view: everything shows.
+  const show = (...ids) => view === undefined || ids.includes(view)
   const isHandoff = mode === 'handoff'
   // A finished character's species is settled (creation lock,
   // 2026-11-30): the species, variant and Mixed Ancestry parent / trait
@@ -161,11 +164,20 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // A lineage species cannot be finished without one of its variants.
   const variantRequired = currentEntry?.variantRequired === true
   const variantLabel = currentEntry?.variantLabel || 'Variant'
-  const traitLine = (t) => (
-    <li key={t}>{spellOut(t)}<Tip text={glossaryFor(t)} label="What these terms mean" />
-      <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
-    </li>
-  )
+  // A trait with a name and a body folds under its name; open until closed.
+  const traitLine = (t) => {
+    const full = spellOut(t)
+    const cut = full.indexOf(' - ')
+    return (
+      <li key={t}>
+        {cut > 0
+          ? <details open><summary>{full.slice(0, cut)}</summary><div>{full.slice(cut + 3)}</div></details>
+          : <span>{full}</span>}
+        <Tip text={glossaryFor(t)} label="What these terms mean" />
+        <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
+      </li>
+    )
+  }
 
   // Mixed Ancestry trait tables (GET /api/mixed-ancestry): the shell
   // fetches them on mount and passes them in; when it could not (the
@@ -265,6 +277,10 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   const featById = useMemo(() => Object.fromEntries(feats.map(f => [f.id, f])), [feats])
   const featSelectable = mixed ? mixedParents.filter(Boolean).length === 2 : !(!computeAncestryListId(raceId, subrace) || speciesDeferred)
   const selectedFeat = featId ? featById[featId] : null
+  useEffect(() => {
+    if (selectedFeat) onFeatSeen?.({ id: featId, name: selectedFeat.feat_name })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featId, selectedFeat?.feat_name])
   // Fallback rule: a species with no feat list at all does not block
   // on a missing feat (it would make the species unplayable).
   const featListAvailable = !featsLoaded || feats.length > 0 || !!featId
@@ -325,7 +341,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // Descriptions shown under the pickers (the species pattern): what
   // the picked setting / region is, so the player knows what they are
   // choosing. A custom setting or region has no description to show.
-  const selectedSettingDesc = settingDescription(originSetting)
   const selectedRegion = regionMode === 'dropdown'
     ? settingRegions.find(r => r.name === state.origin_region) || null
     : null
@@ -460,20 +475,19 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
   return (
     <>
-      <div className="wizard-head">
-        <div className="step-title">
-          <div className="eyebrow step-label">
-            New Character Creator<span className="dot" />Stage 1 of 6
+      {view === undefined && (
+        <div className="wizard-head">
+          <div className="step-title">
+            <h1 className="h-step">Origin &amp; Identity</h1>
+            <p className="lede" style={{ marginTop: 12, maxWidth: 640 }}>
+              Who you are and where you are from — one step, because your name, your face,
+              and your people belong together.
+            </p>
           </div>
-          <h1 className="h-step">Origin &amp; Identity</h1>
-          <p className="lede" style={{ marginTop: 12, maxWidth: 640 }}>
-            Who you are and where you are from — one step, because your name, your face,
-            and your people belong together.
-          </p>
         </div>
-      </div>
+      )}
 
-      {isHandoff && ancestryBeats.length > 0 && (
+      {show('feat') && isHandoff && ancestryBeats.length > 0 && (
         <CelebrationCard
           opening="These moments named your ancestry feat:"
           beats={ancestryBeats}
@@ -487,7 +501,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         />
       )}
 
-      <div className="card">
+      <div className="card" hidden={!show('species')}>
         {mode === 'edit' && (
           <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 12 }}>
             Your species is settled and cannot be changed.
@@ -508,7 +522,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               {bank.heading && (
                 <div className="help" style={{ fontStyle: 'normal', margin: '0 0 6px' }}>{bank.heading}</div>
               )}
-              <div className="chips" style={{ flexWrap: 'wrap' }}>
+              <div className="chips cr-tiles">
                 {bank.list.map(s => {
                   // MVP player-species scope (Zach, 2026-11-05): the
                   // outside-FR species stay visible but disabled. A
@@ -715,7 +729,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                         })}
                       </select>
                       {versatileThemeConflict(mixedRecord.versatileFeat, state.originFeat) && (
-                        <div className="help" style={{ color: '#c0392b' }}>
+                        <div className="help" style={{ color: 'var(--cr-danger, #c0392b)' }}>
                           This feat is already your theme&apos;s origin feat — the Versatile feat must be a different origin feat. Pick another one above.
                         </div>
                       )}
@@ -728,7 +742,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   )}
 
                   {mixedErrors.length > 0 && (
-                    <div className="help" style={{ color: '#c0392b', marginTop: 10 }}>
+                    <div className="help" style={{ color: 'var(--cr-danger, #c0392b)', marginTop: 10 }}>
                       {mixedErrors.map(playerMessage).join(' ')}
                     </div>
                   )}
@@ -739,9 +753,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         </Field>
 
         {currentEntry && (
-          <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginBottom: 18 }}>
+          <div className="help cr-panel" style={{ marginBottom: 18 }}>
             <strong>{currentEntry.name}.</strong> {currentEntry.description}
-            <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
+            <ul className="cr-traits" style={{ margin: '10px 0 0' }}>
               {currentEntry.size && <li>Size: {sizeText(currentEntry)}</li>}
               {currentEntry.speed != null && <li>Speed: {currentEntry.speed} ft.</li>}
               {currentEntry.languages.length > 0 && <li>Languages: {speciesLanguageDisplay.join(', ')}</li>}
@@ -818,6 +832,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           </Field>
         )}
 
+      </div>
+
+      <div className="card" hidden={!show('origin')}>
         {currentEntry?.versatile2024 === true && !mixed && (
           <Field
             label={selectedVariant?.traits?.some(t => /^Feat - /.test(t))
@@ -825,30 +842,22 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               : 'Versatile — an origin feat of your choice'}
             help="An Origin feat of your own, chosen here and now. It is separate from the feat your theme gives you in Stage 3 (the two must be different) and from your ancestry feat below, whose list it does not change."
           >
-            <select
-              className="select"
-              value={state.versatileFeat || ''}
-              onChange={e => pickVersatileFeat(e.target.value)}
-            >
-              <option value="">Choose an origin feat…</option>
-              {ORIGIN_FEATS.map(f => {
-                const blocked = !!state.originFeat
-                  && normalizeOriginFeatKey(f.key) === normalizeOriginFeatKey(state.originFeat)
-                return (
-                  <option key={f.key} value={f.key} disabled={blocked}>
-                    {blocked ? `${f.name} — already your theme's feat` : f.name}
-                  </option>
-                )
-              })}
-            </select>
-            {versatileFeatKey && originFeatByKey(versatileFeatKey) && (
-              <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                {originFeatByKey(versatileFeatKey).effect}<Tip text={glossaryFor(originFeatByKey(versatileFeatKey).effect)} label="What these terms mean" />
-              </div>
-            )}
+            <OptionCardList
+              ariaLabel="Origin feats"
+              items={ORIGIN_FEATS.map(f => ({
+                value: f.key,
+                label: f.name,
+                description: f.effect,
+                disabled: !!state.originFeat && normalizeOriginFeatKey(f.key) === normalizeOriginFeatKey(state.originFeat),
+                note: 'already your theme\'s feat'
+              }))}
+              selected={versatileFeatKey ? [versatileFeatKey] : []}
+              onToggle={key => pickVersatileFeat(key === versatileFeatKey ? '' : key)}
+              renderExtra={item => <Tip text={glossaryFor(item.description)} label="What these terms mean" />}
+            />
             {state.originFeat && versatileFeatKey
               && normalizeOriginFeatKey(versatileFeatKey) === normalizeOriginFeatKey(state.originFeat) && (
-              <div className="help" style={{ color: '#c0392b' }}>
+              <div className="help" style={{ color: 'var(--cr-danger, #c0392b)' }}>
                 This feat is already your theme&apos;s origin feat — the Versatile feat must be a different origin feat. Pick another one above.
               </div>
             )}
@@ -986,7 +995,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             )}
           </Field>
         )}
+      </div>
 
+      <div className="card" hidden={!show('variant')}>
         {variants.length > 0 && (
           <Field
             label={variantRequired ? `${variantLabel} (required)` : 'Variant (optional)'}
@@ -997,12 +1008,13 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             lockTag="From the Prelude"
           >
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <div className="chips" style={{ flexWrap: 'wrap', flex: '2 1 260px' }}>
+            <div className="cr-cardlist" style={{ flex: '2 1 320px' }}>
               {sortedVariants.map(v => (
                 <button
                   key={v.name}
                   type="button"
-                  className={`chip ${subrace === v.name ? 'on' : ''}`}
+                  className={`pick ${subrace === v.name ? 'on' : ''}`}
+                  aria-pressed={subrace === v.name}
                   disabled={speciesSettled || speciesDeferred}
                   onClick={() => set({ ...state, subrace: subrace === v.name && !variantRequired ? '' : v.name, ancestry_feat_id: null, ancestry_feat_choices: {}, speciesChoices: {}, languageChoices: [] })}
                   onMouseEnter={() => setHoveredVariant(v.name)}
@@ -1013,7 +1025,8 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   aria-label={speciesDeferred ? `${v.name} — ${speciesDeferredNote}` : v.name}
                   style={speciesDeferred ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                 >
-                  {v.name}
+                  <span className="name">{v.name}</span>
+                  <span>{v.description}</span>
                 </button>
               ))}
             </div>
@@ -1029,12 +1042,12 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             )}
             </div>
             {selectedVariant && (
-              <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                {selectedVariant.description}
+              <div className="help cr-panel">
+                <strong>{selectedVariant.name}.</strong>
                 {shownTraits.added.length > 0 && (
                   <>
                     <div style={{ marginTop: 6 }}>It adds:</div>
-                    <ul style={{ margin: '4px 0 0', paddingLeft: '1.1em' }}>
+                    <ul className="cr-traits" style={{ margin: '4px 0 0' }}>
                       {shownTraits.added.map(traitLine)}
                     </ul>
                   </>
@@ -1047,33 +1060,36 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
           </Field>
         )}
 
+      </div>
+
+      <div className="card" hidden={!show('species', 'variant')}>
         <SpeciesChoicePickers
           slots={choiceSlots}
           choices={state.speciesChoices || {}}
           onChange={setSpeciesChoice}
           lockedChoices={mode === 'edit' ? storedChoices : null}
         />
+      </div>
 
+      <div className="card" hidden={!show('home')}>
         <Field
           label="Where are you from?"
           help="The world that shaped you. It remains part of who you are, however far into the Realms you wander."
         >
-          <select
-            className="select"
-            value={state.origin_setting || ''}
-            onChange={e => { setRegionOtherOpen(false); setExplanationOtherOpen(false); set({ ...state, origin_setting: e.target.value, origin_setting_custom: e.target.value === '__other__' ? state.origin_setting_custom : '' }) }}
-          >
-            <option value="">Choose a setting…</option>
-            {ORIGIN_SETTINGS.map(s => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-            <option value={OTHER_SETTING_VALUE}>Another setting…</option>
-          </select>
-          {selectedSettingDesc && (
-            <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-              {selectedSettingDesc}
-            </div>
-          )}
+          <OptionCardList
+            ariaLabel="Homeland"
+            items={[
+              ...ORIGIN_SETTINGS.map(s => ({ value: s, label: s, description: settingDescription(s) })),
+              { value: OTHER_SETTING_VALUE, label: 'Another setting…' },
+            ]}
+            selected={state.origin_setting ? [state.origin_setting] : []}
+            onToggle={value => {
+              const next = value === state.origin_setting ? '' : value
+              setRegionOtherOpen(false)
+              setExplanationOtherOpen(false)
+              set({ ...state, origin_setting: next, origin_setting_custom: next === '__other__' ? state.origin_setting_custom : '' })
+            }}
+          />
         </Field>
 
         {state.origin_setting === '__other__' && (
@@ -1185,7 +1201,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         )}
       </div>
 
-      <div className="card">
+      <div className="card" hidden={!show('name')}>
         <div className="field-row three">
           <Field
             label={<span>First name</span>}
@@ -1259,11 +1275,11 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               <img src={state.avatarPreview} alt="Avatar preview" style={{ maxWidth: 120, maxHeight: 120, borderRadius: 8 }} />
             </div>
           )}
-          {avatarError && <div className="help" style={{ color: '#c0392b' }}>{avatarError}</div>}
+          {avatarError && <div className="help" style={{ color: 'var(--cr-danger, #c0392b)' }}>{avatarError}</div>}
         </Field>
       </div>
 
-      <div className="card">
+      <div className="card" hidden={!show('feat')}>
         <Field
           label="Ancestry feat"
           help="An ancestry feat is a small talent that comes with your ancestry. Your species decides which ones you can choose."
@@ -1487,7 +1503,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
       {(validation.blocking.length > 0 || validation.needed.length > 0) && (
         <div className="card">
           {validation.blocking.length > 0 && (
-            <div style={{ padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15 }}>
+            <div style={{ padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: 'var(--cr-danger, #c0392b)', fontFamily: 'var(--serif)', fontSize: 15 }}>
               Before continuing: {validation.blocking.join(' ')}
             </div>
           )}

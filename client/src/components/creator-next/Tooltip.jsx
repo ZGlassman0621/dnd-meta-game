@@ -45,7 +45,7 @@ export default function Tip({ text, label = 'About this choice' }) {
           style={{
             position: 'absolute', zIndex: 50, left: 0, top: 26,
             width: 300, maxWidth: '70vw', padding: '10px 12px',
-            background: 'var(--ink-2, #222)', color: '#f5f5f5',
+            background: 'var(--tip-bg, var(--ink-2, #222))', color: '#f5f5f5',
             fontFamily: 'var(--serif)', fontStyle: 'normal',
             fontSize: 14, lineHeight: 1.45, textTransform: 'none',
             letterSpacing: 0, borderRadius: 6,

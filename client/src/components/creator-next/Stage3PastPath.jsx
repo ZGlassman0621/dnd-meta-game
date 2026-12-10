@@ -306,20 +306,36 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   const checkInputStyle = { flex: '0 0 auto' }
   const choices = state.originFeatChoices || {}
   const [openFamily, setOpenFamily] = useState('')
+  // A theme held beside the chosen one for comparison. Screen only; never saved.
+  const [pinnedId, setPinnedId] = useState('')
+  const pinned = pinnedId && pinnedId !== themeId ? themeList?.find(t => t.id === pinnedId) || null : null
+  const choiceTiles = (id, label, options, value, onPick) => (
+    <div id={id} role="group" aria-label={label} className="cr-tiles wide">
+      {options.map(o => {
+        const v = o.value ?? o.label
+        return (
+          <button key={v} type="button" className="cr-tile" data-value={v} aria-pressed={value === v}
+            onClick={() => onPick(value === v ? '' : v)}>
+            {o.label || o.value}
+          </button>
+        )
+      })}
+    </div>
+  )
 
   return (
     <div className="card">
-      <div className="eyebrow">Stage 3 of 6</div>
-      <h1 className="h-step">Past &amp; Path</h1>
+      <h1 className="h-step">What was your life before?</h1>
       <p className="lede" style={{ marginTop: 12 }}>
         Pick a theme — the life your character lived before adventuring. A theme is a fixed package:
         two signature skills, a level-1 theme ability, one origin feat, a fixed ability-score increase,
         and a starting-gold modifier. Nothing here is pre-picked: every picker starts empty.
+        Pin a theme to compare it with another.
       </p>
 
-      <label style={labelStyle} htmlFor="stage3-theme">
+      <div style={labelStyle}>
         Theme
-      </label>
+      </div>
       {themeList === null ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
           Couldn&apos;t load the theme list — reload the page to try again.
@@ -329,20 +345,13 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
           No themes listed yet, so no theme can be picked here.
         </div>
       ) : (
-        <select id="stage3-theme" style={selectStyle} value={themeId} onChange={e => pickTheme(e.target.value)}>
-          <option value="">Choose a theme…</option>
+        <div id="stage3-theme" role="group" aria-label="Theme" className="cr-tiles wide">
           {themeList.map(t => (
-            <option key={t.id} value={t.id}>{t.name}</option>
+            <button key={t.id} type="button" className="cr-tile" data-theme={t.id} aria-pressed={themeId === t.id}
+              onClick={() => pickTheme(t.id)}>
+              {t.name}
+            </button>
           ))}
-        </select>
-      )}
-
-      {theme && (
-        <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-          {theme.description || ''}
-          {theme.identity && (
-            <div style={{ marginTop: 6, fontStyle: 'italic' }}>{theme.identity}</div>
-          )}
         </div>
       )}
 
@@ -352,8 +361,33 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
         </div>
       )}
 
+      {(theme || pinned) && (
+      <div className="cr-compare">
+      {pinned && (
+        <div className="cr-panel pinned">
+          <div className="cr-tag">Pinned for comparison</div>
+          <h2>{pinned.name}</h2>
+          <div className="help" style={{ fontStyle: 'normal' }}>{pinned.description || ''}</div>
+          <div className="cr-rows">
+            <div><strong>Signature skills</strong><div>{signatureSkillsOf(pinned).join(', ') || 'Not listed for this theme yet.'}</div></div>
+            <div><strong>Level-1 theme ability</strong><div>{l1AbilityOf(pinned) ? `${l1AbilityOf(pinned).name}${l1AbilityOf(pinned).mechanics ? ` — ${spellOut(l1AbilityOf(pinned).mechanics)}` : ''}` : 'No level-1 ability listed for this theme yet.'}</div></div>
+            <div><strong>Origin feat</strong><div>{featNameOf(pinned)}{featEffectOf(pinned) ? ` — ${featEffectOf(pinned)}` : ''}</div></div>
+            <div><strong>Ability-score increase</strong><div>{formatAsi(pinned.ability_score_increase ?? pinned.ability_score_increases) || 'Not listed for this theme yet.'}</div></div>
+            <div><strong>Starting gold</strong><div>{formatGoldModifier(pinned.id) || 'This theme doesn’t change your starting gold.'}</div></div>
+          </div>
+          <button type="button" className="btn" style={{ marginTop: 14 }} onClick={() => setPinnedId('')}>Unpin {pinned.name}</button>
+        </div>
+      )}
       {theme && (
-        <>
+        <div className="cr-panel cr-rows">
+          <div className="cr-tag" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>Selected</div>
+          <h2>{theme.name}</h2>
+          <div className="help" style={{ fontStyle: 'normal', borderTop: 0, paddingTop: 0 }}>
+            {theme.description || ''}
+            {theme.identity && (
+              <div style={{ marginTop: 6, fontStyle: 'italic' }}>{theme.identity}</div>
+            )}
+          </div>
           <div style={{ marginTop: 18 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Signature skills</strong>
             <Tip text="You begin proficient in both. If your class also offers one of them, you choose a different class skill instead." />
@@ -394,13 +428,13 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
           </div>
 
           {theme && state.mixedAncestry?.forgoOriginFeat === true && (
-            <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15 }}>
+            <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: 'var(--cr-danger, #c0392b)', fontFamily: 'var(--serif)', fontSize: 15 }}>
               This theme&apos;s origin feat ({featName || 'see above'}) is forgone — your Mixed Ancestry trade gave up the feat for +4 power budget. The theme, its skills, and its ability increase still apply; only the feat is not granted. Turn the trade off at Stage 1 to take the feat instead.
             </div>
           )}
 
           {versatileDup && (
-            <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: '#c0392b', fontFamily: 'var(--serif)', fontSize: 15 }}>
+            <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: 'var(--cr-danger, #c0392b)', fontFamily: 'var(--serif)', fontSize: 15 }}>
               Your Versatile feat ({featName || 'see above'}) is already this theme&apos;s origin feat — the Versatile feat must be a different origin feat. Change it at Stage 1 before continuing; you cannot have the same feat twice.
             </div>
           )}
@@ -454,21 +488,21 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
               </div>
             </details>
           </div>
-        </>
+          <button type="button" className="btn" style={{ marginTop: 14 }} onClick={() => setPinnedId(pinnedId === theme.id ? '' : theme.id)}>
+            {pinnedId === theme.id ? `Unpin ${theme.name}` : `Pin ${theme.name}, then pick another`}
+          </button>
+        </div>
+      )}
+      </div>
       )}
 
       {theme && locationOptions.length > 0 && (
         <>
-          <label style={labelStyle} htmlFor="stage3-path-choice">
+          <div style={labelStyle}>
             {locationLabel}
-          </label>
+          </div>
           <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>A mark of this chapter of your life, such as your rank, trade, home, or order. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
-          <select id="stage3-path-choice" style={selectStyle} value={state.themePathChoice || ''} onChange={e => update({ themePathChoice: e.target.value })}>
-            <option value="">Choose…</option>
-            {locationOptions.map(o => (
-              <option key={o.value ?? o.label} value={o.value ?? o.label}>{o.label || o.value}</option>
-            ))}
-          </select>
+          {choiceTiles('stage3-path-choice', locationLabel, locationOptions, state.themePathChoice || '', v => update({ themePathChoice: v }))}
           {(() => {
             const picked = locationOptions.find(o => (o.value ?? o.label) === state.themePathChoice)
             return picked?.description ? (
@@ -480,16 +514,11 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
 
       {theme && creationOptions2.length > 0 && (
         <>
-          <label style={labelStyle} htmlFor="stage3-path-choice-2">
+          <div style={labelStyle}>
             {creationLabel2 || 'Second choice'}
-          </label>
+          </div>
           <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>One more detail of your past. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
-          <select id="stage3-path-choice-2" style={selectStyle} value={state.themePathData || ''} onChange={e => update({ themePathData: e.target.value })}>
-            <option value="">Choose…</option>
-            {creationOptions2.map(o => (
-              <option key={o.value ?? o.label} value={o.value ?? o.label}>{o.label || o.value}</option>
-            ))}
-          </select>
+          {choiceTiles('stage3-path-choice-2', creationLabel2 || 'Second choice', creationOptions2, state.themePathData || '', v => update({ themePathData: v }))}
           {(() => {
             const picked = creationOptions2.find(o => (o.value ?? o.label) === state.themePathData)
             return picked?.description ? (

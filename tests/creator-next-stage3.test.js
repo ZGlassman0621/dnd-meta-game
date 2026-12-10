@@ -690,10 +690,11 @@ group('(g) creation sub-choice themes — outlander / city_watch / knight');
 group('(h) Stage 4 rename + shell wiring');
 {
   const shell = readRepo('client/src/components/creator-next/CreatorNextShell.jsx');
-  check(shell.includes("'Abilities, Skills, & Spells'"), "STAGE_LABELS[3] is 'Abilities, Skills, & Spells'");
-  const labelLines = shell.split('\n').filter((l) => l.trim().startsWith("'") && l.includes('Abilities'));
-  check(labelLines.length === 1 && labelLines[0].includes("'Abilities, Skills, & Spells'"),
-    `exactly one Abilities stage label, the renamed one (got ${JSON.stringify(labelLines)})`);
+  // 2026-12-10 redesign: seven chapter tabs; Abilities and Spells are two views of step 3.
+  const chrome = readRepo('client/src/components/creator-next/CreatorChrome.jsx');
+  check(chrome.includes("{ label: 'Abilities', step: 3, view: 'scores' }") && chrome.includes("{ label: 'Spells', step: 3, view: 'spells' }"),
+    'the Abilities and Spells chapters both open step 3');
+  check(shell.includes('<CreatorHeader') && shell.includes('setStep={jumpTo}'), 'the shell shows the chapter tabs');
   check(shell.includes('Stages 1–6 built'),
     'shell crumbs say Stages 1–6 built');
   check(shell.includes("fetch('/api/themes')"), 'shell fetches /api/themes on mount');

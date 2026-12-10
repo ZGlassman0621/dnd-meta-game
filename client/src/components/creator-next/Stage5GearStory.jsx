@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Tip from './Tooltip.jsx'
+import { SectionTabs, VIEW_LABELS } from './CreatorChrome.jsx'
 import classesData from '../../data/classes.json'
 import deitiesData from '../../data/deities.json'
 import { ALIGNMENT_DESCRIPTIONS, LIFESTYLES as LIFESTYLE_DETAILS, formatDailyCost } from '../../data/storyChoices.js'
@@ -503,8 +504,17 @@ export function deriveLevel1Stats({ hitDie, conScore, dexScore, armorName, hasSh
 
 const ALIGNMENTS = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'True Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil', 'Unaligned']
 const LIFESTYLES = ['Wretched', 'Squalid', 'Poor', 'Modest', 'Comfortable', 'Wealthy', 'Aristocratic']
+// The story questions, one tile each; one is open at a time.
+const STORY_QUESTIONS = [
+  ['personality_traits', 'Personality'], ['ideals', 'Ideals'], ['bonds', 'Bonds'], ['flaws', 'Flaws'],
+  ['backstory', 'Backstory'], ['organizations', 'Organizations'], ['allies', 'Allies'], ['enemies', 'Enemies'],
+  ['other_notes', 'Other notes'],
+]
 
-export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null }) {
+export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null, view, onView }) {
+  // The frame shows equipment, outlook and appearance, or story, and says
+  // which in `view`. A hidden section stays mounted. No view: everything shows.
+  const show = (id) => view === undefined || view === id
   const classId = state.classId || ''
   const cls = classesData[classId] || null
   const className = cls?.name || (classId ? classId : '')
@@ -526,6 +536,9 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
   // open (a fresh Other with nothing typed yet has no stored value to
   // show it by — same reason Stage 1 keeps regionOtherOpen).
   const [starterOtherOpen, setStarterOtherOpen] = useState({})
+  // Which story question is open. Screen only; never saved.
+  const [storyQuestion, setStoryQuestion] = useState('personality_traits')
+  const showQuestion = (key) => view === undefined || storyQuestion === key
   useEffect(() => {
     if (!classId) { setPackageData(null); setPackagesFailed(false); setPackagesLoading(false); return }
     let live = true
@@ -817,17 +830,28 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       <div key={key}>
         <label style={labelStyle}>{label}</label>
         <div className="help" style={{ fontStyle: 'normal', marginTop: 2 }}>{tip}</div>
-        <select
-          aria-label={label}
-          value={chosen}
-          onChange={e => update({ [key]: e.target.value })}
-          style={selectStyle}
-        >
-          <option value="">—</option>
-          {options.map(o => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
+        {key === 'faith' ? (
+          <select
+            aria-label={label}
+            value={chosen}
+            onChange={e => update({ [key]: e.target.value })}
+            style={selectStyle}
+          >
+            <option value="">—</option>
+            {options.map(o => (
+              <option key={o} value={o}>{o}</option>
+            ))}
+          </select>
+        ) : (
+          <div role="group" aria-label={label} className="cr-tiles" style={{ marginTop: 6 }}>
+            {options.map(o => (
+              <button key={o} type="button" className="cr-tile" data-value={o} aria-pressed={chosen === o}
+                onClick={() => update({ [key]: chosen === o ? '' : o })}>
+                {o}
+              </button>
+            ))}
+          </div>
+        )}
         {chosenText && (
           <div className="help" data-choice-description={key} style={{ fontStyle: 'normal', marginTop: 4, color: 'var(--ink-2)' }}>
             <strong>{chosen}:</strong> {chosenText}
@@ -955,9 +979,17 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
 
   return (
     <div className="card">
-      <div className="eyebrow">Stage 5 of 6</div>
-      <h1 className="h-step">Gear &amp; Story</h1>
-      <p className="lede" style={{ marginTop: 12 }}>
+      {view !== undefined && (
+        <SectionTabs current={view} onPick={onView} tabs={['gear', 'who', 'story'].map(id => ({ id, label: VIEW_LABELS[id] }))} />
+      )}
+      <h1 className="h-step">
+        {view === 'who' ? 'Outlook and appearance'
+          : view === 'story' ? 'Your story, one question at a time'
+            : 'Take a kit, or take coin'}
+      </h1>
+      {view === 'who' && <p className="lede">Who you are to look at, and how you live. All of it can be changed later.</p>}
+      {view === 'story' && <p className="lede">All optional. You can change any of it later.</p>}
+      <p className="lede" style={{ marginTop: 12 }} hidden={!show('gear')}>
         Choose your starting equipment — your class&apos;s gear, or gold to
         buy your own — and then describe who your character is. Your
         equipment choice is final once you create your character; what you
@@ -973,6 +1005,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       )}
 
       {/* ---- Starting equipment ---- */}
+      <div hidden={!show('gear')}>
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Starting equipment
       </h2>
@@ -989,18 +1022,15 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       )}
 
       {classId && packageData && (
-        <>
+        <div className="cr-gear">
           <div role="group" aria-label="Equipment or gold">
             {packageData.options.map(option => {
               const chosen = gearChoice === 'packages' && packageId === option.id
               return (
                 <div
                   key={option.id}
-                  style={{
-                    border: chosen ? '2px solid var(--ink, #222)' : '1px solid var(--rule, #888)',
-                    borderRadius: 8, padding: '12px 14px', marginTop: 10,
-                    background: chosen ? 'rgba(0,0,0,0.03)' : 'transparent'
-                  }}
+                  className="cr-gearcard"
+                  style={{ padding: '12px 14px' }}
                 >
                   <label style={{ ...checkStyle, fontWeight: 700 }}>
                     <input
@@ -1022,11 +1052,8 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
           </div>
 
           <div
-            style={{
-              border: goldBaseline == null ? '1px solid var(--rule, #888)' : (gearChoice === 'gold' ? '2px solid var(--ink, #222)' : '1px solid var(--rule, #888)'),
-              borderRadius: 8, padding: '12px 14px', marginTop: 10,
-              opacity: goldBaseline == null ? 0.55 : 1
-            }}
+            className="cr-gearcard"
+            style={{ padding: '12px 14px', opacity: goldBaseline == null ? 0.55 : 1 }}
           >
             <label style={{ ...checkStyle, fontWeight: 700 }}>
               <input
@@ -1067,7 +1094,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
 
       {/* ---- Derived numbers (display only) ---- */}
@@ -1084,10 +1111,10 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
         {gearChoice === 'gold' && ' If you take gold, armor class is shown without armor until you buy some.'}
       </div>
 
-      {/* ---- Story & appearance ---- */}
-      <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
-        Story &amp; appearance
-      </h2>
+      </div>
+
+      {/* ---- Outlook and appearance ---- */}
+      <div hidden={!show('who')}>
 
       {selectField('alignment', 'Alignment', 'Your character’s moral outlook: one of the nine alignments, or Unaligned if none of them fits. It guides how you play your character and how the world responds to you; it never changes your abilities. Choose one before you finish. You can change it later.', ALIGNMENTS, (v) => ALIGNMENT_DESCRIPTIONS[v] || null)}
       {selectField('faith', 'Faith', 'The god you follow, if any, from the deities of the Forgotten Realms. None is a real answer: a character who follows no god meets the world differently from a devout one. Choose one before you finish. You can change it later.', ['None', ...Object.values(deitiesData).map(d => d.name)], (v) => Object.values(deitiesData).find(d => d.name === v)?.description || null)}
@@ -1096,7 +1123,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
         return l ? `${l.description} Cost: ${formatDailyCost(l.costPerDayCp)}.` : null
       })}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+      <div className="cr-fieldgrid">
         {starterField('age', 'Age', 'How old you are, in years or by your people’s own reckoning. Needed before your character is created; you can change it later.')}
         {starterField('height', 'Height', 'How tall you are, in feet and inches or your people’s own measure. Needed before your character is created; you can change it later.')}
         {starterField('weight', 'Weight', 'How much you weigh. Needed before your character is created; you can change it later.')}
@@ -1105,20 +1132,52 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
         {starterField('hair_color', 'Hair', 'Your hair’s color and style — or none at all, or something stranger. Needed before your character is created; you can change it later.')}
         {starterField('skin_color', 'Skin', 'The color and texture of your skin. Needed before your character is created; you can change it later.')}
       </div>
+      </div>
 
+      {/* ---- Story ---- */}
+      <div hidden={!show('story')} className="cr-story">
+      {view !== undefined && (
+        <div role="group" aria-label="Story questions" className="cr-tiles" style={{ marginTop: 14 }}>
+          {STORY_QUESTIONS.map(([key, label]) => (
+            <button key={key} type="button" className="cr-tile" aria-pressed={storyQuestion === key} onClick={() => setStoryQuestion(key)}>
+              {label}{String(state[key] || '').trim() ? ' ✓' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      <div hidden={!showQuestion('personality_traits')}>
       {starterField('personality_traits', 'Personality traits', 'How you act: your habits, mannerisms, and the things people notice first. The DM uses this to shape how the world reacts to you. Optional; you can change it later.', true, [
         'What do people notice about you first?',
         'What habit gives you away?',
         'What do you do when you’re nervous?',
       ])}
+      </div>
+      <div hidden={!showQuestion('ideals')}>
       {starterField('ideals', 'Ideals', 'The principles you live by — the beliefs you would never give up. The DM will put them to the test. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('bonds')}>
       {starterField('bonds', 'Bonds', 'The people, places, and promises you are tied to. The DM weaves them into your story. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('flaws')}>
       {starterField('flaws', 'Flaws', 'Your weaknesses — the fears, vices, and blind spots the world can use against you. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('organizations')}>
       {textField('organizations', 'Organizations', 'The groups you belong to: a guild, a temple, an order, a crew. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('allies')}>
       {textField('allies', 'Allies', 'The people on your side: friends, patrons, and those who owe you a favor. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('enemies')}>
       {textField('enemies', 'Enemies', 'The people against you: rivals, hunters, and those you owe. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('backstory')}>
       {starterField('backstory', 'Backstory', 'Your story so far, in your own words: where you come from and what brought you here. The DM reads it and weaves it into the adventure. Optional; you can change it later.', true)}
+      </div>
+      <div hidden={!showQuestion('other_notes')}>
       {textField('other_notes', 'Other notes', 'Anything else you would like the DM to know about your character. Optional; you can change it later.', true)}
+      </div>
+
+      </div>
 
       <div className="help" style={{ fontStyle: 'normal' }}>
         Your equipment choice is final once you create your character. Everything else on this page — alignment, faith, lifestyle, appearance, and story — can be changed later.

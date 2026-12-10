@@ -11,7 +11,7 @@ export default function SpellPickRow({ spell, held, checked, onToggle, inputStyl
   const desc = spellDescriptionText(spell.description)
   const facts = spellFactsLine(spell)
   return (
-    <div style={{ margin: '10px 0', opacity: held ? 0.55 : (atLimit ? 0.45 : 1) }}>
+    <div className="cr-checkcard" style={{ margin: '10px 0', opacity: held ? 0.55 : (atLimit ? 0.45 : 1) }}>
       <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: 8, margin: 0, fontFamily: 'var(--serif)', fontSize: 15, fontWeight: 600, color: 'inherit' }}>
         <input type="checkbox" style={inputStyle} disabled={held || atLimit} checked={checked} onChange={onToggle} />
         <span>

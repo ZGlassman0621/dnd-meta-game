@@ -14,8 +14,7 @@
 //     story fields as plain strings) + choiceOptions.js package
 //     sentinels (any_simple_weapon, any_weapon, any_armor, any_pack,
 //     any_tool_kit, any_gaming_set, focuses, any_musical_instrument).
-//   - STAGE_NOTES key 4 drops the heirloom mention: heirloom is
-//     DEFERRED (no server home, no design for what one is
+//   - Heirloom is DEFERRED (no server home, no design for what one is
 //     mechanically) — no heirloom picker exists anywhere in the build.
 //
 // The route IS landed (verified 2026-11-07: mounted at
@@ -695,8 +694,6 @@ group('(i) Shell wiring + static guards');
     'shell step-5 branch is the commit');
   check(shellSrc.includes('Stages 1–6 built'),
     'shell crumbs read Stages 1–6 built');
-  check(shellSrc.includes("4: 'Equipment or gold, appearance, and story text.'"),
-    'STAGE_NOTES key 4 matches v1 scope (equipment or gold, appearance, story text)');
   const stage5Src = readRepo('client/src/components/creator-next/Stage5GearStory.jsx');
   // Heirloom is documented as deferred in the header comment, but
   // there is no heirloom picker in code: strip comments first, then

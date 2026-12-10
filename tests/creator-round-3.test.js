@@ -49,7 +49,9 @@ group('Item 2 — dragonmarks explained before any pick');
   // side panel shown while a Mark variant is hovered, focused or selected.
   ok(/\{markPanel && \(/.test(stage1) && /<aside[\s\S]{0,400}<strong>Dragonmarks\.<\/strong> A dragonmark is/.test(stage1), 'Stage 1 explains dragonmarks in a side panel');
   ok(/onMouseEnter=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /onFocus=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /m\.mark === subrace/.test(stage1), 'the panel follows a hovered, focused or selected Mark variant');
-  ok(/\{selectedVariant && \(/.test(stage1) && /selectedVariant\.description/.test(stage1), 'the selected variant\'s description and traits still show below the picker');
+  // 2026-12-10 redesign: each variant is a card carrying its own description; the
+  // chosen one's added traits show below the cards.
+  ok(/<span className="name">\{v\.name\}<\/span>\s*<span>\{v\.description\}<\/span>/.test(stage1) && /\{selectedVariant && \(/.test(stage1) && /shownTraits\.added\.map\(traitLine\)/.test(stage1), 'every variant shows its description, and the selected one its traits below the picker');
 }
 
 // ---------------------------------------------------------------------------
@@ -78,7 +80,8 @@ group('Item 4 — the level-1 wizard spellbook reads as a bounded choice');
   ok(groups.length === 8 && groups.reduce((n, g) => n + g.spells.length, 0) === 44, '8 school groups that together hold all 44');
   ok(groups.map((g) => g.school).join() === [...groups.map((g) => g.school)].sort().join(), 'schools are in alphabetical order');
   ok(groupSpellsBySchool([{ name: 'a' }, { name: 'b', school: 'Abjuration' }]).map((g) => g.school).join() === 'Abjuration,Other', 'a spell with no school goes in a final Other group');
-  ok(/groupSpellsBySchool\(spellOptions\)/.test(stage4) && /<details key=\{school\}/.test(stage4) && /first-level wizard spells, grouped by school of magic/.test(stage4), 'Stage 4 renders the spellbook as school groups with a count line');
+  // 2026-12-10 redesign: the school groups became school filters over one list, with a search box.
+  ok(/groupSpellsBySchool\(spellOptions\)\.map\(\(\{ school, spells \}\)/.test(stage4) && /aria-label="School of magic"/.test(stage4) && /\{visibleSpells\.length\} of \{spellOptions\.length\} spells shown/.test(stage4), 'Stage 4 filters the spellbook by school with a count line');
   ok(/\.filter\(s => s\.level === 1\)|level === 1/.test(stage4), 'the list stays first-level only (scope unchanged)');
 }
 

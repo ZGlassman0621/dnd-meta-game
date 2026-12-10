@@ -62,6 +62,7 @@ group('Inventory — every tooltip is accounted for');
     'SpeciesChoicePickers.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'TraitNotes.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'CreatorNextShell.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
+    'CreatorChrome.jsx': { tip: 0, glossary: 0, section: 0, title: 0 }, // 2026-12-10 redesign frame
   };
   ok(files.slice().sort().join() === Object.keys(expected).sort().join(), 'the sweep covers every creator component');
   for (const f of files) {

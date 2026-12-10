@@ -1,0 +1,478 @@
+/* ============================================================
+ * Character creator redesign (2026-12-10).
+ *
+ * Scoped under `.creator-v2.cr`, which only CreatorNextShell carries, so
+ * the roster, settings and prelude screens that share `.creator-v2` keep
+ * the paper look. Dark slate with a gold accent; Review is parchment.
+ * ============================================================ */
+
+.creator-v2.cr {
+  --bg: #12171a;
+  --bg-2: #232d32;
+  --bg-card: #1b2327;
+  --paper: #1b2327;
+  --ink: #ece7dc;
+  --ink-2: #c4ccce;
+  --ink-3: #aab5b8;
+  --rule: #34434a;
+  --rule-soft: #2f3a40;
+  --field-rule: #46555b;
+  --accent: #e3b866;
+  --accent-2: #5a6a70;
+  --chosen: #3a3220;
+  --selection: #3a3220;
+  --shadow: none;
+  --shadow-card: none;
+  --tip-bg: #2c383e;
+  color-scheme: dark;
+  --cr-danger: #ff9d90;
+  --serif: 'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif;
+  --sans: 'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif;
+  --display: 'Spectral', Georgia, serif;
+  font-size: 16px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+}
+
+.creator-v2.cr * { box-sizing: border-box; }
+/* A hidden view stays mounted (its picks and drafts live on) but takes no room. */
+.creator-v2.cr [hidden] { display: none !important; }
+
+.creator-v2.cr h1,
+.creator-v2.cr h2 {
+  font-family: var(--display) !important;
+  font-weight: 600;
+  color: var(--ink);
+  text-shadow: none;
+  line-height: 1.2;
+}
+.creator-v2.cr h1,
+.creator-v2.cr .h-step { font-size: 32px; margin: 0; }
+.creator-v2.cr h2 { font-size: 24px !important; margin-bottom: 6px; }
+.creator-v2.cr .lede { font-style: normal; font-size: 16px; color: var(--ink-2); margin: 4px 0 0 !important; }
+.creator-v2.cr .help { font-style: normal; font-size: 15px; color: var(--ink-2); }
+/* The chapter tabs say where you are; the old "Stage N of 6" line is retired. */
+.creator-v2.cr .eyebrow { display: none; }
+
+.creator-v2.cr .label {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.creator-v2.cr input:focus-visible,
+.creator-v2.cr textarea:focus-visible,
+.creator-v2.cr select:focus-visible,
+.creator-v2.cr button:focus-visible,
+.creator-v2.cr summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* === Form controls ===================================================== */
+
+.creator-v2.cr .input,
+.creator-v2.cr .select,
+.creator-v2.cr select,
+.creator-v2.cr textarea,
+.creator-v2.cr input[type="text"],
+.creator-v2.cr input[type="number"] {
+  min-height: 46px;
+  padding: 8px 12px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--field-rule);
+  border-radius: 8px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16px;
+}
+.creator-v2.cr .select,
+.creator-v2.cr select { padding-right: 32px; }
+.creator-v2.cr textarea { line-height: 1.5; resize: vertical; width: 100%; }
+.creator-v2.cr option,
+.creator-v2.cr optgroup { background: var(--bg-card); color: var(--ink); }
+.creator-v2.cr input[type="checkbox"],
+.creator-v2.cr input[type="radio"] { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* index.css bolds every label; here a label's text is ordinary reading text. */
+.creator-v2.cr label { font-weight: 400; color: var(--ink); }
+.creator-v2.cr input[type="checkbox"],
+.creator-v2.cr input[type="radio"] { flex: 0 0 auto; padding: 0; margin: 3px 0 0; }
+
+/* A list of written starters: one card per choice. */
+.creator-v2.cr [role="radiogroup"] { display: flex; flex-direction: column; gap: 8px; }
+.creator-v2.cr [role="radiogroup"] > label {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 !important;
+  padding: 12px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 16px !important;
+  cursor: pointer;
+}
+.creator-v2.cr [role="radiogroup"] > label:has(input:checked) { background: var(--chosen); border-color: var(--accent); }
+/* The alignment tag on a story starter stays on one line. */
+.creator-v2.cr [role="radiogroup"] > label > span[title] { white-space: nowrap; flex: none; }
+
+.creator-v2.cr .chips .chip { min-height: 44px; padding: 6px 18px; font-size: 16px; text-transform: none; }
+
+/* === Buttons =========================================================== */
+
+.creator-v2.cr .btn {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  border: 1px solid var(--field-rule);
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+}
+.creator-v2.cr .btn:hover { border-color: var(--accent); }
+.creator-v2.cr .btn.primary { background: var(--accent); border-color: var(--accent); color: #12171a; font-weight: 700; }
+.creator-v2.cr .btn.primary:hover { background: #f2d398; color: #12171a; }
+.creator-v2.cr .btn.lg { min-height: 48px; padding: 0 26px; }
+
+/* === Header and chapter tabs =========================================== */
+
+.creator-v2.cr .cr-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 24px;
+  border-bottom: 1px solid #2b353a;
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.creator-v2.cr .cr-title { font-family: var(--display); font-size: 20px; font-weight: 600; }
+.creator-v2.cr .cr-chapters { display: flex; flex-wrap: wrap; gap: 4px; }
+.creator-v2.cr .cr-chapter {
+  min-height: 44px;
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink);
+}
+.creator-v2.cr .cr-chapter:hover { background: var(--bg-2); }
+.creator-v2.cr .cr-chapter[aria-current="page"] { background: var(--accent); color: #12171a; font-weight: 700; padding: 0 14px; }
+
+/* === Page frames ======================================================= */
+
+.creator-v2.cr .cr-page { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 24px 64px; }
+.creator-v2.cr .cr-page.narrow { max-width: 1120px; }
+
+.creator-v2.cr .cr-columns { display: flex; flex-wrap: wrap; align-items: stretch; flex: 1; }
+.creator-v2.cr .cr-rail {
+  flex: 1 1 220px;
+  max-width: 280px;
+  padding: 24px 16px;
+  border-right: 1px solid #2b353a;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.creator-v2.cr .cr-rail-count { color: var(--ink-3); font-size: 14px; padding: 0 12px 6px; }
+.creator-v2.cr .cr-rail button {
+  text-align: left;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+.creator-v2.cr .cr-rail button[aria-current="step"] { background: var(--bg-2); border-color: var(--accent); }
+.creator-v2.cr .cr-rail .value { font-size: 14px; color: var(--ink-3); }
+.creator-v2.cr .cr-rail .value.filled { color: var(--accent); }
+.creator-v2.cr .cr-main { flex: 999 1 540px; min-width: 0; padding: 28px 32px 48px; display: flex; flex-direction: column; }
+
+.creator-v2.cr .cr-sofar {
+  flex: 1 1 280px;
+  max-width: 340px;
+  padding: 24px;
+  background: #ece7dc;
+  color: #1a2023;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.creator-v2.cr .cr-sofar .name { font-family: var(--display); font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.creator-v2.cr .cr-sofar .muted { color: #4a5357; }
+.creator-v2.cr .cr-sofar .scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.creator-v2.cr .cr-sofar .score { border: 1px solid #b9b2a3; border-radius: 8px; padding: 6px 0; }
+.creator-v2.cr .cr-sofar .score .value { font-family: var(--display); font-size: 22px; }
+.creator-v2.cr .cr-sofar .fact { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #c9c2b3; padding: 8px 0; }
+.creator-v2.cr .cr-sofar .fact strong { text-align: right; overflow-wrap: anywhere; }
+
+/* Section tabs inside a chapter */
+.creator-v2.cr .cr-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.creator-v2.cr .cr-tabs button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--field-rule);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
+.creator-v2.cr .cr-tabs button[aria-pressed="true"] { background: var(--chosen); border-color: var(--accent); }
+
+.creator-v2.cr .cr-heading { margin-bottom: 20px; }
+.creator-v2.cr .cr-heading .prompt { color: var(--ink-2); margin-top: 4px; }
+.creator-v2.cr .cr-heading details { margin-top: 6px; max-width: 620px; color: var(--ink-2); }
+.creator-v2.cr summary { cursor: pointer; color: var(--accent); min-height: 28px; }
+
+/* The stage wrappers were paper cards; in the redesign they are open page. */
+.creator-v2.cr .card { background: transparent; border: 0; box-shadow: none; padding: 0; margin: 0; }
+.creator-v2.cr .field { margin-bottom: 24px; }
+.creator-v2.cr .field-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+.creator-v2.cr .wizard-foot { border-top: 1px solid #2b353a; margin-top: auto; padding-top: 20px; }
+.creator-v2.cr .cr-page .wizard-foot { margin-top: 32px; }
+
+.creator-v2.cr .cr-error {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: rgba(231, 76, 60, 0.12);
+  border: 1px solid var(--cr-danger);
+  border-radius: 8px;
+  color: var(--cr-danger);
+}
+
+/* === Tiles (one short name each) ======================================= */
+
+.creator-v2.cr .cr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.creator-v2.cr .cr-tiles.wide { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.creator-v2.cr .cr-tile,
+.creator-v2.cr .cr-tiles .chip {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--bg-card);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.creator-v2.cr .cr-tile:hover:not(:disabled),
+.creator-v2.cr .cr-tiles .chip:hover:not(:disabled) { border-color: var(--accent); }
+.creator-v2.cr .cr-tile[aria-pressed="true"],
+.creator-v2.cr .cr-tiles .chip.on,
+.creator-v2.cr .chip.on { background: var(--chosen); border-color: var(--accent); color: var(--ink); }
+.creator-v2.cr .cr-tile:disabled,
+.creator-v2.cr .cr-tiles .chip:disabled { opacity: 0.45; cursor: not-allowed; }
+.creator-v2.cr .chip:disabled.on { opacity: 0.85; }
+.creator-v2.cr .cr-bank-heading { color: var(--ink-3); font-size: 14px; margin: 14px 0 6px; }
+
+/* === Cards (name plus full text) ======================================= */
+
+.creator-v2.cr .pick {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg-card);
+  padding: 14px 18px !important;
+  color: var(--ink);
+}
+.creator-v2.cr .pick:hover:not(:disabled) { border-color: var(--accent); }
+.creator-v2.cr .pick.on,
+.creator-v2.cr .pick.locked { background: var(--chosen); border-color: var(--accent); }
+.creator-v2.cr .pick .name { font-size: 18px !important; font-weight: 700; color: var(--ink); }
+.creator-v2.cr .pick > span:not(.name) { font-size: 16px !important; color: var(--ink-2) !important; }
+
+.creator-v2.cr .cr-cardlist { display: flex; flex-direction: column; gap: 10px; }
+.creator-v2.cr .cr-cardlist > .pick .name { font-family: var(--display); }
+
+.creator-v2.cr .cr-cardgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 10px; }
+.creator-v2.cr .cr-cardgrid > [role="group"] { display: contents !important; }
+.creator-v2.cr .cr-cardgrid > [role="group"] > div { display: flex; flex-direction: column; }
+.creator-v2.cr .cr-cardgrid > [role="group"] > div > .pick { height: 100%; }
+
+/* A checkbox or radio row drawn as a card: the whole card shows the pick. */
+.creator-v2.cr .cr-checkcard {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg-card);
+  padding: 12px 16px;
+  margin: 0 0 10px !important;
+}
+.creator-v2.cr .cr-cardgrid > .cr-checkcard { margin: 0 !important; }
+.creator-v2.cr .cr-checkcard:has(input:checked) { background: var(--chosen); border-color: var(--accent); }
+.creator-v2.cr .cr-checkcard:has(input:not(:disabled)):hover { border-color: var(--accent); }
+.creator-v2.cr label.cr-checkcard { cursor: pointer; }
+
+/* A boxed panel of facts */
+.creator-v2.cr .cr-panel {
+  background: var(--bg-card);
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin: 16px 0;
+}
+.creator-v2.cr .cr-panel h2 { margin: 0 0 6px; }
+.creator-v2.cr .cr-panel .help { color: var(--ink-2) !important; }
+.creator-v2.cr .cr-facts { color: var(--ink-3); margin-bottom: 8px; }
+.creator-v2.cr .cr-rows > div { border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 12px; }
+
+/* Species traits: one ruled row each, open until folded */
+.creator-v2.cr .cr-traits { list-style: none; padding: 0 !important; }
+.creator-v2.cr .cr-traits > li { border-top: 1px solid var(--rule-soft); padding: 10px 0; }
+.creator-v2.cr .cr-traits summary { color: var(--ink); font-weight: 600; }
+
+/* === Past: pin and compare ============================================= */
+
+.creator-v2.cr .cr-compare { display: flex; flex-wrap: wrap; gap: 14px; align-items: stretch; margin-top: 16px; }
+.creator-v2.cr .cr-compare > .cr-panel { flex: 1 1 340px; margin: 0; border: 1px solid var(--accent); }
+.creator-v2.cr .cr-compare > .cr-panel.pinned { border-color: var(--rule); }
+.creator-v2.cr .cr-tag { color: var(--accent); font-size: 14px; }
+
+/* === Abilities ========================================================= */
+
+.creator-v2.cr .cr-methods { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.creator-v2.cr .cr-methods label {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px;
+  margin: 0 !important;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg-card);
+  font-weight: 600;
+  cursor: pointer;
+}
+.creator-v2.cr .cr-methods label:has(input:checked) { background: var(--chosen); border-color: var(--accent); }
+
+.creator-v2.cr .cr-abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 12px 0; }
+.creator-v2.cr .cr-ability {
+  background: var(--bg-card);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.creator-v2.cr .cr-ability.primary { border-color: var(--accent); }
+.creator-v2.cr .cr-ability .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.creator-v2.cr .cr-ability .cr-ability-name { font-family: var(--display); font-size: 22px; font-weight: 600; }
+.creator-v2.cr .cr-ability .middle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.creator-v2.cr .cr-ability .final { font-family: var(--display); font-size: 40px; line-height: 1; text-align: right; }
+.creator-v2.cr .cr-ability .bonus { font-size: 14px; color: var(--accent); }
+.creator-v2.cr .cr-stepper { display: inline-flex; align-items: center; gap: 8px; }
+.creator-v2.cr .cr-stepper button {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-2);
+  background: transparent;
+  color: var(--ink);
+  font-size: 22px;
+  padding: 0;
+}
+.creator-v2.cr .cr-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+.creator-v2.cr .cr-stepper span { min-width: 34px; text-align: center; font-size: 22px; }
+
+/* === Spells ============================================================ */
+
+.creator-v2.cr .cr-tray {
+  background: var(--bg-2);
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.creator-v2.cr .cr-tray button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 1px solid var(--accent);
+  background: var(--chosen);
+  color: var(--ink);
+}
+.creator-v2.cr .cr-tray .hint { color: var(--ink-3); }
+.creator-v2.cr .cr-spellscroll {
+  max-height: 480px;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+/* === Gear and story ==================================================== */
+
+.creator-v2.cr .cr-gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 10px; align-items: start; }
+.creator-v2.cr .cr-gear > [role="group"] { display: contents; }
+.creator-v2.cr .cr-gearcard { background: var(--bg-card) !important; border-radius: 10px !important; margin: 0 !important; }
+.creator-v2.cr .cr-gear .cr-gearcard { border: 1px solid var(--rule) !important; }
+.creator-v2.cr .cr-gear .cr-gearcard:has(input[name="stage5-package"]:checked) { background: var(--chosen) !important; border-color: var(--accent) !important; }
+.creator-v2.cr .cr-fieldgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 0 16px; align-items: start; }
+
+.creator-v2.cr .cr-story textarea { min-height: 200px !important; }
+
+/* === Review (parchment) ================================================ */
+
+.creator-v2.cr.cr-review {
+  --bg: #ece7dc;
+  --bg-2: #e2dccd;
+  --bg-card: #fffdf8;
+  --paper: #fffdf8;
+  --ink: #1a2023;
+  --ink-2: #2f373a;
+  --ink-3: #4a5357;
+  --rule: #c9c2b3;
+  --rule-soft: #d8d2c4;
+  --field-rule: #8d877a;
+  --accent: #6b4a0c;
+  --cr-danger: #9c2f27;
+  color-scheme: light;
+}
+.creator-v2.cr.cr-review .cr-header { --ink: #ece7dc; --bg: #12171a; --bg-2: #232d32; --accent: #e3b866; --field-rule: #46555b; color: #ece7dc; }
+.creator-v2.cr.cr-review .btn.primary { background: #12171a; border-color: #12171a; color: #ece7dc; }
+.creator-v2.cr.cr-review .btn.primary:disabled { background: #c9c2b3; border-color: #c9c2b3; color: #2f373a; opacity: 1; }
+.creator-v2.cr.cr-review h1 { font-size: 40px; }
+/* Review carries its own create button; the footer keeps only Back. */
+.creator-v2.cr.cr-review .wizard-foot .btn.primary { display: none; }
+
+.creator-v2.cr .cr-left {
+  background: #12171a;
+  color: #ece7dc;
+  border-radius: 12px;
+  padding: 18px 22px;
+  margin-top: 16px;
+}
+.creator-v2.cr .cr-left .btn { color: #e3b866; border-color: #46555b; }
+.creator-v2.cr .cr-scorestrip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; text-align: center; margin-top: 16px; }
+.creator-v2.cr .cr-scorestrip > div { background: var(--bg-card); border-radius: 10px; padding: 10px 0; }
+.creator-v2.cr .cr-scorestrip .value { font-family: var(--display); font-size: 30px; }
+.creator-v2.cr .cr-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.creator-v2.cr .cr-section { background: var(--bg-card) !important; border-radius: 12px !important; padding: 18px 20px !important; margin: 0 !important; min-width: 0; overflow-wrap: anywhere; }
+.creator-v2.cr .cr-section.span { grid-column: 1 / -1; order: 1; }
+.creator-v2.cr .cr-section .btn { white-space: nowrap; }
+.creator-v2.cr.cr-review .wizard-foot { border-color: var(--rule); }
+.creator-v2.cr .cr-fold { background: var(--bg-card); border-radius: 12px; padding: 14px 20px; margin-top: 14px; }
+.creator-v2.cr .cr-fold > summary { font-weight: 700; color: var(--ink); }
+.creator-v2.cr .cr-fold .cr-section { padding: 14px 0 0 !important; }
+/* Player-written text keeps its own line breaks and is never cut. */
+.creator-v2.cr .cr-written { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .creator-v2.cr .cr-rail,
+  .creator-v2.cr .cr-sofar { max-width: none; flex-basis: 100%; border-right: 0; }
+  .creator-v2.cr .cr-scorestrip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

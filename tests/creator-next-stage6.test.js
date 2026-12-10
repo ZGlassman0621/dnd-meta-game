@@ -764,7 +764,7 @@ group('(e) Shell wiring + static guards');
     'shell imports Stage6ReviewCommit');
   check(shell.includes('step === 5') && shell.includes('<Stage6ReviewCommit'),
     'shell renders Stage 6 at step === 5');
-  check(shell.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : 'Continue'}"),
+  check(shell.includes("nextLabel={saving ? 'Saving…' : step === 5 ? (mode === 'edit' ? 'Save changes' : 'Create character') : `Next: ${nextName}`}"),
     'WizardFoot label is Create character / Save changes at step 5');
   check(shell.includes('isLast={step === 5}'), 'WizardFoot isLast is true at step 5');
   check(shell.includes('if (step === 5)') && shell.includes('await commitRef.current?.()'),
@@ -773,8 +773,6 @@ group('(e) Shell wiring + static guards');
     'shell takes an onCommitted prop and a mode prop (manual default)');
   check(shell.includes('mode={mode}'), 'shell threads mode to Stage 1 instead of hardcoding "manual"');
   check(shell.includes('onCommitted={onCommitted}'), 'shell passes onCommitted to Stage 6');
-  check(shell.includes("4: 'Equipment or gold, appearance, and story text.'"),
-    'STAGE_NOTES key 4 is preserved (Stage 5 scope line)');
   check(shell.includes("Couldn't save: {saveError}") && shell.includes('Your choices are kept'),
     'shell still renders the save refusal + preserved-input note (stage2-validation-wiring pin)');
   check(shell.includes("resolveOpeningDraft({ resumeCharacterId, draft: loadStage1LocalDraft() })"),
@@ -1373,8 +1371,9 @@ group('(j) Edit-mode L2 fighting-style picker');
   check(shellSrc.includes('characterLevel={characterLevel ?? 1}') && shellSrc.includes('classLevels={classLevels}'),
     'the shell passes characterLevel + classLevels to Stage 2 and Review');
   const stage2Src = readRepo('client/src/components/creator-next/Stage2ClassCalling.jsx');
-  check(stage2Src.includes("value={state.fightingStyle || ''}"),
-    'the Stage 2 select binds the stored fighting style (pre-selected in edit mode)');
+  // 2026-12-10 redesign: fighting styles are cards, not a dropdown.
+  check(stage2Src.includes('selected={state.fightingStyle ? [state.fightingStyle] : []}'),
+    'the Stage 2 cards bind the stored fighting style (pre-selected in edit mode)');
   check(!stage2Src.includes('quickBuild'),
     'no Quick Build auto-fill remains — no style is ever auto-picked, paladin/ranger included');
   // Fighter is unchanged: still L1, still the live list.
