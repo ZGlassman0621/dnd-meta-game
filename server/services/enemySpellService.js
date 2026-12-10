@@ -412,6 +412,9 @@ export async function postPendingSave(sessionId, characterId, abilityFull, dc, e
   if (cfg.pendingSearch && cfg.pendingRoll?.effectKey === cfg.pendingSearch.key) {
     await pushDmNotice(sessionId, `The awaited Search roll was superseded by a newer request — it was not resolved; adjudicate it if the fiction needs it.`);
   }
+  if (cfg.pendingHide && cfg.pendingRoll?.effectKey === cfg.pendingHide.key) {
+    await pushDmNotice(sessionId, `The awaited Hide roll was superseded by a newer request — they are not hidden${cfg.pendingHide.heldAttack ? ', and the attack that waited for it was not made' : ''}; adjudicate it if the fiction needs it.`);
+  }
   const res = await requestPcRoll({ sessionId, characterId, kind, name: abilityFull, dc, advantage, advantageReason, against: lookupSpell(effect?.spell || '')?.appliesCondition || null });
   if (!res?.success) return null;
   const fresh = await readCfg(sessionId);

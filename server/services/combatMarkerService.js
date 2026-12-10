@@ -17,7 +17,7 @@
 import { isPlayerRef } from '../utils/playerName.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
-import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { registerHandler as registerMarkerHandler, registerRunsBefore, dispatchParsedMarker } from './markerPipeline.js';
 import { estimateEnemyDexMod } from './dmSessionService.js';
 import { rollD20 as rngRollD20 } from '../utils/rng.js';
 import { ensureWorldId, combatFallbackId } from './worldIdService.js'; // Combat item 3: turn-order entry keys
@@ -1318,11 +1318,11 @@ registerMarkerHandler('HELP', async (parsed, context) => {
 
 // One check resolution for Hide v2 + Search (audit item 4): a
 // player-rolled total comes in as the override (with the die when
-// it was a natural 1 or 20), otherwise the system rolls — except the
-// player's Search, which comes back `awaitingPlayer` so the caller
-// asks them for the die (search-player-roll; the player's Hide still
-// rolls here). Natural 1 never succeeds, natural 20 always succeeds
-// (Zach, 2026-10-20).
+// it was a natural 1 or 20). Without one, the system rolls for a
+// companion or enemy; for the player it comes back `awaitingPlayer`
+// so the caller asks them for the die (search-player-roll,
+// hide-player-roll). Natural 1 never succeeds, natural 20 always
+// succeeds (Zach, 2026-10-20).
 async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { distance = null } = {}) {
   // light-and-components: a party member looking for something in poor light.
   const lit = skill === 'Perception' ? await partyPerceptionLight(context, actor, distance) : null;
@@ -1332,19 +1332,12 @@ async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { d
     const passed = die === 1 ? false : die === 20 ? true : given >= dc;
     return { total: given, die, modifier: null, passed };
   }
-  // The engine never rolls the player's Search (Zach, 2026-11-23).
-  if (actor.kind === 'player' && skill === 'Perception') {
+  // The engine never rolls for the player (Zach, 2026-11-23).
+  if (actor.kind === 'player') {
     return { awaitingPlayer: true, disadvantage: lit?.effect === 'disadvantage' ? lit.reason : null };
   }
-  const { getPcCheckModifier, getNpcCheckModifier, resolveDice } = await import('./rollRequestService.js');
-  let modifier = 0;
-  if (actor.kind === 'player') {
-    const mod = await getPcCheckModifier(context.characterId, 'skill', skill);
-    modifier = mod?.modifier ?? 0;
-  } else {
-    const mod = await getNpcCheckModifier(actor.name, 'skill', skill, context.characterId);
-    modifier = mod?.modifier ?? 0;
-  }
+  const { getNpcCheckModifier, resolveDice } = await import('./rollRequestService.js');
+  const modifier = (await getNpcCheckModifier(actor.name, 'skill', skill, context.characterId))?.modifier ?? 0;
   const dim = lit?.effect === 'disadvantage';
   const dice = dim ? [rngRollD20(), rngRollD20()] : [rngRollD20()];
   const judged = resolveDice({ dice, modifier, dc, advantage: dim ? 'disadvantage' : null });
@@ -1411,6 +1404,79 @@ async function passiveSpotters(context, encounterSeq, target, total) {
   return spotters;
 }
 
+/** The player's Hide waiting on their die, or null. */
+export async function waitingHide(sessionId) {
+  const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+  const cfg = safeParse(row?.session_config, {}) || {};
+  return cfg.pendingHide && cfg.pendingRoll?.effectKey === cfg.pendingHide.key ? cfg.pendingHide : null;
+}
+
+/** Judge a pending Hide on the player's reported dice, then set up the attack
+ *  that waited for it. Null for a foreign key. A failed Hide keeps its record,
+ *  so a Heroic Inspiration reroll of the same die still lands on it. */
+export async function applyPendingHide(sessionId, effectKey, rollOutcome) {
+  if (!sessionId || !effectKey) return null;
+  const read = async () => safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
+  const effect = (await read()).pendingHide;
+  if (!effect || effect.key !== effectKey) return null;
+  const { encounterSeq, targetKey, characterId, hiderName, heldAttack } = effect;
+  const context = { sessionId, characterId };
+  const { dice, takenDie, total } = rollOutcome;
+  const passed = rollOutcome.outcome === 'success' || rollOutcome.outcome === 'critical_success';
+  const spotters = passed ? await passiveSpotters(context, encounterSeq, { kind: 'player', key: targetKey }, total) : [];
+  const hidden = passed && !spotters.length;
+  if (hidden) await setField(sessionId, encounterSeq, targetKey, 'hidden', { total });
+  // The record is settled before the attack goes out, so it is not held again.
+  const cfg = await read();
+  if (hidden) delete cfg.pendingHide;
+  else cfg.pendingHide = { ...effect, heldAttack: null, attackSetUp: effect.attackSetUp || !!heldAttack };
+  await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cfg), sessionId]);
+
+  const released = heldAttack ? [await dispatchParsedMarker('ATTACK', heldAttack, context)] : [];
+  // A reroll that succeeds after the attack was set up, its die still unrolled.
+  if (hidden && !heldAttack && effect.attackSetUp) {
+    const { grantHiddenToPendingAttack } = await import('./partyAttackService.js');
+    if (await grantHiddenToPendingAttack(sessionId)) await clearField(sessionId, encounterSeq, targetKey, 'hidden');
+  }
+
+  const bonus = total - takenDie;
+  const taken = dice.length > 1 ? ` (from ${dice.join(' and ')})` : '';
+  const seenBy = spotters.map((s) => s.name).join(' and ');
+  // No difficulty and no passive score: the player never sees the number to beat.
+  const math = `Hide: d20 ${takenDie}${taken} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${total} — ${hidden ? 'you are hidden' : spotters.length ? `${seenBy} ${spotters.length === 1 ? 'spots' : 'spot'} you` : 'you are not hidden'}`;
+  const opened = released[0]?.ok && released[0].result?.success;
+  const attackFact = !heldAttack
+    ? (effect.bonus ? ' It used their bonus action; their action is still to come.' : '')
+    : opened
+      ? ` Their attack on ${heldAttack.Target}, which waited for this roll, is now set up and they roll it next. Do not emit ATTACK for it again and do not narrate its result.`
+      : ` Their attack on ${heldAttack.Target}, which waited for this roll, was refused.`;
+  return {
+    hidden, math, released,
+    line: `⚙ ${math}.`,
+    fact: `[HIDE — system fact: ${hiderName} ${hidden ? 'is now HIDDEN' : `is NOT hidden${spotters.length ? ` (${seenBy} spotted them)` : ''}`}. This Hide is resolved: do not emit HIDE for it again.${attackFact} Narrate the Hide.]`,
+    attackWaited: !!heldAttack,
+    // A bonus-action Hide leaves the action; so does a waiting attack.
+    turnStaysOpen: !!(effect.bonus || heldAttack),
+  };
+}
+
+/** The reply to a settled Hide does not open it, or its waiting attack, again. */
+export async function stripSettledHide(text, characterId, outcome) {
+  const name = (await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]))?.name;
+  const isPc = (marker, field) => isPlayerRef(marker.match(new RegExp(`\\b${field}\\s*=\\s*"?([^"\\]]*)`, 'i'))?.[1]?.trim() || '', name);
+  let out = String(text || '').replace(/\[HIDE\b[^\]]*\]/gi, (m) => (isPc(m, 'Target') ? '' : m));
+  if (outcome.attackWaited) out = out.replace(/\[ATTACK\s*:[^\]]*\]/gi, (m) => (isPc(m, 'Attacker') ? '' : m));
+  return out;
+}
+
+// The player's Hide is settled before an attack in the same reply is set up
+// (hide-player-roll): whether they are hidden decides the attack's dice.
+registerRunsBefore('HIDE', 'ATTACK', async (parsed, context) => {
+  if (!context?.characterId || actionTruthy(parsed?.End)) return false;
+  const c = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
+  return isPlayerRef(String(parsed?.Target || '').trim(), c?.name);
+});
+
 registerMarkerHandler('HIDE', async (parsed, context) => {
   if (!context?.sessionId) return null;
   try {
@@ -1428,10 +1494,19 @@ registerMarkerHandler('HIDE', async (parsed, context) => {
       await clearField(context.sessionId, encounterSeq, target.key, 'hidden');
       return { type: 'hide', success: true, target: target.name, ended: true };
     }
+    // While the player's die is awaited, a repeated marker changes nothing —
+    // not even one carrying a number: only the player's die settles it.
+    const asked = { type: 'hide', success: true, pending: true, target: target.name };
+    if (target.kind === 'player' && await waitingHide(context.sessionId)) return asked;
     // Combat item 8: incapacitated creatures cannot take actions.
     // Placed after the End branch above (ending hidden is free, not
     // an action) and before the Ready branch (firing costs a reaction).
     if (await hasIncapacitatingCondition(target.kind, target.id)) return { type: 'hide', success: false, reason: `${target.name} is incapacitated and cannot take actions` };
+    // Nobody acts before the player's initiative is in (their next number is it).
+    if (target.kind === 'player' && !Number.isFinite(Number(parsed?.Stealth))) {
+      const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [context.sessionId]);
+      if (safeParse(row?.session_config, {})?.pendingInitiative) return { type: 'hide', success: false, reason: 'roll initiative first — the fight starts once the initiative d20 is in' };
+    }
     // Firing a readied Hide: same exemption as Dodge — the stored
     // ready + reaction are the cost, no identity gate, no bonus.
     let readyFired = false;
@@ -1456,6 +1531,14 @@ registerMarkerHandler('HIDE', async (parsed, context) => {
     // sweep — an opposing passive that meets the total spots the
     // hider on the spot and the hide does not take.
     const stealth = await resolveCheckTotal(context, target, 'Stealth', 15, Number(parsed?.Stealth), Number(parsed?.StealthDie));
+    if (stealth.awaitingPlayer) {
+      const { postPendingSave, pushDmNotice } = await import('./enemySpellService.js');
+      const effect = { characterId: context.characterId, hiderName: target.name, targetKey: target.key, encounterSeq, bonus: bonusFlag, readyFired };
+      const posted = await postPendingSave(context.sessionId, context.characterId, 'Stealth', 15, 'pendingHide', effect, 'skill');
+      if (!posted) return { type: 'hide', success: false, reason: 'could not ask the player for the Stealth roll' };
+      await pushDmNotice(context.sessionId, `${target.name} is rolling Stealth to hide. Do not say whether they are hidden until the engine does. An attack they declare waits for that roll: do not narrate it.`);
+      return asked;
+    }
     if (!stealth.passed) {
       const reason = stealth.die === 1
         ? `${target.name} rolled a natural 1 on Stealth — the hide fails`

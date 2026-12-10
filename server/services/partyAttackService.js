@@ -1709,12 +1709,32 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     divineFury: profile.divineFury || null, divineStrike: profile.divineStrike || null,
     lunarRadianceBonus: profile.lunarRadianceBonus || null, surprisingStrikes: profile.surprisingStrikes || null,
     improvedSmiteDice: profile.improvedSmiteDice || null, gwmBonus: profile.gwmBonus || null,
-    smite: profile.smite || null, sneakDice: pendingSneakDice, allyAdjacent: !!allyAdjacent
+    smite: profile.smite || null, sneakDice: pendingSneakDice, allyAdjacent: !!allyAdjacent,
+    sneakIfAdvantaged: profile.sneakEligible ? profile.sneakDice : null
   };
   const config = await readSessionConfig(sessionId);
   config.pendingAttack = pending;
   await writeSessionConfig(sessionId, config);
   return { pending };
+}
+
+/** hide-player-roll: the player became hidden (a rerolled Stealth) while this
+ *  attack still waits on its d20. Same algebra as computeAttackMode: advantage
+ *  cancels disadvantage, and a mode already cancelled stays cancelled. */
+export async function grantHiddenToPendingAttack(sessionId) {
+  const config = await readSessionConfig(sessionId);
+  const pa = config.pendingAttack;
+  if (!pa || pa.attackerKind !== 'player' || pa.reaction) return null;
+  const reasons = pa.modeReasons || [];
+  if (pa.mode === 'disadvantage') pa.mode = null;
+  else if (!pa.mode && !reasons.length) pa.mode = 'advantage';
+  pa.modeReasons = [...new Set([...reasons, 'Hidden'])];
+  if (pa.mode === 'advantage' && !pa.sneakDice && pa.sneakIfAdvantaged) {
+    pa.sneakDice = pa.sneakIfAdvantaged;
+    pa.featureNotes = [...(pa.featureNotes || []), `Sneak Attack: roll +${pa.sneakDice} on this hit (once per turn).`];
+  }
+  await writeSessionConfig(sessionId, config);
+  return pa;
 }
 
 export async function resolveReportedAttack(sessionId, characterId, reportedDice, reportedDamage) {
@@ -2229,6 +2249,18 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
       // Combat-loop fix P4: nobody acts before the player's initiative is in.
       if ((await readSessionConfig(context.sessionId)).pendingInitiative) {
         return { type: 'party_attack', success: false, reason: 'roll initiative first — the fight starts once the initiative d20 is in' };
+      }
+      // hide-player-roll: an attack waits while the player's Hide is unrolled.
+      // Nothing is spent until it is set up. A reaction does not wait.
+      if (!opts.readyFired) {
+        const cfg = await readSessionConfig(context.sessionId);
+        if (cfg.pendingHide && cfg.pendingRoll?.effectKey === cfg.pendingHide.key) {
+          if (!cfg.pendingHide.heldAttack) {
+            cfg.pendingHide.heldAttack = parsed;
+            await writeSessionConfig(context.sessionId, cfg);
+          }
+          return { type: 'party_attack', success: true, pending: true, heldForHide: true, target: enemy.name };
+        }
       }
       const { pending, error } = await createPcPendingAttack(context.sessionId, context.characterId, character, enemy, opts);
       if (error) return { type: 'party_attack', success: false, reason: error };

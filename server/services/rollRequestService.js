@@ -598,6 +598,7 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   delete cfg.pendingEscape;
   delete cfg.pendingDisplay;
   delete cfg.pendingSearch;
+  delete cfg.pendingHide;
   await writeSessionConfig(sessionId, cfg);
   return { success: true, pending };
 }
@@ -1115,6 +1116,14 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
     const isPc = isPlayerRef(actor, character?.name);
 
     if (isPc) {
+      // hide-player-roll: the Stealth die for a waiting Hide is already asked
+      // for. A second ask would replace it and drop the attack waiting on it.
+      if (kind === 'skill' && /^stealth$/i.test(String(name).trim())) {
+        const cfg = await readSessionConfig(context.sessionId);
+        if (cfg.pendingHide && cfg.pendingRoll?.effectKey === cfg.pendingHide.key) {
+          return { type: 'roll_request', success: true, pending: true, alreadyAsked: true };
+        }
+      }
       // Perception bank guard (player-rolls-out-of-combat, item 4; live
       // probe 2026-11-23): while the player holds a banked Perception
       // number in the active dungeon, an open Perception request for

@@ -71,6 +71,46 @@ export function registerHandler(schemaKey, handler) {
   HANDLER_REGISTRY.set(schemaKey, handler)
 }
 
+// Markers dispatch in MARKER_SCHEMAS order. A registered exception moves a
+// marker ahead of another kind in the same reply, when `when` says so.
+const RUNS_BEFORE = new Map()
+
+export function registerRunsBefore(schemaKey, beforeKey, when) {
+  RUNS_BEFORE.set(schemaKey, { beforeKey, when })
+}
+
+async function dispatchOrder(validByKey, context) {
+  const queue = Object.entries(validByKey).flatMap(([schemaKey, list]) => list.map((parsed) => ({ schemaKey, parsed })))
+  for (const [schemaKey, { beforeKey, when }] of RUNS_BEFORE) {
+    const at = queue.findIndex((q) => q.schemaKey === beforeKey)
+    if (at < 0) continue
+    const early = []
+    for (let i = queue.length - 1; i > at; i--) {
+      if (queue[i].schemaKey !== schemaKey) continue
+      try {
+        if (await when(queue[i].parsed, context)) early.unshift(...queue.splice(i, 1))
+      } catch (err) {
+        console.error(`[markerPipeline] order check failed for ${schemaKey}:`, err)
+      }
+    }
+    queue.splice(at, 0, ...early)
+  }
+  return queue
+}
+
+/** Run one already-parsed marker through its handler (a marker the engine
+ *  held back). Same result shape as processResponseMarkers' entries. */
+export async function dispatchParsedMarker(schemaKey, parsed, context = {}) {
+  const handler = HANDLER_REGISTRY.get(schemaKey)
+  if (!handler) return { schemaKey, parsed, error: 'no handler', ok: false }
+  try {
+    return { schemaKey, parsed, result: await handler(parsed, context), ok: true }
+  } catch (err) {
+    console.error(`[markerPipeline] handler error for ${schemaKey}:`, err)
+    return { schemaKey, parsed, error: err?.message || String(err), ok: false }
+  }
+}
+
 /**
  * Process all markers in a response text. Validates each schema's marker
  * instances; for successful parses, dispatches to the registered handler;
@@ -98,20 +138,9 @@ export async function processResponseMarkers(text, context = {}) {
   const { validByKey, failures } = validateDmMarkers(text)
   const handlerResults = []
 
-  for (const [schemaKey, instances] of Object.entries(validByKey)) {
-    const handler = HANDLER_REGISTRY.get(schemaKey)
-    if (!handler) continue
-
-    for (const parsed of instances) {
-      try {
-        const result = await handler(parsed, context)
-        handlerResults.push({ schemaKey, parsed, result, ok: true })
-      } catch (err) {
-        const message = err?.message || String(err)
-        handlerResults.push({ schemaKey, parsed, error: message, ok: false })
-        console.error(`[markerPipeline] handler error for ${schemaKey}:`, err)
-      }
-    }
+  for (const { schemaKey, parsed } of await dispatchOrder(validByKey, context)) {
+    if (!HANDLER_REGISTRY.has(schemaKey)) continue
+    handlerResults.push(await dispatchParsedMarker(schemaKey, parsed, context))
   }
 
   return { handlerResults, failures }

@@ -1632,6 +1632,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
     let searchOutcome = null; // search-player-roll: the player's Search, judged on their die
+    let hideOutcome = null; // hide-player-roll: the player's Hide, judged on their die
     let perceptionBankNote = null;
     // It settles before every other number channel: it is the only ask shown.
     let reactionDie = null;
@@ -1711,8 +1712,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
                 const { applyPendingSearch } = await import('../services/combatMarkerService.js');
                 searchOutcome = await applyPendingSearch(parseInt(sessionId), pendingEffectKey, rollOutcome);
               }
-              if (intentOutcome || searchOutcome) {
-                // Settled: one of the player's own choices, or their Search.
+              if (!intentOutcome && !searchOutcome && pendingEffectKey) {
+                const { applyPendingHide } = await import('../services/combatMarkerService.js');
+                hideOutcome = await applyPendingHide(parseInt(sessionId), pendingEffectKey, rollOutcome);
+              }
+              if (intentOutcome || searchOutcome || hideOutcome) {
+                // Settled: one of the player's own choices, their Search or their Hide.
               } else if (pendingEffectKey) {
                 // Display casting: a pending display resolves here
                 // first; any other key falls through to item 8, then
@@ -1766,6 +1771,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       rollMath.push(searchOutcome.math);
       engineFacts.push(searchOutcome.fact);
       actionForLlm = `${actionForLlm}\n\n${searchOutcome.fact}`;
+    }
+    if (hideOutcome) {
+      // The attack that waited was set up just now; a refusal is said here.
+      const waited = combatResultLines(hideOutcome.released);
+      engineLines.push(hideOutcome.line, ...waited.lines);
+      rollMath.push(hideOutcome.math, ...waited.math);
+      const facts = [hideOutcome.fact, ...waited.notes];
+      engineFacts.push(...facts);
+      actionForLlm = `${actionForLlm}\n\n${facts.join('\n')}`;
     }
     if (reactionDie) {
       engineLines.push(reactionDie.line);
@@ -2622,6 +2636,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (fightEnding) dispatchText = dispatchText.replace(/\[(?:COMBAT_START|COMBAT_END|COMBAT_ESCAPE|COMBAT_SETTLE|ENEMY_FLEE|ENEMY_SURRENDER|ENEMY_ATTACK)\b[^\]]*\]/gi, '');
       // A Search settled on this message's die is not opened a second time.
       if (searchOutcome) dispatchText = dispatchText.replace(/\[SEARCH\b[^\]]*\]/gi, '');
+      if (hideOutcome) {
+        const { stripSettledHide } = await import('../services/combatMarkerService.js');
+        dispatchText = await stripSettledHide(dispatchText, session.character_id, hideOutcome);
+      }
       if (oocRoll?.kind === 'hit_dice') dispatchText = dispatchText.replace(/\[(?:TIME_ADVANCE|REST)\b[^\]]*\]/gi, '');
       pipelineResult = await processResponseMarkers(dispatchText, {
         characterId: session.character_id,
@@ -2640,14 +2658,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // instead of the fight going narrative.
     try {
       const anyAttack = (pipelineResult.handlerResults || []).some((hr) => ['ATTACK', 'COMBAT_START', 'SPELL_CAST'].includes(hr?.schemaKey));
+      // A waiting Hide does not stop it: the attack is opened and held for it.
+      const { waitingHide } = await import('../services/combatMarkerService.js');
       if (!anyAttack && !intentOutcome && !preRollConsumed && !attackOutcome && !healRes && !fallbackAttack && ATTACK_INTENT_RE.test(action)
-          && (await pendingPlayerRolls(sidN)).length === 0 && await isPlayersTurn(sidN)) {
+          && ((await pendingPlayerRolls(sidN)).length === 0 || await waitingHide(sidN)) && await isPlayersTurn(sidN)) {
         fallbackAttack = await synthesizePlayerAttack(sidN, session.character_id, action);
         if (fallbackAttack) {
           pipelineResult.handlerResults.push(...fallbackAttack.handlerResults);
           result.messages.push({
             role: 'user',
-            content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: The player's attack on ${fallbackAttack.target} was opened by the engine (${fallbackAttack.marker}); the player now rolls the d20. Next time emit the ATTACK marker yourself, and never narrate a player's attack as a hit or miss before the engine's result.`,
+            content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: The player's attack on ${fallbackAttack.target} was opened by the engine (${fallbackAttack.marker}); ${fallbackAttack.handlerResults.some((h) => h.result?.heldForHide) ? 'it waits for their Stealth roll' : 'the player now rolls the d20'}. Next time emit the ATTACK marker yourself, and never narrate a player's attack as a hit or miss before the engine's result.`,
           });
         }
       }
@@ -3159,14 +3179,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const heldCfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {});
       const heldAttack = heldCfg.pendingAttack || heldCfg.pendingDamage?.pending;
       const reactionHeld = waitingNow.includes('pendingReactionDice') || waitingNow.includes('pendingBacklashReduction')
-        || !!(heldAttack && (heldAttack.reaction || heldAttack.readyFired));
+        || !!(heldAttack && (heldAttack.reaction || heldAttack.readyFired))
+        // A readied Hide's Stealth die, asked on someone else's turn.
+        || !!(heldCfg.pendingHide?.readyFired && heldCfg.pendingRoll?.effectKey === heldCfg.pendingHide.key);
       const holdLoop = !!(await getReactionOffer(sidN))
         || (!!loopStateNow && !isPlayerEntry(loopStateNow.currentTurn)
           && ((!!reactionResolved && waitingNow.length > 0) || reactionHeld));
       if (loopSeq && loopStateNow && !holdLoop) {
         // Settling a concentration save (a reaction to damage) or a bonus-action
         // heal (Second Wind) leaves the player's turn open: their action is still to come.
-        const playerTurnDone = !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !(reactionDie && !reactionDie.endsTurn) && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
+        const playerTurnDone = !hideOutcome?.turnStaysOpen && !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !(reactionDie && !reactionDie.endsTurn) && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
         const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
         const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
         const npcHistory = result.messages.filter((m) => m.role !== 'system');
@@ -3357,7 +3379,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const add = (Number(pr.modifier) || 0) + (Number(pr.penalty) || 0) + (Number(pr.subclassBonus) || 0);
         const two = pr.advantage === 'advantage' || pr.advantage === 'disadvantage';
         const what = pr.kind === 'save' ? `${pr.name} saving throw` : `${pr.name} check`;
-        rollPrompts.push(`🎲 Roll ${two ? `two d20s (${pr.advantage}${pr.advantageReason ? `: ${pr.advantageReason}` : ''}) and send both` : 'a d20'} for ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} — the engine adds ${signedNum(add)} after.`);
+        const waits = pcfg.pendingHide && pr.effectKey === pcfg.pendingHide.key ? pcfg.pendingHide.heldAttack?.Target : null;
+        rollPrompts.push(`🎲 Roll ${two ? `two d20s (${pr.advantage}${pr.advantageReason ? `: ${pr.advantageReason}` : ''}) and send both` : 'a d20'} for ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} — the engine adds ${signedNum(add)} after.${waits ? ` Your attack on ${waits} comes next.` : ''}`);
       }
       if (pcfg.pendingInitiative) {
         // feat-addition-14: Tactician adds the player's own d4; Alert's +PB
