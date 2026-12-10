@@ -387,7 +387,7 @@ export async function rollCompanionSave(sessionId, characterId, compName, abilit
  * effect was waiting, the DM is told it was superseded rather than
  * silently dropped.
  */
-export async function postPendingSave(sessionId, characterId, abilityFull, dc, effectSlot, effect, kind = 'save') {
+export async function postPendingSave(sessionId, characterId, abilityFull, dc, effectSlot, effect, kind = 'save', { advantage = null, advantageReason = null } = {}) {
   const cfg = await readCfg(sessionId);
   for (const slot of ['pendingEnemySpellEffect', 'pendingRetaliation', 'pendingCounteredCast', 'pendingBacklashReduction']) {
     const old = cfg[slot];
@@ -408,7 +408,11 @@ export async function postPendingSave(sessionId, characterId, abilityFull, dc, e
   if (cfg.pendingDisplay) {
     await pushDmNotice(sessionId, `The awaited display placement was superseded by a newer request — its effect was not applied; adjudicate it if the fiction needs it.`);
   }
-  const res = await requestPcRoll({ sessionId, characterId, kind, name: abilityFull, dc, against: lookupSpell(effect?.spell || '')?.appliesCondition || null });
+  // A failed Search keeps its record, so only one still awaited is superseded.
+  if (cfg.pendingSearch && cfg.pendingRoll?.effectKey === cfg.pendingSearch.key) {
+    await pushDmNotice(sessionId, `The awaited Search roll was superseded by a newer request — it was not resolved; adjudicate it if the fiction needs it.`);
+  }
+  const res = await requestPcRoll({ sessionId, characterId, kind, name: abilityFull, dc, advantage, advantageReason, against: lookupSpell(effect?.spell || '')?.appliesCondition || null });
   if (!res?.success) return null;
   const fresh = await readCfg(sessionId);
   const key = newEffectKey();

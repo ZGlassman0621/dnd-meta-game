@@ -1631,6 +1631,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let rollOutcome = null;
     let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
+    let searchOutcome = null; // search-player-roll: the player's Search, judged on their die
     let perceptionBankNote = null;
     // It settles before every other number channel: it is the only ask shown.
     let reactionDie = null;
@@ -1706,8 +1707,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
                 intentOutcome = await settleIntentRoll(parseInt(sessionId), session.character_id, pendingEffectKey, rollOutcome)
                   || await settlePressRoll(parseInt(sessionId), pendingEffectKey, rollOutcome);
               } else await noteCheck(session.character_id, rollOutcome);
-              if (intentOutcome) {
-                // Settled: the roll was one of the player's own choices.
+              if (!intentOutcome && pendingEffectKey) {
+                const { applyPendingSearch } = await import('../services/combatMarkerService.js');
+                searchOutcome = await applyPendingSearch(parseInt(sessionId), pendingEffectKey, rollOutcome);
+              }
+              if (intentOutcome || searchOutcome) {
+                // Settled: one of the player's own choices, or their Search.
               } else if (pendingEffectKey) {
                 // Display casting: a pending display resolves here
                 // first; any other key falls through to item 8, then
@@ -1756,6 +1761,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const engineFacts = [];
     if (perceptionBankNote) engineLines.push(perceptionBankNote);
     if (luckLine) engineLines.push(luckLine);
+    if (searchOutcome) {
+      engineLines.push(searchOutcome.line);
+      rollMath.push(searchOutcome.math);
+      engineFacts.push(searchOutcome.fact);
+      actionForLlm = `${actionForLlm}\n\n${searchOutcome.fact}`;
+    }
     if (reactionDie) {
       engineLines.push(reactionDie.line);
       if (reactionDie.math) rollMath.push(reactionDie.math);
@@ -2609,6 +2620,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       let dispatchText = combatDispatchText(result.narrative || '', { combatActive: true }).text;
       // The player's own choice already ended this fight: the DM's markers do not end it, or start one, again.
       if (fightEnding) dispatchText = dispatchText.replace(/\[(?:COMBAT_START|COMBAT_END|COMBAT_ESCAPE|COMBAT_SETTLE|ENEMY_FLEE|ENEMY_SURRENDER|ENEMY_ATTACK)\b[^\]]*\]/gi, '');
+      // A Search settled on this message's die is not opened a second time.
+      if (searchOutcome) dispatchText = dispatchText.replace(/\[SEARCH\b[^\]]*\]/gi, '');
       if (oocRoll?.kind === 'hit_dice') dispatchText = dispatchText.replace(/\[(?:TIME_ADVANCE|REST)\b[^\]]*\]/gi, '');
       pipelineResult = await processResponseMarkers(dispatchText, {
         characterId: session.character_id,

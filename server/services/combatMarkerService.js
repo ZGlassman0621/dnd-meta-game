@@ -1318,8 +1318,11 @@ registerMarkerHandler('HELP', async (parsed, context) => {
 
 // One check resolution for Hide v2 + Search (audit item 4): a
 // player-rolled total comes in as the override (with the die when
-// it was a natural 1 or 20), otherwise the system rolls. Natural 1
-// never succeeds, natural 20 always succeeds (Zach, 2026-10-20).
+// it was a natural 1 or 20), otherwise the system rolls — except the
+// player's Search, which comes back `awaitingPlayer` so the caller
+// asks them for the die (search-player-roll; the player's Hide still
+// rolls here). Natural 1 never succeeds, natural 20 always succeeds
+// (Zach, 2026-10-20).
 async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { distance = null } = {}) {
   // light-and-components: a party member looking for something in poor light.
   const lit = skill === 'Perception' ? await partyPerceptionLight(context, actor, distance) : null;
@@ -1328,6 +1331,10 @@ async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { d
     const die = Number.isFinite(givenDie) ? givenDie : null;
     const passed = die === 1 ? false : die === 20 ? true : given >= dc;
     return { total: given, die, modifier: null, passed };
+  }
+  // The engine never rolls the player's Search (Zach, 2026-11-23).
+  if (actor.kind === 'player' && skill === 'Perception') {
+    return { awaitingPlayer: true, disadvantage: lit?.effect === 'disadvantage' ? lit.reason : null };
   }
   const { getPcCheckModifier, getNpcCheckModifier, resolveDice } = await import('./rollRequestService.js');
   let modifier = 0;
@@ -1339,8 +1346,6 @@ async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { d
     modifier = mod?.modifier ?? 0;
   }
   const dim = lit?.effect === 'disadvantage';
-  // A player's check rolled here takes both dice from the engine too (Search
-  // has no player prompt of its own).
   const dice = dim ? [rngRollD20(), rngRollD20()] : [rngRollD20()];
   const judged = resolveDice({ dice, modifier, dc, advantage: dim ? 'disadvantage' : null });
   return { total: judged.total, die: judged.takenDie, modifier, ...(dim ? { dice, light: lit.reason } : {}), passed: judged.outcome === 'success' || judged.outcome === 'critical_success' };
@@ -1475,10 +1480,45 @@ registerMarkerHandler('HIDE', async (parsed, context) => {
   }
 });
 
+/** The player's Search waiting on their die, or null. */
+async function waitingSearch(sessionId) {
+  const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+  const cfg = safeParse(row?.session_config, {}) || {};
+  return cfg.pendingSearch && cfg.pendingRoll?.effectKey === cfg.pendingSearch.key ? cfg.pendingSearch : null;
+}
+
+/** Judge a pending Search on the player's reported dice. Null for a foreign
+ *  key. A failed search keeps its record, so a Heroic Inspiration reroll of
+ *  the same die still lands on it. */
+export async function applyPendingSearch(sessionId, effectKey, rollOutcome) {
+  if (!sessionId || !effectKey) return null;
+  const read = async () => safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
+  const effect = (await read()).pendingSearch;
+  if (!effect || effect.key !== effectKey) return null;
+  const found = rollOutcome.outcome === 'success' || rollOutcome.outcome === 'critical_success';
+  if (found) {
+    await clearField(sessionId, effect.encounterSeq, effect.targetKey, 'hidden');
+    const cfg = await read(); // clearField may have written the config
+    delete cfg.pendingSearch;
+    await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cfg), sessionId]);
+  }
+  const { dice, takenDie, total } = rollOutcome;
+  const bonus = total - takenDie;
+  const taken = dice.length > 1 ? ` (from ${dice.join(' and ')})` : '';
+  // No Stealth total here: the player never sees the number to beat.
+  const math = `Search: d20 ${takenDie}${taken} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${total} — ${found ? `${effect.targetName} found` : `${effect.targetName} stays hidden`}`;
+  return {
+    found, math,
+    line: `⚙ ${math}.`,
+    fact: `[SEARCH — system fact: ${effect.searcherName} ${found ? `FOUND ${effect.targetName}, who is no longer hidden` : `did NOT find ${effect.targetName}, who stays hidden`}. This Search is resolved: do not emit SEARCH for it again. Narrate it.]`,
+  };
+}
+
 // Finding a hidden creature (audit item 4, 2024 Hide): a Wisdom
-// (Perception) check against the hider's stored Stealth total — the
-// searcher's rolled total comes in as Perception= (from a
-// ROLL_REQUEST the DM ran first), otherwise the system rolls.
+// (Perception) check against the hider's stored Stealth total. A
+// player's total they already rolled comes in as Perception=; without
+// one the engine posts the check and waits for their die
+// (search-player-roll). Companions and enemies are system-rolled.
 // Success finds the hider and hidden clears for everyone: the book
 // makes hidden global, so one finder finds them, period.
 registerMarkerHandler('SEARCH', async (parsed, context) => {
@@ -1506,8 +1546,21 @@ registerMarkerHandler('SEARCH', async (parsed, context) => {
     if (!entry.hidden) return { type: 'search', success: false, reason: `${target.name} is not hidden` };
     // A total-less hidden (pre-v2 state) falls back to the hide DC.
     const dc = Number.isFinite(entry.hidden?.total) ? entry.hidden.total : 15;
+    const asked = { type: 'search', success: true, pending: true, searcher: searcher.name, target: target.name };
+    // While the player's die is awaited, a repeated marker changes nothing —
+    // not even one carrying a number: only the player's die settles it.
+    if (searcher.kind === 'player' && (await waitingSearch(context.sessionId))?.targetKey === target.key) return asked;
     const check = await resolveCheckTotal(context, searcher, 'Perception', dc, Number(parsed?.Perception), Number(parsed?.PerceptionDie),
       { distance: await feetBetween(context, encounterSeq, searcher.key, target.key) });
+    if (check.awaitingPlayer) {
+      const { postPendingSave, pushDmNotice } = await import('./enemySpellService.js');
+      const effect = { searcherName: searcher.name, targetName: target.name, targetKey: target.key, encounterSeq };
+      const posted = await postPendingSave(context.sessionId, context.characterId, 'Perception', dc, 'pendingSearch', effect, 'skill',
+        check.disadvantage ? { advantage: 'disadvantage', advantageReason: check.disadvantage } : {});
+      if (!posted) return { type: 'search', success: false, reason: 'could not ask the player for the Search roll' };
+      await pushDmNotice(context.sessionId, `${searcher.name} is rolling Perception to find ${target.name}. Do not say whether they find them until the engine does.`);
+      return asked;
+    }
     if (!check.passed) {
       const reason = check.light && !check.dice ? `${searcher.name} cannot see in this light — ${target.name} stays hidden`
         : check.die === 1

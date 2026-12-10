@@ -597,6 +597,7 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   // placements are further single-slot effects, cleared the same way.
   delete cfg.pendingEscape;
   delete cfg.pendingDisplay;
+  delete cfg.pendingSearch;
   await writeSessionConfig(sessionId, cfg);
   return { success: true, pending };
 }
