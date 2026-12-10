@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Tip from './Tooltip.jsx'
 import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
-import { finalForAbility, resolveSpeciesASI, resolveThemeASI, LEVEL_1_CAP } from './Stage4AbilitiesSkillsSpells.jsx'
+import { finalForAbility, resolveSpeciesASI, resolveThemeASI } from './Stage4AbilitiesSkillsSpells.jsx'
 import classesData from '../../data/classes.json'
 import deitiesData from '../../data/deities.json'
 import { ALIGNMENT_DESCRIPTIONS, LIFESTYLES as LIFESTYLE_DETAILS, formatDailyCost } from '../../data/storyChoices.js'
@@ -526,7 +526,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
     if (stored != null) return stored
     const total = finalForAbility(ab, state.base_scores?.[ab] ?? null,
       resolveSpeciesASI(speciesEntry, state.subrace).fixed, state.ability_choice_picks, resolveThemeASI(theme))
-    return total == null ? null : Math.min(total, LEVEL_1_CAP)
+    return total
   }
   const gearChoice = state.gear_choice || ''
   const packageId = state.package_id || ''

@@ -638,8 +638,8 @@ export function validateCreatorNextStage3(body = {}, ctx = {}) {
 //     `choice` N, or that repeat an ability (abilityChoicePicks:),
 //   - final ability_scores that do not equal base + species fixed
 //     ASI + choice picks + theme ASI, per ability (abilityScores:).
-//     No clamping, and no refusal for a final over 18 — the level-1
-//     cap of 18 clamps at submit/Review, and the client warns.
+//     At level 1 that sum is capped at 18 (the routes cap a sent
+//     score first, see capLevel1Scores, so over-18 is never stored).
 //   - skills / languages / tool_proficiencies entries that are not
 //     non-empty strings, are not in the known lists, or repeat
 //     (skills: / languages: / toolProficiencies:); skills that omit
@@ -758,6 +758,19 @@ function stage4ParseScores(value) {
     out[key] = Number(raw);
   }
   return out;
+}
+
+// No level-1 score goes above 18, whatever the modifiers add up to.
+const LEVEL_1_SCORE_CAP = 18;
+
+// A six-score value with every score held to the level-1 cap, as the
+// JSON string the row stores. Anything already within the cap (or not
+// a readable score set) comes back exactly as sent.
+export function capLevel1Scores(value) {
+  const scores = stage4ParseScores(value);
+  if (!scores || STAGE4_ABILITY_KEYS.every((k) => scores[k] <= LEVEL_1_SCORE_CAP)) return value;
+  for (const k of STAGE4_ABILITY_KEYS) scores[k] = Math.min(scores[k], LEVEL_1_SCORE_CAP);
+  return JSON.stringify(scores);
 }
 
 // Parse a string list: accepts a JSON array or a JSON string holding
@@ -1061,6 +1074,7 @@ export function validateCreatorNextStage4(body = {}, ctx = {}) {
   if (finalRaw != null && !final) {
     errors.push('abilityScores: must give all six ability scores (str, dex, con, int, wis, cha)');
   }
+  const scoreCap = Number(row?.level ?? body.level ?? 1) <= 1 ? LEVEL_1_SCORE_CAP : Infinity;
   // The arithmetic runs only when every input is resolvable: bases
   // + final present, race resolved, theme absent or resolved, and
   // the choice picks settled (none to make, or sent and count-OK).
@@ -1075,10 +1089,10 @@ export function validateCreatorNextStage4(body = {}, ctx = {}) {
     const themeASI = theme?.ability_score_increase || {};
     const mismatches = [];
     for (const key of STAGE4_ABILITY_KEYS) {
-      const expected = base[key]
+      const expected = Math.min(scoreCap, base[key]
         + (fixed[key] || 0)
         + (picks[key] || 0)
-        + (Number(themeASI[key]) || 0);
+        + (Number(themeASI[key]) || 0));
       if (final[key] !== expected) {
         mismatches.push(`${key}: expected ${expected} (base ${base[key]} + species ${fixed[key] || 0} + choice ${picks[key] || 0} + theme ${Number(themeASI[key]) || 0}), got ${final[key]}`);
       }
@@ -2809,8 +2823,10 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   // Bases absent: the finals are verifiable only against the stored
   // row. Unchanged finals trust the draft-time validation; changed
   // finals (or no stored baseline) cannot be verified and are refused.
+  const atLevel1 = Number(row?.level ?? 1) <= 1;
   if (baseRaw == null && final) {
-    const storedFinal = row?.ability_scores != null ? stage4ParseScores(row.ability_scores) : null;
+    const stored = atLevel1 ? capLevel1Scores(row?.ability_scores) : row?.ability_scores;
+    const storedFinal = stored != null ? stage4ParseScores(stored) : null;
     const changed = !storedFinal || STAGE4_ABILITY_KEYS.some((k) => final[k] !== storedFinal[k]);
     if (changed) {
       errors.push('abilityScores: final scores changed without base scores — send base_scores and generation_method so the change can be verified');
@@ -2824,7 +2840,8 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   if (mixedComplete && base && final && themeOk) {
     const mismatches = [];
     for (const key of STAGE4_ABILITY_KEYS) {
-      const expected = base[key] + (Number(themeASI[key]) || 0);
+      const sum = base[key] + (Number(themeASI[key]) || 0);
+      const expected = atLevel1 ? Math.min(sum, LEVEL_1_SCORE_CAP) : sum;
       if (final[key] !== expected) {
         mismatches.push(`${key}: expected ${expected} (base ${base[key]} + theme ${Number(themeASI[key]) || 0}), got ${final[key]}`);
       }
@@ -3538,6 +3555,9 @@ router.post('/', async (req, res) => {
     if (req.body.creator === 'creator-next') {
       const withCommon = stage4WithCommonLanguage(req.body.languages);
       if (withCommon != null) { req.body.languages = withCommon; languages = withCommon; }
+      if (Number(level) <= 1 && req.body.ability_scores != null) {
+        ability_scores = req.body.ability_scores = capLevel1Scores(req.body.ability_scores);
+      }
       const stage2 = validateCreatorNextStage2(req.body);
       if (!stage2.ok) return validationError(res, stage2.errors.join('; '));
       const stage3 = validateCreatorNextStage3(req.body);
@@ -3937,6 +3957,9 @@ router.put('/:id', async (req, res) => {
     // class in the body) still judges the warlock check against the
     // class on file.
     if (req.body.creator === 'creator-next') {
+      if (Number(storedRow?.level ?? 1) <= 1 && req.body.ability_scores != null) {
+        req.body.ability_scores = capLevel1Scores(req.body.ability_scores);
+      }
       const stage2 = validateCreatorNextStage2(req.body, { row: storedRow });
       if (!stage2.ok) return validationError(res, stage2.errors.join('; '));
       const stage3 = validateCreatorNextStage3(req.body, { mixedAncestry: effectiveMixed, row: storedRow, themeOriginFeatKey: storedThemeFeatKey });
@@ -5371,6 +5394,13 @@ router.post('/:id/commit', async (req, res) => {
       return validationError(res, `creationPhase: a '${priorPhase}' character commits through the Prelude handoff, not the creator`);
     }
     const isEditMode = priorPhase === 'active';
+    // Level-1 cap: applies to the sent scores, or to the stored ones when
+    // none are sent (a draft saved before the cap can hold a 19).
+    if (Number(row.level ?? 1) <= 1) {
+      const sent = body.ability_scores ?? row.ability_scores;
+      const capped = capLevel1Scores(sent);
+      if (capped !== sent || body.ability_scores != null) body.ability_scores = capped;
+    }
     // --- Stored context: side tables + mixed record. ---
     const stage4Ctx = await readCreatorNextStage4Context(characterId);
     let storedMixed = null;

@@ -62,7 +62,8 @@ The suite never touches the real database or the real model (`server/scripts/run
 | Command | What it does |
 |---|---|
 | `npm run dev` | Server and client together, in development mode |
-| `npm run server` | Only the Express server (restarts on change) |
+| `npm run server` | Only the Express server (restart it by hand after changing server code) |
+| `npm run server:watch` | The server with restart-on-change. On Windows it also restarts when a file is only read, which fails any request in flight |
 | `npm run client` | Only the Vite client |
 | `npm run build` | Build the client for production |
 | `npm run start` | Start the production server |

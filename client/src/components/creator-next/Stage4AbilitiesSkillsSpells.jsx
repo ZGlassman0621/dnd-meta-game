@@ -338,10 +338,16 @@ export function assignStandardArray(cls) {
   return assigned
 }
 
-/** Final score for one ability: base + species fixed + choice pick + theme. Null when the base is not placed yet. */
-export function finalForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
+/** Base + species fixed + choice pick + theme, before the level-1 cap. Null when the base is not placed yet. */
+export function uncappedForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
   if (base == null) return null
   return base + (speciesFixed?.[ab] || 0) + (choicePicks?.[ab] || 0) + (themeASI?.[ab] || 0)
+}
+
+/** Final score for one ability: the sum above, never more than the level-1 cap of 18. */
+export function finalForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
+  const sum = uncappedForAbility(ab, base, speciesFixed, choicePicks, themeASI)
+  return sum == null ? null : Math.min(sum, LEVEL_1_CAP)
 }
 
 /**
@@ -447,7 +453,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
     }
     return out
   }, [baseScores, method, speciesASI, choicePicks, themeASI])
-  const overCap = ABILITIES.filter(ab => finals[ab] != null && finals[ab] > LEVEL_1_CAP)
   const spent = method === 'point_buy' ? pointsSpent(baseScores) : null
   const pointsLeft = spent == null ? null : POINT_BUY_POINTS - spent
   const arrayUsed = method === 'standard_array'
@@ -1075,7 +1080,8 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           const isPrimary = primarySet.has(ab)
           const base = displayBase(ab)
           const final = finals[ab]
-          const over = final != null && final > LEVEL_1_CAP
+          const raw = uncappedForAbility(ab, base === '' ? null : base, speciesASI.fixed, choicePicks, themeASI)
+          const capped = raw != null && raw > LEVEL_1_CAP
           const bonuses = [
             speciesASI.fixed[ab] ? `+${speciesASI.fixed[ab]} species` : '',
             choicePicks[ab] ? '+1 your choice' : '',
@@ -1122,12 +1128,12 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                     />
                   )}
                 </div>
-                <div className="final" style={over ? { color: 'var(--cr-danger, #c0392b)' } : undefined}>
+                <div className="final">
                   {final == null ? '—' : final}
                 </div>
               </div>
               <div className="bonus">{bonuses.length ? `Includes ${bonuses.join(', ')}` : 'No bonuses'}</div>
-              {over && <div style={{ color: 'var(--cr-danger, #c0392b)' }}>{final} — over the level-1 cap of 18</div>}
+              {capped && <div className="bonus">{LEVEL_1_CAP} is the most a score can be at level 1.</div>}
             </div>
           )
         })}
@@ -1136,11 +1142,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       {speciesASI.fellBackToBase && (
         <div className="help" style={{ fontStyle: 'normal' }}>
           This variant lists no ability increase of its own, so your species' increase is shown.
-        </div>
-      )}
-      {overCap.length > 0 && (
-        <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
-          Warning: {overCap.map(ab => `${ABILITY_FULL[ab]} ${finals[ab]}`).join(', ')} {overCap.length === 1 ? 'is' : 'are'} over the level-1 limit of 18. A score over 18 is lowered to 18 when your character is created, and Review names it.
         </div>
       )}
       <div className="help" style={{ fontStyle: 'normal' }}>

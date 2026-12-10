@@ -345,12 +345,14 @@ group('(b) Scores + variant ASI + theme ASI (validator unit)');
   const badMethod = validateCreatorNextStage4(methodBody('rolled', DWARF_BASE));
   check(badMethod.ok === false && errText(badMethod).includes('generationMethod:'),
     `unknown generation method names generationMethod (got ${errText(badMethod)})`);
-  // Consistent over-18 final passes arithmetic (cap clamps at submit/Review, not here).
-  check(validateCreatorNextStage4({
+  // Level-1 cap: base + bonuses over 18 is 18, and the uncapped sum is refused.
+  const markBody = (cha) => ({
     creator: MARKER, class: 'fighter', race: 'half-elf', subrace: 'Mark of Storm', generation_method: 'manual',
     base_scores: { str: 18, dex: 17, con: 18, int: 18, wis: 18, cha: 18 },
-    ability_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 18, cha: 20 },
-  }).ok === true, 'consistent over-18 final (Mark of Storm cha 20) passes arithmetic');
+    ability_scores: { str: 18, dex: 18, con: 18, int: 18, wis: 18, cha },
+  });
+  check(validateCreatorNextStage4(markBody(18)).ok === true, 'level-1 final capped at 18 (Mark of Storm cha 18 + 2) passes');
+  check(validateCreatorNextStage4(markBody(20)).ok === false, 'level-1 final over 18 (cha 20) refuses');
   // Choice picks: count, distinctness, dwarf (choice 0) refuses any pick.
   check(validateCreatorNextStage4(dwarfClericBody({ ability_choice_picks: { str: 1 } })).ok === false,
     'dwarf (choice 0) sending a choice pick refuses');

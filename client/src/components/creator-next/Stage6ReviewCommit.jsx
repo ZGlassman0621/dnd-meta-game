@@ -9,7 +9,7 @@ import { isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
 import { isMixedAncestry, mixedAncestrySaveRecord } from './mixedAncestry.js'
 import { SPELLBOOK_START_SIZE } from '../spellbookHelpers.js'
 import {
-  ABILITIES, LEVEL_1_CAP, abilityModifier, finalForAbility,
+  ABILITIES, LEVEL_1_CAP, abilityModifier, finalForAbility, uncappedForAbility,
   resolveSpeciesASI, resolveThemeASI, scoresComplete
 } from './Stage4AbilitiesSkillsSpells.jsx'
 import { computedGold, deriveLevel1Stats, goldOptionBaseline, normalizePackageData } from './Stage5GearStory.jsx'
@@ -163,8 +163,8 @@ function mixedLabel(state) {
 /**
  * Score breakdown, derived the same way Stage 4 computes it — do NOT
  * invent a second scores formula. base + species fixed + choice pick
- * + theme = final, per ability; finals above the level-1 cap (18)
- * clamp at submit and the clamped abilities are named. Mixed
+ * + theme = final, per ability; a final never exceeds the level-1
+ * cap (18), and rows the cap bites are flagged `clamped`. Mixed
  * ancestry: species ASI is 0 (the Stage 4 arithmetic is skipped for
  * mixed server-side; the theme ASI still applies on top of the 0).
  * Returns { rows, complete, clamped } — rows carry base/species/
@@ -187,8 +187,8 @@ export function deriveScoreBreakdown(state, speciesEntry, theme) {
   const rows = ABILITIES.map(ab => {
     const base = method === 'point_buy' ? (baseScores[ab] ?? 8) : baseScores[ab]
     const placed = baseScores[ab] != null
-    const raw = finalForAbility(ab, base, speciesASI.fixed, choicePicks, themeASI)
-    const final = raw == null ? null : Math.min(raw, LEVEL_1_CAP)
+    const raw = uncappedForAbility(ab, base, speciesASI.fixed, choicePicks, themeASI)
+    const final = finalForAbility(ab, base, speciesASI.fixed, choicePicks, themeASI)
     return {
       ab,
       name: ABILITY_FULL[ab],
@@ -901,17 +901,12 @@ export default function Stage6ReviewCommit({
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.species ? `+${r.species}` : '—'}</td>
                     {breakdown.rows.some(x => x.choice) && <td style={{ padding: '4px 12px 4px 0' }}>{r.choice ? `+${r.choice}` : '—'}</td>}
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.theme ? `+${r.theme}` : '—'}</td>
-                    <td style={{ padding: '4px 12px 4px 0' }}><strong>{r.final ?? '—'}</strong>{r.clamped ? ' (clamped at 18)' : ''}</td>
+                    <td style={{ padding: '4px 12px 4px 0' }}><strong>{r.final ?? '—'}</strong>{r.clamped ? ' (level-1 max)' : ''}</td>
                     <td style={{ padding: '4px 12px 4px 0' }}>{fmtMod(r.mod)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {breakdown.clamped.length > 0 && (
-              <div className="help" style={{ fontStyle: 'normal', marginTop: 8 }}>
-                Clamped at the level-1 cap of 18: {breakdown.clamped.join(', ')}.
-              </div>
-            )}
             <div className="help" style={{ fontStyle: 'normal', marginTop: 8 }}>
               Method: {({ point_buy: 'Point Buy', standard_array: 'Standard Array', manual: 'Manual entry' })[state.generation_method || 'point_buy'] || 'Custom'}.
             </div>

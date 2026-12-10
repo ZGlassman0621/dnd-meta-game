@@ -348,12 +348,15 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   }
   const jumpTo = (s, v) => {
     window.scrollTo(0, 0)
+    // A save error belongs to the attempt that raised it, not the next screen.
+    setSaveError(null)
     setViews(prev => ({ ...prev, [s]: v }))
     setStep(s)
   }
 
   const next = async () => {
     if (saving) return
+    setSaveError(null)
     // More views in this stage: show the next one. Saving and the gates
     // below run when the stage itself is left.
     if (viewAt >= 0 && viewAt < stageViews.length - 1) {
@@ -414,7 +417,6 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
         setSaveError(validation.blocking.join(' '))
         return
       }
-      setSaveError(null)
       setSaving(true)
       try {
         const result = await saveStage1Progress({ state, characterId, themes })
