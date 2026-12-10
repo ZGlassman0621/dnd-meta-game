@@ -9,7 +9,7 @@ import { isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
 import { isMixedAncestry, mixedAncestrySaveRecord } from './mixedAncestry.js'
 import { SPELLBOOK_START_SIZE } from '../spellbookHelpers.js'
 import {
-  ABILITIES, LEVEL_1_CAP, abilityModifier, finalForAbility, uncappedForAbility,
+  ABILITIES, abilityModifier, finalForAbility,
   resolveSpeciesASI, resolveThemeASI, scoresComplete
 } from './Stage4AbilitiesSkillsSpells.jsx'
 import { computedGold, deriveLevel1Stats, goldOptionBaseline, normalizePackageData } from './Stage5GearStory.jsx'
@@ -163,11 +163,11 @@ function mixedLabel(state) {
 /**
  * Score breakdown, derived the same way Stage 4 computes it — do NOT
  * invent a second scores formula. base + species fixed + choice pick
- * + theme = final, per ability; a final never exceeds the level-1
- * cap (18), and rows the cap bites are flagged `clamped`. Mixed
+ * + theme = final, per ability. Only the base tops out at 18; the
+ * bonuses can take a final above it. Mixed
  * ancestry: species ASI is 0 (the Stage 4 arithmetic is skipped for
  * mixed server-side; the theme ASI still applies on top of the 0).
- * Returns { rows, complete, clamped } — rows carry base/species/
+ * Returns { rows, complete } — rows carry base/species/
  * choice/theme/final/mod, final null while the base is unplaced.
  */
 export function deriveScoreBreakdown(state, speciesEntry, theme) {
@@ -187,7 +187,6 @@ export function deriveScoreBreakdown(state, speciesEntry, theme) {
   const rows = ABILITIES.map(ab => {
     const base = method === 'point_buy' ? (baseScores[ab] ?? 8) : baseScores[ab]
     const placed = baseScores[ab] != null
-    const raw = uncappedForAbility(ab, base, speciesASI.fixed, choicePicks, themeASI)
     const final = finalForAbility(ab, base, speciesASI.fixed, choicePicks, themeASI)
     return {
       ab,
@@ -198,14 +197,12 @@ export function deriveScoreBreakdown(state, speciesEntry, theme) {
       theme: themeASI[ab] || 0,
       final,
       mod: abilityModifier(final),
-      clamped: raw != null && raw > LEVEL_1_CAP,
       placed
     }
   })
   return {
     rows,
-    complete: scoresComplete(baseScores),
-    clamped: rows.filter(r => r.clamped).map(r => r.name)
+    complete: scoresComplete(baseScores)
   }
 }
 
@@ -901,7 +898,7 @@ export default function Stage6ReviewCommit({
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.species ? `+${r.species}` : '—'}</td>
                     {breakdown.rows.some(x => x.choice) && <td style={{ padding: '4px 12px 4px 0' }}>{r.choice ? `+${r.choice}` : '—'}</td>}
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.theme ? `+${r.theme}` : '—'}</td>
-                    <td style={{ padding: '4px 12px 4px 0' }}><strong>{r.final ?? '—'}</strong>{r.clamped ? ' (level-1 max)' : ''}</td>
+                    <td style={{ padding: '4px 12px 4px 0' }}><strong>{r.final ?? '—'}</strong></td>
                     <td style={{ padding: '4px 12px 4px 0' }}>{fmtMod(r.mod)}</td>
                   </tr>
                 ))}

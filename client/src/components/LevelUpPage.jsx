@@ -578,7 +578,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     const newAbilityScores = { ...currentAbilityScores }
     for (const [ability, increase] of Object.entries(asiDistribution)) {
       if (increase > 0) {
-        newAbilityScores[ability] = Math.min(20, (newAbilityScores[ability] || 10) + increase)
+        const current = newAbilityScores[ability] || 10
+        newAbilityScores[ability] = Math.max(current, Math.min(20, current + increase))
       }
     }
 

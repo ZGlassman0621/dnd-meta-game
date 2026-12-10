@@ -399,15 +399,13 @@ group('(a) Origin line + score breakdown');
     `Con breakdown is base 13 + species 2 = 15, mod +2 (got ${JSON.stringify(byAb.con)})`);
   check(byAb.wis.final === 11 && byAb.wis.theme === 1,
     'Wis breakdown carries the theme +1');
-  check(bd.clamped.length === 0, 'no clamped abilities in the normal case');
 
-  // Clamp: base 17 + species +2 = 19 clamps at 18 and is named.
+  // No cap on the final: base 17 + species +2 + theme +2 = 21.
   const clampState = { ...completeState(), base_scores: { str: 17, dex: 14, con: 13, int: 12, wis: 10, cha: 8 } };
   const clampEntry = { ...DWARF_ENTRY, abilityScoreIncrease: { str: 2, con: 2 } };
   const cl = deriveScoreBreakdown(clampState, clampEntry, SOLDIER_THEME);
   const clStr = cl.rows.find(r => r.ab === 'str');
-  check(clStr.final === 18 && clStr.clamped === true, 'a 19 final clamps to 18');
-  check(cl.clamped.includes('Strength'), 'the clamped ability is named (Strength)');
+  check(clStr.final === 21 && clStr.mod === 5, `a final above 18 is kept (got ${clStr.final}, mod ${clStr.mod})`);
 
   // Mixed ancestry: species ASI is 0, theme still applies.
   const mixedState = { ...completeState(), race: '', mixedAncestry: { parents: ['human', 'elf'], traits: [], size: 'Medium', speed: 30, forgoOriginFeat: false, versatileFeat: '' } };

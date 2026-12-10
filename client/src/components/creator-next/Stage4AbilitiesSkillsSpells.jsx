@@ -128,7 +128,6 @@ export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 export const POINT_BUY_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
 export const POINT_BUY_POINTS = 27
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8]
-export const LEVEL_1_CAP = 18
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
 const ABILITY_SHORT = { str: 'Str', dex: 'Dex', con: 'Con', int: 'Int', wis: 'Wis', cha: 'Cha' }
 
@@ -338,16 +337,10 @@ export function assignStandardArray(cls) {
   return assigned
 }
 
-/** Base + species fixed + choice pick + theme, before the level-1 cap. Null when the base is not placed yet. */
-export function uncappedForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
+/** Final score for one ability: base + species fixed + choice pick + theme. Null when the base is not placed yet. */
+export function finalForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
   if (base == null) return null
   return base + (speciesFixed?.[ab] || 0) + (choicePicks?.[ab] || 0) + (themeASI?.[ab] || 0)
-}
-
-/** Final score for one ability: the sum above, never more than the level-1 cap of 18. */
-export function finalForAbility(ab, base, speciesFixed, choicePicks, themeASI) {
-  const sum = uncappedForAbility(ab, base, speciesFixed, choicePicks, themeASI)
-  return sum == null ? null : Math.min(sum, LEVEL_1_CAP)
 }
 
 /**
@@ -1034,7 +1027,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       <div hidden={!show('scores')}>
       <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 22 }}>
         Ability scores
-        <Tip text="At level 1, no score can be higher than 18, or lower than 3." />
+        <Tip text="A base score runs from 3 to 18. Bonuses are added on top and can take the total above 18." />
       </h2>
 
       <div style={{ marginTop: 6 }}>
@@ -1080,8 +1073,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
           const isPrimary = primarySet.has(ab)
           const base = displayBase(ab)
           const final = finals[ab]
-          const raw = uncappedForAbility(ab, base === '' ? null : base, speciesASI.fixed, choicePicks, themeASI)
-          const capped = raw != null && raw > LEVEL_1_CAP
           const bonuses = [
             speciesASI.fixed[ab] ? `+${speciesASI.fixed[ab]} species` : '',
             choicePicks[ab] ? '+1 your choice' : '',
@@ -1133,7 +1124,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
                 </div>
               </div>
               <div className="bonus">{bonuses.length ? `Includes ${bonuses.join(', ')}` : 'No bonuses'}</div>
-              {capped && <div className="bonus">{LEVEL_1_CAP} is the most a score can be at level 1.</div>}
             </div>
           )
         })}

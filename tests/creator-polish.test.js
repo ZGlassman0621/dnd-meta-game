@@ -82,7 +82,7 @@ group('Item 4 — tooltip principle');
   ok(!/<Tip text="The god you serve/.test(stage2) && /The god you serve, or none at all/.test(stage2), 'Stage 2 god description moved');
   ok(!/<Tip text="Cantrips are chosen along/.test(stage4) && /Cantrips are chosen along with your class/.test(stage4), 'Stage 4 spells description moved');
   // Rule-explaining tooltips stay.
-  ok(stage4.includes('At level 1, no score can be higher than 18'), 'rule tooltips stay (score limits)');
+  ok(stage4.includes('A base score runs from 3 to 18'), 'rule tooltips stay (score limits)');
   ok(stage4.includes('Should the same proficiency come to you twice'), 'rule tooltips stay (duplicate proficiency)');
   ok(stage1.includes('<Tip text="This ability sets the attack bonus and save DC'), 'rule tooltips stay (spell ability)');
 }

@@ -1,5 +1,7 @@
-// tests/creator-score-cap-save.test.js — level-1 score cap + creator save
-// (brief: docs/pm/creator-save-and-score-cap/BRIEF.md).
+// tests/creator-scores-above-18-save.test.js — scores above 18 + creator
+// save (brief: docs/pm/creator-save-and-score-cap/BRIEF.md, with Zach's
+// correction of 2026-12-10: bonuses can push a score past 18, so base 18
+// +1 saves as 19 and base 18 +4 saves as 22).
 //
 // The pass from the brief: Aasimar Cleric, City Watch (+2 Str, +1 Wis),
 // Manual scores with a base 18 Wisdom, spells prepared, a gear package.
@@ -23,7 +25,7 @@ function check(condition, message) {
 function group(name) { console.log('\n==', name); }
 
 const origCwd = process.cwd();
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'creator-score-cap-test-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'creator-scores-test-'));
 process.chdir(tmpDir);
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
@@ -76,7 +78,7 @@ const scoresOf = (row) => JSON.parse(row.ability_scores);
 
 const feat = await db.dbGet("SELECT id FROM ancestry_feats WHERE list_id = 'aasimar_scourge' AND tier = 1 AND (choices IS NULL OR choices = '[]') ORDER BY choice_index LIMIT 1");
 const BASE = { str: 13, dex: 18, con: 16, int: 15, wis: 18, cha: 3 };
-const CAPPED = { str: 15, dex: 18, con: 16, int: 15, wis: 18, cha: 3 };
+const FINAL = { str: 15, dex: 18, con: 16, int: 15, wis: 19, cha: 3 };
 
 function creatorState(overrides = {}) {
   return {
@@ -85,7 +87,7 @@ function creatorState(overrides = {}) {
     origin_setting: 'Forgotten Realms', origin_region: 'Great Glacier', ancestry_feat_id: feat.id,
     classId: 'cleric', knownCantrips: ['light', 'sacred flame', 'word of radiance', 'spare the dying'],
     themeId: 'city_watch', themePathChoice: 'Luskan', originFeat: 'alert',
-    generation_method: 'manual', base_scores: BASE, ability_scores: CAPPED,
+    generation_method: 'manual', base_scores: BASE, ability_scores: FINAL,
     skills: ['Athletics', 'Insight', 'History', 'Medicine'], classSkillPicks: ['History', 'Medicine'],
     languages: ['Common', 'Celestial'], prepared_spells: ['bless', 'ceremony', 'guiding bolt', 'shield of faith'],
     gear_choice: 'packages', package_id: 'A', package_picks: { holy: { alternative: 0 } },
@@ -96,65 +98,37 @@ function creatorState(overrides = {}) {
 }
 const draftBody = (state) => ({ ...buildStage1ProgressBody(state), creator: 'creator-next', class: state.classId });
 
-group('(a) client: base 18 + modifier shows 18, modifier +4');
+group('(a) client: bonuses push a score past 18');
 {
-  check(finalForAbility('wis', 18, {}, {}, { wis: 1 }) === 18, 'theme +1 on 18 stays 18');
-  check(finalForAbility('str', 17, { str: 2 }, {}, { str: 2 }) === 18, 'species + theme on 17 stops at 18');
-  check(finalForAbility('str', 13, {}, {}, { str: 2 }) === 15, 'a sum under the cap is untouched');
+  check(finalForAbility('wis', 18, {}, {}, { wis: 1 }) === 19, 'base 18 + 1 is 19');
+  check(finalForAbility('wis', 18, { wis: 2 }, {}, { wis: 2 }) === 22, 'base 18 + 4 is 22');
   const bd = deriveScoreBreakdown(creatorState(), { id: 'aasimar' }, resolveTheme('city_watch'));
   const wis = bd.rows.find((r) => r.ab === 'wis');
-  check(wis.base === 18 && wis.theme === 1 && wis.final === 18, `Review row is 18 + 1 = 18 (got ${JSON.stringify(wis)})`);
-  check(wis.mod === 4 && wis.clamped === true, `modifier is +4 and the row is marked capped (got ${wis.mod}, ${wis.clamped})`);
+  check(wis.base === 18 && wis.theme === 1 && wis.final === 19, `Review row is 18 + 1 = 19 (got ${JSON.stringify(wis)})`);
+  check(wis.mod === 4, `modifier for 19 is +4 (got ${wis.mod})`);
+  const big = deriveScoreBreakdown(creatorState(), { id: 'x', abilityScoreIncrease: { wis: 3 } }, resolveTheme('city_watch'))
+    .rows.find((r) => r.ab === 'wis');
+  check(big.final === 22 && big.mod === 6, `Review row is 18 + 4 = 22, modifier +6 (got ${big.final}, ${big.mod})`);
 }
 
-group('(b) end to end: draft, save, create');
+group('(b) end to end: draft, save, create keeps 19');
 {
   const state = creatorState();
   const created = await send('POST', '/api/character', { ...draftBody(state), creation_phase: 'creating' });
   check(created.status === 201, `draft POST is 201 (got ${created.status}: ${created.json?.error})`);
   const id = created.json?.id;
+  check(scoresOf(await readRow(id)).wis === 19, 'POST stores 19');
   const saved = await send('PUT', `/api/character/${id}`, draftBody(state));
   check(saved.status === 200, `draft PUT is 200 (got ${saved.status}: ${saved.json?.error})`);
+  check(scoresOf(await readRow(id)).wis === 19, 'PUT stores 19');
   const done = await send('POST', `/api/character/${id}/commit`, buildCommitBody(state));
   check(done.status === 200, `create is 200 (got ${done.status}: ${done.json?.error})`);
   const row = await readRow(id);
   check(row.creation_phase === 'active', `character is active (got ${row.creation_phase})`);
-  check(scoresOf(row).wis === 18, `saved Wisdom is 18 (got ${scoresOf(row).wis})`);
-  check(JSON.stringify(scoresOf(row)) === JSON.stringify(CAPPED), `all saved scores match (got ${row.ability_scores})`);
+  check(JSON.stringify(scoresOf(row)) === JSON.stringify(FINAL), `all saved scores match (got ${row.ability_scores})`);
 }
 
-group('(c) a sent 19 is saved as 18 (POST, PUT, create)');
-{
-  const state = creatorState({ ability_scores: { ...CAPPED, wis: 19 } });
-  const created = await send('POST', '/api/character', { ...draftBody(state), creation_phase: 'creating' });
-  check(created.status === 201, `POST with 19 is 201 (got ${created.status}: ${created.json?.error})`);
-  const id = created.json?.id;
-  check(scoresOf(await readRow(id)).wis === 18, 'POST stores 18');
-  const saved = await send('PUT', `/api/character/${id}`, draftBody(state));
-  check(saved.status === 200, `PUT with 19 is 200 (got ${saved.status}: ${saved.json?.error})`);
-  check(scoresOf(await readRow(id)).wis === 18, 'PUT stores 18');
-  const done = await send('POST', `/api/character/${id}/commit`, buildCommitBody(state));
-  check(done.status === 200, `create with 19 is 200 (got ${done.status}: ${done.json?.error})`);
-  check(scoresOf(await readRow(id)).wis === 18, 'create stores 18');
-}
-
-group('(d) a draft already stored with 19 is created as 18');
-{
-  const state = creatorState();
-  const created = await send('POST', '/api/character', { ...draftBody(state), creation_phase: 'creating' });
-  const id = created.json?.id;
-  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({ ...CAPPED, wis: 19 }), id]);
-  const body = buildCommitBody(state);
-  delete body.ability_scores;
-  delete body.base_scores;
-  delete body.ability_choice_picks;
-  delete body.generation_method;
-  const done = await send('POST', `/api/character/${id}/commit`, body);
-  check(done.status === 200, `create without re-sent scores is 200 (got ${done.status}: ${done.json?.error})`);
-  check(scoresOf(await readRow(id)).wis === 18, 'the stored 19 becomes 18');
-}
-
-group('(e) save error: stable dev server, banner cleared');
+group('(c) save error: stable dev server, banner cleared');
 {
   const pkg = JSON.parse(fs.readFileSync(path.join(origCwd, 'package.json'), 'utf8'));
   check(!pkg.scripts.server.includes('--watch'), `npm run server does not use --watch (got ${pkg.scripts.server})`);
