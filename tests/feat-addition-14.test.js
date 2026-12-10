@@ -200,7 +200,7 @@ group('3. Level-up: half-feat +1 once, prerequisites, no +1 where none');
   const d = await levelThreeFighter('Sefa Quill', { ...sc, wis: 20 });
   const cap = await featUp(d, 'trapper', null);
   const rowD = await dbGet('SELECT ability_scores, feats FROM characters WHERE id = ?', [d]);
-  ok(cap.status === 200 && JSON.parse(rowD.ability_scores).wis === 20, 'Trapper at Wis 20: the fixed +1 is filled in and capped at 20');
+  ok(cap.status === 200 && JSON.parse(rowD.ability_scores).wis === 21, 'Trapper at Wis 20: the fixed +1 is filled in, no maximum (homebrew)');
   ok(JSON.parse(rowD.feats).find((f) => f.key === 'trapper')?.uses?.used === 0, 'Trapper starts with a fresh use counter');
 }
 

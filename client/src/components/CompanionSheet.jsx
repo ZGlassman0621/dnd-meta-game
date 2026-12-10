@@ -1054,12 +1054,10 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
   }
 
   const handleAsiChange = (ability, delta) => {
-    const currentValue = abilityScores[ability] || 10
     const currentIncrease = asiDistribution[ability]
     const newIncrease = currentIncrease + delta
 
     if (newIncrease < 0 || newIncrease > 2) return
-    if (currentValue + newIncrease > 20) return
 
     const currentTotalUsed = Object.values(asiDistribution).reduce((a, b) => a + b, 0)
     const newTotalUsed = currentTotalUsed + delta
@@ -1332,7 +1330,6 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
                 const currentScore = abilityScores[ability] || 10
                 const increase = asiDistribution[ability]
                 const newScore = currentScore + increase
-                const atMax = newScore >= 20
 
                 return (
                   <div
@@ -1369,16 +1366,16 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
                       </button>
                       <button
                         onClick={() => handleAsiChange(ability, 1)}
-                        disabled={asiPoints <= 0 || atMax || increase >= 2}
+                        disabled={asiPoints <= 0 || increase >= 2}
                         style={{
                           width: '24px',
                           height: '24px',
                           padding: 0,
-                          background: (asiPoints > 0 && !atMax && increase < 2) ? '#2ecc71' : '#444',
+                          background: (asiPoints > 0 && increase < 2) ? '#2ecc71' : '#444',
                           border: 'none',
                           borderRadius: '4px',
                           color: '#fff',
-                          cursor: (asiPoints > 0 && !atMax && increase < 2) ? 'pointer' : 'not-allowed'
+                          cursor: (asiPoints > 0 && increase < 2) ? 'pointer' : 'not-allowed'
                         }}
                       >
                         +

@@ -507,7 +507,8 @@ router.post('/:id/level-up', async (req, res) => {
         let totalIncrease = 0;
         for (const [ability, increase] of Object.entries(asiChoice.increases)) {
           if (increase > 0 && newAbilityScores[ability] !== undefined) {
-            const newValue = Math.min(20, newAbilityScores[ability] + increase);
+            // HOMEBREW — no ability score maximum (Zach, 2026-12-10).
+            const newValue = newAbilityScores[ability] + increase;
             const actualIncrease = newValue - newAbilityScores[ability];
             newAbilityScores[ability] = newValue;
             totalIncrease += actualIncrease;

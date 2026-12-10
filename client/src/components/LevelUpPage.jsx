@@ -392,12 +392,10 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   }
 
   const handleAsiChange = (ability, delta) => {
-    const currentValue = currentAbilityScores[ability] || 10
     const currentIncrease = asiDistribution[ability]
     const newIncrease = currentIncrease + delta
 
     if (newIncrease < 0 || newIncrease > 2) return
-    if (currentValue + newIncrease > 20) return
 
     const currentTotalUsed = Object.values(asiDistribution).reduce((a, b) => a + b, 0)
     const newTotalUsed = currentTotalUsed + delta
@@ -578,8 +576,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     const newAbilityScores = { ...currentAbilityScores }
     for (const [ability, increase] of Object.entries(asiDistribution)) {
       if (increase > 0) {
-        const current = newAbilityScores[ability] || 10
-        newAbilityScores[ability] = Math.max(current, Math.min(20, current + increase))
+        newAbilityScores[ability] = (newAbilityScores[ability] || 10) + increase
       }
     }
 
@@ -1146,7 +1143,6 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         const currentScore = currentAbilityScores[ability] || 10
                         const increase = asiDistribution[ability]
                         const newScore = currentScore + increase
-                        const atMax = newScore >= 20
 
                         return (
                           <div key={ability} className="asi-ability">
@@ -1166,13 +1162,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                               </button>
                               <button
                                 onClick={() => handleAsiChange(ability, 1)}
-                                disabled={asiPoints <= 0 || atMax || increase >= 2}
+                                disabled={asiPoints <= 0 || increase >= 2}
                                 className="asi-button increase"
                               >
                                 +
                               </button>
                             </div>
-                            {atMax && increase === 0 && <span className="at-max-label">Max</span>}
                           </div>
                         )
                       })}

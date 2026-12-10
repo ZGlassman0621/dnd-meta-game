@@ -137,6 +137,27 @@ group('(c) save error: stable dev server, banner cleared');
   check(/const jumpTo = [\s\S]{0,200}setSaveError\(null\)/.test(shell), 'moving between screens clears it too');
 }
 
+group('(d) creation blocks a base above 18');
+{
+  const state = creatorState({ base_scores: { ...BASE, wis: 19 }, ability_scores: { ...FINAL, wis: 20 } });
+  const refused = await send('POST', '/api/character', { ...draftBody(state), creation_phase: 'creating' });
+  check(refused.status === 400 && /manual wis must be 3-18/.test(refused.json?.error), `base 19 is refused (got ${refused.status}: ${refused.json?.error})`);
+}
+
+group('(e) level-up: an increase has no maximum');
+{
+  const { awardSessionXP } = await import(fromRepo('server/services/xpService.js'));
+  const created = await send('POST', '/api/character', { name: 'Level Four', class: 'Fighter', subclass: 'Champion', race: 'human', level: 3, max_hp: 28, current_hp: 28, ability_scores: JSON.stringify({ str: 20, dex: 14, con: 14, int: 10, wis: 22, cha: 10 }) });
+  const id = created.json?.id;
+  await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [2700 - 1, id]);
+  await awardSessionXP(id, { combat: 6, exploration: 7, quests: 8, discovery: null, social: 5 }, { get: db.dbGet, run: db.dbRun });
+  const up = await send('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'asi', increases: { str: 1, wis: 1 } } });
+  check(up.status === 200, `level-up is 200 (got ${up.status}: ${up.json?.error})`);
+  const after = scoresOf(await readRow(id));
+  check(after.str === 21, `Strength 20 + 1 is 21 (got ${after.str})`);
+  check(after.wis === 23, `Wisdom 22 + 1 is 23 (got ${after.wis})`);
+}
+
 await new Promise((r) => server.close(r));
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`);
 process.exit(failed ? 1 : 0);

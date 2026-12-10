@@ -7584,12 +7584,12 @@ router.post('/level-up/:id', async (req, res) => {
     let pendingFeatsJson = null; // Set when feat-instead-of-ASI path is taken
     if (hasASI(targetClassName, newClassLevel) && asiChoice) {
       if (asiChoice.type === 'asi' && asiChoice.increases) {
-        // Apply ability score increases (max 20 per ability)
+        // HOMEBREW — no ability score maximum after creation (Zach,
+        // 2026-12-10). The 2024 book stops an increase at 20.
         let totalIncrease = 0;
         for (const [ability, increase] of Object.entries(asiChoice.increases)) {
           if (increase > 0 && newAbilityScores[ability] !== undefined) {
-            // An increase stops at 20, and never lowers a score already above it.
-            const newValue = Math.max(newAbilityScores[ability], Math.min(20, newAbilityScores[ability] + increase));
+            const newValue = newAbilityScores[ability] + increase;
             const actualIncrease = newValue - newAbilityScores[ability];
             newAbilityScores[ability] = newValue;
             totalIncrease += actualIncrease;
@@ -7631,7 +7631,6 @@ router.post('/level-up/:id', async (req, res) => {
         if (!catEntry && !regEntry) {
           return res.status(400).json({ error: `'${asiChoice.featName || asiChoice.feat}' is not a feat in the catalog` });
         }
-        let featAbilityMax = 20;
         if (catEntry) {
           const heldFeatsForCheck = safeParse(character.feats, []);
           const heldList = Array.isArray(heldFeatsForCheck) ? heldFeatsForCheck : [];
@@ -7646,7 +7645,6 @@ router.post('/level-up/:id', async (req, res) => {
           });
           if (verdict.error) return res.status(400).json({ error: verdict.error });
           asiChoice.featAbilityChoice = verdict.abilityChoice;
-          featAbilityMax = verdict.abilityMax;
         }
         if (regEntry && regEntry.source === 'homebrew' && regEntry.rulesetId && regEntry.engine) {
           if (!featPrerequisiteMet(regEntry, abilityScores)) {
@@ -7680,7 +7678,8 @@ router.post('/level-up/:id', async (req, res) => {
         // Resilient/Actor/Observant). If the feat provides one, apply it now.
         if (asiChoice.featAbilityChoice && newAbilityScores[asiChoice.featAbilityChoice] !== undefined) {
           const ab = asiChoice.featAbilityChoice;
-          newAbilityScores[ab] = Math.min(featAbilityMax, newAbilityScores[ab] + 1);
+          // HOMEBREW — no ability score maximum (Zach, 2026-12-10).
+          newAbilityScores[ab] = newAbilityScores[ab] + 1;
           // Same CON retroactivity rule as the ASI path
           if (ab === 'con') {
             const newConMod = Math.floor((newAbilityScores.con - 10) / 2);
