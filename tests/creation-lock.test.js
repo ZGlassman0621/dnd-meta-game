@@ -190,7 +190,7 @@ group('The edit screen does not offer the change');
   check(s1.includes('Your species is settled and cannot be changed.'), 'Stage 1 says so in player words');
   check((s2.match(/disabled=\{isSettled\}/g) || []).length === 2, 'the class and subclass pickers are closed');
   check(s2.includes('Your class and subclass are settled and cannot be changed.'), 'Stage 2 says so in player words');
-  check(readRepo('client/src/components/creator-next/CreatorNextShell.jsx').includes('mode={mode}\n              />'), 'the shell passes the mode to Stage 2');
+  check(readRepo('client/src/components/creator-next/CreatorNextShell.jsx').match(/<Stage2ClassCalling[^>]*?\bmode=\{mode\}\s*\/>/s), 'the shell passes the mode to Stage 2');
 }
 
 server.close();

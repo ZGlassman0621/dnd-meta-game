@@ -2508,7 +2508,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
     const commitKnown = stage4ParseStringList(merged.known_spells ?? merged.knownSpells ?? null);
     const commitPrep = stage4ParseStringList(merged.prepared_spells ?? merged.preparedSpells ?? null);
     if (commitPrep && commitPrep.length > 0 && (!commitKnown || commitKnown.length === 0)) {
-      errors.push('knownSpells: wizard\'s spellbook is empty — pick 6 spells for the spellbook on Stage 4 (prepared spells must come from the book); the book is never auto-filled');
+      errors.push('knownSpells: wizard\'s spellbook is empty — pick 6 spells for the spellbook on the Spells screen (prepared spells must come from the book); the book is never auto-filled');
     }
   }
 
@@ -2945,7 +2945,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
       if (extras.length < slots) {
         const speciesName = speciesResolved.entry.name || race;
         const missing = slots - extras.length;
-        errors.push(`languages: ${speciesName} grants ${slots === 1 ? 'one extra language' : `${slots} extra languages`} of your choice — ${missing === 1 ? 'pick it' : `pick ${missing} more`} on Stage 1 (Extra language) before committing`);
+        errors.push(`languages: ${speciesName} grants ${slots === 1 ? 'one extra language' : `${slots} extra languages`} of your choice — ${missing === 1 ? 'pick it' : `pick ${missing} more`} on the Origin screen (Extra language) before committing`);
       }
     }
   }

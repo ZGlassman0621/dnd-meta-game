@@ -35,7 +35,6 @@ export function viewsFor(step, { speciesEntry = null, mixed = false } = {}) {
     return ids
   }
   if (step === 3) return ['scores', 'skills', 'spells']
-  if (step === 4) return ['gear', 'who', 'story']
   return []
 }
 
@@ -43,7 +42,6 @@ export const VIEW_LABELS = {
   species: 'Species', variant: 'Variant', home: 'Homeland', name: 'Name & face',
   feat: 'Ancestry feat', origin: 'Origin feat',
   scores: 'Scores', skills: 'Skills', spells: 'Spells',
-  gear: 'Equipment', who: 'Outlook and appearance', story: 'Story',
 }
 
 const classNameFor = (id) => (id ? classesData[id]?.name || id : '')
@@ -60,7 +58,7 @@ export function headerTitle({ state, speciesEntry, themes, mode }) {
   return parts.filter(Boolean).join(' · ')
 }
 
-export function CreatorHeader({ heading, step, view, setStep, onExit }) {
+export function CreatorHeader({ heading, step, view, setStep, onExit, theme = 'dark', onToggleTheme }) {
   const current = chapterIndexFor(step, view)
   return (
     <header className="cr-header">
@@ -73,7 +71,14 @@ export function CreatorHeader({ heading, step, view, setStep, onExit }) {
           </button>
         ))}
       </nav>
-      {onExit ? <button type="button" className="btn" onClick={onExit}>Save and exit</button> : <span />}
+      <div className="cr-header-actions">
+        {onToggleTheme && (
+          <button type="button" className="btn" onClick={onToggleTheme}>
+            {theme === 'light' ? 'Dark mode' : 'Light mode'}
+          </button>
+        )}
+        {onExit && <button type="button" className="btn" onClick={onExit}>Save and exit</button>}
+      </div>
     </header>
   )
 }
@@ -187,13 +192,17 @@ const ORIGIN_HEADINGS = {
   species: ['Who are your people?', 'Pick one species. It cannot change after creation.', 'Your species sets your starting traits, languages and speed, and which ancestry feats you can take.'],
   variant: ['Choose a variant', 'A branch of your people.', 'A variant is a branch of your people with traits of its own.'],
   home: ['Where are you from?', 'The world that shaped you.', 'It stays part of who you are, however far into the Realms you wander. Your region follows this choice.'],
-  name: ['What are you called?', 'Your name, your face, and how people speak of you.', 'Your name and face appear on your sheet and in the story. A first name and a gender are needed before you can create your character.'],
+  name: ['What are you called?', 'Only a first name is needed to keep going.', 'Your name and face appear on the sheet and in the story.'],
   feat: ['Choose an ancestry feat', 'All options are shown in full so you can compare.', 'A small talent that comes with your ancestry. Some ask for one more choice.'],
   origin: ['Choose an origin feat', 'Your people give you one origin feat of your choice.', 'It is separate from the feat your theme gives you, and the two must be different.'],
 }
 
-export function OriginHeading({ view, speciesEntry = null }) {
+export function OriginHeading({ view, speciesEntry = null, subrace = '' }) {
   let [title, prompt, why] = ORIGIN_HEADINGS[view] || ORIGIN_HEADINGS.species
+  if (view === 'origin') {
+    const variant = speciesEntry?.variants?.find(v => v.name === subrace)
+    if (variant?.traits?.some(t => /^Feat - /.test(t))) prompt = 'Your variant’s feat: an origin feat of your choice.'
+  }
   if (view === 'variant' && speciesEntry) {
     const variants = speciesEntry.variants || []
     title = `${speciesEntry.name} variants`

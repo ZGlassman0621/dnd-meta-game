@@ -363,8 +363,8 @@ group('(b) Stage2 class picker (true render)');
   // remaining explanation is the Class Tip clause.
   check(!src.includes('deferredClasses'),
     'Stage2 source carries no deferred-classes banner assembly (R2-7: banner deleted)');
-  check(src.includes('Classes listed under Coming soon are not yet open to you.'),
-    'Stage2 Class Tip carries the R2-7 clause explaining the gray-out');
+  check(src.includes('<div className="cr-bank-heading">Coming soon</div>'),
+    'Stage2 heads the grayed classes "Coming soon"');
 
   let bundle = null;
   try {

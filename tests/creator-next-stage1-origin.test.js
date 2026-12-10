@@ -275,7 +275,7 @@ group('Species and variants render alphabetical (polish note 1)');
   const stage1SortSrc = fs.readFileSync(path.join(REPO, 'client/src/components/creator-next/Stage1OriginIdentity.jsx'), 'utf8');
   ok(stage1SortSrc.includes('sortedSpecies'), 'Stage 1 sorts the species list at render');
   ok(stage1SortSrc.includes("sortedSpecies.filter(x => x.pcCreatable !== false)") && stage1SortSrc.includes("sortedSpecies.filter(x => x.pcCreatable === false)"), 'Stage 1 renders the sorted species list as two banks (available, then coming soon)');
-  ok(stage1SortSrc.includes("heading: 'Coming soon'"), 'Stage 1 labels the second species bank Coming soon');
+  ok(stage1SortSrc.includes('{comingLater.length} more species coming later'), 'Stage 1 folds the rest under one "N more species coming later" line');
   ok(stage1SortSrc.includes('sortedVariants'), 'Stage 1 sorts the variant list at render');
   ok(stage1SortSrc.includes('sortedVariants.map(v => ('), 'Stage 1 renders the sorted variant list');
   ok(!stage1SortSrc.includes('{species.map(s => {'), 'Stage 1 no longer renders the unsorted species list');
@@ -297,10 +297,11 @@ group('Species and variants render alphabetical (polish note 1)');
 group('Species description spacing (polish note 2)');
 {
   const stage1SpaceSrc = fs.readFileSync(path.join(REPO, 'client/src/components/creator-next/Stage1OriginIdentity.jsx'), 'utf8');
-  const descAt = stage1SpaceSrc.indexOf('<strong>{currentEntry.name}.</strong>');
+  const pickAt = stage1SpaceSrc.indexOf('<div className="cr-species-pick">');
+  const descAt = stage1SpaceSrc.indexOf('cr-species-detail');
+  const mixedAt = stage1SpaceSrc.indexOf('{mixed && (\n        <div className="field">');
   ok(descAt > 0, 'species description block found');
-  const marginAt = stage1SpaceSrc.indexOf('marginBottom: 18');
-  ok(marginAt > 0 && marginAt < descAt, 'species description block carries marginBottom: 18 above the Variant section');
+  ok(pickAt > 0 && pickAt < descAt && descAt < mixedAt, 'species description sits beside the tiles, ahead of everything below them');
 }
 
 console.log(`=== Results: ${passed} passed, ${failed} failed ===`);

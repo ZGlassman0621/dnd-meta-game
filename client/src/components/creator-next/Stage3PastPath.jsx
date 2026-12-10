@@ -4,7 +4,7 @@ import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { THEME_GOLD_MODIFIERS } from '../../data/themeGoldModifiers.js'
-import { themeLocationOptions } from './themeLocation.js'
+import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
 import { resolveChoiceOptions, isHeldOption } from './choiceOptions.js'
 import OptionCardList from './OptionCardList.jsx'
 import { toolDescription } from '../../data/references.js'
@@ -218,22 +218,6 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   const themeAbilities = theme ? [...(theme.abilities || [])].sort((a, b) => (a?.tier ?? 0) - (b?.tier ?? 0)) : []
   const asiText = theme ? formatAsi(theme.ability_score_increase ?? theme.ability_score_increases) : ''
   const goldText = theme ? formatGoldModifier(theme.id) : ''
-  // Soldier second field (R2-11e, SERVER shape): creation_choice_second_field
-  // { key, label, options } — the old client-side two-part shape is struck;
-  // the server serves the second field this way (themes.js) and Review
-  // §6 reads path_data as JSON { <key>: <value> }. The select still
-  // binds state.themePathData (a string, the option value).
-  const secondField = theme?.creation_choice_second_field || null
-  const creationOptions2 = Array.isArray(secondField?.options) ? secondField.options : []
-  const creationLabel2 = secondField?.label || ''
-  // Location choice (R2-11g): a theme whose creation choice is a
-  // location and carries creation_choice_source 'origin_regions'
-  // offers the character's own origin setting's REGIONS to a non-FR
-  // character ("Home Region") — never FR cities as if they were
-  // local. FR origins (or an unset origin, or a setting with no
-  // region list) keep the theme's served list and label ("Home City").
-  // Shared with the shell's stale-pick clear (themeLocation.js).
-  const { options: locationOptions, label: locationLabel } = themeLocationOptions(theme, state)
   const spellList = theme ? spellListOf(theme) : ''
 
   // The Versatile duplicate rule (R2-5): the theme feat must differ
@@ -309,29 +293,10 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   // A theme held beside the chosen one for comparison. Screen only; never saved.
   const [pinnedId, setPinnedId] = useState('')
   const pinned = pinnedId && pinnedId !== themeId ? themeList?.find(t => t.id === pinnedId) || null : null
-  const choiceTiles = (id, label, options, value, onPick) => (
-    <div id={id} role="group" aria-label={label} className="cr-tiles wide">
-      {options.map(o => {
-        const v = o.value ?? o.label
-        return (
-          <button key={v} type="button" className="cr-tile" data-value={v} aria-pressed={value === v}
-            onClick={() => onPick(value === v ? '' : v)}>
-            {o.label || o.value}
-          </button>
-        )
-      })}
-    </div>
-  )
-
   return (
     <div className="card">
       <h1 className="h-step">What was your life before?</h1>
-      <p className="lede" style={{ marginTop: 12 }}>
-        Pick a theme — the life your character lived before adventuring. A theme is a fixed package:
-        two signature skills, a level-1 theme ability, one origin feat, a fixed ability-score increase,
-        and a starting-gold modifier. Nothing here is pre-picked: every picker starts empty.
-        Pin a theme to compare it with another.
-      </p>
+      <p className="lede" style={{ marginTop: 12 }}>A theme is a fixed package. Pick one, or pin one and compare it against another.</p>
 
       <div style={labelStyle}>
         Theme
@@ -425,17 +390,89 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
                 No origin feat listed for this theme yet.
               </div>
             )}
+            {featKey === 'magic_initiate' && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontWeight: 700 }}>
+                  {spellList
+                    ? `Your theme sets the spell list: ${prettify(spellList)}.`
+                    : 'No spell list is available for this theme yet, so no Magic Initiate spells can be picked here.'}
+                </div>
+                {spellList && <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>Two cantrips and one level-1 spell, all from this list.</div>}
+              {spellList && (
+                <>
+                  <label style={labelStyle} htmlFor="stage3-mi-ability">
+                    Spellcasting ability
+                    <Tip text="This ability sets the attack bonus and save DC of this feat's spells." />
+                  </label>
+                  <select id="stage3-mi-ability" style={selectStyle} value={choices.spellcasting_ability || ''} onChange={e => setFeatChoice('spellcasting_ability', e.target.value)}>
+                    <option value="">Choose an ability…</option>
+                    {ABILITY_OPTIONS.map(a => (<option key={a} value={a}>{a}</option>))}
+                  </select>
+
+                  <div style={{ marginTop: 6 }}>
+                    <span style={labelStyle}>Cantrips (choose 2)
+                      <Tip text="These cantrips are the feat’s gift and don’t count against your class’s cantrips." />
+                    </span>
+                    {cantripOptions.length === 0 ? (
+                      <div className="help" style={{ fontStyle: 'normal' }}>
+                        No cantrips are listed for this spell list yet.
+                      </div>
+                    ) : (
+                      // creator-round-3 item 9: the shared spell row — checkbox
+                      // beside the name, description and facts line under it.
+                      <div className="cr-spellscroll" role="group" aria-label="Cantrips">
+                      {cantripOptions.map(c => {
+                        const held = isHeldOption(c, heldCantrips)
+                        const picked = Array.isArray(choices.cantrips) ? choices.cantrips : []
+                        const checked = picked.includes(c)
+                        return (
+                          <SpellPickRow key={c} spell={catalogSpellRow(spellsData, c)} held={held} checked={checked}
+                            inputStyle={checkInputStyle} atLimit={!checked && picked.length >= 2}
+                            onToggle={() => toggleFeatMulti('cantrips', c, 2)} />
+                        )
+                      })}
+                      </div>
+                    )}
+                  </div>
+
+                  <label style={labelStyle} htmlFor="stage3-mi-spell">
+                    Level-1 spell (choose 1)
+                  </label>
+                  {level1Options.length === 0 ? (
+                    <div className="help" style={{ fontStyle: 'normal' }}>
+                      No level-1 spells are listed for this spell list yet.
+                    </div>
+                  ) : (
+                    <select id="stage3-mi-spell" style={selectStyle} value={choices.spell || ''} onChange={e => setFeatChoice('spell', e.target.value)}>
+                      <option value="">Choose a spell…</option>
+                      {level1Options.map(s => {
+                        const held = isHeldOption(s, heldSpells)
+                        return (
+                          <option key={s} value={s} disabled={held}>{held ? `${s} — already granted` : s}</option>
+                        )
+                      })}
+                    </select>
+                  )}
+                  {choices.spell && spellDescriptionFor(choices.spell) && (
+                    <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
+                      {spellDescriptionFor(choices.spell)}
+                    </div>
+                  )}
+                </>
+              )}
+              </div>
+            )}
           </div>
 
           {theme && state.mixedAncestry?.forgoOriginFeat === true && (
             <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: 'var(--cr-danger, #c0392b)', fontFamily: 'var(--serif)', fontSize: 15 }}>
-              This theme&apos;s origin feat ({featName || 'see above'}) is forgone — your Mixed Ancestry trade gave up the feat for +4 power budget. The theme, its skills, and its ability increase still apply; only the feat is not granted. Turn the trade off at Stage 1 to take the feat instead.
+              This theme&apos;s origin feat ({featName || 'see above'}) is forgone — your Mixed Ancestry trade gave up the feat for +4 power budget. The theme, its skills, and its ability increase still apply; only the feat is not granted. Turn the trade off on the Origin screen to take the feat instead.
             </div>
           )}
 
           {versatileDup && (
             <div style={{ marginTop: 14, padding: '12px 16px', background: 'rgba(231, 76, 60, 0.08)', border: '1px solid #e74c3c', color: 'var(--cr-danger, #c0392b)', fontFamily: 'var(--serif)', fontSize: 15 }}>
-              Your Versatile feat ({featName || 'see above'}) is already this theme&apos;s origin feat — the Versatile feat must be a different origin feat. Change it at Stage 1 before continuing; you cannot have the same feat twice.
+              Your Versatile feat ({featName || 'see above'}) is already this theme&apos;s origin feat — the Versatile feat must be a different origin feat. Change it on the Origin screen before continuing; you cannot have the same feat twice.
             </div>
           )}
 
@@ -496,111 +533,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       </div>
       )}
 
-      {theme && locationOptions.length > 0 && (
-        <>
-          <div style={labelStyle}>
-            {locationLabel}
-          </div>
-          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>A mark of this chapter of your life, such as your rank, trade, home, or order. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
-          {choiceTiles('stage3-path-choice', locationLabel, locationOptions, state.themePathChoice || '', v => update({ themePathChoice: v }))}
-          {(() => {
-            const picked = locationOptions.find(o => (o.value ?? o.label) === state.themePathChoice)
-            return picked?.description ? (
-              <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>{picked.description}</div>
-            ) : null
-          })()}
-        </>
-      )}
-
-      {theme && creationOptions2.length > 0 && (
-        <>
-          <div style={labelStyle}>
-            {creationLabel2 || 'Second choice'}
-          </div>
-          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>One more detail of your past. It shapes your story but changes none of your theme’s skills, feat, or ability increase.</div>
-          {choiceTiles('stage3-path-choice-2', creationLabel2 || 'Second choice', creationOptions2, state.themePathData || '', v => update({ themePathData: v }))}
-          {(() => {
-            const picked = creationOptions2.find(o => (o.value ?? o.label) === state.themePathData)
-            return picked?.description ? (
-              <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>{picked.description}</div>
-            ) : null
-          })()}
-        </>
-      )}
-
-      {theme && featKey === 'magic_initiate' && (
-        <>
-          <div style={{ marginTop: 18 }}>
-            <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Spell list — fixed by the theme</strong>
-            <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-              {spellList
-                ? `${prettify(spellList)} spell list — two cantrips and one level-1 spell, all from this list.`
-                : 'No spell list is available for this theme yet, so no Magic Initiate spells can be picked here.'}
-            </div>
-          </div>
-
-          {spellList && (
-            <>
-              <label style={labelStyle} htmlFor="stage3-mi-ability">
-                Spellcasting ability
-                <Tip text="This ability sets the attack bonus and save DC of this feat's spells." />
-              </label>
-              <select id="stage3-mi-ability" style={selectStyle} value={choices.spellcasting_ability || ''} onChange={e => setFeatChoice('spellcasting_ability', e.target.value)}>
-                <option value="">Choose an ability…</option>
-                {ABILITY_OPTIONS.map(a => (<option key={a} value={a}>{a}</option>))}
-              </select>
-
-              <div style={{ marginTop: 6 }}>
-                <span style={labelStyle}>Cantrips (choose 2)
-                  <Tip text="These cantrips are the feat’s gift and don’t count against your class’s cantrips." />
-                </span>
-                {cantripOptions.length === 0 ? (
-                  <div className="help" style={{ fontStyle: 'normal' }}>
-                    No cantrips are listed for this spell list yet.
-                  </div>
-                ) : (
-                  // creator-round-3 item 9: the shared spell row — checkbox
-                  // beside the name, description and facts line under it.
-                  cantripOptions.map(c => {
-                    const held = isHeldOption(c, heldCantrips)
-                    const picked = Array.isArray(choices.cantrips) ? choices.cantrips : []
-                    const checked = picked.includes(c)
-                    return (
-                      <SpellPickRow key={c} spell={catalogSpellRow(spellsData, c)} held={held} checked={checked}
-                        inputStyle={checkInputStyle} atLimit={!checked && picked.length >= 2}
-                        onToggle={() => toggleFeatMulti('cantrips', c, 2)} />
-                    )
-                  })
-                )}
-              </div>
-
-              <label style={labelStyle} htmlFor="stage3-mi-spell">
-                Level-1 spell (choose 1)
-              </label>
-              {level1Options.length === 0 ? (
-                <div className="help" style={{ fontStyle: 'normal' }}>
-                  No level-1 spells are listed for this spell list yet.
-                </div>
-              ) : (
-                <select id="stage3-mi-spell" style={selectStyle} value={choices.spell || ''} onChange={e => setFeatChoice('spell', e.target.value)}>
-                  <option value="">Choose a spell…</option>
-                  {level1Options.map(s => {
-                    const held = isHeldOption(s, heldSpells)
-                    return (
-                      <option key={s} value={s} disabled={held}>{held ? `${s} — already granted` : s}</option>
-                    )
-                  })}
-                </select>
-              )}
-              {choices.spell && spellDescriptionFor(choices.spell) && (
-                <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-                  {spellDescriptionFor(choices.spell)}
-                </div>
-              )}
-            </>
-          )}
-        </>
-      )}
+      {theme && !pathChoicesOnGear(theme) && <ThemePathChoices theme={theme} state={state} set={set} />}
 
       {theme && featKey === 'musician' && (
         <div style={{ marginTop: 6 }}>

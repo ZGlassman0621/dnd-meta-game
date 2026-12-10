@@ -41,6 +41,7 @@ export default function OptionCardList({ items, selected = [], onToggle, renderE
               <span className="name" style={{ fontSize: 16 }}>
                 {item.label || item.value}
                 {disabled && item.note ? <span style={{ fontSize: 13, color: 'var(--ink-3)' }}> — {item.note}</span> : null}
+                {on ? <span className="cr-chosen">Chosen</span> : null}
               </span>
               {item.description ? (
                 <span style={{ fontFamily: 'var(--serif)', fontSize: 14, color: 'var(--ink-2)', textTransform: 'none', letterSpacing: 0 }}>

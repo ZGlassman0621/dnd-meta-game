@@ -43,10 +43,12 @@ export function Eyebrow({ children }) {
 export function Field({ label, help, children, className = '', locked = false, lockTag = 'Locked from the Prelude' }) {
   return (
     <div className={`field ${locked ? 'locked' : ''} ${className}`}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
-        <div className="label">{label}</div>
-        {locked && <div className="locked-tag">{lockTag}</div>}
-      </div>
+      {(label || locked) && (
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
+          {label && <div className="label">{label}</div>}
+          {locked && <div className="locked-tag">{lockTag}</div>}
+        </div>
+      )}
       {help && <div className="help">{help}</div>}
       {children}
     </div>

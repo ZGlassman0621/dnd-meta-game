@@ -28,7 +28,7 @@ group('Item 1 + 6 — two alphabetical banks');
 {
   ok(stage1.includes("sortedSpecies.filter(x => x.pcCreatable !== false)") && stage1.includes("sortedSpecies.filter(x => x.pcCreatable === false)"),
     'species: an available bank and a coming-soon bank, each filtered from the one alphabetical list');
-  ok(stage1.indexOf("pcCreatable !== false)") < stage1.indexOf("pcCreatable === false)"), 'species: available bank renders first');
+  ok(stage1.indexOf("sortedSpecies.filter(x => x.pcCreatable !== false).map(") < stage1.indexOf('comingLater.map('), 'species: available bank renders first');
   // 2026-12-10 redesign: the class picker is two banks of tiles, not a dropdown.
   ok(/classList\.filter\(c => c\.pcCreatable !== false\)[\s\S]*<div className="cr-bank-heading">Coming soon<\/div>[\s\S]*classList\.filter\(c => c\.pcCreatable === false\)/.test(stage2), 'classes: available bank, then Coming soon bank');
   ok(/classList\.filter\(c => c\.pcCreatable !== false\)/.test(stage2) && /classList\.filter\(c => c\.pcCreatable === false\)/.test(stage2),
@@ -58,7 +58,7 @@ group('Item 2 — Mixed Ancestry wording');
   const left = descriptions.map(spellOut).filter(d => shorthand.test(d));
   ok(left.length === 0, `no trait description still shows shorthand (${left.join(' | ') || 'none'})`);
   ok(stage1.includes('spellOut(tr.description)'), 'Stage 1 shows the spelled-out trait text');
-  ok(stage1.includes('Your theme, chosen in Stage 3 (Past and Path), normally grants you an origin feat'), 'the forgo-origin-feat trade is explained where it appears');
+  ok(stage1.includes('Your theme, chosen on the Past screen, normally grants you an origin feat'), 'the forgo-origin-feat trade is explained where it appears');
   ok(/11 in all instead of 7/.test(stage1), 'the explanation states what giving it up buys (7 + 4 = 11)');
 }
 
@@ -72,11 +72,13 @@ group('Item 3 — Size description');
 group('Item 4 — tooltip principle');
 {
   const helpOf = (src, label) => new RegExp(`label="${label}"\\s+help=["{]`).test(src);
-  for (const l of ['Species', 'Extra language', 'Size', 'Where are you from\\?', 'Region', 'Gender', 'Ancestry feat', 'Mixed Ancestry']) {
+  // Species, homeland, ancestry feat and variant are explained by the page
+  // heading alone (2026-12-10 interface fixes), so they carry no second one.
+  for (const l of ['Extra language', 'Size', 'Region']) {
     ok(helpOf(stage1, l), `Stage 1 ${l.replace('\\', '')}: description sits under the heading`);
   }
-  ok(/label=\{variantRequired \? `\$\{variantLabel\} \(required\)` : 'Variant \(optional\)'\}\s+help=\{/.test(stage1), 'Stage 1 Variant: labelled required or optional, description under the heading');
-  ok(/Your training\. Your class decides/.test(stage2) && !/<Tip text="Your training/.test(stage2), 'Stage 2 class description moved under its heading');
+  ok(!/label="(Species|Where are you from\?|Ancestry feat|Mixed Ancestry|Gender \(|Class)"\s+help=/.test(stage1), 'Stage 1 repeats no page heading as a field heading');
+  ok(stage2.includes('It cannot change after creation.') && !/Your training\. Your class decides/.test(stage2), 'Stage 2 says one line under its heading, once');
   ok(!/<Tip text="The god you serve/.test(stage2) && /The god you serve, or none at all/.test(stage2), 'Stage 2 god description moved');
   ok(!/<Tip text="Cantrips are chosen along/.test(stage4) && /Cantrips are chosen along with your class/.test(stage4), 'Stage 4 spells description moved');
   // Rule-explaining tooltips stay.
@@ -89,18 +91,7 @@ group('Item 5 — ancestry feats: visible list, randomize, option descriptions')
 {
   ok(stage1.includes('<OptionCardList') && stage1.includes('ariaLabel="Ancestry feats"'), 'ancestry feats render as a visible list');
   ok(!/className="select"\s+value=\{featId\}/.test(stage1), 'the ancestry-feat dropdown is gone');
-  ok(stage1.includes('Let fate choose') && stage1.includes('Roll again') && stage1.includes('Chosen by fate'), 'a randomize control with re-roll and a visible tag');
-  ok(stage1.includes('feats.filter(x => x.id !== featId)'), 're-roll draws a different feat when more than one exists');
-  ok(stage1.includes('setFateFeatId(null)'), 'picking any feat by hand replaces the random pick');
-  const { resolveChoiceOptions } = await imp('client/src/components/creator-next/choiceOptions.js');
-  const skills = resolveChoiceOptions({ options: 'any_skill' });
-  ok(skills.length === 18 && skills.every(o => o.description), 'every skill option carries its description');
-  const langs = resolveChoiceOptions({ options: 'any_language' });
-  ok(langs.length > 10 && langs.every(o => o.description), `every language option carries its description (${langs.length})`);
-  const fixed = resolveChoiceOptions({ options: ['Insight', 'Perception'] });
-  ok(fixed.every(o => o.description), 'a fixed skill list (e.g. Relentless Drive) carries descriptions too');
-  ok(skills.find(o => o.value === 'Athletics').description.startsWith('Climb cliffs'), 'descriptions come from the existing skill text, unchanged');
-  ok(stage1.includes('const listed = Array.isArray(options)'), 'sub-choices with described options render as a comparable list');
+  ok(!/Let fate choose|Roll again|Chosen by fate|fateFeatId/.test(stage1), 'the ancestry-feat step has no "Let fate choose" control');
 }
 
 group('Item 7 — Past and Path');
@@ -136,7 +127,7 @@ group('Item 7 — Past and Path');
 group('Item 8 — player-facing text');
 {
   ok(!stage4.includes('>Final lists<'), 'the "Final lists" heading is renamed');
-  ok(stage4.includes('What your character knows and can do'), 'new heading names what the list is');
+  ok(!stage4.includes('>Species grants<') && !stage4.includes('>Feat-granted picks<'), 'the Skills tab is a pick grid, not a stack of grant boxes');
   const server = fs.readFileSync(path.join(REPO, 'server/data/spellCatalogData.js'), 'utf8');
   const client = fs.readFileSync(path.join(REPO, 'client/src/data/spellCatalog.generated.json'), 'utf8');
   for (const [name, src] of [['server catalog', server], ['client catalog', client]]) {

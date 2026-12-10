@@ -109,7 +109,7 @@ const TRAIT_NOTES = [
   [/^Tool Proficiency - /, 'You choose the tool on this page, below the trait lists.'],
   [/^(Skill Versatility|Skillful|Skills) - /, 'You choose on this page, below the trait lists.'],
   [/^Specialized Design - /, 'You choose both on this page, below the trait lists.'],
-  [/^Cantrip - /, 'You choose it in Stage 2 (Class & Calling), with your other cantrips.'],
+  [/^Cantrip - /, 'You choose it on the Class screen, with your other cantrips.'],
   [/^Extra Language - /, 'You choose it on this page, under Extra language.'],
   [/^Versatile - /, 'You choose it on this page, under Versatile. It is a separate talent from your ancestry feat and does not change that list.'],
   [/^Feat - /, 'You choose it on this page, under Your variant’s feat, from the origin feats. It is a separate talent from your ancestry feat and does not change that list.'],

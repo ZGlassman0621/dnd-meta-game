@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { WizardFoot } from '../creator/creatorPrimitives.jsx'
 import { CHAPTERS, VIEW_LABELS, CharacterSoFar, CreatorHeader, DecisionRail, OriginHeading, chapterIndexFor, headerTitle, originDecisions, viewsFor } from './CreatorChrome.jsx'
 import racesData from '../../data/races.json'
-import { adaptLegacySpecies, findSpeciesEntry, resolveOriginSetting } from './speciesAdapter.js'
+import { adaptLegacySpecies, findSpeciesEntry } from './speciesAdapter.js'
 import Stage1OriginIdentity from './Stage1OriginIdentity.jsx'
 import Stage2ClassCalling from './Stage2ClassCalling.jsx'
 import Stage3PastPath from './Stage3PastPath.jsx'
@@ -84,6 +84,11 @@ import { isStaleThemePathChoice } from './themeLocation.js'
 // Origin, Class, Past, Abilities/Skills/Spells, Gear & Story, Review.
 const STAGE_COUNT = 6
 
+const THEME_KEY = 'creator-theme'
+const readTheme = () => {
+  try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+}
+
 export default function CreatorNextShell({ onExit, resumeCharacterId = null, onCommitted, mode = 'manual' }) {
   // Resolve the opening draft once — see resolveOpeningDraft in
   // stage1Persistence.js. A roster resume trusts the local mirror only
@@ -101,7 +106,13 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   const [characterId, setCharacterId] = useState(opening.characterId)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
-  const [stage1Done, setStage1Done] = useState(false)
+  // Light or dark: a per-browser preference, not part of the character.
+  const [theme, setTheme] = useState(readTheme)
+  const toggleTheme = () => setTheme(prev => {
+    const to = prev === 'light' ? 'dark' : 'light'
+    try { localStorage.setItem(THEME_KEY, to) } catch { /* storage blocked: the choice lasts this visit */ }
+    return to
+  })
   // Edit-mode level plumbing (2026-11-08, L2 fighting-style picker):
   // the row's total level + class_levels. Passed down as props to
   // Stage 2 and Review; NEVER in creator state or the save/commit
@@ -409,7 +420,6 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
         const result = await saveStage1Progress({ state, characterId, themes })
         if (result.character_id && result.character_id !== characterId) setCharacterId(result.character_id)
         saveStage1LocalDraft(state, result.character_id || characterId)
-        setStage1Done(true)
       } catch (err) {
         setSaveError(err.message || 'Could not save progress.')
         setSaving(false)
@@ -456,10 +466,11 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   )
 
   return (
-    <div className={`creator-v2 cr ${step === 5 ? 'cr-review' : ''}`}>
+    <div className={`creator-v2 cr ${step === 5 ? 'cr-review' : ''}`} data-theme={theme}>
       <CreatorHeader
         heading={headerTitle({ state, speciesEntry, themes, mode })}
         step={step} view={view} setStep={jumpTo} onExit={onExit}
+        theme={theme} onToggleTheme={toggleTheme}
       />
 
       {step === 0 ? (
@@ -467,7 +478,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
           <DecisionRail decisions={originDecisions({ state, speciesEntry, featName })} current={view} onPick={showView} />
           <main className="cr-main">
             {unreachable}
-            <OriginHeading view={view} speciesEntry={speciesEntry} />
+            <OriginHeading view={view} speciesEntry={speciesEntry} subrace={state.subrace} />
             <Stage1OriginIdentity state={state} set={setState} mode={mode} payload={null} species={species} mixedTables={mixedTables} view={view} onFeatSeen={setFeatSeen} />
             {foot}
           </main>
@@ -477,26 +488,15 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
         <main className={`cr-page ${step === 3 || step === 5 ? 'narrow' : ''}`}>
           {unreachable}
           {step === 1 && (
-            <>
-              {stage1Done && (
-                <div className="help" style={{ marginBottom: 12 }}>
-                  Saved so far:{' '}
-                  {[state.first_name, state.last_name].filter(Boolean).join(' ') || '—'}
-                  {speciesEntry?.name ? ` · ${speciesEntry.name}` : ''}
-                  {state.subrace ? ` (${state.subrace})` : ''}
-                  {resolveOriginSetting(state.origin_setting, state.origin_setting_custom) ? ` · from ${resolveOriginSetting(state.origin_setting, state.origin_setting_custom)}` : ''}.
-                </div>
-              )}
-              <Stage2ClassCalling
-                state={state} set={setState}
-                subclassesByClass={subclassesByClass}
-                speciesEntry={speciesEntry}
-                featCantrips={miCantrips}
-                characterLevel={characterLevel ?? 1}
-                classLevels={classLevels}
-                mode={mode}
-              />
-            </>
+            <Stage2ClassCalling
+              state={state} set={setState}
+              subclassesByClass={subclassesByClass}
+              speciesEntry={speciesEntry}
+              featCantrips={miCantrips}
+              characterLevel={characterLevel ?? 1}
+              classLevels={classLevels}
+              mode={mode}
+            />
           )}
           {step === 2 && (
             <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
@@ -505,7 +505,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
           )}
           {step === 4 && (
-            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
+            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
           )}
           {step === 5 && (
             <Stage6ReviewCommit

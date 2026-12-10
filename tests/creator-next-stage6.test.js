@@ -564,7 +564,7 @@ group('(b) Review validation, grouped by stage');
   // Error messages are plain words, grouped by stage, each with a jump.
   for (const e of noGear.errors) {
     check(typeof e.stage === 'string' && typeof e.stageIndex === 'number' && typeof e.message === 'string'
-      && e.message.startsWith('Stage '), `error carries stage + plain message (${JSON.stringify(e)})`);
+      && !/Stage \d/.test(e.message) && e.message.includes(e.stage), `error carries stage + plain message (${JSON.stringify(e)})`);
   }
 
   // Server-error → stage mapping for the 400 jump button.
@@ -671,7 +671,9 @@ group('(d) Component static guards');
   check(src.includes('picks subclass at level'), 'head line says "picks subclass at level X" when no subclass is picked');
   check(src.includes('Level 1'), 'head line shows level 1');
   check(src.includes('onJump={onJump}'), 'sections carry an Edit jump (onJump)');
-  check(src.includes("label={`Go to ${g.stage}`}"), 'validation groups carry a jump button each');
+  check(src.includes('Go to {l.label}') && src.includes('onJump(l.stageIndex, l.view)'), 'the banner carries a link for each screen with something left');
+  check(!/Stage [1-6]\b/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'Review never names a stage number');
+  check(src.includes("{r.placed ? r.final ?? '—' : '—'}"), 'the score strip shows a dash for a score not yet placed');
   check(src.includes('{tip && <Tip text={tip} />}'), 'a section renders a tooltip only when it is given one (tooltip-rewrite)');
   check(src.includes('Your level, experience, belongings, and gold stay as they are.'),
     'edit mode shows the Page 1 preservation rule in one line before commit');
@@ -697,7 +699,7 @@ group('(d) Component static guards');
     'derived numbers render base AC (before armor) and HP');
   // 2026-11-07 follow-up: the cantrip picks are shown, not deferred
   // to play — and the 404 → PUT fallback is gone (route exists live).
-  check(src.includes('picked on Stage 2:'), 'Spells section shows the real cantrip picks (picked on Stage 2)');
+  check(src.includes('picked on the Class screen:'), 'Spells section shows the real cantrip picks (picked on Stage 2)');
   check(!src.includes('picked in play, not in the creator'),
     'no "picked in play, not in the creator" line remains');
   check(!src.includes("method: 'PUT'") && !src.includes('post.status === 404'),
@@ -1078,8 +1080,8 @@ group('(h) HTTP commit (real router + real DB)');
   try {
     await commitCharacter({ state: wizardBare, characterId: wizardBareSaved.character_id, mode: 'manual' });
   } catch (err) { wizardBareRefused = err; }
-  check(wizardBareRefused instanceof Error && /knownSpells/.test(wizardBareRefused.message) && /Stage 4/.test(wizardBareRefused.message),
-    `a bookless wizard commit refuses naming knownSpells + Stage 4 (got ${wizardBareRefused?.message || 'no throw'})`);
+  check(wizardBareRefused instanceof Error && /knownSpells/.test(wizardBareRefused.message) && /Spells screen/.test(wizardBareRefused.message),
+    `a bookless wizard commit refuses naming knownSpells + the Spells screen (got ${wizardBareRefused?.message || 'no throw'})`);
   check(stageForServerError(wizardBareRefused?.message || '') === 3,
     'the bookless-wizard refusal jumps to Stage 4');
 

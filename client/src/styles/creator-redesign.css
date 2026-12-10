@@ -3,7 +3,8 @@
  *
  * Scoped under `.creator-v2.cr`, which only CreatorNextShell carries, so
  * the roster, settings and prelude screens that share `.creator-v2` keep
- * the paper look. Dark slate with a gold accent; Review is parchment.
+ * the paper look. Dark slate with a gold accent by default; the header's
+ * toggle swaps every screen to the design's parchment tokens.
  * ============================================================ */
 
 .creator-v2.cr {
@@ -26,6 +27,20 @@
   --tip-bg: #2c383e;
   color-scheme: dark;
   --cr-danger: #ff9d90;
+  --cr-line: #2b353a;
+  --on-accent: #12171a;
+  --accent-hover: #f2d398;
+  --sofar-bg: #ece7dc;
+  --sofar-ink: #1a2023;
+  --sofar-muted: #4a5357;
+  --sofar-score: #b9b2a3;
+  --sofar-rule: #c9c2b3;
+  --banner-bg: #232d32;
+  --banner-ink: #ece7dc;
+  --banner-accent: #e3b866;
+  --banner-rule: #46555b;
+  --disabled-bg: #34434a;
+  --disabled-ink: #c4ccce;
   --serif: 'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif;
   --sans: 'Source Sans 3', 'Source Sans Pro', system-ui, sans-serif;
   --display: 'Spectral', Georgia, serif;
@@ -33,6 +48,36 @@
   line-height: 1.5;
   display: flex;
   flex-direction: column;
+}
+
+/* Light: the design's parchment palette. The design shows no light
+ * "chosen" fill, so that one is a pale tint of its gold-brown accent. */
+.creator-v2.cr[data-theme="light"] {
+  --bg: #ece7dc;
+  --bg-2: #e2dccd;
+  --bg-card: #fffdf8;
+  --paper: #fffdf8;
+  --ink: #1a2023;
+  --ink-2: #2f373a;
+  --ink-3: #4a5357;
+  --rule: #c9c2b3;
+  --rule-soft: #d8d2c4;
+  --field-rule: #8d877a;
+  --accent: #6b4a0c;
+  --accent-2: #8d877a;
+  --chosen: #f3e3bd;
+  --selection: #f3e3bd;
+  --tip-bg: #fffdf8;
+  color-scheme: light;
+  --cr-danger: #9c2f27;
+  --cr-line: #c9c2b3;
+  --on-accent: #fffdf8;
+  --accent-hover: #3f2c07;
+  --sofar-bg: #e2dccd;
+  --banner-bg: #12171a;
+  --banner-ink: #ece7dc;
+  --disabled-bg: #c9c2b3;
+  --disabled-ink: #2f373a;
 }
 
 .creator-v2.cr * { box-sizing: border-box; }
@@ -134,8 +179,9 @@
   background: transparent;
 }
 .creator-v2.cr .btn:hover { border-color: var(--accent); }
-.creator-v2.cr .btn.primary { background: var(--accent); border-color: var(--accent); color: #12171a; font-weight: 700; }
-.creator-v2.cr .btn.primary:hover { background: #f2d398; color: #12171a; }
+.creator-v2.cr .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.creator-v2.cr .btn.primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+.creator-v2.cr .btn.primary:disabled { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; }
 .creator-v2.cr .btn.lg { min-height: 48px; padding: 0 26px; }
 
 /* === Header and chapter tabs =========================================== */
@@ -147,7 +193,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 24px;
-  border-bottom: 1px solid #2b353a;
+  border-bottom: 1px solid var(--cr-line);
   background: var(--bg);
   position: sticky;
   top: 0;
@@ -164,7 +210,8 @@
   color: var(--ink);
 }
 .creator-v2.cr .cr-chapter:hover { background: var(--bg-2); }
-.creator-v2.cr .cr-chapter[aria-current="page"] { background: var(--accent); color: #12171a; font-weight: 700; padding: 0 14px; }
+.creator-v2.cr .cr-header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.creator-v2.cr .cr-chapter[aria-current="page"] { background: var(--accent); color: var(--on-accent); font-weight: 700; padding: 0 14px; }
 
 /* === Page frames ======================================================= */
 
@@ -176,7 +223,7 @@
   flex: 1 1 220px;
   max-width: 280px;
   padding: 24px 16px;
-  border-right: 1px solid #2b353a;
+  border-right: 1px solid var(--cr-line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -202,18 +249,18 @@
   flex: 1 1 280px;
   max-width: 340px;
   padding: 24px;
-  background: #ece7dc;
-  color: #1a2023;
+  background: var(--sofar-bg);
+  color: var(--sofar-ink);
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .creator-v2.cr .cr-sofar .name { font-family: var(--display); font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
-.creator-v2.cr .cr-sofar .muted { color: #4a5357; }
+.creator-v2.cr .cr-sofar .muted { color: var(--sofar-muted); }
 .creator-v2.cr .cr-sofar .scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
-.creator-v2.cr .cr-sofar .score { border: 1px solid #b9b2a3; border-radius: 8px; padding: 6px 0; }
+.creator-v2.cr .cr-sofar .score { border: 1px solid var(--sofar-score); border-radius: 8px; padding: 6px 0; }
 .creator-v2.cr .cr-sofar .score .value { font-family: var(--display); font-size: 22px; }
-.creator-v2.cr .cr-sofar .fact { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid #c9c2b3; padding: 8px 0; }
+.creator-v2.cr .cr-sofar .fact { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--sofar-rule); padding: 8px 0; }
 .creator-v2.cr .cr-sofar .fact strong { text-align: right; overflow-wrap: anywhere; }
 
 /* Section tabs inside a chapter */
@@ -239,7 +286,7 @@
 .creator-v2.cr .field { margin-bottom: 24px; }
 .creator-v2.cr .field-row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 
-.creator-v2.cr .wizard-foot { border-top: 1px solid #2b353a; margin-top: auto; padding-top: 20px; }
+.creator-v2.cr .wizard-foot { border-top: 1px solid var(--cr-line); margin-top: auto; padding-top: 20px; }
 .creator-v2.cr .cr-page .wizard-foot { margin-top: 32px; }
 
 .creator-v2.cr .cr-error {
@@ -277,6 +324,33 @@
 .creator-v2.cr .chip:disabled.on { opacity: 0.85; }
 .creator-v2.cr .cr-bank-heading { color: var(--ink-3); font-size: 14px; margin: 14px 0 6px; }
 
+/* === Origin: species beside its detail, name & face ===================== */
+
+.creator-v2.cr .cr-species { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+.creator-v2.cr .cr-species-pick { flex: 1 1 300px; min-width: 0; }
+.creator-v2.cr .cr-species-detail { flex: 1 1 300px; min-width: 0; margin: 0; }
+.creator-v2.cr .cr-mixedtoggle { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; cursor: pointer; }
+.creator-v2.cr .cr-mixedtoggle input { margin: 0; }
+.creator-v2.cr .cr-coming { margin-top: 4px; }
+.creator-v2.cr .cr-coming summary { min-height: 44px; line-height: 44px; }
+
+.creator-v2.cr .cr-namefields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0 16px; max-width: 660px; }
+.creator-v2.cr .cr-namefields .input { width: 100%; }
+.creator-v2.cr label.cr-portrait {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px dashed var(--accent-2);
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+}
+.creator-v2.cr label.cr-portrait:hover,
+.creator-v2.cr label.cr-portrait:focus-within { border-color: var(--accent); }
+/* Out of sight but still reachable by keyboard. */
+.creator-v2.cr .cr-filehidden { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
 /* === Cards (name plus full text) ======================================= */
 
 .creator-v2.cr .pick {
@@ -300,6 +374,22 @@
 .creator-v2.cr .cr-cardgrid > [role="group"] > div { display: flex; flex-direction: column; }
 .creator-v2.cr .cr-cardgrid > [role="group"] > div > .pick { height: 100%; }
 
+/* The word on a picked card, so the pick does not rest on a border colour. */
+.creator-v2.cr .pick .name { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; width: 100%; }
+.creator-v2.cr .cr-chosen { margin-left: auto; color: var(--accent); font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+
+/* Fighting styles: two to a row, every row the same height, and an odd
+ * last card takes the whole row so none is left on its own. */
+.creator-v2.cr .cr-cardgrid.cr-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.creator-v2.cr .cr-cardgrid.cr-pairs > [role="group"] > div > .pick { height: auto; flex: 1; }
+.creator-v2.cr .cr-cardgrid.cr-pairs > [role="group"] > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .creator-v2.cr .cr-cardgrid.cr-pairs { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+}
+.creator-v2.cr .cr-choice { margin-top: 28px; }
+.creator-v2.cr .cr-choice .count { color: var(--accent); }
+.creator-v2.cr #stage2-class { margin-top: 16px; }
+
 /* A checkbox or radio row drawn as a card: the whole card shows the pick. */
 .creator-v2.cr .cr-checkcard {
   border: 1px solid var(--rule);
@@ -312,6 +402,8 @@
 .creator-v2.cr .cr-checkcard:has(input:checked) { background: var(--chosen); border-color: var(--accent); }
 .creator-v2.cr .cr-checkcard:has(input:not(:disabled)):hover { border-color: var(--accent); }
 .creator-v2.cr label.cr-checkcard { cursor: pointer; }
+.creator-v2.cr .cr-checkcard:has(input:disabled),
+.creator-v2.cr .cr-checkcard:has(input:disabled) label { cursor: not-allowed; }
 
 /* A boxed panel of facts */
 .creator-v2.cr .cr-panel {
@@ -385,6 +477,29 @@
 .creator-v2.cr .cr-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
 .creator-v2.cr .cr-stepper span { min-width: 34px; text-align: center; font-size: 22px; }
 
+/* === Skills ============================================================ */
+
+.creator-v2.cr .cr-already { background: var(--bg-card); border-radius: 10px; padding: 14px 18px; margin: 14px 0; }
+.creator-v2.cr .cr-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px; margin-top: 12px; }
+.creator-v2.cr .cr-skill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 8px 16px;
+  text-align: left;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--ink);
+}
+.creator-v2.cr .cr-skill .skill { font-weight: 700; }
+.creator-v2.cr .cr-skill .ability { font-size: 14px; color: var(--ink-3); text-align: right; }
+.creator-v2.cr .cr-skill:hover:not(:disabled) { border-color: var(--accent); }
+.creator-v2.cr .cr-skill[aria-pressed="true"] { background: var(--chosen); border-color: var(--accent); }
+.creator-v2.cr .cr-skill:disabled { opacity: 0.4; cursor: not-allowed; }
+
 /* === Spells ============================================================ */
 
 .creator-v2.cr .cr-tray {
@@ -425,46 +540,48 @@
 
 .creator-v2.cr .cr-story textarea { min-height: 200px !important; }
 
-/* === Review (parchment) ================================================ */
+/* === Review ============================================================ */
 
-.creator-v2.cr.cr-review {
-  --bg: #ece7dc;
-  --bg-2: #e2dccd;
-  --bg-card: #fffdf8;
-  --paper: #fffdf8;
-  --ink: #1a2023;
-  --ink-2: #2f373a;
-  --ink-3: #4a5357;
-  --rule: #c9c2b3;
-  --rule-soft: #d8d2c4;
-  --field-rule: #8d877a;
-  --accent: #6b4a0c;
-  --cr-danger: #9c2f27;
-  color-scheme: light;
-}
-.creator-v2.cr.cr-review .cr-header { --ink: #ece7dc; --bg: #12171a; --bg-2: #232d32; --accent: #e3b866; --field-rule: #46555b; color: #ece7dc; }
-.creator-v2.cr.cr-review .btn.primary { background: #12171a; border-color: #12171a; color: #ece7dc; }
-.creator-v2.cr.cr-review .btn.primary:disabled { background: #c9c2b3; border-color: #c9c2b3; color: #2f373a; opacity: 1; }
 .creator-v2.cr.cr-review h1 { font-size: 40px; }
 /* Review carries its own create button; the footer keeps only Back. */
 .creator-v2.cr.cr-review .wizard-foot .btn.primary { display: none; }
 
+/* What is left to do: one headline, one short line, a link per screen. */
 .creator-v2.cr .cr-left {
-  background: #12171a;
-  color: #ece7dc;
+  background: var(--banner-bg);
+  color: var(--banner-ink);
+  border: 1px solid var(--banner-rule);
   border-radius: 12px;
-  padding: 18px 22px;
+  padding: 14px 20px;
   margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
 }
-.creator-v2.cr .cr-left .btn { color: #e3b866; border-color: #46555b; }
+.creator-v2.cr .cr-left > div:first-child { flex: 1 1 360px; }
+.creator-v2.cr .cr-left-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.creator-v2.cr .cr-left .cr-link { color: var(--banner-accent); }
+.creator-v2.cr .cr-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: 16px;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
 .creator-v2.cr .cr-scorestrip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; text-align: center; margin-top: 16px; }
 .creator-v2.cr .cr-scorestrip > div { background: var(--bg-card); border-radius: 10px; padding: 10px 0; }
 .creator-v2.cr .cr-scorestrip .value { font-family: var(--display); font-size: 30px; }
-.creator-v2.cr .cr-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.creator-v2.cr .cr-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; margin-top: 16px; align-items: stretch; }
 .creator-v2.cr .cr-section { background: var(--bg-card) !important; border-radius: 12px !important; padding: 18px 20px !important; margin: 0 !important; min-width: 0; overflow-wrap: anywhere; }
 .creator-v2.cr .cr-section.span { grid-column: 1 / -1; order: 1; }
-.creator-v2.cr .cr-section .btn { white-space: nowrap; }
-.creator-v2.cr.cr-review .wizard-foot { border-color: var(--rule); }
+.creator-v2.cr .cr-section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px; margin-bottom: 8px; }
 .creator-v2.cr .cr-fold { background: var(--bg-card); border-radius: 12px; padding: 14px 20px; margin-top: 14px; }
 .creator-v2.cr .cr-fold > summary { font-weight: 700; color: var(--ink); }
 .creator-v2.cr .cr-fold .cr-section { padding: 14px 0 0 !important; }

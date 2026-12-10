@@ -242,8 +242,7 @@ group('R2-6 internal-line sweep — named removals + rewrites');
   ok(stage6.includes('No traits listed for this species yet.'), 'S17 traits rewrite');
   // Borderline "served / none served" phrasing, in plain terms.
   ok(stage4.includes("Theme increase: ${formatAsi(themeASI) || 'not listed yet'}"), 'Stage 4 theme-increase phrasing rewritten');
-  ok(stage4.includes('No signature skills listed for this theme yet.'), 'Stage 4 signature-skills phrasing rewritten');
-  ok(stage4.includes("Languages: {speciesLanguages.length ? speciesLanguages.join(', ') : 'no languages listed'}"), 'Stage 4 languages phrasing rewritten');
+  ok(stage4.includes('Already yours from {from}:'), 'Stage 4 names where granted skills came from');
   // Zach, 2026-11-14: the Review's "Species languages … can never be re-picked" note is internal and was removed.
   ok(!stage6.includes('A language already known') && !stage6.includes('Species languages:'), 'Stage 6 carries no internal species-languages note');
   // No "Start the server / npm run dev" instruction reaches the player.
@@ -286,7 +285,7 @@ group('R2-7 deferred-classes banner deleted, Tip clause carries it');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes('Classes listed under Coming soon are not yet open to you.'), 'the class description carries the gray-out clause');
+  ok(stage2.includes('<div className="cr-bank-heading">Coming soon</div>'), 'the grayed classes sit under a "Coming soon" heading');
   // 2026-12-10 redesign: the class picker is tiles, not a dropdown.
   ok(/disabled=\{c\.pcCreatable === false\} onClick=\{\(\) => pickClass\(c\.id\)\}/.test(stage2), 'the gray-out itself stays (disabled tiles, in the Coming soon bank)');
 }
@@ -311,8 +310,8 @@ group('R2-8 fighting-style effects render from the fetched objects');
   // renders the picked style's effect under the select.
   ok(!stage2.includes('d.fightingStyles.map(f => f?.name)'), 'the fetch no longer maps to names only');
   ok(stage2.includes('d.fightingStyles.filter(f => f?.name)'), 'the fetch keeps the full style objects');
-  ok(stage2.includes('fightingStyleByName(styleOptions, state.fightingStyle)'), 'the picked style is looked up in the fetched objects');
-  ok(stage2.includes('selectedStyle?.effect'), 'the picked style effect renders under the select');
+  ok(stage2.includes('fightingStyleByName(styleOptions, name)'), 'each style card is looked up in the fetched objects');
+  ok(stage2.includes('description: playerEffect(fightingStyleByName(styleOptions, name)?.effect)') && !stage2.includes('selectedStyle'), 'the effect is on the card itself, with no second copy under the grid');
   ok(stage2.includes('fightingStyleNames.map'), 'the select renders names from objects or the Swords pair');
   // The gate itself is unchanged: fighter L1, paladin/ranger L2+.
   ok(fightingStyleGate({ classId: 'fighter', styleOptions: styles }).offersFightingStyle === true, 'bundled gate: fighter is offered a style at L1');
@@ -362,11 +361,12 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   // resolve in the shared themeLocation.js helper (also used by the
   // shell's stale-pick clear); Stage 3 renders what it returns.
   const themeLocationSrc = readRepo('client/src/components/creator-next/themeLocation.js');
-  ok(stage3.includes('themeLocationOptions(theme, state)'), 'Stage 3 resolves location options through the shared helper');
+  const pathChoices = readRepo('client/src/components/creator-next/ThemePathChoices.jsx');
+  ok(stage3.includes('<ThemePathChoices ') && pathChoices.includes('themeLocationOptions(theme, state)'), 'Stage 3 resolves location options through the shared helper');
   ok(themeLocationSrc.includes('theme?.creation_choice_options'), 'Stage 3 reads the served creation_choice_options (via themeLocation.js)');
   ok(themeLocationSrc.includes('theme?.creation_choice_label'), 'Stage 3 reads the served creation_choice_label (via themeLocation.js)');
   // 2026-12-10 redesign: both theme sub-choices are tiles, built by one helper.
-  ok(stage3.includes("choiceTiles('stage3-path-choice', locationLabel, locationOptions,"), 'Stage 3 renders the resolved location options');
+  ok(pathChoices.includes("choiceTiles('stage3-path-choice', locationLabel, locationOptions,"), 'Stage 3 renders the resolved location options');
   // Origin regions (g): the real region data, resolved client-side.
   const eberron = regionsForSetting('Eberron');
   ok(eberron.length === 22, `Eberron carries ${eberron.length} regions (derived from originSettings.js)`);
@@ -386,10 +386,12 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   // Soldier second field (e): the SERVER shape — creation_choice_second_field
   // { key, label, options } — bound to path_data as a JSON string.
   // The old client-side two-part shape is struck (seam fix, 2026-11-09).
-  ok(stage3.includes('theme?.creation_choice_second_field'), 'Stage 3 reads the second-field shape');
+  const second = readRepo('client/src/components/creator-next/ThemePathChoices.jsx');
+  ok(second.includes('theme.creation_choice_second_field'), 'the second-field shape is read');
   ok(!stage3.includes('creation_choice_2_'), 'the struck two-part shape is gone from Stage 3');
-  ok(stage3.includes('stage3-path-choice-2'), 'Stage 3 renders a second picker');
-  ok(stage3.includes("state.themePathData || '', v => update({ themePathData: v })"), 'the second picker binds state.themePathData');
+  ok(second.includes('stage3-path-choice-2'), 'a second picker renders');
+  ok(second.includes("secondOptions, 'themePathData')"), 'the second picker binds state.themePathData');
+  ok(readRepo('client/src/components/creator-next/Stage5GearStory.jsx').includes('<ThemePathChoices theme={theme}'), "Soldier's two picks are offered on Gear & Story");
   ok(stage3.includes("themePathData: ''"), 'picking a theme clears the second field with the first');
   ok(blankStage1State().themePathData === '', 'blank state carries themePathData: "" (never defaulted)');
   const soldierThemes = [{ id: 'soldier', creation_choice_second_field: { key: 'active_duty', label: 'Active Duty', options: [{ value: 'active', label: 'Still in active duty' }, { value: 'veteran', label: 'No longer in active duty' }] } }];

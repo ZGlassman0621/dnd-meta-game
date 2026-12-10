@@ -51,7 +51,7 @@ group('Item 2 — dragonmarks explained before any pick');
   ok(/onMouseEnter=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /onFocus=\{\(\) => setHoveredVariant\(v\.name\)\}/.test(stage1) && /m\.mark === subrace/.test(stage1), 'the panel follows a hovered, focused or selected Mark variant');
   // 2026-12-10 redesign: each variant is a card carrying its own description; the
   // chosen one's added traits show below the cards.
-  ok(/<span className="name">\{v\.name\}<\/span>\s*<span>\{v\.description\}<\/span>/.test(stage1) && /\{selectedVariant && \(/.test(stage1) && /shownTraits\.added\.map\(traitLine\)/.test(stage1), 'every variant shows its description, and the selected one its traits below the picker');
+  ok(/<span className="name">\{v\.name\}\{subrace === v\.name && <span className="cr-chosen">Chosen<\/span>\}<\/span>\s*<span>\{v\.description\}<\/span>/.test(stage1) && /\{selectedVariant && \(/.test(stage1) && /shownTraits\.added\.map\(traitLine\)/.test(stage1), 'every variant shows its description, and the selected one its traits below the picker');
 }
 
 // ---------------------------------------------------------------------------
@@ -115,12 +115,12 @@ group('Items 7–8 — Story & Appearance copy');
   ok(story.includes('How you act: your habits, mannerisms, and the things people notice first. The DM uses this to shape how the world reacts to you.'), 'the "How you act" helper reads as intended');
   ok(!/never a mechanic|nothing in the rules reads it|edit mode|Required at Review|Free text/.test(story), 'no system wording (mechanic / edit mode / Required at Review / Free text) left in the story helpers');
   ok((story.match(/Optional; you can change it later\./g) || []).length === 9, 'every optional story field says it plainly (9 fields)');
-  ok((story.match(/Needed before your character is created; you can change it later\./g) || []).length === 7
+  ok((stage5.match(/needed before your character is created; you can change (it|them) later\./gi) || []).length === 1
     && !/starterField\('(age|height|weight|physical_build|eye_color|hair_color|skin_color)'[^\n]*Optional/.test(story),
-    'the seven appearance fields Review requires never call themselves optional');
+    'the seven appearance fields are called needed once, and never optional');
   ok((story.match(/Choose one before you finish\. You can change it later\./g) || []).length === 3, 'Alignment, Faith and Lifestyle say they are needed before finishing');
-  ok(/describe who your character is/.test(stage5) && !/pre-picked: the fork starts empty/.test(stage5), 'the page lede is rewritten');
-  ok(/Your equipment choice is final once you create your character\. Everything else on this page/.test(stage5), 'the footer help is rewritten');
+  ok(!/pre-picked: the fork starts empty/.test(stage5) && stage5.includes('<h1 className="h-step">Gear &amp; Story</h1>'), 'one screen, one page title');
+  ok((stage5.match(/Your equipment is final once you create your character\./g) || []).length === 1, 'the final-equipment warning is said once');
   ok(/What do people notice about you first\?/.test(story), 'the three personality prompt questions are kept');
   ok(!/Who this person is, for the DM to play with/.test(stage5), 'the section tooltip is gone: every field has its own description (tooltip-rewrite)');
 }

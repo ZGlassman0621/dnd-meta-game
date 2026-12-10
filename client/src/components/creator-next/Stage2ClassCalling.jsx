@@ -453,7 +453,6 @@ export default function Stage2ClassCalling({
   // way, and the effect line below looks the pick up in the fetched
   // objects (the Swords pair is in the fetched 10 when it loaded).
   const fightingStyleNames = (fightingStyles || []).map(f => typeof f === 'string' ? f : f?.name).filter(Boolean)
-  const selectedStyle = fightingStyleByName(styleOptions, state.fightingStyle)
   // Class cantrip count: classes.json first (it renders before any
   // fetch), the endpoint's cantripsKnown once it lands — the two
   // agree at level 1 (recon §(b)); the endpoint wins when it lands
@@ -530,9 +529,7 @@ export default function Stage2ClassCalling({
   return (
     <div className="card">
       <h1 className="h-step">Choose a class</h1>
-      <p className="lede" style={{ marginTop: 12 }}>
-        Pick a class. If it chooses a subclass at level 1, you pick that here too — the rest wait until you reach that level. Nothing here is pre-picked: every picker starts empty, so what you see is what you chose.
-      </p>
+      <p className="lede" style={{ marginTop: 12 }}>It cannot change after creation.</p>
 
       {isSettled && (
         <div className="help" style={{ fontStyle: 'normal' }}>
@@ -540,10 +537,6 @@ export default function Stage2ClassCalling({
         </div>
       )}
 
-      <div style={labelStyle}>
-        Class
-      </div>
-      <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>Your training. Your class decides how you fight, what magic you wield, and what you learn as you grow in level. Classes listed under Coming soon are not yet open to you. Once your character is created, your class cannot be changed.</div>
       <div id="stage2-class" role="group" aria-label="Class" data-value={classId}>
         {/* creator-polish item 6: two banks, each alphabetical (classList
             is already sorted) — open classes first, then those coming
@@ -672,10 +665,9 @@ export default function Stage2ClassCalling({
 
       {showFightingStylePicker && (
         <>
-          <div style={labelStyle}>
-            Fighting style — {state.fightingStyle ? 1 : 0} of 1
-          </div>
-          <div className="help" style={{ fontStyle: 'normal', margin: '2px 0 6px' }}>The way of fighting you have drilled above all others. Choose one that suits the weapons and armor you mean to carry.</div>
+          <h2 className="cr-choice">
+            One choice now: fighting style <span className="count">{state.fightingStyle ? 1 : 0} of 1</span>
+          </h2>
           {offersFightingStyle && !fightingStyles ? (
             <div className="help" style={{ fontStyle: 'normal' }}>
               {stylesFailed
@@ -683,21 +675,15 @@ export default function Stage2ClassCalling({
                 : 'Loading fighting styles…'}
             </div>
           ) : (
-            <>
-              <div className="cr-cardgrid">
-                <OptionCardList
-                  ariaLabel="Fighting style"
-                  items={fightingStyleNames.map(name => ({ value: name, label: name, description: playerEffect(fightingStyleByName(styleOptions, name)?.effect) }))}
-                  selected={state.fightingStyle ? [state.fightingStyle] : []}
-                  onToggle={name => update({ fightingStyle: name === state.fightingStyle ? '' : name })}
-                />
-              </div>
-              {selectedStyle?.effect && (
-                <div className="help" style={{ fontStyle: 'normal', marginTop: 10 }}>
-                  <strong>{selectedStyle.name}:</strong> {playerEffect(selectedStyle.effect)}<Tip text={glossaryFor(playerEffect(selectedStyle.effect))} label="What these terms mean" />
-                </div>
-              )}
-            </>
+            <div className="cr-cardgrid cr-pairs">
+              <OptionCardList
+                ariaLabel="Fighting style"
+                items={fightingStyleNames.map(name => ({ value: name, label: name, description: playerEffect(fightingStyleByName(styleOptions, name)?.effect) }))}
+                selected={state.fightingStyle ? [state.fightingStyle] : []}
+                onToggle={name => update({ fightingStyle: name === state.fightingStyle ? '' : name })}
+                renderExtra={item => <Tip text={glossaryFor(item.description)} label="What these terms mean" />}
+              />
+            </div>
           )}
         </>
       )}
@@ -757,6 +743,7 @@ export default function Stage2ClassCalling({
               No cantrips listed for this class yet.
             </div>
           ) : (
+            <div className="cr-spellscroll" role="group" aria-label="Cantrips">
             <div className="cr-cardgrid">
               {cantripOptions.map(s => {
                 const grantedHere = grantedKeySet.has(spellKeyOf(s.key))
@@ -772,6 +759,7 @@ export default function Stage2ClassCalling({
                     <label style={{ ...checkRowStyle, margin: 0, fontWeight: 600 }}>
                       <input type="checkbox" style={checkInputStyle} checked={checked} disabled={disabled} onChange={() => toggleCantrip(s.key)} />
                       <span>{s.name}</span>
+                      {checked && !grantedHere ? <span className="cr-chosen">Chosen</span> : null}
                     </label>
                     {desc ? <div style={{ fontSize: 15, lineHeight: 1.5, color: 'var(--ink-2)', margin: '2px 0 0 26px' }}>{desc}</div> : null}
                     {facts ? <div style={{ fontSize: 13, color: 'var(--ink-3)', margin: '2px 0 0 26px' }}>{facts}</div> : null}
@@ -779,6 +767,7 @@ export default function Stage2ClassCalling({
                   </div>
                 )
               })}
+            </div>
             </div>
           )}
         </div>

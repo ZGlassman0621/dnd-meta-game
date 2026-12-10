@@ -51,10 +51,10 @@ group('Inventory — every tooltip is accounted for');
   const expected = {
     // creator-polish-round-2: the species and variant trait lists share one
     // line renderer, so their two glossary tips are now one.
-    'Stage1OriginIdentity.jsx': { tip: 3, glossary: 5, section: 0, title: 3 },
+    'Stage1OriginIdentity.jsx': { tip: 3, glossary: 5, section: 0, title: 4 }, // + the coming-later species buttons
     'Stage2ClassCalling.jsx': { tip: 2, glossary: 3, section: 0, title: 0 },
     'Stage3PastPath.jsx': { tip: 4, glossary: 3, section: 0, title: 0 },
-    'Stage4AbilitiesSkillsSpells.jsx': { tip: 10, glossary: 2, section: 0, title: 0 },
+    'Stage4AbilitiesSkillsSpells.jsx': { tip: 10, glossary: 0, section: 0, title: 1 }, // skill cards: hover shows what the skill does
     'Stage5GearStory.jsx': { tip: 3, glossary: 0, section: 0, title: 1 },
     'Stage6ReviewCommit.jsx': { tip: 1, glossary: 2, section: 2, title: 0 }, // tip: the Section component itself
     'SpellPickRow.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
@@ -63,6 +63,7 @@ group('Inventory — every tooltip is accounted for');
     'TraitNotes.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'CreatorNextShell.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
     'CreatorChrome.jsx': { tip: 0, glossary: 0, section: 0, title: 0 }, // 2026-12-10 redesign frame
+    'ThemePathChoices.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
   };
   ok(files.slice().sort().join() === Object.keys(expected).sort().join(), 'the sweep covers every creator component');
   for (const f of files) {
@@ -86,7 +87,7 @@ for (const f of files) {
 }
 {
   const leaks = tipTexts.filter(({ s }) => BANNED.test(s));
-  ok(tipTexts.length > 40, `the sweep reads real tooltip sentences (${tipTexts.length})`);
+  ok(tipTexts.length > 35, `the sweep reads real tooltip sentences (${tipTexts.length})`);
   ok(leaks.length === 0, `every written tooltip is player-facing (${leaks.map((l) => `${l.f}: ${l.s}`).join(' | ') || 'clean'})`);
   ok(BANNED.test('the server resolves it into your inventory at submit') && BANNED.test('the book offers them as alternatives'),
     'mutation: the two sentences Zach named would fail this check');

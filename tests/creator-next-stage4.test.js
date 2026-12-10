@@ -436,8 +436,8 @@ group('(c) Proficiencies + dedup (validator unit + client rules)');
   // options disabled with the "already granted" suffix, never hidden.
   const stage4Src = readRepo('client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx');
   check(stage4Src.includes('A repeat never grants expertise.'), 'Stage 4 states the no-free-expertise rule');
-  check(stage4Src.includes('— already granted'), 'Stage 4 marks held options "— already granted"');
-  check(stage4Src.includes('disabled={held}'), 'Stage 4 renders held skill options disabled={held}');
+  check(stage4Src.includes("held ? 'already yours' : ability") && stage4Src.includes('— already granted'), 'Stage 4 marks held skills and spells');
+  check(stage4Src.includes('disabled={!checked && (held || atLimit)}'), 'Stage 4 disables a held skill (and the rest once the picks are made)');
   check(stage4Src.includes('choose another of the same kind in its place'), 'Stage 4 tells the player to pick a same-type replacement');
   check(stage4Src.includes('does not count toward your class’s total'), 'Stage 4: a held pick does not count against the class total');
 }
@@ -1021,7 +1021,7 @@ group('(j) Shell + persistence + component static guards');
   // picks at skillChoices and shows the running count.
   check(stage4Src.includes('effectiveClassPicks.length < skillChoices'),
     'class skill toggle caps picks at skillChoices (client-enforced max)');
-  check(stage4Src.includes('of {skillChoices} class skills picked'),
+  check(stage4Src.includes('{effectiveClassPicks.length} of {skillChoices} chosen'),
     'class skill section shows the pick count against skillChoices');
   check(stage4Src.includes('const skillChoices = cls?.skillChoices ?? 0'),
     'class skill count reads skillChoices from classes.json');

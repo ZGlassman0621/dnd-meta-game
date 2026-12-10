@@ -115,7 +115,7 @@ group('#6 "heritage gift" → "ancestry feats"');
     ok(!/heritage gift/i.test(stripComments(src)), `${name} contains no "heritage gift"`);
   }
   ok(stage1.includes('ariaLabel="Ancestry feats"'), 'Stage 1 offers the ancestry feats as a visible list (creator-polish item 5; the dropdown placeholder is gone)');
-  ok(stage1.includes('An ancestry feat is a small talent'), 'Stage 1 Ancestry feat Tip uses the one term');
+  ok(readRepo('client/src/components/creator-next/CreatorChrome.jsx').includes('A small talent that comes with your ancestry.'), 'the Ancestry feat page explains the one term');
 }
 
 // --- #4: arrival prompt hidden for FR-born ----------------------------------
@@ -139,11 +139,11 @@ group('#7 deferred banner deleted, Tip clause carries it; #8 helper rewrite');
 {
   ok(!stage2.includes('deferredClasses.map(c => c.name).join'), 'the deferred-classes banner is gone');
   ok(!stage2.includes('not available for player characters yet'), 'the banner text is gone with it');
-  ok(stage2.includes('Classes listed under Coming soon are not yet open to you.'), 'the class description carries the gray-out clause (moved under the heading, creator-polish item 4)');
+  ok(stage2.includes('<div className="cr-bank-heading">Coming soon</div>'), 'the grayed classes sit under a "Coming soon" heading');
   // 2026-12-10 redesign: the class picker is tiles, not a dropdown.
   ok(/disabled=\{c\.pcCreatable === false\} onClick=\{\(\) => pickClass\(c\.id\)\}/.test(stage2), 'the gray-out itself stays (disabled tiles, in the Coming soon bank)');
   ok(!stage2.includes('Quick Build'), 'the class-screen helper no longer mentions Quick Build');
-  ok(stage2.includes('Nothing here is pre-picked'), 'the rewritten helper keeps the no-pre-pick rule');
+  ok(stage2.includes('It cannot change after creation.'), 'the class page says its one line');
 }
 
 // --- #9: Quick Build gone -----------------------------------------------------
@@ -328,7 +328,7 @@ group('#15 theme previews — per-theme expandable');
 group('#17 traits as bullets');
 {
   ok(!stage4.includes("Traits: {speciesTraits.join('; ')}"), 'the semicolon traits paragraph is gone');
-  ok(stage4.includes('speciesTraits.map(t => (<li'), 'Stage 4 renders traits as <li> items');
+  ok(!stage4.includes('speciesTraits'), 'the Skills tab no longer repeats the species traits (Origin shows them)');
 }
 
 console.log(`\ncreator-test-notes-1-client: ${passed} passed, ${failed} failed`);

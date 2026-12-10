@@ -224,7 +224,7 @@ group('(3) extra language forced at Review and at commit');
   check(created.status === 201, `draft without the extra language still saves (draft — got ${created.status})`);
   const id = created.json?.id;
   const refused = await call('POST', `/api/character/${id}/commit`, fighterDraft({ fighting_style: 'Defense', languages: J(['Common', 'Elvish', 'Dwarvish']) }));
-  check(refused.status === 400 && errOf(refused).includes('Human grants one extra language') && errOf(refused).includes('Stage 1'),
+  check(refused.status === 400 && errOf(refused).includes('Human grants one extra language') && errOf(refused).includes('Origin screen') && !/Stage \d/.test(errOf(refused)),
     `commit without the pick is refused, named, with where to fix it (got ${refused.status}: ${errOf(refused)})`);
   const ok = await call('POST', `/api/character/${id}/commit`, fighterDraft({ fighting_style: 'Defense' }));
   check(ok.status === 200, `commit with the pick is 200 (got ${ok.status}: ${errOf(ok)})`);

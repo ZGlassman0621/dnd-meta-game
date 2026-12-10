@@ -132,8 +132,9 @@ group('B.1 / B.4 — variants list what they add');
   check(details.splitVariantTraits(elf, null).kept.length === elf.traits.length, 'no variant: every base trait kept');
 
   const stage1 = readSrc('Stage1OriginIdentity.jsx');
-  check(stage1.includes("variantRequired ? `${variantLabel} (required)` : 'Variant (optional)'"), 'required and optional variants are labelled');
-  check(/'Your variant’s feat — an origin feat of your choice'/.test(stage1), 'a human mark names the feat picker after its own trait, not Versatile');
+  const chrome = readSrc('CreatorChrome.jsx');
+  check(chrome.includes("speciesEntry.variantRequired ? 'Pick one. It cannot be left empty.' : 'Optional."), 'required and optional variants are labelled');
+  check(/'Your variant’s feat: an origin feat of your choice\.'/.test(chrome), 'a human mark names the feat picker after its own trait, not Versatile');
   check(/under Your variant’s feat/.test(details.traitNote('Feat - You gain one feat of your choice')), 'and its note points there');
   check(shape('half-orc').variants.length === 1, 'Half-Orc still has one variant (a dragonmark)');
   const base = { ...blankStage1State(), race: 'elf' };
@@ -194,7 +195,7 @@ group('A.2 / B.2 / C — descriptions');
   check(!allTraits.some((t) => /^Lucky - /.test(t)) && allTraits.some((t) => /^Luck - .*must|^Luck - .*use the new roll/.test(t)), 'the halfling trait is Luck, distinct from the Lucky feat');
   check(shape('warforged').traits.some((t) => /^Sentry's Rest - 6 hours spent inactive counts as a long rest/.test(t) && /aware/.test(t)), "Sentry's Rest says what it does");
   const stage1 = readSrc('Stage1OriginIdentity.jsx');
-  check(/<TraitNotes/.test(stage1) && /<TraitNotes/.test(readSrc('Stage4AbilitiesSkillsSpells.jsx')), 'Stages 1 and 4 show trait notes and spell text');
+  check(/<TraitNotes/.test(stage1), 'Stage 1 shows trait notes and spell text');
 }
 
 // ===========================================================================

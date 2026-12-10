@@ -14,6 +14,7 @@ import {
 } from './Stage4AbilitiesSkillsSpells.jsx'
 import { computedGold, deriveLevel1Stats, goldOptionBaseline, normalizePackageData } from './Stage5GearStory.jsx'
 import { themeLocationOptions } from './themeLocation.js'
+import { pathChoicesOnGear } from './ThemePathChoices.jsx'
 
 import { packageItemLines } from './reviewText.js'
 import { chosenGrants, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
@@ -83,7 +84,7 @@ import { SKILLS, skillKey } from '../../data/references.js'
  */
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
-const STAGE_NAMES = ['Origin & Identity', 'Class & Calling', 'Past & Path', 'Abilities, Skills, & Spells', 'Gear & Story']
+const STAGE_NAMES = ['Origin', 'Class', 'Past', 'Abilities', 'Gear & Story']
 
 function prettify(id) {
   if (!id) return ''
@@ -359,26 +360,28 @@ export function cantripCompleteness(state, ctx = {}) {
 export function validateReview(state, ctx = {}) {
   const { speciesEntry = null, speciesEntries = null, mixedTables = null, themes = null, subclassesByClass = null, characterLevel = 1, classLevels = null } = ctx
   const errors = []
-  const push = (stageIndex, field, message) => errors.push({ stage: STAGE_NAMES[stageIndex], stageIndex, field, message })
+  // `message` is the full sentence; `short` is what the banner prints.
+  const push = (stageIndex, field, message, short = null) => errors.push({ stage: STAGE_NAMES[stageIndex], stageIndex, field, message, short })
 
   // Stage 1 — reuse the Stage 1 validator (origin gates + needed list).
   const v1 = validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry })
   for (const b of v1.blocking) {
-    const field = String(b).split(':')[0] || 'Stage 1'
-    push(0, field, `Stage 1 — ${b}`)
+    const field = String(b).split(':')[0] || 'origin'
+    push(0, field, String(b))
   }
   for (const n of v1.needed) {
-    push(0, n, `Stage 1 — ${n} is still needed. Fill it in on Stage 1 before you create your character.`)
+    push(0, n, `${n} is still needed. Fill it in on the Origin screen before you create your character.`,
+      NEEDED_SHORT[n] || `Choose: ${n.charAt(0).toLowerCase()}${n.slice(1)}.`)
   }
 
   // Stage 2 — class, subclass at level 1, fighting style where offered.
   const cls = classRecordFor(state.classId)
   if (!state.classId) {
-    push(1, 'class', 'Stage 2 — Class is still needed. Pick a class on Stage 2 before you create your character.')
+    push(1, 'class', 'Class is still needed. Pick a class on the Class screen before you create your character.', 'Choose a class.')
   } else {
     const subclassLevel = cls?.subclassLevel ?? null
     if (subclassLevel === 1 && !state.subclassName) {
-      push(1, 'subclass', `Stage 2 — Subclass is still needed. ${cls?.name || prettify(state.classId)} picks its subclass at level 1.`)
+      push(1, 'subclass', `Subclass is still needed. ${cls?.name || prettify(state.classId)} picks its subclass at level 1.`, 'Choose a subclass.')
     }
     // Fighting style (2026-11-08, edit-mode L2 picker — mirrors the
     // server §13 rule): fighter at L1, paladin/ranger at class level
@@ -390,7 +393,7 @@ export function validateReview(state, ctx = {}) {
     const offersFightingStyle = styleLevel != null
       && classLevelFor(state.classId, characterLevel, classLevels) >= styleLevel
     if (offersFightingStyle && !state.fightingStyle) {
-      push(1, 'fightingStyle', `Stage 2 — Fighting style is still needed. ${cls?.name || prettify(state.classId)} picks a fighting style at level ${styleLevel} — pick one on Stage 2 before you create your character.`)
+      push(1, 'fightingStyle', `Fighting style is still needed. ${cls?.name || prettify(state.classId)} picks a fighting style at level ${styleLevel} — pick one on the Class screen before you create your character.`, 'Choose a fighting style.')
     }
     // Cantrips: the final list (class picks + granted + species
     // choices) must be complete — the server refuses a commit without
@@ -402,7 +405,7 @@ export function validateReview(state, ctx = {}) {
       const what = cantrips.actual === 0
         ? `pick ${cantrips.expected} cantrip${cantrips.expected === 1 ? '' : 's'}`
         : `${cantrips.actual} of ${cantrips.expected} cantrips are in the list`
-      push(1, 'knownCantrips', `Stage 2 — Cantrips are still needed (${what}: ${cantrips.classCount} class + ${cantrips.grantedCount} granted + ${cantrips.pendingTotal} species choice${cantrips.pendingTotal === 1 ? '' : 's'}). Pick them on Stage 2 before you create your character.`)
+      push(1, 'knownCantrips', `Cantrips are still needed (${what}: ${cantrips.classCount} class + ${cantrips.grantedCount} granted + ${cantrips.pendingTotal} species choice${cantrips.pendingTotal === 1 ? '' : 's'}). Pick them on the Class screen before you create your character.`, 'Choose your cantrips.')
     }
   }
 
@@ -413,19 +416,21 @@ export function validateReview(state, ctx = {}) {
     entry: speciesEntry, subrace: state.subrace, mixed: isMixedAncestry(state) ? state.mixedAncestry : null
   })).skills
   for (const pick of speciesSkillPicks.filter(k => themeSkillKeys.includes(k))) {
-    push(0, 'speciesChoices', `Stage 1 — Your theme already gives you ${SKILLS[pick]?.name || pick}. Choose a different skill from your people on Stage 1.`)
+    push(0, 'speciesChoices', `Your theme already gives you ${SKILLS[pick]?.name || pick}. Choose a different skill from your people on the Origin screen.`, `Choose a different skill from your people than ${SKILLS[pick]?.name || pick}.`)
   }
   if (!state.themeId) {
-    push(2, 'theme', 'Stage 3 — Theme is still needed. Pick a theme on Stage 3 before you create your character.')
+    push(2, 'theme', 'Theme is still needed. Pick a theme on the Past screen before you create your character.', 'Choose a theme.')
   } else {
     const forgo = mixedAncestrySaveRecord(state.mixedAncestry)?.forgoOriginFeat === true
     if (!forgo && !state.originFeat) {
-      push(2, 'originFeat', 'Stage 3 — Origin feat is still needed. The theme fixes it — pick a theme with its feat on Stage 3.')
+      push(2, 'originFeat', 'Origin feat is still needed. The theme fixes it — pick a theme with its feat on the Past screen.', 'Pick your theme again to get its origin feat.')
     }
     // Uses the same option rule Stage 3 renders, so a theme whose list comes from the origin's
     // regions (Folk Hero, Hermit) is required here too, not only at the server.
     if (theme && themeLocationOptions(theme, state).options.length > 0 && !state.themePathChoice) {
-      push(2, 'themePathChoice', `Stage 3 — ${theme.creation_choice_label || 'Path choice'} is still needed. Pick one on Stage 3 before you create your character.`)
+      const what = theme.creation_choice_label || 'Path choice'
+      const at = pathChoicesOnGear(theme) ? 4 : 2
+      push(at, 'themePathChoice', `${what} is still needed. Pick one on ${at === 4 ? 'Gear & Story' : 'the Past screen'} before you create your character.`, `Choose your ${what.toLowerCase()}.`)
     }
   }
 
@@ -439,10 +444,10 @@ export function validateReview(state, ctx = {}) {
   const breakdown = deriveScoreBreakdown(state, speciesEntry, theme)
   if (!breakdown.complete) {
     const missing = breakdown.rows.filter(r => !r.placed).map(r => r.name)
-    push(3, 'base_scores', `Stage 4 — Ability scores are not all placed yet (${missing.join(', ')} missing). Place them on Stage 4 before you create your character.`)
+    push(3, 'base_scores', `Ability scores are not all placed yet (${missing.join(', ')} missing). Place them on the Abilities screen before you create your character.`, 'Set your ability scores.')
   }
   if ((state.race || isMixedAncestry(state)) && !(Array.isArray(state.languages) && state.languages.length)) {
-    push(3, 'languages', 'Stage 4 — Languages are still needed. Your species languages land on Stage 4 — visit it and let them consolidate.')
+    push(3, 'languages', 'Languages are still needed. Open the Abilities screen to add your species languages.', 'Open Abilities to add your languages.')
   }
   {
     // §11, mirrored: a known caster with no known list, or (when it
@@ -458,10 +463,10 @@ export function validateReview(state, ctx = {}) {
     const knownCount = knownCountFor(state.classId)
     const prepCount = preparedCountFor(state.classId, castingMod)
     if (knownCount != null && knownCount > 0 && !(Array.isArray(state.known_spells) && state.known_spells.length)) {
-      push(3, 'known_spells', `Stage 4 — Spells known are still needed. ${cls?.name || prettify(state.classId)} knows ${knownCount} spell${knownCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before you create your character.`)
+      push(3, 'known_spells', `Spells known are still needed. ${cls?.name || prettify(state.classId)} knows ${knownCount} spell${knownCount === 1 ? '' : 's'} at level 1 — pick them on the Spells screen before you create your character.`, 'Choose your spells.')
     } else if ((knownCount == null || knownCount === 0) && prepCount != null && prepCount > 0
       && !(Array.isArray(state.prepared_spells) && state.prepared_spells.length)) {
-      push(3, 'prepared_spells', `Stage 4 — Spells prepared are still needed. ${cls?.name || prettify(state.classId)} prepares ${prepCount} spell${prepCount === 1 ? '' : 's'} at level 1 — pick them on Stage 4 before you create your character.`)
+      push(3, 'prepared_spells', `Spells prepared are still needed. ${cls?.name || prettify(state.classId)} prepares ${prepCount} spell${prepCount === 1 ? '' : 's'} at level 1 — pick them on the Spells screen before you create your character.`, 'Choose your prepared spells.')
     }
     // Wizard spellbook (2026-11-07), mirroring the server's commit
     // §11 + membership rules so Review blocks first with a Stage 4
@@ -473,12 +478,12 @@ export function validateReview(state, ctx = {}) {
       const book = Array.isArray(state.known_spells) ? state.known_spells : []
       const prep = Array.isArray(state.prepared_spells) ? state.prepared_spells : []
       if (prep.length > 0 && book.length === 0) {
-        push(3, 'known_spells', `Stage 4 — Spellbook is still needed. A wizard's prepared spells must come from the spellbook — pick ${SPELLBOOK_START_SIZE} spells for the book on Stage 4 before you create your character. The book is never auto-filled.`)
+        push(3, 'known_spells', `Spellbook is still needed. A wizard's prepared spells must come from the spellbook — pick ${SPELLBOOK_START_SIZE} spells for the book on the Spells screen before you create your character. The book is never auto-filled.`, 'Fill your spellbook.')
       } else if (book.length > 0 && prep.length > 0) {
         const bookSet = new Set(book.map(s => String(s).toLowerCase()))
         const outside = prep.filter(p => !bookSet.has(String(p).toLowerCase()))
         if (outside.length) {
-          push(3, 'prepared_spells', `Stage 4 — ${outside.map(prettify).join(', ')} ${outside.length === 1 ? 'is' : 'are'} prepared but not in the spellbook. Prepared spells must come from the book — fix it on Stage 4 before you create your character.`)
+          push(3, 'prepared_spells', `${outside.map(prettify).join(', ')} ${outside.length === 1 ? 'is' : 'are'} prepared but not in the spellbook. Prepared spells must come from the book — fix it on the Spells screen before you create your character.`, 'Fix a prepared spell that is not in your spellbook.')
         }
       }
     }
@@ -486,15 +491,15 @@ export function validateReview(state, ctx = {}) {
 
   // Stage 5 — gear fork, required story anchors.
   if (!state.gear_choice) {
-    push(4, 'gear_choice', 'Stage 5 — Starting gear is still needed. Take the equipment packages or the gold instead, on Stage 5.')
+    push(4, 'gear_choice', 'Starting gear is still needed. Take the equipment packages or the gold instead, on Gear & Story.', 'Choose your starting gear.')
   } else if (state.gear_choice === 'packages' && !state.package_id) {
-    push(4, 'package_id', 'Stage 5 — Equipment package is still needed. Pick package A, B, or C on Stage 5.')
+    push(4, 'package_id', 'Equipment package is still needed. Pick package A, B, or C on Gear & Story.', 'Choose an equipment package.')
   }
-  if (!state.alignment) push(4, 'alignment', 'Stage 5 — Alignment is still needed. Pick one on Stage 5 before you create your character.')
-  if (!state.faith) push(4, 'faith', 'Stage 5 — Faith is still needed. Pick a deity — or None — on Stage 5 before you create your character.')
-  if (!state.lifestyle) push(4, 'lifestyle', 'Stage 5 — Lifestyle is still needed. Pick one on Stage 5 before you create your character.')
+  if (!state.alignment) push(4, 'alignment', 'Alignment is still needed. Pick one on Gear & Story before you create your character.', 'Choose an alignment.')
+  if (!state.faith) push(4, 'faith', 'Faith is still needed. Pick a deity — or None — on Gear & Story before you create your character.', 'Choose a faith.')
+  if (!state.lifestyle) push(4, 'lifestyle', 'Lifestyle is still needed. Pick one on Gear & Story before you create your character.', 'Choose a lifestyle.')
   for (const [field, label] of [['age', 'Age'], ['height', 'Height'], ['weight', 'Weight'], ['eye_color', 'Eye color'], ['hair_color', 'Hair color'], ['skin_color', 'Skin color'], ['physical_build', 'Build']]) {
-    if (!state[field]) push(4, field, `Stage 5 — ${label} is still needed. Physical description is required — fill it in on Stage 5.`)
+    if (!state[field]) push(4, field, `${label} is still needed. Physical description is required — fill it in on Gear & Story.`)
   }
 
   return { errors, canCommit: errors.length === 0 }
@@ -506,6 +511,8 @@ export function stageForServerError(message) {
   // Creation-solidification (2026-11-12): the species extra-language
   // pick lives on Stage 1 (its message says "language").
   if (/extra language/.test(m)) return 0
+  // Soldier's own picks are asked on Gear & Story.
+  if (/military rank|active duty|themepathdata/.test(m)) return 4
   if (/species|origin|ancestry|mixed|versatile|size/.test(m)) return 0
   if (/class|subclass|fighting|cantrip/.test(m)) return 1
   if (/theme|origin feat|path choice/.test(m)) return 2
@@ -570,34 +577,61 @@ export async function commitCharacter({ state, characterId, mode = 'manual', onC
 // the code keys on and the player should not read.
 const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
 
-// Which view of a stage a set of missing items lives on.
-function viewForErrors(stageIndex, errors) {
-  const all = (re) => errors.every(e => re.test(e.message))
-  if (stageIndex === 3) return all(/spell/i) ? 'spells' : all(/skill/i) ? 'skills' : undefined
-  if (stageIndex === 4) return all(/gear|package|equipment/i) ? 'gear' : 'who'
-  return undefined
+// Short banner wording for the Origin checklist.
+const NEEDED_SHORT = {
+  Species: 'Choose a species.',
+  'Origin setting': 'Choose a homeland.',
+  'Origin region': 'Choose a region.',
+  'First name': 'Add a first name.',
+  Gender: 'Add a gender.',
+  'Ancestry feat': 'Choose an ancestry feat.',
 }
 
-function EditJump({ onJump, stageIndex, view, label = 'Edit' }) {
+const APPEARANCE_WORDS = {
+  age: 'age', height: 'height', weight: 'weight', eye_color: 'eyes',
+  hair_color: 'hair', skin_color: 'skin', physical_build: 'build',
+}
+
+/**
+ * The banner's one line, and a link for each screen it names. The seven
+ * appearance fields read as one sentence.
+ */
+export function blockerSummary(errors) {
+  const looks = errors.filter(e => APPEARANCE_WORDS[e.field]).map(e => APPEARANCE_WORDS[e.field])
+  const phrases = errors.filter(e => !APPEARANCE_WORDS[e.field]).map(e => e.short || playerMessage(e.message))
+  if (looks.length) {
+    const list = looks.length > 1 ? `${looks.slice(0, -1).join(', ')} and ${looks[looks.length - 1]}` : looks[0]
+    phrases.push(`Fill in ${list}.`)
+  }
+  const links = []
+  for (const e of [...errors].sort((a, b) => a.stageIndex - b.stageIndex)) {
+    const spells = e.field === 'known_spells' || e.field === 'prepared_spells'
+    const label = spells ? 'Spells' : e.stage
+    if (!links.some(l => l.label === label)) {
+      links.push({ label, stageIndex: e.stageIndex, view: spells ? 'spells' : e.stageIndex === 3 ? 'scores' : undefined })
+    }
+  }
+  return { line: [...new Set(phrases)].join(' '), links }
+}
+
+function EditJump({ onJump, stageIndex, view }) {
   if (!onJump) return null
   return (
-    <button type="button" className="btn ghost" onClick={() => onJump(stageIndex, view)}>
-      {label} →
-    </button>
+    <button type="button" className="cr-link" onClick={() => onJump(stageIndex, view)}>Edit</button>
   )
 }
 
 function Section({ title, tip, onJump, stageIndex, view, wide = false, children }) {
   return (
     <div className={`cr-section ${wide ? 'span' : ''}`}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
+      <div className="cr-section-head">
         <strong style={{ fontFamily: 'var(--serif)', fontSize: 17 }}>
           {title}
           {tip && <Tip text={tip} />}
         </strong>
         <EditJump onJump={onJump} stageIndex={stageIndex} view={view} />
       </div>
-      <div style={{ marginTop: 10 }}>{children}</div>
+      <div>{children}</div>
     </div>
   )
 }
@@ -711,15 +745,7 @@ export default function Stage6ReviewCommit({
     return () => { commitRef.current = null }
   }, [commitRef])
 
-  const errorsByStage = useMemo(() => {
-    const groups = []
-    for (const e of validation.errors) {
-      const g = groups.find(x => x.stageIndex === e.stageIndex)
-      if (g) g.errors.push(e)
-      else groups.push({ stageIndex: e.stageIndex, stage: e.stage, errors: [e] })
-    }
-    return groups.sort((a, b) => a.stageIndex - b.stageIndex)
-  }, [validation])
+  const blockers = useMemo(() => blockerSummary(validation.errors), [validation])
 
   const speciesLabel = mixed ? mixedLabel(state) : (speciesEntry?.name || prettify(state.race) || '—')
   const variantLabel = !mixed && state.subrace ? ` (${state.subrace})` : ''
@@ -734,10 +760,14 @@ export default function Stage6ReviewCommit({
   const otherSpeeds = speciesEntry?.speeds
     ? Object.entries(speciesEntry.speeds).filter(([k, v]) => k !== 'walk' && Number.isFinite(Number(v)))
     : []
+  const placedScore = (ab) => {
+    const row = breakdown.rows.find(r => r.ab === ab)
+    return row?.placed ? row.final : null
+  }
   const derived = deriveLevel1Stats({
     hitDie: cls?.hitDie ?? null,
-    conScore: breakdown.rows.find(r => r.ab === 'con')?.final ?? null,
-    dexScore: breakdown.rows.find(r => r.ab === 'dex')?.final ?? null,
+    conScore: placedScore('con'),
+    dexScore: placedScore('dex'),
     armorName: null,
     hasShield: false,
     walkSpeed
@@ -791,7 +821,7 @@ export default function Stage6ReviewCommit({
         {isEdit ? ' Then save your changes.' : ' Then create your character.'}
       </p>
       {onJump && (
-        <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => onJump(0)}>Back to Origin</button>
+        <button type="button" className="cr-link" onClick={() => onJump(0)}>Back to Origin</button>
       )}
       {isEdit && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 12 }}>
@@ -799,25 +829,24 @@ export default function Stage6ReviewCommit({
         </div>
       )}
 
-      {errorsByStage.length > 0 && (
+      {validation.errors.length > 0 && (
         <div className="cr-left">
-          <strong style={{ fontSize: 20 }}>
-            Still needed: {validation.errors.length} {validation.errors.length === 1 ? 'thing' : 'things'} left before you can {isEdit ? 'save' : 'create'}
-          </strong>
-          {errorsByStage.map(g => (
-            <div key={g.stageIndex} style={{ marginTop: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-                <strong>{g.stage}</strong>
-                <EditJump onJump={onJump} stageIndex={g.stageIndex} view={viewForErrors(g.stageIndex, g.errors)} label={`Go to ${g.stage}`} />
-              </div>
-              <ul style={{ margin: '6px 0 0', paddingLeft: '1.1em' }}>
-                {g.errors.map((e, i) => <li key={i}>{playerMessage(e.message.replace(/^Stage \d+ — /, ''))}</li>)}
-              </ul>
+          <div>
+            <strong style={{ fontSize: 18 }}>
+              {validation.errors.length} {validation.errors.length === 1 ? 'thing' : 'things'} left before you can {isEdit ? 'save' : 'create'}
+            </strong>
+            <div>{blockers.line}</div>
+          </div>
+          {onJump && (
+            <div className="cr-left-links">
+              {blockers.links.map(l => (
+                <button key={l.label} type="button" className="cr-link" onClick={() => onJump(l.stageIndex, l.view)}>Go to {l.label}</button>
+              ))}
             </div>
-          ))}
+          )}
         </div>
       )}
-      {errorsByStage.length === 0 && (
+      {validation.errors.length === 0 && (
         <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 16 }}>
           Everything is filled in.
         </div>
@@ -827,8 +856,8 @@ export default function Stage6ReviewCommit({
         {breakdown.rows.map(r => (
           <div key={r.ab}>
             <div style={{ color: 'var(--ink-3)' }}>{r.ab.toUpperCase()}</div>
-            <div className="value">{r.final ?? '—'}</div>
-            <div style={{ color: 'var(--ink-3)' }}>{r.final == null ? '' : fmtMod(r.mod)}</div>
+            <div className="value">{r.placed ? r.final ?? '—' : '—'}</div>
+            <div style={{ color: 'var(--ink-3)' }}>{!r.placed || r.final == null ? '' : fmtMod(r.mod)}</div>
           </div>
         ))}
       </div>
@@ -882,7 +911,7 @@ export default function Stage6ReviewCommit({
           </>
         ) : (
           <div className="help" style={{ fontStyle: 'normal' }}>
-            Scores are not all placed yet — {breakdown.rows.filter(r => !r.placed).map(r => r.name).join(', ')} missing. Place them on Stage 4.
+            Scores are not all placed yet — {breakdown.rows.filter(r => !r.placed).map(r => r.name).join(', ')} missing. Place them on the Abilities screen.
           </div>
         )}
       </Section>
@@ -950,7 +979,7 @@ export default function Stage6ReviewCommit({
           </div>
           <div>
             Class cantrips known at level 1: {cls?.spellcasting?.cantripsKnown?.[0] ?? '—'}
-            {cls?.spellcasting ? ` — picked on Stage 2: ${knownCantripPicks.length ? knownCantripPicks.map(prettify).join(', ') : 'not picked yet'}` : ''}
+            {cls?.spellcasting ? ` — picked on the Class screen: ${knownCantripPicks.length ? knownCantripPicks.map(prettify).join(', ') : 'not picked yet'}` : ''}
           </div>
           {state.classId === 'wizard' ? (
             <>
@@ -1010,7 +1039,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Equipment &amp; gold"
-        onJump={onJump} stageIndex={4} view="gear"
+        onJump={onJump} stageIndex={4}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           {state.gear_choice === 'packages' && (
@@ -1036,7 +1065,7 @@ export default function Stage6ReviewCommit({
               </div>
             </>
           )}
-          {!state.gear_choice && <div>Starting gear not picked yet — choose packages or gold on Stage 5.</div>}
+          {!state.gear_choice && <div>Starting gear not picked yet — choose packages or gold on Gear &amp; Story.</div>}
           {isEdit && (
             <div className="help" style={{ fontStyle: 'normal', marginTop: 6 }}>
               Your equipment, gold, and belongings stay exactly as they are.
@@ -1047,7 +1076,7 @@ export default function Stage6ReviewCommit({
 
       <Section
         title="Story"
-        onJump={onJump} stageIndex={4} view="story"
+        onJump={onJump} stageIndex={4}
       >
         <div className="cr-written" style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           {storyFields.length

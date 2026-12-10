@@ -406,7 +406,7 @@ export function versatileThemeConflict(versatileFeatKey, themeFeatKey) {
   if (!v || !t) return null
   if (v === t) {
     const name = originFeatByKey(v)?.name || v
-    return `versatileFeat: your Versatile feat (${name}) is already your theme's origin feat — the Versatile feat must be a different origin feat. Pick a different one at Stage 1.`
+    return `versatileFeat: your Versatile feat (${name}) is already your theme's origin feat — the Versatile feat must be a different origin feat. Pick a different one on the Origin screen.`
   }
   return null
 }

@@ -259,7 +259,7 @@ group('(d) Stage 1 picker wiring + adapter fallback');
   const stage1 = readRepo('client/src/components/creator-next/Stage1OriginIdentity.jsx');
   check(stage1.includes('pcCreatable === false'), 'Stage 1 tests pcCreatable === false');
   check(!/s\.pcCreatableNote/.test(stage1), 'the species tooltip never shows the registry note, which names the MVP (tooltip-rewrite)');
-  check(stage1.includes('disabled={speciesSettled || grayed}'), 'Stage 1 disables grayed chips');
+  check(/comingLater\.map\(s => \(\s*<button key=\{s\.id\} type="button" className="chip" disabled /.test(stage1), 'Stage 1 disables grayed chips');
   check(stage1.includes('but you cannot yet be one'), 'Stage 1 says in player words why the species is grayed out');
 
   // The interim adapter has no flag: every entry must read as creatable

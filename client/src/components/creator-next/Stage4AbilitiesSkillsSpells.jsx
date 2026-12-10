@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MANUAL_SCORE_MAX, MANUAL_SCORE_MIN, liveManualScore, settledManualScore } from './manualScore.js'
 import Tip from './Tooltip.jsx'
-import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
 import { ABILITY_SCORES, SKILLS, TOOLS, LANGUAGES, concreteLanguages, skillKey } from '../../data/references.js'
 import { isHeldOption } from './choiceOptions.js'
@@ -9,8 +8,6 @@ import SpellPickRow from './SpellPickRow.jsx'
 import { groupSpellsBySchool } from './spellBlurb.js'
 import { deferredNoteFor, isDeferredSpecies, resolveSpeciesGrants } from './speciesAdapter.js'
 import { chosenGrants, choiceSlotsFor } from '../../data/speciesChoices.js'
-import { innateFor, traitSpells } from '../../data/traitDetails.js'
-import TraitNotes from './TraitNotes.jsx'
 import { SectionTabs } from './CreatorChrome.jsx'
 import { isMagicInitiateOriginFeat } from './stage1Persistence.js'
 import { energyAffinityCantrip } from './mixedAncestry.js'
@@ -503,10 +500,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
   // list below; the placeholder itself never does.
   const languageChoices = Array.isArray(state.languageChoices) ? state.languageChoices : []
   const selectedVariant = speciesEntry?.variants?.find(v => v.name === state.subrace) || null
-  const speciesTraits = useMemo(() => {
-    if (selectedVariant?.traits?.length) return selectedVariant.traits
-    return speciesEntry?.traits || []
-  }, [selectedVariant, speciesEntry])
   const classTools = useMemo(() => splitClassTools(cls?.toolProficiencies), [cls])
   const grantedSpells = useMemo(() => {
     const out = []
@@ -581,7 +574,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
   // flagged in the UI — never silently dropped.
   const effectiveClassPicks = classSkillPicks.filter(k => !heldSkillSet.has(k))
   const staleClassPicks = classSkillPicks.filter(k => heldSkillSet.has(k))
-  const classPicksRemaining = Math.max(0, skillChoices - effectiveClassPicks.length)
   const classOptionsAvailable = classSkillOptions.filter(k => !heldSkillSet.has(k))
   const needsFullListFallback = cls && classOptionsAvailable.length < skillChoices
   const fullListFallback = useMemo(() => {
@@ -979,6 +971,33 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       ? 'This class casts only through a subclass, starting at level 3 — no spells to pick at level 1.'
       : 'This class has no level-1 spell picks (0 known and 0 prepared at level 1).'
 
+  // A class with nothing to pick at level 1 gets a page that says so.
+  const noSpells = !!cls && (!cls.spellcasting || (!spellsLoading && !!spellData && !hasSpellPicks))
+
+  const skillName = k => SKILLS[k]?.name || prettify(k)
+  const countWord = ['no', 'one', 'two', 'three', 'four', 'five'][skillChoices] || skillChoices
+  const skillsHeading = cls ? `Choose ${countWord} class skill${skillChoices === 1 ? '' : 's'}` : 'Choose your class skills'
+  // Skills the character holds before any class pick, by where they came from.
+  const alreadyYours = [
+    [theme?.name, themeSkills],
+    [speciesEntry?.name, speciesGrants.skills],
+    ['your feats', featPicks.skills],
+  ].filter(([from, keys]) => from && keys.length > 0)
+  const skillCard = (k) => {
+    const held = heldSkillSet.has(k)
+    const checked = classSkillPicks.includes(k)
+    const atLimit = !checked && effectiveClassPicks.length >= skillChoices
+    const ability = ABILITY_FULL[String(SKILLS[k]?.ability || '').toLowerCase()] || SKILLS[k]?.ability || ''
+    return (
+      <button key={k} type="button" className="cr-skill" data-skill={k} aria-pressed={checked}
+        disabled={!checked && (held || atLimit)} title={SKILLS[k]?.description || undefined}
+        onClick={() => toggleClassSkill(k)}>
+        <span className="skill">{skillName(k)}</span>
+        <span className="ability">{held ? 'already yours' : ability}</span>
+      </button>
+    )
+  }
+
   return (
     <div className="card">
       {view !== undefined && view !== 'spells' && (
@@ -988,8 +1007,8 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         ]} />
       )}
       <h1 className="h-step">
-        {view === 'skills' ? 'Choose your class skills'
-          : view === 'spells' ? (isWizard ? 'Fill your spellbook' : 'Choose your spells')
+        {view === 'skills' ? skillsHeading
+          : view === 'spells' ? (noSpells ? 'No spells to choose' : isWizard ? 'Fill your spellbook' : 'Choose your spells')
             : 'Set your six scores'}
       </h1>
       <p className="lede" style={{ marginTop: 12 }} hidden={!show('scores')}>
@@ -1000,7 +1019,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       {!classId && (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          No class picked yet — pick one on Stage 2 first. Scores can be
+          No class picked yet — pick one on the Class screen first. Scores can be
           placed without a class, but skill counts, primary abilities,
           and spell picks all need it.
         </div>
@@ -1127,7 +1146,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       <div className="help" style={{ fontStyle: 'normal' }}>
         Each score is your base, plus your species, your choices, and your theme's +2/+1.
         {cls ? ` ★ marks ${cls.name}'s primary ${primarySet.size === 1 ? 'ability' : 'abilities'}.` : ''}
-        {theme ? ` Theme increase: ${formatAsi(themeASI) || 'not listed yet'}.` : ' No theme picked yet — pick one on Stage 3 and its +2/+1 lands here.'}
+        {theme ? ` Theme increase: ${formatAsi(themeASI) || 'not listed yet'}.` : ' No theme picked yet — pick one on the Past screen and its +2/+1 lands here.'}
       </div>
 
       {choiceCount > 0 && (
@@ -1150,172 +1169,58 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
 
       </div>
 
-      {/* ---- Skills, tools, languages ---- */}
+      {/* ---- Skills ---- */}
       <div hidden={!show('skills')}>
-      <h2 style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
-        Skills, tools &amp; languages
-        <Tip text="Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
+      <h2 hidden={view !== undefined} style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
+        Skills
       </h2>
-
-      <div className="cr-panel">
-        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Theme signature skills</strong>
-        {theme ? (
-          <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-            {themeSkills.length
-              ? themeSkills.map(k => (
-                <span key={k} style={{ display: 'block' }}>☑ {SKILLS[k]?.name || prettify(k)} — granted by theme</span>
-              ))
-              : 'No signature skills listed for this theme yet.'}
-          </div>
-        ) : (
-          <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-            No theme picked yet — pick one on Stage 3 and its two signature skills land here, granted.
-          </div>
-        )}
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <span style={labelStyle}>Class skills {cls ? `(choose ${skillChoices})` : ''}
-          <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
-        </span>
-        {!cls ? (
-          <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on Stage 2 first; its skill count and options list here.</div>
-        ) : (
-          <>
-            <div className="help" style={{ fontStyle: 'normal' }}>
-              {effectiveClassPicks.length} of {skillChoices} class skills picked
-              {classPicksRemaining > 0 ? ` — ${classPicksRemaining} left` : ' — complete'}.
-            </div>
-            <div className="cr-cardgrid">
-            {classSkillOptions.map(k => {
-              const held = heldSkillSet.has(k)
-              const checked = classSkillPicks.includes(k)
-              return (
-                <label key={k} className="cr-checkcard" style={{ ...checkStyle, opacity: held ? 0.55 : 1 }}>
-                  <input
-                    type="checkbox" style={checkInputStyle} disabled={held} checked={checked}
-                    onChange={() => toggleClassSkill(k)}
-                  />
-                  <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                    {held ? `${SKILLS[k]?.name || prettify(k)} — already granted` : (SKILLS[k]?.name || prettify(k))}
-                    {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
-                  </span>
-                </label>
-              )
-            })}
-            </div>
-            {needsFullListFallback && (
-              <div style={{ marginTop: 10 }}>
-                <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>
-                  Any skill (replacement picks)
-                  <Tip text="You already know so many of your class’s skills that its list cannot fill your choices. Take the rest from any skill." />
+      {alreadyYours.length > 0 && (
+        <div className="cr-already">
+          {alreadyYours.map(([from, keys]) => (
+            <div key={from}>
+              Already yours from {from}:{' '}
+              {keys.map((k, i) => (
+                <span key={k}>
+                  {i > 0 ? (i === keys.length - 1 ? ' and ' : ', ') : ''}<strong>{skillName(k)}</strong>
                 </span>
-                {fullListFallback.map(k => {
-                  const checked = classSkillPicks.includes(k)
-                  return (
-                    <label key={k} className="cr-checkcard" style={checkStyle}>
-                      <input type="checkbox" style={checkInputStyle} checked={checked} onChange={() => toggleClassSkill(k)} />
-                      <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                        {SKILLS[k]?.name || prettify(k)}
-                        {SKILLS[k]?.description ? <span style={{ display: 'block', opacity: 0.75, fontSize: 14 }}>{SKILLS[k].description}</span> : null}
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-            {staleClassPicks.length > 0 && (
-              <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
-                {staleClassPicks.map(k => SKILLS[k]?.name || prettify(k)).join(', ')} now duplicate
-                {' '}a granted skill (theme or feat changed after the pick) — they no longer
-                count toward the class total above. Uncheck them and pick replacements.
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Species grants</strong>
-        <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-          {speciesEntry ? (
-            <>
-              <div>Languages: {speciesLanguages.length ? speciesLanguages.join(', ') : 'no languages listed'}{languageChoices.length > 0 ? ` — your extra language: ${languageChoices.join(', ')}` : ''}</div>
-              {speciesGrants.skills.length > 0 && (
-                <div style={{ marginTop: 4 }}>Skills: {speciesGrants.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ')}</div>
-              )}
-              {speciesGrants.tools.length > 0 && (
-                <div style={{ marginTop: 4 }}>Tools: {speciesGrants.tools.join(', ')}</div>
-              )}
-              {speciesGrants.weapons.length > 0 && (
-                <div style={{ marginTop: 4 }}>Weapons: {speciesGrants.weapons.join(', ')}</div>
-              )}
-              {speciesGrants.armor.length > 0 && (
-                <div style={{ marginTop: 4 }}>Armor: {speciesGrants.armor.join(', ')}</div>
-              )}
-              {speciesGrants.senses.length > 0 && (
-                <div style={{ marginTop: 4 }}>Senses: {speciesGrants.senses.join(', ')}</div>
-              )}
-              {speciesGrants.resistances.length > 0 && (
-                <div style={{ marginTop: 4 }}>Resistances: {speciesGrants.resistances.join(', ')}<Tip text={glossaryFor(`resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" /></div>
-              )}
-              {speciesTraits.length > 0 && (
-                <div style={{ marginTop: 4 }}>Traits:
-                  <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-                    {speciesTraits.map(t => (<li key={t}>{t}<Tip text={glossaryFor(t, `resistance to ${speciesGrants.resistances.join(', ')}`)} label="What these terms mean" />
-                      <TraitNotes spells={traitSpells(t, innateFor(speciesEntry, selectedVariant))} />
-                    </li>))}
-                  </ul>
-                </div>
-              )}
-              {isDeferredSpecies(speciesEntry) && (
-                <div style={{ marginTop: 4 }}>{deferredNoteFor(speciesEntry)}</div>
-              )}
-            </>
-          ) : (
-            'No species picked yet — pick one on Stage 1 and its languages and traits land here.'
-          )}
+              ))}.
+            </div>
+          ))}
         </div>
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Feat-granted picks</strong>
-        <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-          {featPicks.skills.length === 0 && featPicks.tools.length === 0 && featPicks.languages.length === 0 ? (
-            ((state.originFeat || state.ancestry_feat_id)
-              ? 'Your feats do not grant any skill, tool, or language proficiencies, so nothing is added here.'
-              : 'Once you pick your ancestry feat (Stage 1) and origin feat (Stage 3), any skill, tool, or language they grant will show up here.')
-          ) : (
+      )}
+      {isDeferredSpecies(speciesEntry) && (
+        <div className="help" style={{ fontStyle: 'normal' }}>{deferredNoteFor(speciesEntry)}</div>
+      )}
+      {!cls ? (
+        <div className="help" style={{ fontStyle: 'normal' }}>Pick a class on the Class screen first; its skills are listed here.</div>
+      ) : (
+        <>
+          <div style={{ fontWeight: 700, marginTop: 14 }}>
+            {effectiveClassPicks.length} of {skillChoices} chosen
+            <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
+            <Tip text="Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
+          </div>
+          <div role="group" aria-label="Class skills" className="cr-skills">
+            {classSkillOptions.map(skillCard)}
+          </div>
+          {needsFullListFallback && (
             <>
-              {featPicks.skills.length > 0 && (
-                <div>Skills: {featPicks.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ')}</div>
-              )}
-              {featPicks.tools.length > 0 && (
-                <div>Tools: {featPicks.tools.join(', ')}</div>
-              )}
-              {featPicks.languages.length > 0 && (
-                <div>Languages: {featPicks.languages.join(', ')}</div>
-              )}
+              <div style={{ ...labelStyle, fontWeight: 700 }}>
+                Any skill (replacement picks)
+                <Tip text="You already know so many of your class’s skills that its list cannot fill your choices. Take the rest from any skill." />
+              </div>
+              <div role="group" aria-label="Any skill" className="cr-skills">
+                {fullListFallback.map(skillCard)}
+              </div>
             </>
           )}
-          {classTools.info.length > 0 && (
-            <div style={{ marginTop: 4 }}>
-              Also from your class: {classTools.info.join('; ')}
+          {staleClassPicks.length > 0 && (
+            <div className="help" style={{ fontStyle: 'normal', color: 'var(--cr-danger, #c0392b)' }}>
+              You already have {staleClassPicks.map(skillName).join(', ')} from another choice. Tap to remove, then pick a replacement.
             </div>
           )}
-        </div>
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>What your character knows and can do</strong>
-        <div className="help" style={{ fontStyle: 'normal', marginTop: 2 }}>Every skill, tool, and language you have, whatever its source, each named once.</div>
-        <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
-          <div>Skills: {derived.skills.length ? derived.skills.map(k => SKILLS[k]?.name || prettify(k)).join(', ') : '—'}</div>
-          <div>Tools: {derived.toolProficiencies.length ? derived.toolProficiencies.join(', ') : '—'}</div>
-          <div>Languages: {derived.languages.length ? derived.languages.join(', ') : '—'}</div>
-        </div>
-      </div>
-
+        </>
+      )}
       </div>
 
       {/* ---- Spells ---- */}
@@ -1323,11 +1228,22 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       <h2 hidden={view !== undefined} style={{ fontFamily: 'var(--serif)', fontSize: 19, marginTop: 26 }}>
         Spells
       </h2>
-      <div className="help" style={{ fontStyle: 'normal', marginTop: -4 }}>Cantrips are chosen along with your class. Here you choose your Level 1 spells.</div>
+      {!noSpells && <div className="help" style={{ fontStyle: 'normal', marginTop: -4 }}>Cantrips are chosen along with your class. Here you choose your Level 1 spells.</div>}
 
       {!classId ? (
         <div className="help" style={{ fontStyle: 'normal' }}>
-          Pick a class on Stage 2 first; its level-1 spells list here.
+          Pick a class on the Class screen first; its level-1 spells list here.
+        </div>
+      ) : noSpells ? (
+        <div className="cr-panel">
+          <h2>{cls.name}</h2>
+          <div>{spellReason}</div>
+          {grantedSpells.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              You still have {grantedSpells.map(g => `${g.name} (from ${g.source})`).join(', ')}.
+            </div>
+          )}
+          <div style={{ marginTop: 10, color: 'var(--ink-3)' }}>Nothing is missing. Go on to Gear &amp; Story.</div>
         </div>
       ) : spellsLoading ? (
         <div className="help" style={{ fontStyle: 'normal' }}>Loading level-1 spells…</div>
@@ -1335,8 +1251,6 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         <div className="help" style={{ fontStyle: 'normal' }}>
           Couldn&apos;t load the spell list — reload the page to try again.
         </div>
-      ) : !hasSpellPicks ? (
-        <div className="help" style={{ fontStyle: 'normal' }}>{spellReason}</div>
       ) : (
         <>
           {spellSource === 'bundled' && (
