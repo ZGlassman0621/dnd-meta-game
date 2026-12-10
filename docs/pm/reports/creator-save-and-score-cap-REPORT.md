@@ -107,7 +107,7 @@ PC repo: `D:\DnD Meta Game\dnd-meta-game`. (`CLAUDE.md` and `HANDOFF.md` still s
 
 ## Needs Zach's decision
 
-**How often should a character get the +2?** You said "allow the base to increase by 2 every 3 levels". Today the game offers it (or a feat instead) at levels 4, 8, 12, 16 and 19, with extra ones for Fighters (6, 14), and for Rogues, Duelists and Warlords (10). I have not changed this. Should it become levels 3, 6, 9, 12, 15 and 18 for every class?
+Nothing beyond the gate. Zach settled the level-up question on 2026-12-10: the level-up schedule stays as it is, with no maximum, and the only limit is that the creator's base score cannot exceed 18.
 
 Also seen, not changed: the Party Builder screen still limits a score with its species bonus to 20.
 
