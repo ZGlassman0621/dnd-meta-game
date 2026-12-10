@@ -7,7 +7,7 @@ This is a solo D&D 2024 campaign game: one human plays one character, an AI play
 One path still broke that. When the player searched for a hidden enemy in a fight and the Dungeon Master did not pass along a number from the player, the game rolled the player's die itself, and two dice in dim light. This job makes the game stop and wait for the player's dice.
 
 Differences from the brief or handoff:
-- The handoff and `CLAUDE.md` give the PC repo as `E:\DnD Meta Game\dnd-meta-game`. That folder does not exist on this PC. The repo used is `C:\Users\Zachd\Documents\dnd-meta-game\dnd-meta-game`.
+- The handoff and `CLAUDE.md` give the PC repo as `E:\DnD Meta Game\dnd-meta-game`. The game is now at `D:\DnD Meta Game\dnd-meta-game` (Zach, 2026-12-10). The job was built in an old clone at `C:\Users\Zachd\Documents\dnd-meta-game\dnd-meta-game`, pushed, then pulled into the D: copy, where the new test passes (46/46).
 - The handoff asks for the full `npm test`. The brief asks for touched suites only, so that is what was run.
 
 **Version pulled before building:** `phase-4-hybrid-combat` at `43873b36b9e515adbae341c99cc5f5cba232ab6f`, version 1.0.251. Version after this job: 1.0.252.
@@ -106,11 +106,11 @@ Not measurable from inside the session.
 
 ## Needs Zach's decision
 
-- **The gate:** on the PC, in `C:\Users\Zachd\Documents\dnd-meta-game\dnd-meta-game`, run `npm install` and then `npm test`. Does the full suite pass? (`npm install` will update `package-lock.json`.)
+- **The gate:** on the PC, in `D:\DnD Meta Game\dnd-meta-game`, run `npm test`. Does the full suite pass? (Dependencies there were updated on 2026-12-10.)
 
 ## How to verify
 
-1. `npm install` in the repo and in `client\`, then `npm run dev`, and open `http://localhost:5173`.
+1. In `D:\DnD Meta Game\dnd-meta-game`, run `npm run dev`, and open `http://localhost:5173`.
 2. In a campaign fight, get an enemy to hide, then type "I search for it". This depends on the local model writing the Search instruction.
 3. Expect a prompt to roll a d20, and no result yet.
 4. Type some words: the prompt should come back. Type `25`: not accepted.
@@ -120,7 +120,7 @@ Not measurable from inside the session.
 ## Verification evidence
 
 - Branch `phase-4-hybrid-combat`. Code commit `0af3b590eb0a4973b2ffa25608dda8fce1bb8b24`. This report is committed separately, after it. No migrations.
-- PC repo: `C:\Users\Zachd\Documents\dnd-meta-game\dnd-meta-game`.
+- PC repo: `D:\DnD Meta Game\dnd-meta-game`.
 
 Sizes and SHA-256 are of the files as committed.
 
