@@ -3,7 +3,7 @@
 Brief: `docs/pm/creator-save-and-score-cap/BRIEF.md`.
 
 **Started from:** `phase-4-hybrid-combat` at `c703ab8`, version **1.0.256**, up to date with origin after fetch and pull. `main` was not used.
-**Shipped as:** version **1.0.258**, commit `3b37c1e`. (1.0.257, commit `6abd3c1`, capped scores at 18; Zach corrected that rule and 1.0.258 removes the cap.)
+**Shipped as:** version **1.0.259**, commit `878c749`. Two corrections from Zach after the first build (1.0.257): bonuses can push a score past 18 (1.0.258), and there is no maximum after creation (1.0.259).
 
 ## Understanding
 
@@ -57,16 +57,17 @@ Only the **base** score tops out at 18. Bonuses are added on top, with no cap on
 | Abilities screen | Wisdom base 18 with +1 theme shows **19**. The red "over the cap" warning is gone. The help tip reads "A base score runs from 3 to 18. Bonuses are added on top and can take the total above 18." |
 | Review | Shows 19. Before this job it showed 18, while the character was saved with 19. |
 | Saved character | 19. Base 18 with +4 is 22. |
-| Level-up | An ability increase still stops at 20, but no longer lowers a score that is already above 20. Before, adding to a 22 would have dropped it to 20. |
+| Level-up | **No maximum.** An increase adds in full: a 22 raised by 2 is 24. A feat's +1 does the same. Applies to your character and companions. |
+
+**This is homebrew** (Zach, 2026-12-10: "Modifiers have to take the ability to the proper level. Don't block it. Block the base from going above 18 in character creation"). The 2024 book stops level-up increases and General feats at 20, and Epic Boons at 30. The code is marked `HOMEBREW`; it has no registry ID or feature flag yet.
 
 ## Test results
 
-- `tests/creator-scores-above-18-save.test.js`: **15/15**. It runs your pass (Aasimar Cleric, City Watch, Manual, base Wisdom 18, spells prepared, gear package) from draft to created character and checks the saved Wisdom is 19. It also checks that 18 + 4 works out to 22 with a +6 modifier (calculation and Review table, not a saved character).
-- All test files touching the changed code pass. Three were retried once by the runner after the known Windows native crash and passed. One old assertion expected the previous help-tip wording; it was updated and rerun.
+- `tests/creator-scores-above-18-save.test.js`: **19/19**. Your pass from draft to created character saves Wisdom 19; 18 + 4 works out to 22; creation refuses a base of 19; a level-up takes Strength 20 to 21 and Wisdom 22 to 23.
+- All test files touching the changed code pass. One old test expected a feat's +1 to stop at 20; it now expects 21.
 - Old tests that expected a score to be lowered to 18 on Review now expect the full total.
 - Client build succeeds.
-- The browser check was done on 1.0.257 and not repeated for 1.0.258.
-- The level-up change has no test of its own.
+- The browser check was done on 1.0.257 and not repeated. The level-up and companion screens were not checked in a browser; companion level-up has no new test.
 
 ## Files changed
 
@@ -74,20 +75,23 @@ No migrations.
 
 | File | | Bytes | SHA-256 |
 |---|---|---|---|
-| `package.json` | edited | 1754 | `617395903d2fcf3925040a589edb240d28c8320c4796cf0c847a82e0f6e73a3d` |
-| `client/package.json` | edited | 427 | `5070c1c29c907680e8a4afb74301c82765eb1dda46d1da953588c4b692749118` |
 | `README.md` | edited | 4215 | `35637f7ede598a4fe86215adb2d47ee786603e2a31f907d4b65ccf012b22d9e7` |
-| `server/routes/character.js` | edited | 467630 | `18f81f9a6a3f2175ed475028da7fa0e5bc0348276c0cbfa3df6e6ae6bfc0cb81` |
-| `client/src/components/LevelUpPage.jsx` | edited | 96569 | `f9b486b12a1a54c7e2d02035502354b974ec928b9a14d3afc44fe87fe023c2fe` |
+| `client/package.json` | edited | 427 | `39709291525a3621aac87fc4d1f56eba44465086552aba00db1fa0a53351e218` |
+| `client/src/components/CompanionSheet.jsx` | edited | 55994 | `76f085adcac2d146f9a541749da426353b14e6e9c53b5ded16c2dbe378c84faa` |
+| `client/src/components/LevelUpPage.jsx` | edited | 96236 | `cbecddc71d9bcff9245c8685f91c57f5768a7db3d966dbe1877706138a5ed4c1` |
 | `client/src/components/creator-next/CreatorNextShell.jsx` | edited | 25217 | `d591eeebfe40695ec7382d6bd377d7d3577c36c22e2ee4dd3979375cb8c29a1d` |
 | `client/src/components/creator-next/Stage4AbilitiesSkillsSpells.jsx` | edited | 67851 | `fc9998f16ea376d7ee99d565d542cbd5ce590e25cb0f13755a07a91a4dc5992e` |
 | `client/src/components/creator-next/Stage5GearStory.jsx` | edited | 56679 | `f2c7985b8e6b3cc6324f82a87dabe0c9eb840e6f60c04bcc812cda67c067768d` |
 | `client/src/components/creator-next/Stage6ReviewCommit.jsx` | edited | 57085 | `443ce8998f9a339805cc0f0f8e12b2f2419e77b7af8acec3ab13a694a476f678` |
+| `docs/pm/creator-save-and-score-cap/BRIEF.md` | new | 1327 | `9dd772840032d14a3d4622f009d6b3adfbaf0f87a715e5ff1a50b580a3ab1aa1` |
+| `package.json` | edited | 1754 | `4075dea9fed33dd2006109e39f3bfc1c874b98e14f968a7c8e67b3af1242d8c2` |
+| `server/routes/character.js` | edited | 467533 | `0d576a962fb47c5f9f84b2820ed50a07492e6d07e7eadfa5743e9b80c1dfef78` |
+| `server/routes/companion.js` | edited | 75937 | `cd3981445d383c6c835e3e5066d4c3ee9d4e570257623f27969a30eb9a649db1` |
 | `tests/creator-next-stage4.test.js` | edited | 94684 | `36155bbd15c89ea6542917ea67252dc44866cb6bfa49edcfe65b7a1777e7ab2b` |
 | `tests/creator-next-stage6.test.js` | edited | 92356 | `6281e568e99886be3b9b7fde7737147c1e3687f1fc6d6888d32ddffffbe9bdd5` |
 | `tests/creator-polish.test.js` | edited | 11137 | `09bc137b13c1cea606f976978d06441e2a0cc9b8202e6e1fc9028939f4a2f6c0` |
-| `tests/creator-scores-above-18-save.test.js` | new | 7963 | `8912d305c39bcff7034a9ea65c79a576a0f596a9d80c341a250858bdece6adc1` |
-| `docs/pm/creator-save-and-score-cap/BRIEF.md` | new | 1327 | `9dd772840032d14a3d4622f009d6b3adfbaf0f87a715e5ff1a50b580a3ab1aa1` |
+| `tests/creator-scores-above-18-save.test.js` | new | 9487 | `1fed5dfb63cc2c6825ed4100660932a3369d01d8d2c3ad728fc218874bc58b81` |
+| `tests/feat-addition-14.test.js` | edited | 47369 | `578379b498b46add5018f8f2f502709443bf4b21b00c9a3ed4f4fee11960a814` |
 
 PC repo: `D:\DnD Meta Game\dnd-meta-game`. (`CLAUDE.md` and `HANDOFF.md` still say `E:`.)
 
@@ -99,11 +103,13 @@ PC repo: `D:\DnD Meta Game\dnd-meta-game`. (`CLAUDE.md` and `HANDOFF.md` still s
 ## Decisions made (for veto)
 
 1. **The server no longer restarts itself when code changes.** After pulling new work, stop `npm run dev` and start it again. The old behaviour is available as `npm run server:watch`. To reverse: one line in `package.json`.
-2. **Level-up increases still stop at 20.** Your correction was about creation, so I left that limit and only stopped it from lowering a higher score. To lift it: one line each in `server/routes/character.js` and `LevelUpPage.jsx`.
+2. **Companions follow the same no-maximum rule.** To reverse: one line in `server/routes/companion.js` and the matching lines in `CompanionSheet.jsx`.
 
 ## Needs Zach's decision
 
-Nothing beyond the gate.
+**How often should a character get the +2?** You said "allow the base to increase by 2 every 3 levels". Today the game offers it (or a feat instead) at levels 4, 8, 12, 16 and 19, with extra ones for Fighters (6, 14), and for Rogues, Duelists and Warlords (10). I have not changed this. Should it become levels 3, 6, 9, 12, 15 and 18 for every class?
+
+Also seen, not changed: the Party Builder screen still limits a score with its species bonus to 20.
 
 ## Cost and usage
 
