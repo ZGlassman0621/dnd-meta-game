@@ -74,6 +74,17 @@ console.log('== the height list stays with the species ==');
 const listed = storyStarterOptions('height', { race: 'human', size: 'Small' }, entry('human'));
 check(listed?.options?.length > 0, 'a Small Human still gets the Human height list');
 
+console.log('== listed heights reach Small for the three choice species only ==');
+const listFor = (id) => storyStarterOptions('height', { race: id }, entry(id)).options.map((o) => o.value);
+for (const [id, floor] of [['human', `2'0"`], ['aasimar', `2'0"`], ['tiefling', `3'0"`]]) {
+  const list = listFor(id);
+  check(list[0] === floor && list.at(-1) === `6'7"`, `${id} list runs ${floor} to 6'7" (got ${list[0]} to ${list.at(-1)})`);
+  check(sizeFor(id, `4'0"`) === 'Small' && list.includes(`4'0"`) && list.includes(`4'1"`), `${id} can pick either side of the boundary from the list`);
+}
+for (const [id, floor] of [['dwarf', `4'0"`], ['elf', `4'8"`], ['half-elf', `4'7"`], ['half-orc', `5'0"`], ['halfling', `2'7"`], ['dragonborn', `5'8"`], ['warforged', `5'10"`]]) {
+  check(listFor(id)[0] === floor, `${id} list still starts at ${floor} (got ${listFor(id)[0]})`);
+}
+
 console.log('== no size is asked ==');
 const stage1 = fs.readFileSync(path.join(REPO, 'client/src/components/creator-next/Stage1OriginIdentity.jsx'), 'utf8');
 check(!/label="Size"/.test(stage1) && !/set\(\{ \.\.\.state, size:/.test(stage1) && !/setMixed\(\{ size/.test(stage1), 'Origin has no size control');

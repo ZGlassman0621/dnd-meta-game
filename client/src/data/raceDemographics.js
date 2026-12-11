@@ -78,7 +78,7 @@ export const RACE_DEMOGRAPHICS = {
       ...ageRange(16, 65, 1),
       ...ageRange(70, 85, 5)
     ],
-    height: heightRange(53, 79),       // 4'5" – 6'7"
+    height: heightRange(24, 79),       // 2'0" – 6'7" (2024: Small from about 2 ft)
     weight: weightRange(90, 300, 5)
   },
 
@@ -121,7 +121,7 @@ export const RACE_DEMOGRAPHICS = {
       ...ageRange(16, 50, 1),
       ...ageRange(55, 100, 5)
     ],
-    height: heightRange(55, 79),       // 4'7" – 6'7"
+    height: heightRange(36, 79),       // 3'0" – 6'7" (2024: Small from about 3 ft)
     weight: weightRange(90, 300, 5)
   },
 
@@ -163,7 +163,7 @@ export const RACE_DEMOGRAPHICS = {
       ...ageRange(65, 100, 5),
       ...ageRange(120, 160, 20)
     ],
-    height: heightRange(55, 79),       // 4'7" – 6'7"
+    height: heightRange(24, 79),       // 2'0" – 6'7" (2024: Small from about 2 ft)
     weight: weightRange(90, 300, 5)
   },
 
