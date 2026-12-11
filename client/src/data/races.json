@@ -28,10 +28,10 @@
       "Draconic"
     ],
     "traits": [
+      "Darkvision (60 ft)",
       "Draconic Ancestry - Choose the kind of dragon you descend from; it sets your Breath Weapon damage type and your Damage Resistance",
       "Breath Weapon - When you take the Attack action, you can replace one attack with a 15-foot Cone or a 30-foot Line 5 feet wide (choose each time). Dexterity save (DC 8 + Constitution modifier + Proficiency Bonus): 1d10 damage of your ancestry’s type, half on a success; 2d10 at level 5, 3d10 at level 11, 4d10 at level 17. Uses equal to your Proficiency Bonus per long rest",
       "Damage Resistance - Resistance to the damage type of your Draconic Ancestry",
-      "Darkvision (60 ft)",
       "Draconic Flight - From character level 5, as a Bonus Action sprout spectral wings for 10 minutes (until you retract them or are Incapacitated), with a Fly Speed equal to your Speed. Once per long rest"
     ]
   },
@@ -75,10 +75,10 @@
         "description": "Shaped by the Underdark, and carrying its magic wherever they go.",
         "abilityScoreIncrease": {},
         "traits": [
+          "Darkvision (120 ft)",
           "Fey Ancestry - Advantage on saving throws to avoid or end the Charmed condition",
           "Keen Senses - Proficiency in the Insight, Perception, or Survival skill",
           "Trance - You don’t need to sleep, and magic can’t put you to sleep; you can finish a Long Rest in 4 hours of trancelike meditation, staying conscious",
-          "Darkvision (120 ft)",
           "Drow Lineage - You know the Dancing Lights cantrip; Faerie Fire at character level 3 and Darkness at level 5, always prepared, each castable once per long rest without a spell slot, and also with your spell slots"
         ]
       },

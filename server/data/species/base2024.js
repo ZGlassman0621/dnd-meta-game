@@ -18,9 +18,16 @@ export const KEEN_SENSES_SKILLS = ['insight', 'perception', 'survival'];
 
 const without = (traits, ...dropped) => traits.filter((t) => !dropped.includes(t));
 
+// Every species lists its traits in one order: Darkvision first (it follows
+// Languages on screen), then the rest.
+const darkvisionFirst = (traits) => [
+  ...traits.filter((t) => t.startsWith('Darkvision')),
+  ...traits.filter((t) => !t.startsWith('Darkvision')),
+];
+
 /** A variant of a rebuilt species: the base minus what it replaces, plus its own. */
 export function onBase(base, replaces, added) {
-  return { traits: [...without(base, ...replaces), ...added], replaces: [...replaces] };
+  return { traits: darkvisionFirst([...without(base, ...replaces), ...added]), replaces: [...replaces] };
 }
 
 // --- Aasimar (p. 186) ------------------------------------------------------
@@ -42,7 +49,7 @@ export const DRAGONBORN = {
   darkvision: 'Darkvision (60 ft)',
   flight: 'Draconic Flight - From character level 5, as a Bonus Action sprout spectral wings for 10 minutes (until you retract them or are Incapacitated), with a Fly Speed equal to your Speed. Once per long rest',
 };
-export const DRAGONBORN_TRAITS = [DRAGONBORN.ancestry, DRAGONBORN.breath, DRAGONBORN.resistance, DRAGONBORN.darkvision, DRAGONBORN.flight];
+export const DRAGONBORN_TRAITS = [DRAGONBORN.darkvision, DRAGONBORN.ancestry, DRAGONBORN.breath, DRAGONBORN.resistance, DRAGONBORN.flight];
 export const DRAGONBORN_GRANTS = { senses: ['darkvision 60 ft'] };
 
 // --- Dwarf (p. 188) --------------------------------------------------------

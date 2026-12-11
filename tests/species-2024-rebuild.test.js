@@ -63,7 +63,7 @@ for (const id of SEVEN) {
 }
 const names = (id) => (entryOf(id).traits || []).map((t) => t.split(' - ')[0]);
 check(names('aasimar').join('|') === 'Darkvision (60 ft)|Celestial Resistance|Healing Hands|Light Bearer|Celestial Revelation', 'aasimar traits');
-check(names('dragonborn').join('|') === 'Draconic Ancestry|Breath Weapon|Damage Resistance|Darkvision (60 ft)|Draconic Flight', 'dragonborn traits');
+check(names('dragonborn').join('|') === 'Darkvision (60 ft)|Draconic Ancestry|Breath Weapon|Damage Resistance|Draconic Flight', 'dragonborn traits');
 check(names('dwarf').join('|') === 'Darkvision (120 ft)|Dwarven Resilience|Dwarven Toughness|Stonecunning', 'dwarf traits');
 check(names('elf').join('|') === 'Darkvision (60 ft)|Elven Lineage|Fey Ancestry|Keen Senses|Trance', 'elf traits');
 check(names('gnome').join('|') === 'Darkvision (60 ft)|Gnomish Cunning|Gnomish Lineage', 'gnome traits');

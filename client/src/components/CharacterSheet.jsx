@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import classesData from '../data/classes.json'
 import racesData from '../data/races.json'
+import { speciesChoiceSlots } from '../data/speciesChoices.js'
+import { dragonTraitText } from '../data/traitDetails.js'
 import backgroundsData from '../data/backgrounds.json'
 import deitiesData from '../data/deities.json'
 import equipmentData from '../data/equipment.json'
@@ -1497,6 +1499,16 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
         !trait.toLowerCase().includes('choose') || !trait.toLowerCase().includes('human')
       )
       traits.push(...filteredTraits)
+    }
+
+    // A dragonborn's traits read as their dragon type.
+    if (raceKey === 'dragonborn') {
+      let picks = {}
+      try { picks = JSON.parse(character.species_choices_json || '{}') || {} } catch { /* no picks */ }
+      const [slot] = speciesChoiceSlots({ id: 'dragonborn', variants: [{ name: character.subrace }] }, character.subrace)
+      traits.splice(0, traits.length, ...traits
+        .filter(t => !(slot.noResistance && t.startsWith('Damage Resistance')))
+        .map(t => dragonTraitText(t, picks.draconic_ancestry, { noResistance: slot.noResistance })))
     }
 
     if (raceData.speed) traits.push(`Speed: ${raceData.speed} ft`)

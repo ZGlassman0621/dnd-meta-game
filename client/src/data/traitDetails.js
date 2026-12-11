@@ -10,6 +10,7 @@
  * the catalog's, reused as written.
  */
 import catalog from './spellCatalog.generated.json' with { type: 'json' }
+import { dragonTypeByKey } from './speciesChoices.js'
 
 const darkvision = (ft) => `You can see in dim light within ${ft} feet as if it were bright light, and in darkness as if it were dim light.`
 
@@ -54,8 +55,44 @@ const MIXED_TRAIT_SPELLS = {
 
 const mixedKey = (species, trait) => `${String(species || '').toLowerCase()}:${trait}`
 
-export function mixedTraitText(species, trait, fallback = '') {
-  return MIXED_TRAIT_TEXT[mixedKey(species, trait)] || fallback
+export function mixedTraitText(species, trait, fallback = '', dragonKey = '') {
+  const text = MIXED_TRAIT_TEXT[mixedKey(species, trait)] || fallback
+  const d = String(species || '').toLowerCase() === 'dragonborn' ? dragonTypeByKey(dragonKey) : null
+  if (!d) return text
+  if (trait === 'Breath Weapon') return text.replace('Your dragon type sets the damage; you choose it below the trait lists.', `It deals ${d.damage} damage.`)
+  if (trait === 'Damage Resistance') return `You have Resistance to ${d.damage} damage: you take half damage of that type.`
+  return text
+}
+
+/**
+ * A dragonborn trait line as it reads once the dragon type is picked. Any
+ * other line, or no pick yet, comes back unchanged. `noResistance` is for the
+ * variants whose dragon type sets the breath only.
+ */
+export function dragonTraitText(traitText, dragonKey, { noResistance = false } = {}) {
+  const text = String(traitText || '')
+  const d = dragonTypeByKey(dragonKey)
+  if (!d) return text
+  if (/^Draconic Ancestry - Choose/.test(text)) {
+    return `Draconic Ancestry - ${d.name} dragon. Your Breath Weapon deals ${d.damage} damage${noResistance ? '' : `, and you have Resistance to ${d.damage} damage`}`
+  }
+  if (/^Breath Weapon - When you take/.test(text)) return text.replace(/damage of your ancestry[’']s type/, `${d.damage} damage`)
+  if (/^Damage Resistance - Resistance to the damage type/.test(text)) return `Damage Resistance - Resistance to ${d.damage} damage: you take half damage of that type`
+  return text
+}
+
+// One description per dragon type, shown under the picker once it is chosen.
+export const DRAGON_LORE = {
+  black: 'Black-scaled dragonborn tend to come from fens, drowned ruins and other places most people leave alone. Their clans are small, private and slow to forgive, and they teach their young to wait until an enemy is at a disadvantage. Outsiders find them grim and sharp-tongued. Those who win their trust find a patient ally who never forgets a kindness either.',
+  blue: 'Blue-scaled dragonborn prize order. Their clans keep clear ranks, and everyone knows whom they answer to and who answers to them. Many grow up in dry, open country where storms can be seen a day away. They are proud, courteous and exacting, quick to take offense at mockery, and they carry out a promise to the letter.',
+  brass: 'Brass-scaled dragonborn love talk. A guest in their camp is fed, given shade and then questioned happily until nightfall, and news is traded as seriously as coin. At home in hot, bare lands, they make natural guides, envoys and storytellers. They dislike giving orders or taking them, and will argue a point for the pleasure of it.',
+  bronze: 'Bronze-scaled dragonborn are drawn to coasts, harbors and any cause worth defending. Their clans study old battles closely and ask who was in the right before asking who won. Disciplined and plain-spoken, they serve well as sailors, soldiers and sworn guards, and they find it very hard to walk past a wrong being done.',
+  copper: 'Copper-scaled dragonborn value a quick wit above almost anything. Their gatherings run on riddles, pranks and long jokes that may take a year to pay off, and an elder who cannot take one in return loses respect. Many settle in rocky hills and work stone. They are lively friends, though careful with their money.',
+  gold: 'Gold-scaled dragonborn are raised to set an example. Their clans stress study, self-command and fairness, and the young often spend years under a mentor before being trusted with a decision that matters. Others see them as dignified and a little distant. They think long before they act, and are very hard to turn once they have.',
+  green: 'Green-scaled dragonborn are at home in deep forest and in any room where a bargain is being struck. Their families teach them to listen more than they speak and to learn what each person wants. Charming and calculating, they make formidable traders and advisers. Their loyalty is real, but it is given to few and seldom announced.',
+  red: 'Red-scaled dragonborn do not like to come second. Their clans, often seated in high or smoking mountains, honor boldness, open challenge and deeds worth boasting of, and they keep careful count of what is owed to them. Hot-tempered and fiercely proud, they make tyrants or champions, and seldom anything quiet in between.',
+  silver: 'Silver-scaled dragonborn seek out company, including that of people unlike themselves. Many leave their mountain homes to live in human towns or dwarf holds, and they collect the songs and customs they find there. Warm, curious and steadfast, they treat friends as kin and will stand in front of them without being asked.',
+  white: 'White-scaled dragonborn come from the cold places, where a clan that wastes anything does not last. They are hunters and trackers who judge others by what they can do and say little that they do not mean. Blunt to the point of rudeness, they remember every slight and every debt, and they do not abandon their own in a storm.',
 }
 
 const SPELLS_BY_NAME = new Map(catalog.spells.map(s => [s.name.toLowerCase(), s]))

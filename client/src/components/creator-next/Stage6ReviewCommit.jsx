@@ -18,7 +18,7 @@ import { pathChoicesOnGear } from './ThemePathChoices.jsx'
 
 import { packageItemLines } from './reviewText.js'
 import { chosenGrants, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
-import { innateFor, mixedTraitSpells, mixedTraitText, traitSpells } from '../../data/traitDetails.js'
+import { dragonTraitText, innateFor, mixedTraitSpells, mixedTraitText, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
 import { normalizeGender } from '../../data/genders.js'
 import { SKILLS, skillKey } from '../../data/references.js'
@@ -783,14 +783,17 @@ export default function Stage6ReviewCommit({
   const originFeatName = featNameOf(theme)
   const forgo = mixedAncestrySaveRecord(state.mixedAncestry)?.forgoOriginFeat === true
   const selectedVariant = speciesEntry?.variants?.find(v => v.name === state.subrace) || null
+  const dragonSlot = choiceSlotsFor({ entry: speciesEntry, subrace: state.subrace, mixed: mixed ? state.mixedAncestry : null })
+    .find(s => s.kind === 'dragon')
+  const dragonKey = dragonSlot ? state.speciesChoices?.draconic_ancestry : ''
   const traitList = mixed
     ? (state.mixedAncestry?.traits || []).map(t => ({
       name: t.trait,
-      note: `${prettify(t.species)} trait, power budget cost ${t.cost ?? '?'}. ${mixedTraitText(t.species, t.trait)}`.trim(),
+      note: `${prettify(t.species)} trait, power budget cost ${t.cost ?? '?'}. ${mixedTraitText(t.species, t.trait, '', dragonKey)}`.trim(),
       spells: mixedTraitSpells(t.species, t.trait)
     }))
     : (selectedVariant?.traits?.length ? selectedVariant.traits : (speciesEntry?.traits || [])).map(raw => {
-      const shown = renderTrait(raw)
+      const shown = renderTrait(typeof raw === 'string' ? dragonTraitText(raw, dragonKey, { noResistance: dragonSlot?.noResistance }) : raw)
       return shown && { ...shown, spells: traitSpells(typeof raw === 'string' ? raw : `${shown.name} ${shown.note || ''}`, innateFor(speciesEntry, selectedVariant)) }
     }).filter(Boolean)
   // The picks made inside those traits (data/speciesChoices.js).

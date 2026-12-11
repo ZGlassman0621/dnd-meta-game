@@ -485,7 +485,7 @@ This keeps companion progression meaningful without dumping mechanical choices o
 
 ### L1 — Foundational Identity
 
-**Heritage's Gift** — Proficiency in History or Persuasion, and you know Draconic even if you didn't before. You have advantage on Intelligence checks to recall lore about dragons.
+**Heritage's Gift** — Proficiency in History or Persuasion, and you learn one additional language of your choice. You have advantage on Intelligence checks to recall lore about dragons.
 
 *Flavor: Your mother's songs named every dragon in the line. You remember most of them.*
 

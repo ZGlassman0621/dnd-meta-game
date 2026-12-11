@@ -7,7 +7,7 @@ import spellsData from '../../data/spells.json' with { type: 'json' }
 import { deferredNoteFor, dragonmarkHouses, findSpeciesEntry, isDeferredSpecies, isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
 import { LANGUAGES, concreteLanguages } from '../../data/references.js'
 import { choiceSlotsFor, speciesLanguageSlotCount } from '../../data/speciesChoices.js'
-import { innateFor, mixedTraitSpells, mixedTraitText, sizeText, splitVariantTraits, traitName, traitNote, traitSpells } from '../../data/traitDetails.js'
+import { dragonTraitText, innateFor, mixedTraitSpells, mixedTraitText, sizeText, splitVariantTraits, traitName, traitNote, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
 import { genderOptions, normalizeGender } from '../../data/genders.js'
 import SpeciesChoicePickers from './SpeciesChoicePickers.jsx'
@@ -170,17 +170,23 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // A lineage species cannot be finished without one of its variants.
   const variantRequired = currentEntry?.variantRequired === true
   // A trait with a name and a body folds under its name; open until closed.
+  const dragonSlot = choiceSlots.find(s => s.kind === 'dragon')
+  const dragonKey = dragonSlot ? state.speciesChoices?.draconic_ancestry : ''
+  // The dragon type is picked once, on the Species view.
+  const pickerSlots = view === 'variant' ? choiceSlots.filter(s => s.kind !== 'dragon') : choiceSlots
   const traitLine = (t) => {
-    const full = spellOut(t)
+    // Once a dragon type is picked, its traits read as that type.
+    const text = dragonTraitText(t, dragonKey, { noResistance: dragonSlot?.noResistance })
+    const full = spellOut(text)
     const cut = full.indexOf(' - ')
     // The "?" runs on from the last word, never on a line of its own.
-    const tip = <Tip text={glossaryFor(t)} label="What these terms mean" />
+    const tip = <Tip text={glossaryFor(text)} label="What these terms mean" />
     return (
       <li key={t}>
         {cut > 0
           ? <details open><summary>{full.slice(0, cut)}</summary><div>{full.slice(cut + 3)}{tip}</div></details>
           : <span>{full}{tip}</span>}
-        <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
+        <TraitNotes note={text === t ? traitNote(t) : ''} spells={traitSpells(t, shownInnate)} />
       </li>
     )
   }
@@ -358,6 +364,10 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     // The extra-language pick belongs to the old species' grant too.
     set({ ...state, race: id, subrace: '', ancestry_feat_id: null, ancestry_feat_choices: {}, mixedAncestry: null, size: '', versatileFeat: '', versatileFeatChoices: {}, languageChoices: [], speciesChoices: {} })
   }
+
+  // A variant change drops the species picks, except the dragon type: it is
+  // chosen on the Species view and every dragonborn variant has one.
+  const keptOnVariantChange = () => (dragonKey ? { draconic_ancestry: dragonKey } : {})
 
   // Extra-language pick (R2-15): one select per promised slot. A pick
   // in one slot is excluded from the sibling slots, so the picks can
@@ -635,7 +645,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                                 <input type="checkbox" style={{ flex: '0 0 auto' }} disabled={disabled} checked={picked} onChange={() => toggleMixedTrait(pid, tr)} /> <span>{tr.name} — {tr.cost} power{tr.cost !== 1 ? 's' : ''}
                                 {tr.darkvisionFt ? ` (${tr.darkvisionFt} feet darkvision)` : ''}
                                 {tr.speedFt ? ` (${tr.speedFt} feet speed)` : ''}
-                                {tr.description ? ` — ${mixedTraitText(pid, tr.name, spellOut(tr.description))}` : ''}
+                                {tr.description ? ` — ${mixedTraitText(pid, tr.name, spellOut(tr.description), dragonKey)}` : ''}
                                 {dupElsewhere ? ' — already picked from the other parent' : ''}
                                 {wouldExceed ? ' — would exceed the budget' : ''}<Tip text={glossaryFor(tr.description)} label="What these terms mean" /></span>
                               </label>
@@ -944,7 +954,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   className={`pick ${subrace === v.name ? 'on' : ''}`}
                   aria-pressed={subrace === v.name}
                   disabled={speciesSettled || speciesDeferred}
-                  onClick={() => set({ ...state, subrace: subrace === v.name && !variantRequired ? '' : v.name, ancestry_feat_id: null, ancestry_feat_choices: {}, speciesChoices: {}, languageChoices: [] })}
+                  onClick={() => set({ ...state, subrace: subrace === v.name && !variantRequired ? '' : v.name, ancestry_feat_id: null, ancestry_feat_choices: {}, speciesChoices: keptOnVariantChange(), languageChoices: [] })}
                   onMouseEnter={() => setHoveredVariant(v.name)}
                   onMouseLeave={() => setHoveredVariant('')}
                   onFocus={() => setHoveredVariant(v.name)}
@@ -990,9 +1000,9 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
 
       </div>
 
-      <div className="card" hidden={!show('species', 'variant')}>
+      <div className="card" hidden={!show('species', 'variant') || (choiceSlots.length > 0 && pickerSlots.length === 0)}>
         <SpeciesChoicePickers
-          slots={choiceSlots}
+          slots={pickerSlots}
           choices={state.speciesChoices || {}}
           onChange={setSpeciesChoice}
           lockedChoices={mode === 'edit' ? storedChoices : null}

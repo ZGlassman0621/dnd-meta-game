@@ -1,6 +1,7 @@
 import { Field } from '../creator/creatorPrimitives.jsx'
 import { SKILLS, TOOLS } from '../../data/references.js'
 import { CASTING_ABILITIES, DRAGON_TYPES, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
+import { DRAGON_LORE } from '../../data/traitDetails.js'
 import { resolveChoiceOptions } from './choiceOptions.js'
 import OptionCardList from './OptionCardList.jsx'
 
@@ -26,7 +27,7 @@ export default function SpeciesChoicePickers({ slots, choices, onChange, lockedC
           </select>
           {picked && (
             <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-              {slot.noResistance ? '' : `Resistance to ${picked.damage} damage. `}Your breath deals {picked.damage} damage; you choose a cone or a line each time you use it.
+              <strong>{picked.name}.</strong> {DRAGON_LORE[picked.key]}
             </div>
           )}
         </Field>
