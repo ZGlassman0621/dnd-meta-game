@@ -608,3 +608,44 @@
   .creator-v2.cr .cr-sofar { max-width: none; flex-basis: 100%; border-right: 0; }
   .creator-v2.cr .cr-scorestrip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* === Fit the window ==================================================== */
+
+/* index.css gives every <header> a 3rem bottom margin; not this one. */
+.creator-v2.cr .cr-header { margin: 0; }
+.creator-v2.cr .cr-commitbar { margin-top: 20px; }
+
+/* On a desktop screen the creator is exactly the window: the header, the
+ * rails and the Back / Next bar stay put and the middle scrolls. Narrower
+ * or very short windows keep ordinary page scrolling. */
+@media (min-width: 901px) and (min-height: 480px) {
+  .creator-v2.cr { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; --cr-foot-h: 69px; }
+  .creator-v2.cr .cr-header { flex: none; padding-top: 10px; padding-bottom: 10px; }
+
+  .creator-v2.cr .cr-columns { flex: 1; min-height: 0; flex-wrap: nowrap; }
+  .creator-v2.cr .cr-rail,
+  .creator-v2.cr .cr-sofar { min-height: 0; overflow-y: auto; }
+  .creator-v2.cr .cr-rail { padding-top: 16px; padding-bottom: 16px; gap: 4px; }
+  .creator-v2.cr .cr-rail button { flex: none; min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
+  .creator-v2.cr .cr-sofar { padding: 16px 24px; gap: 12px; }
+  .creator-v2.cr .cr-sofar > * { flex: none; }
+  .creator-v2.cr .cr-sofar .fact { padding: 5px 0; }
+
+  .creator-v2.cr .cr-main,
+  .creator-v2.cr .cr-page { min-height: 0; overflow-y: auto; padding-top: 16px; padding-bottom: 0; }
+  /* The page scrolls edge to edge; its content keeps the old width. */
+  .creator-v2.cr .cr-page { flex: 1; display: flex; flex-direction: column; max-width: none; margin: 0; padding-left: max(24px, calc((100% - 1192px) / 2)); padding-right: max(24px, calc((100% - 1192px) / 2)); }
+  .creator-v2.cr .cr-page.narrow { max-width: none; padding-left: max(24px, calc((100% - 1072px) / 2)); padding-right: max(24px, calc((100% - 1072px) / 2)); }
+  .creator-v2.cr main > * { flex-shrink: 0; }
+  .creator-v2.cr .cr-heading { margin-bottom: 12px; }
+
+  .creator-v2.cr main.cr-page > .wizard-foot,
+  .creator-v2.cr main > .wizard-foot { position: sticky; bottom: 0; z-index: 10; margin-top: auto; min-height: var(--cr-foot-h); padding: 10px 0; background: var(--bg); }
+  /* Review: the create bar and Back read as one block. */
+  .creator-v2.cr.cr-review main > .wizard-foot { border-top: 0; padding-top: 0; }
+  .creator-v2.cr main > :has(+ .wizard-foot) { margin-bottom: 16px; }
+  /* A save or create refusal shows beside the button that raised it. */
+  .creator-v2.cr main > .cr-error { position: sticky; bottom: var(--cr-foot-h); z-index: 10; background: var(--bg); }
+  .creator-v2.cr .cr-commitbar { position: sticky; bottom: var(--cr-foot-h); z-index: 9; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--cr-line); }
+  .creator-v2.cr .cr-commitbar .cr-error { margin: 0 0 10px; }
+}

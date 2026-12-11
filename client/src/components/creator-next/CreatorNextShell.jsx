@@ -342,7 +342,12 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
 
   // Scroll to top on every move (Next, Back, chapter tabs, section tabs,
   // Review jumps): the next view renders at the top of the frame, so
-  // the player never lands mid-page on its lower half.
+  // the player never lands mid-page on its lower half. On a desktop
+  // screen the middle area scrolls rather than the window, so it is
+  // reset too.
+  useEffect(() => {
+    document.querySelector('.creator-v2.cr main')?.scrollTo(0, 0)
+  }, [step, view])
   const showView = (v) => {
     window.scrollTo(0, 0)
     setViews(prev => ({ ...prev, [step]: v }))

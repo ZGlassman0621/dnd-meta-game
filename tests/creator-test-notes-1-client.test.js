@@ -90,6 +90,7 @@ group('#1 resumed-draft wording — silent restore');
 group('#16 scroll to top on advance');
 {
   ok((shell.match(/window\.scrollTo\(0, 0\)/g) || []).length >= 3, 'window.scrollTo(0, 0) is called on advance, back, and jumps');
+  ok(shell.includes("document.querySelector('.creator-v2.cr main')?.scrollTo(0, 0)"), 'the middle scroll area is reset on every move too (creator fits the window)');
   ok(shell.includes('const advance = ()'), 'next() advances through one advance() helper that scrolls');
   ok(shell.includes('const jumpTo = (s, v)'), 'Stepper/Review jumps go through one jumpTo() helper that scrolls');
   ok(shell.includes('setStep={jumpTo}'), 'the Stepper jumps through jumpTo (scrolls)');

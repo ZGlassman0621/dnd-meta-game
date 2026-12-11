@@ -1087,6 +1087,8 @@ export default function Stage6ReviewCommit({
       </Section>
       </details>
 
+      {/* The create button and any refusal stay in view together. */}
+      <div className="cr-commitbar">
       {commitError && (
         <div className="cr-error">
           That didn&apos;t work: {commitError} (Your character is unchanged — fix it and try again.)
@@ -1101,7 +1103,7 @@ export default function Stage6ReviewCommit({
         </div>
       )}
 
-      <div style={{ marginTop: 20, display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
         <button
           type="button"
           className="btn primary lg"
@@ -1121,6 +1123,7 @@ export default function Stage6ReviewCommit({
             These changes apply to this character.
           </span>
         )}
+      </div>
       </div>
     </div>
   )
