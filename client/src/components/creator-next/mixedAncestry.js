@@ -171,25 +171,6 @@ export function allowedSizesForParents(parents, speciesEntries) {
 }
 
 /**
- * The same union, each size with the parents that give it:
- * [{ size: 'Medium', from: ['Human', 'Elf'] }].
- */
-export function sizeSourcesForParents(parents, speciesEntries) {
-  const out = []
-  for (const p of (parents || []).filter(Boolean)) {
-    const key = normalizeMixedSpeciesId(p)
-    const entry = (Array.isArray(speciesEntries) ? speciesEntries : [])
-      .find(e => normalizeMixedSpeciesId(e?.id) === key || normalizeMixedSpeciesId(e?.name) === key)
-    for (const size of allowedSizesForParents([p], speciesEntries)) {
-      let row = out.find(r => r.size.toLowerCase() === String(size).toLowerCase())
-      if (!row) { row = { size, from: [] }; out.push(row) }
-      row.from.push(entry?.name || p)
-    }
-  }
-  return out
-}
-
-/**
  * Full client-side mirror of the server's validateMixedAncestry, for
  * immediate UI feedback. Returns an array of `field: message` strings
  * with the server's field names; [] = valid. An empty record (no

@@ -139,8 +139,8 @@ export function splitVariantTraits(entry, variant) {
 
 export const traitName = (t) => String(t || '').split(' - ')[0]
 
-/** "Medium or Small (your choice)" for a species with a size choice, else its one size. */
+/** "Medium or Small (set by your height)" for a species with both sizes, else its one size. */
 export function sizeText(entry) {
-  if (Array.isArray(entry?.sizes) && entry.sizes.length > 1) return `${entry.sizes.join(' or ')} (your choice)`
+  if (Array.isArray(entry?.sizes) && entry.sizes.length > 1) return `${entry.sizes.join(' or ')} (set by your height)`
   return entry?.size || ''
 }

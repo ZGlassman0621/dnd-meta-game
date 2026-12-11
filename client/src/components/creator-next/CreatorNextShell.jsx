@@ -13,6 +13,7 @@ import { validateStage1 } from './stage1Validation.js'
 import { isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
 import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry } from './mixedAncestry.js'
 import { isStaleThemePathChoice } from './themeLocation.js'
+import { withDerivedSize } from './sizeFromHeight.js'
 
 /**
  * Creator-next shell — Stages 1–6 built (2026-11-07).
@@ -252,6 +253,12 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
     return () => { live = false }
   }, [])
   const speciesEntry = findSpeciesEntry(species, state.race) || null
+  // Size is never asked: it follows the height picked on Gear & Story
+  // until the character is created. A finished character keeps its size.
+  useEffect(() => {
+    if (mode === 'edit') return
+    setState(prev => withDerivedSize(prev, findSpeciesEntry(species, prev.race) || null, species))
+  }, [mode, species, state.race, state.height, state.size, state.mixedAncestry])
   // Stage 1 validation needs the mixed tables + the species entry
   // (mixed record, Versatile gate, size gate) — computed here, after
   // both exist, and used by the step-0 advance gate.

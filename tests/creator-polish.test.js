@@ -62,10 +62,9 @@ group('Item 2 — Mixed Ancestry wording');
   ok(/11 in all instead of 7/.test(stage1), 'the explanation states what giving it up buys (7 + 4 = 11)');
 }
 
-group('Item 3 — Size description');
+group('Item 3 — Size is not asked');
 {
-  ok(/label="Size"\s+help="How large you stand in the world/.test(stage1), 'Size carries a descriptor line under its heading');
-  ok(stage1.includes('It changes no number on your sheet'), 'the description says what is true: size changes no sheet number');
+  ok(!/label="Size"/.test(stage1) && !/>\s*Size\s*<\/span>/.test(stage1), 'Origin has no size picker (size comes from height)');
   ok(!/squeeze through and which creatures you can grapple/.test(stage1), 'the old tooltip claiming grapple/squeeze effects is gone');
 }
 
@@ -74,7 +73,7 @@ group('Item 4 — tooltip principle');
   const helpOf = (src, label) => new RegExp(`label="${label}"\\s+help=["{]`).test(src);
   // Species, homeland, ancestry feat and variant are explained by the page
   // heading alone (2026-12-10 interface fixes), so they carry no second one.
-  for (const l of ['Extra language', 'Size', 'Region']) {
+  for (const l of ['Extra language', 'Region']) {
     ok(helpOf(stage1, l), `Stage 1 ${l.replace('\\', '')}: description sits under the heading`);
   }
   ok(!/label="(Species|Where are you from\?|Ancestry feat|Mixed Ancestry|Gender \(|Class)"\s+help=/.test(stage1), 'Stage 1 repeats no page heading as a field heading');

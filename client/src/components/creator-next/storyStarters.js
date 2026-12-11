@@ -12,10 +12,11 @@
  *               and backstory (multi-pick moments). Keyed by theme id.
  *   - species → age, height, weight, eye_color, hair_color,
  *               skin_color, physical_build. Keyed by species id.
- *   - size    → height and weight only. The ranges describe a species
- *               at its usual size, so they show only when the
- *               character's size is that usual size (a Small human
- *               gets free text; no Small range exists to offer).
+ *   - size    → weight only. The ranges describe a species at its usual
+ *               size, so they show only when the character's size is
+ *               that usual size (a Small human gets free text; no Small
+ *               range exists to offer). Height is never gated on size:
+ *               size is worked out from it (sizeFromHeight.js).
  * A species or theme with no entry gets no list: the field stays free
  * text. There is NO fallback to another species' ranges.
  *
@@ -65,20 +66,20 @@ const THEME_SETS = {
 }
 const SPECIES_COLOR_FIELDS = { eye_color: 'eyes', hair_color: 'hair', skin_color: 'skin', physical_build: 'build' }
 const SPECIES_DEMO_FIELDS = { age: 'age', height: 'height', weight: 'weight' }
-const SIZE_DRIVEN = new Set(['height', 'weight'])
+const SIZE_DRIVEN = new Set(['weight'])
 
 /** Every field that can carry a starter list, with its driver. */
 export const STARTER_FIELDS = {
   personality_traits: 'theme', ideals: 'theme', bonds: 'theme', flaws: 'theme',
   backstory: 'theme',
-  age: 'species', height: 'species+size', weight: 'species+size',
+  age: 'species', height: 'species', weight: 'species+size',
   eye_color: 'species', hair_color: 'species', skin_color: 'species', physical_build: 'species',
 }
 
 /**
  * Does the character's size match the size the species data describes?
  * The data describes the species at its usual size (speciesEntry.size).
- * No pick yet means the usual size applies (Stage 1's rule).
+ * No size yet means the usual size applies.
  */
 export function sizeMatchesData(state, speciesEntry) {
   const chosen = String(state?.size || '').trim()

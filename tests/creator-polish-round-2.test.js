@@ -110,14 +110,7 @@ group('A.1 / A.3 / D — mixed parents and size');
   check(stage1.includes('mixedTableList.filter(t => t.available !== false)'), 'the parent list is built from available tables only');
   check(!traitTableFor('half-elf') && !traitTableFor('half-orc'), 'Half-Elf and Half-Orc are not Mixed Ancestry parents');
 
-  const sources = mixedClient.sizeSourcesForParents(['human', 'halfling'], ALL_SPECIES);
-  const small = sources.find((r) => r.size === 'Small');
-  const medium = sources.find((r) => r.size === 'Medium');
-  check(small?.from.includes('Human') && small.from.includes('Halfling'), 'Small is offered and names both parents that give it');
-  check(medium?.from.join() === 'Human', 'Medium names its one parent');
-  const two = mixedClient.sizeSourcesForParents(['elf', 'dwarf'], ALL_SPECIES);
-  check(two.length === 1 && two[0].size === 'Medium', 'two Medium-only parents give Medium');
-  check(details.sizeText(shape('human')) === 'Medium or Small (your choice)', 'human size reads as a choice');
+  check(details.sizeText(shape('human')) === 'Medium or Small (set by your height)', 'human size says height sets it');
   check(details.sizeText(shape('dwarf')) === 'Medium', 'a one-size species reads as its size');
 }
 

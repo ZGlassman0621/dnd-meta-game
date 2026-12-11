@@ -6,7 +6,7 @@
  */
 import { resolveOriginSetting } from './speciesAdapter.js'
 import { isMixedAncestry } from './mixedAncestry.js'
-import { sizeText, traitName } from '../../data/traitDetails.js'
+import { traitName } from '../../data/traitDetails.js'
 import classesData from '../../data/classes.json'
 
 // Seven chapters over six stages: Abilities and Spells are two views of
@@ -146,7 +146,10 @@ export function CharacterSoFar({ state, speciesEntry, themes, featName }) {
   const fullName = [state.first_name, state.last_name].filter(Boolean).join(' ') || 'Unnamed adventurer'
   const lineage = [speciesNameFor(state, speciesEntry), 'Level 1'].filter(Boolean).join(' · ')
   const speed = mixed ? state.mixedAncestry?.speed : speciesEntry?.speed
-  const size = mixed ? state.mixedAncestry?.size : (state.size || (speciesEntry?.size ? sizeText(speciesEntry) : ''))
+  // Size follows height (sizeFromHeight.js). A species with both sizes
+  // has none until a height is picked.
+  const size = mixed ? state.mixedAncestry?.size
+    : (state.size || (speciesEntry?.sizes?.length > 1 ? 'Set by your height' : speciesEntry?.size || ''))
   const facts = [
     ['Speed', speed != null ? `${speed} ft` : ''],
     ['Size', size],

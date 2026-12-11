@@ -874,6 +874,7 @@ export default function Stage6ReviewCommit({
         <div style={{ fontFamily: 'var(--serif)', fontSize: 16, lineHeight: 1.6 }}>
           <div><strong>{fullName}</strong>{state.nickname ? ` “${state.nickname}”` : ''}{state.gender ? ` · ${state.gender}` : ''}</div>
           <div>{speciesLabel}{variantLabel} · Level 1</div>
+          <div>Size: {(mixed ? state.mixedAncestry?.size : state.size || (speciesEntry?.sizes?.length > 1 ? null : speciesEntry?.size)) || '— set by your height'}</div>
           <div>{formatOriginLine(state)}</div>
           <div>Theme: {theme?.name || prettify(state.themeId) || '—'}</div>
           <div>Class: {cls?.name || prettify(state.classId) || '—'} · {subclassLine}</div>

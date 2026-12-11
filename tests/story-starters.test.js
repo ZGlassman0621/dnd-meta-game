@@ -76,7 +76,7 @@ for (const f of ['age', 'height', 'weight', 'eye_color', 'hair_color', 'skin_col
 const mixed = { race: '', mixedAncestry: { parents: [{ species: 'elf' }, { species: 'human' }] } };
 check(opts('eye_color', mixed) === null, 'mixed ancestry → appearance stays free text');
 const humanEntry = { id: 'human', size: 'Medium', sizes: ['Medium', 'Small'] };
-check(opts('height', { race: 'human', size: 'Small' }, humanEntry) === null && opts('weight', { race: 'human', size: 'Small' }, humanEntry) === null, 'size: a Small human gets no height/weight list (the ranges are Medium)');
+check(opts('height', { race: 'human', size: 'Small' }, humanEntry) !== null && opts('weight', { race: 'human', size: 'Small' }, humanEntry) === null, 'size: a Small human keeps the height list (height sets size) but gets no weight list (the range is Medium)');
 check(opts('eye_color', { race: 'human', size: 'Small' }, humanEntry) !== null && opts('age', { race: 'human', size: 'Small' }, humanEntry) !== null, 'size: a Small human still gets eyes and age (not size-driven)');
 check(opts('height', { race: 'human', size: 'Medium' }, humanEntry) !== null && opts('height', { race: 'human', size: '' }, humanEntry) !== null, 'size: Medium or not yet picked → height list shows');
 check(opts('height', { race: 'halfling', size: '' }, { id: 'halfling', size: 'Small' }) !== null, 'size: a halfling (usually Small) gets its range');

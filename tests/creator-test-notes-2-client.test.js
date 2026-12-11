@@ -190,10 +190,9 @@ group('R2-4 size never changes speed — explanation, not a slider');
   const speedAt = stage1.indexOf('Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft');
   ok(stage1.slice(speedAt, speedAt + 300).includes('Size never changes your speed.'), 'the speed line itself states it');
   ok(!stage1.includes('Size never changes your speed. Locked at creation.'), 'the mixed Size tooltip is gone: the help above says it (tooltip-rewrite)');
-  ok(stage1.includes('not your speed, hit points, armor, or attacks'), 'the single-species Size description states it (creator-polish item 3)');
   ok(!stage5.includes('type="range"'), 'no height slider exists on Stage 5 (height stays free text)');
   // story-starters: height offers the species' suggested heights (flavor
-  // only, size-gated) with "Other… (type your own)" free text beside them.
+  // only) with "Other… (type your own)" free text beside them.
   ok(stage5.includes("starterField('height', 'Height'") && stage5.includes('Other… (type your own)'), 'height is still a flavor field with free text (species list + Other)');
 }
 

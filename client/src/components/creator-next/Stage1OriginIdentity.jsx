@@ -21,7 +21,7 @@ import {
   ORIGIN_FEATS, blankMixedAncestry, effectiveTraitCost, fetchMixedAncestryFeatUnion,
   ancestryFeatContextQuery, fetchMixedAncestryTables, hasMixedVersatileTrait, isDowngradableDarkvision,
   isMixedAncestry, mixedBudget, mixedSpeed, normalizeMixedSpeciesId, normalizeOriginFeatKey,
-  originFeatByKey, traitTableFor, validateMixedAncestryClient, allowedSizesForParents, sizeSourcesForParents,
+  originFeatByKey, traitTableFor, validateMixedAncestryClient,
   versatileThemeConflict
 } from './mixedAncestry.js'
 
@@ -390,11 +390,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     const next = { ...mixedRecord, parents, traits: kept }
     if (!hasMixedVersatileTrait(next)) next.versatileFeat = ''
     next.speed = mixedSpeed(next, mixedTableList)
-    // One size between the two parents is not a choice; a size neither
-    // parent has any more is dropped.
-    const sizes = allowedSizesForParents(parents, species)
-    if (parents.filter(Boolean).length === 2 && sizes.length === 1) next.size = sizes[0]
-    else if (next.size && !sizes.includes(next.size)) next.size = ''
     setMixed(next)
   }
   const toggleMixedTrait = (speciesId, tableTrait) => {
@@ -426,8 +421,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     && String(t.trait).toLowerCase() === String(tableTrait.name).toLowerCase())
   const mixedTraitPickedElsewhere = (tableTrait) => (mixedRecord?.traits || []).some(t =>
     String(t.trait).toLowerCase() === String(tableTrait.name).toLowerCase())
-  const mixedAllowedSizes = mixed ? allowedSizesForParents(mixedParents, species) : []
-  const mixedSizeSources = mixed ? sizeSourcesForParents(mixedParents, species) : []
   // Parents come from the species the player can be (the same registry flag
   // as the species picker, carried on each table as `available`).
   const parentOptions = mixedTableList.filter(t => t.available !== false)
@@ -580,7 +573,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
         {mixed && (
         <div className="field">
               <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                Pick two parent species, then their traits. Your size comes from either parent, your speed is 30 ft unless a trait raises it, and your ancestry feat below comes from either parent&apos;s list.
+                Pick two parent species, then their traits. Your height, on Gear &amp; Story, sets your size within what your parents allow, your speed is 30 ft unless a trait raises it, and your ancestry feat below comes from either parent&apos;s list.
               </div>
               <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 8 }}>
                 You have 7 points to spend across both parents&apos; traits. Each trait costs the points shown next to it — stronger traits cost more. You can spend up to 11 if you give up your theme&apos;s origin feat (below). Size never changes your speed.
@@ -689,30 +682,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                     </div>
                   )}
 
-                  {mixedAllowedSizes.length > 0 && (
-                    <>
-                      <div style={{ marginTop: 12 }}>
-                        <span style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Size
-                        </span>
-                        <div className="chips" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-                          {mixedSizeSources.map(({ size: s, from }) => (
-                            <button
-                              key={s}
-                              type="button"
-                              className={`chip ${mixedRecord.size === s || mixedSizeSources.length === 1 ? 'on' : ''}`}
-                              disabled={isHandoff}
-                              onClick={() => setMixed({ size: s })}
-                            >
-                              {s} — from {from.join(' and ')}
-                            </button>
-                          ))}
-                        </div>
-                        {mixedSizeSources.length === 1 && (
-                          <div className="help" style={{ fontStyle: 'normal' }}>Both your parents give you this size, so there is nothing to choose.</div>
-                        )}
-                      </div>
-                    </>
-                  )}
                   <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)', marginTop: 10 }}>
                     Speed: {mixedSpeed(mixedRecord, mixedTableList)} ft — 30 ft unless a trait raises it. Size never changes your speed.
                   </div>
@@ -795,29 +764,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 <strong>{name}</strong> — {LANGUAGES[name] || ''}
               </div>
             ))}
-          </Field>
-        )}
-
-        {currentEntry && Array.isArray(currentEntry.sizes) && currentEntry.sizes.length > 0 && !mixed && (
-          <Field
-            label="Size"
-            help="How large you stand in the world — Medium or Small (your choice). The Dungeon Master knows your size and uses it when the story calls for it: a narrow crawlspace, a crowded doorway, a mount built for someone bigger. It changes no number on your sheet — not your speed, hit points, armor, or attacks."
-          >
-            <div className="chips" style={{ flexWrap: 'wrap' }}>
-              {currentEntry.sizes.map(s => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`chip ${state.size === s ? 'on' : ''}`}
-                  onClick={() => set({ ...state, size: s })}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-            {!state.size && (
-              <div className="help">No size picked yet. Your species&apos; usual size applies until you pick one.</div>
-            )}
           </Field>
         )}
 
