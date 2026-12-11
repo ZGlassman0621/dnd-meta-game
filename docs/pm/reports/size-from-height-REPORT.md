@@ -116,4 +116,27 @@ Not measured; this session cannot see it.
 
 ## Anything needing Zach's decision
 
-**Should the Human, Aasimar and Tiefling height lists include short heights?** The Human list starts at 4'5" and the Aasimar and Tiefling lists at 4'7". So every listed height gives Medium, and the only way to make one of them Small is to choose "Other" and type a height. The lists were left alone because the brief says height choices stay as they are.
+Only the gate. The question about short heights was answered; see below.
+
+## Follow-up: shorter heights (1.0.262)
+
+**Zach's decision (2026-12-10):** add shorter heights for the three species the book lets be Small, down to the book's floors. Human: Small about 2–4 ft, Medium about 4–7 ft. Aasimar: the same. Tiefling: Small about 3–4 ft, Medium about 4–7 ft. The other species stay as they are.
+
+| Species | Height list was | Height list is now |
+|---|---|---|
+| Human | 4'5" – 6'7" | **2'0"** – 6'7" |
+| Aasimar | 4'7" – 6'7" | **2'0"** – 6'7" |
+| Tiefling | 4'7" – 6'7" | **3'0"** – 6'7" |
+
+All three can now be Small straight from the list. The top of each list is unchanged. A 4'0" Dwarf is still Medium.
+
+**Tests:** size-from-height 63/63 (13 new: the three new floors, and the other seven lists unchanged), story-starters 144/144, creator-next-stage6-commit 375/375, creator-next-stage5 176/176, creator-polish-round-2 94/94, creator-polish 50/50, review-text 20/20, creator-next-stage6 and creator-test-notes-2-client pass. The client build succeeded. The full `npm test` was not run, and this follow-up was not re-checked in a browser.
+
+Commit `14e127e6a8fddb73227ccc4d67526750fc6ec664`.
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `client/src/data/raceDemographics.js` | 5603 | `60ac4053a6c90af46175475aa04222cfdb78d20749cb7ed3b1940d739c9a4edd` |
+| `tests/size-from-height.test.js` | 6591 | `d195a9d5032b692a1bb6adc643b8724d92be4bea3a068d24d1fb92ddaab89cfa` |
+| `package.json` (version) | 1754 | `60f83df20addd2f0acdd9d82e47a4cb116fe0530197a98ef4dd3cd53af726754` |
+| `client/package.json` (version) | 427 | `d2ca2e298833789610520fa10de623c35461c388b6f68c6975662709ccd4b8b5` |
