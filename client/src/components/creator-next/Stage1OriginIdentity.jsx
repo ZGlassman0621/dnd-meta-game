@@ -529,31 +529,35 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 </button>
               ))}
             </div>
-            <label className="cr-mixedtoggle" title={isHandoff ? 'Your people were settled in your Prelude.' : undefined}>
-              <input type="checkbox" checked={mixed} disabled={speciesSettled} onChange={e => toggleMixed(e.target.checked)} />
-              <span>Mixed Ancestry: draw from two peoples</span>
-            </label>
-            {comingLater.length > 0 && (
-              <details className="cr-coming">
-                <summary>{comingLater.length} more species coming later</summary>
-                <div className="help">{COMING_LATER_NOTE}</div>
-                <div className="chips cr-tiles">
-                  {comingLater.map(s => (
-                    <button key={s.id} type="button" className="chip" disabled title={COMING_LATER_NOTE}
-                      aria-label={`${s.name} — ${COMING_LATER_NOTE}`}>
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
+            <div className="cr-species-extras">
+              <label className="cr-mixedtoggle" title={isHandoff ? 'Your people were settled in your Prelude.' : undefined}>
+                <input type="checkbox" checked={mixed} disabled={speciesSettled} onChange={e => toggleMixed(e.target.checked)} />
+                <span>Mixed Ancestry: draw from two peoples</span>
+              </label>
+              {comingLater.length > 0 && (
+                <details className="cr-coming">
+                  <summary>{comingLater.length} more species coming later</summary>
+                  <div className="help">{COMING_LATER_NOTE}</div>
+                  <div className="chips cr-tiles">
+                    {comingLater.map(s => (
+                      <button key={s.id} type="button" className="chip" disabled title={COMING_LATER_NOTE}
+                        aria-label={`${s.name} — ${COMING_LATER_NOTE}`}>
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
           </div>
           {currentEntry && (
             <div className="help cr-panel cr-species-detail">
-              <h2>{currentEntry.name}</h2>
-              <div className="cr-facts">
-                {[currentEntry.size ? sizeText(currentEntry) : '', currentEntry.speed != null ? `${currentEntry.speed} ft` : '',
-                  variants.length ? `${variants.length} variant${variants.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}
+              <div className="cr-species-head">
+                <h2>{currentEntry.name}</h2>
+                <div className="cr-facts">
+                  {[currentEntry.size ? sizeText(currentEntry) : '', currentEntry.speed != null ? `${currentEntry.speed} ft` : '',
+                    variants.length ? `${variants.length} variant${variants.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}
+                </div>
               </div>
               <div>{currentEntry.description}</div>
               <ul className="cr-traits" style={{ margin: '10px 0 0' }}>

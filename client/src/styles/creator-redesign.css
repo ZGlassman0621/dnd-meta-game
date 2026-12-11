@@ -324,15 +324,30 @@
 .creator-v2.cr .chip:disabled.on { opacity: 0.85; }
 .creator-v2.cr .cr-bank-heading { color: var(--ink-3); font-size: 14px; margin: 14px 0 6px; }
 
-/* === Origin: species beside its detail, name & face ===================== */
+/* === Origin: species tiles above the chosen one's detail, name & face === */
 
-.creator-v2.cr .cr-species { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
-.creator-v2.cr .cr-species-pick { flex: 1 1 300px; min-width: 0; }
-.creator-v2.cr .cr-species-detail { flex: 1 1 300px; min-width: 0; margin: 0; }
-.creator-v2.cr .cr-mixedtoggle { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 10px 0 0; cursor: pointer; }
+.creator-v2.cr .cr-species { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; }
+.creator-v2.cr .cr-species-pick > .cr-tiles,
+.creator-v2.cr .cr-coming .cr-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .creator-v2.cr .cr-species-pick > .cr-tiles,
+  .creator-v2.cr .cr-coming .cr-tiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+/* Mixed Ancestry on the left, "coming later" on the right; opened, the
+ * fold-out takes a full row of its own. */
+.creator-v2.cr .cr-species-extras { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; column-gap: 16px; margin-top: 10px; }
+.creator-v2.cr .cr-mixedtoggle { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; cursor: pointer; }
 .creator-v2.cr .cr-mixedtoggle input { margin: 0; }
-.creator-v2.cr .cr-coming { margin-top: 4px; }
+.creator-v2.cr .cr-coming[open] { flex-basis: 100%; }
 .creator-v2.cr .cr-coming summary { min-height: 44px; line-height: 44px; }
+
+.creator-v2.cr .cr-species-detail { margin: 0; }
+.creator-v2.cr .cr-species-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 16px; }
+/* A trait folds from the word at the right of its row. */
+.creator-v2.cr .cr-species-detail .cr-traits summary { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; list-style: none; }
+.creator-v2.cr .cr-species-detail .cr-traits summary::-webkit-details-marker { display: none; }
+.creator-v2.cr .cr-species-detail .cr-traits summary::after { content: "Show"; color: var(--accent); font-weight: 400; font-size: 14px; }
+.creator-v2.cr .cr-species-detail .cr-traits details[open] > summary::after { content: "Hide"; }
 
 .creator-v2.cr .cr-namefields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0 16px; max-width: 660px; }
 .creator-v2.cr .cr-namefields .input { width: 100%; }

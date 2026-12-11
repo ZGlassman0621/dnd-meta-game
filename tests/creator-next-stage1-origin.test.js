@@ -301,7 +301,10 @@ group('Species description spacing (polish note 2)');
   const descAt = stage1SpaceSrc.indexOf('cr-species-detail');
   const mixedAt = stage1SpaceSrc.indexOf('{mixed && (\n        <div className="field">');
   ok(descAt > 0, 'species description block found');
-  ok(pickAt > 0 && pickAt < descAt && descAt < mixedAt, 'species description sits beside the tiles, ahead of everything below them');
+  ok(pickAt > 0 && pickAt < descAt && descAt < mixedAt, 'species description follows the tiles, ahead of everything below them');
+  const css = fs.readFileSync(path.join(REPO, 'client/src/styles/creator-redesign.css'), 'utf8');
+  ok(/\.cr-species \{[^}]*flex-direction: column/.test(css), 'species description is stacked under the tiles, not beside them');
+  ok(/\.cr-species-pick > \.cr-tiles,[^{]*\{ grid-template-columns: repeat\(5,/.test(css), 'species tiles sit five across');
 }
 
 console.log(`=== Results: ${passed} passed, ${failed} failed ===`);
