@@ -8,6 +8,7 @@ import spellsData from '../data/spells/index.js'
 import NicknameManagerPanel from './NicknameManagerPanel.jsx'
 import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
+import { normalizeGender } from '../data/genders.js'
 import {
   SPELL_MASTERY_LEVEL, SIGNATURE_SPELLS_LEVEL, SPELL_MASTERY_MAX, SIGNATURE_SPELLS_MAX,
   arcaneRecoveryBudget, arcaneRecoveryOptions, wizardLevelFor,
@@ -2204,7 +2205,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   {character.gender && (
                     <div className="detail-item">
                       <span className="detail-label">Gender</span>
-                      <span className="detail-value">{capitalize(character.gender)}</span>
+                      <span className="detail-value">{capitalize(normalizeGender(character.gender))}</span>
                     </div>
                   )}
                   {character.age && (

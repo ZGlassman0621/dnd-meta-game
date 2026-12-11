@@ -76,14 +76,16 @@ export function mixedTraitSpells(species, trait) {
 /**
  * The spells a species trait grants: the species' structured innate spells
  * that this trait's text names (case-sensitive, so "light armor" is never the
- * Light cantrip). `innate` is the entry's and the variant's lists together.
+ * Light cantrip, and neither is the "Bright Light" or "Dim Light" a trait
+ * sheds). `innate` is the entry's and the variant's lists together.
  */
 export function traitSpells(traitText, innate = []) {
   const out = []
   const seen = new Set()
+  const text = String(traitText || '').replace(/\b(Bright|Dim) Light\b/g, '')
   for (const s of innate || []) {
     if (!s?.name || seen.has(s.name)) continue
-    if (!new RegExp(`\\b${s.name}\\b`).test(String(traitText || ''))) continue
+    if (!new RegExp(`\\b${s.name}\\b`).test(text)) continue
     const note = spellNote(s.name, s)
     // Named as the trait names it, which may differ from the catalog in case.
     if (note) { seen.add(s.name); out.push({ ...note, name: s.name }) }

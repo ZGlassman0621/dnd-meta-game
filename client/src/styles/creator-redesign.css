@@ -350,7 +350,8 @@
 .creator-v2.cr .cr-species-detail .cr-traits details[open] > summary::after { content: "Hide"; }
 
 .creator-v2.cr .cr-namefields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0 16px; max-width: 660px; }
-.creator-v2.cr .cr-namefields .input { width: 100%; }
+.creator-v2.cr .cr-namefields .input,
+.creator-v2.cr .cr-namefields .select { width: 100%; }
 .creator-v2.cr label.cr-portrait {
   display: inline-flex;
   align-items: center;

@@ -3,6 +3,7 @@ import classesData from '../data/classes.json'
 import racesData from '../data/races.json'
 import deitiesData from '../data/deities.json'
 import spellsData from '../data/spells/index.js'
+import { genderOptions, normalizeGender } from '../data/genders.js'
 
 const ALIGNMENTS = [
   { value: 'LG', label: 'Lawful Good' },
@@ -306,10 +307,8 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
     if (prefillFromNpc) {
       // Normalize race to lowercase to match races.json keys
       const normalizedRace = prefillFromNpc.race?.toLowerCase() || ''
-      // Normalize gender to match dropdown values (capitalize first letter)
-      const normalizedGender = prefillFromNpc.gender
-        ? prefillFromNpc.gender.charAt(0).toUpperCase() + prefillFromNpc.gender.slice(1).toLowerCase()
-        : ''
+      // Normalize gender to match dropdown values
+      const normalizedGender = normalizeGender(prefillFromNpc.gender)
       return {
         name: prefillFromNpc.name || '',
         nickname: prefillFromNpc.nickname || '',
@@ -970,10 +969,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                   }}
                 >
                   <option value="">Select...</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Non-binary">Non-binary</option>
-                  <option value="Other">Other</option>
+                  {genderOptions(companionData.gender).map(g => <option key={g} value={g}>{g}</option>)}
                 </select>
               </div>
               <div>

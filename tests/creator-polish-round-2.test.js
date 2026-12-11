@@ -155,8 +155,10 @@ group('A.2 / B.2 / C — descriptions');
       for (const t of [...(entry.traits || []), ...(v?.traits || [])]) {
         const shown = details.traitSpells(t, innate).map((s) => s.name);
         for (const n of FLAGGED) {
-          // "See Invisibility" is its own spell, not Invisibility.
-          if (new RegExp(`\\b${n}\\b`).test(t.replaceAll('See Invisibility', '')) && !shown.includes(n)) silent.push(`${entry.id}/${v?.name || '-'}: ${n}`);
+          // "See Invisibility" is its own spell, not Invisibility; "Bright Light"
+          // and "Dim Light" are illumination, not the Light cantrip.
+          const named = t.replaceAll('See Invisibility', '').replace(/\b(Bright|Dim) Light\b/g, '');
+          if (new RegExp(`\\b${n}\\b`).test(named) && !shown.includes(n)) silent.push(`${entry.id}/${v?.name || '-'}: ${n}`);
         }
       }
     }

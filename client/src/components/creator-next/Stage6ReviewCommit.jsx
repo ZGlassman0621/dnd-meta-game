@@ -20,6 +20,7 @@ import { packageItemLines } from './reviewText.js'
 import { chosenGrants, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
 import { innateFor, mixedTraitSpells, mixedTraitText, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
+import { normalizeGender } from '../../data/genders.js'
 import { SKILLS, skillKey } from '../../data/references.js'
 
 
@@ -872,7 +873,7 @@ export default function Stage6ReviewCommit({
         onJump={onJump} stageIndex={0}
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 16, lineHeight: 1.6 }}>
-          <div><strong>{fullName}</strong>{state.nickname ? ` “${state.nickname}”` : ''}{state.gender ? ` · ${state.gender}` : ''}</div>
+          <div><strong>{fullName}</strong>{state.nickname ? ` “${state.nickname}”` : ''}{state.gender ? ` · ${normalizeGender(state.gender)}` : ''}</div>
           <div>{speciesLabel}{variantLabel} · Level 1</div>
           <div>Size: {(mixed ? state.mixedAncestry?.size : state.size || (speciesEntry?.sizes?.length > 1 ? null : speciesEntry?.size)) || '— set by your height'}</div>
           <div>{formatOriginLine(state)}</div>

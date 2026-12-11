@@ -9,6 +9,7 @@ import { LANGUAGES, concreteLanguages } from '../../data/references.js'
 import { choiceSlotsFor, speciesLanguageSlotCount } from '../../data/speciesChoices.js'
 import { innateFor, mixedTraitSpells, mixedTraitText, sizeText, splitVariantTraits, traitName, traitNote, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
+import { genderOptions, normalizeGender } from '../../data/genders.js'
 import SpeciesChoicePickers from './SpeciesChoicePickers.jsx'
 import { ARRIVAL_OPTIONS, ORIGIN_SETTINGS, OTHER_ARRIVAL_VALUE, OTHER_REGION_VALUE, OTHER_SETTING_VALUE, isListedArrival, isListedRegion, regionDescription, regionFieldMode, regionsForSetting, settingDescription } from '../../data/originSettings.js'
 import { validateStage1 } from './stage1Validation.js'
@@ -172,12 +173,13 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   const traitLine = (t) => {
     const full = spellOut(t)
     const cut = full.indexOf(' - ')
+    // The "?" runs on from the last word, never on a line of its own.
+    const tip = <Tip text={glossaryFor(t)} label="What these terms mean" />
     return (
       <li key={t}>
         {cut > 0
-          ? <details open><summary>{full.slice(0, cut)}</summary><div>{full.slice(cut + 3)}</div></details>
-          : <span>{full}</span>}
-        <Tip text={glossaryFor(t)} label="What these terms mean" />
+          ? <details open><summary>{full.slice(0, cut)}</summary><div>{full.slice(cut + 3)}{tip}</div></details>
+          : <span>{full}{tip}</span>}
         <TraitNotes note={traitNote(t)} spells={traitSpells(t, shownInnate)} />
       </li>
     )
@@ -778,12 +780,12 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 value: f.key,
                 label: f.name,
                 description: f.effect,
+                aside: f.key === versatileFeatKey ? <Tip text={glossaryFor(f.effect)} label="What these terms mean" /> : null,
                 disabled: !!state.originFeat && normalizeOriginFeatKey(f.key) === normalizeOriginFeatKey(state.originFeat),
                 note: 'already your theme\'s feat'
               }))}
               selected={versatileFeatKey ? [versatileFeatKey] : []}
               onToggle={key => pickVersatileFeat(key === versatileFeatKey ? '' : key)}
-              renderExtra={item => <Tip text={glossaryFor(item.description)} label="What these terms mean" />}
             />
             {state.originFeat && versatileFeatKey
               && normalizeOriginFeatKey(versatileFeatKey) === normalizeOriginFeatKey(state.originFeat) && (
@@ -1157,15 +1159,16 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             />
           </Field>
           <Field label="Gender" locked={isHandoff} lockTag="From the setup wizard">
-            <input
-              type="text"
-              className="input"
+            <select
+              className="select"
               aria-label="Gender"
-              value={state.gender || ''}
+              value={normalizeGender(state.gender)}
               disabled={isHandoff}
               onChange={e => set({ ...state, gender: e.target.value })}
-              maxLength={32}
-            />
+            >
+              <option value="">Choose…</option>
+              {genderOptions(state.gender).map(g => <option key={g} value={g}>{g}</option>)}
+            </select>
           </Field>
         </div>
 
@@ -1215,7 +1218,12 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                 <>
                   <OptionCardList
                     ariaLabel="Ancestry feats"
-                    items={feats.map(x => ({ value: x.id, label: x.feat_name, description: spellOut(x.description || x.desc) }))}
+                    items={feats.map(x => ({
+                      value: x.id,
+                      label: x.feat_name,
+                      description: spellOut(x.description || x.desc),
+                      aside: x.id === featId ? <Tip text={glossaryFor(x.description || x.desc)} label="What these terms mean" /> : null,
+                    }))}
                     selected={featId ? [featId] : []}
                     onToggle={id => set({ ...state, ancestry_feat_id: id === featId ? '' : id, ancestry_feat_choices: {} })}
                   />
@@ -1229,11 +1237,6 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
               )}
               {mixed && featsLoaded && feats.length === 0 && mixedParents.filter(Boolean).length === 2 && (
                 <div className="help">No feat list exists for these parents yet — you can continue without one, and Review will not block on it.</div>
-              )}
-              {selectedFeat && (
-                <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>
-                  {spellOut(selectedFeat.description || selectedFeat.desc)}<Tip text={glossaryFor(selectedFeat.description || selectedFeat.desc)} label="What these terms mean" />
-                </div>
               )}
             </>
           )}

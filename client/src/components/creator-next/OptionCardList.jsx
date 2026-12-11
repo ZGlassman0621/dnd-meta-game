@@ -4,10 +4,12 @@
  * description at once, so the player compares before choosing — no
  * dropdown hides anything.
  *
- * items:    [{ value, label, description?, disabled?, note? }]
+ * items:    [{ value, label, description?, disabled?, note?, aside? }]
  *           `note` is the short reason an option is unavailable
  *           ("already known", "limit reached"); a disabled option is
  *           shown grayed, never hidden (the proficiency dedup rule).
+ *           `aside` sits beside the card, not inside it (a "?" button
+ *           cannot nest in the card's button).
  * selected: the picked values (array, possibly empty).
  * onToggle: called with the clicked option's value. The caller owns
  *           the pick-limit logic.
@@ -25,6 +27,7 @@ export default function OptionCardList({ items, selected = [], onToggle, renderE
         const disabled = !!item.disabled && !on
         return (
           <div key={item.value}>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
             <button
               type="button"
               className={`pick ${on ? 'on' : ''}`}
@@ -49,6 +52,8 @@ export default function OptionCardList({ items, selected = [], onToggle, renderE
                 </span>
               ) : null}
             </button>
+            {item.aside || null}
+            </div>
             {on && renderExtra ? renderExtra(item) : null}
           </div>
         )

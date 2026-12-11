@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import classesData from '../data/classes.json'
 import CompanionEditor from './CompanionEditor'
 import { CONDITIONS } from '../data/conditions.js'
+import { normalizeGender } from '../data/genders.js'
 
 // XP thresholds for each level (same as character progression)
 const XP_THRESHOLDS = [
@@ -285,7 +286,7 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                 : companion.name || companion.nickname}
             </h2>
             <p style={{ color: '#bbb', margin: 0 }}>
-              {companion.race} {companion.gender && `(${companion.gender})`}
+              {companion.race} {companion.gender && `(${normalizeGender(companion.gender)})`}
               {companion.occupation && ` - ${companion.occupation}`}
             </p>
             {isClassBased && (

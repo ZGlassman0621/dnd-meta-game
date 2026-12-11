@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { normalizeGender } from '../data/genders.js';
 
 function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActivity, onRecallCompanion }) {
   const [selectedCompanionIdx, setSelectedCompanionIdx] = useState(0);
@@ -124,7 +125,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
                             : companion.name || companion.nickname}
                         </h4>
                         <div style={{ color: '#888', fontSize: '0.85rem' }}>
-                          {companion.race} {companion.gender && `(${companion.gender})`}
+                          {companion.race} {companion.gender && `(${normalizeGender(companion.gender)})`}
                         </div>
                         {isClassBased ? (
                           <div style={{ color: '#3498db', fontWeight: 'bold', fontSize: '0.9rem' }}>

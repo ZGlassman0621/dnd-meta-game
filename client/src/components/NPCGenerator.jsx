@@ -5,6 +5,7 @@ import npcPersonalities from '../data/npcPersonalities.json'
 import npcPhysical from '../data/npcPhysical.json'
 import npcStatBlocks from '../data/npcStatBlocks.json'
 import npcNames from '../data/npcNames.json'
+import { genderOptions, normalizeGender } from '../data/genders.js'
 
 function NPCGenerator({ onBack, character }) {
   const [npcs, setNpcs] = useState([])
@@ -268,7 +269,7 @@ function NPCGenerator({ onBack, character }) {
       name: npc.name || '',
       nickname: npc.nickname || '',
       race: npc.race || '',
-      gender: npc.gender || '',
+      gender: normalizeGender(npc.gender),
       age: npc.age || '',
       occupation: npc.occupation || '',
       occupation_category: npc.occupation_category || '',
@@ -368,7 +369,9 @@ function NPCGenerator({ onBack, character }) {
 
   const generateRandomName = () => {
     const race = formData.race?.toLowerCase() || 'human'
-    const gender = formData.gender?.toLowerCase() || randomFromArray(['male', 'female'])
+    // The name lists are male and female; anyone else draws from either.
+    const chosen = formData.gender?.toLowerCase()
+    const gender = chosen === 'male' || chosen === 'female' ? chosen : randomFromArray(['male', 'female'])
 
     let raceKey = race
     if (race.includes('half-elf') || race.includes('half elf')) raceKey = 'half_elf'
@@ -416,7 +419,7 @@ function NPCGenerator({ onBack, character }) {
 
   const randomizeAll = () => {
     const randomRace = randomFromArray(Object.keys(races))
-    const randomGender = randomFromArray(['male', 'female'])
+    const randomGender = randomFromArray(['Male', 'Female'])
     const randomAge = randomFromArray(npcPhysical.ages)
     const randomCategory = randomFromArray(Object.keys(npcOccupations))
     const randomOccupation = randomFromArray(npcOccupations[randomCategory])
@@ -450,7 +453,7 @@ function NPCGenerator({ onBack, character }) {
         return shuffled.slice(0, count)
       })(),
       distinguishing_marks: Math.random() > 0.5 ? randomFromArray(npcPhysical.distinguishingMarks) : '',
-      facial_hair: randomGender === 'male' ? randomFromArray(npcPhysical.facialHair) : '',
+      facial_hair: randomGender === 'Male' ? randomFromArray(npcPhysical.facialHair) : '',
       clothing_style: randomFromArray(npcPhysical.clothingStyles),
       accessories: randomFromArray(npcPhysical.accessories),
       voice: randomFromArray(npcPhysical.voiceTypes),
@@ -484,10 +487,10 @@ function NPCGenerator({ onBack, character }) {
 
       if (raceNames.names) {
         firstName = randomFromArray(raceNames.names)
-      } else if (raceNames[newFormData.gender]) {
-        firstName = randomFromArray(raceNames[newFormData.gender])
+      } else if (raceNames[newFormData.gender.toLowerCase()]) {
+        firstName = randomFromArray(raceNames[newFormData.gender.toLowerCase()])
       } else if (raceNames.male) {
-        firstName = randomFromArray(newFormData.gender === 'female' ? (raceNames.female || raceNames.male) : raceNames.male)
+        firstName = randomFromArray(newFormData.gender === 'Female' ? (raceNames.female || raceNames.male) : raceNames.male)
       }
 
       if (raceNames.surnames) {
@@ -854,8 +857,7 @@ function NPCGenerator({ onBack, character }) {
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                   >
                     <option value="">Select...</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
+                    {genderOptions(formData.gender).map(g => <option key={g} value={g}>{g}</option>)}
                   </select>
                 </div>
                 <div className="form-group">
@@ -1430,7 +1432,7 @@ function NPCGenerator({ onBack, character }) {
                     <h3>{npc.nickname ? `${npc.nickname} ` : ''}{npc.name}</h3>
                     <p className="npc-subtitle">
                       {npc.age && `${npc.age} `}
-                      {npc.gender && `${npc.gender} `}
+                      {npc.gender && `${normalizeGender(npc.gender)} `}
                       {npc.race}
                       {npc.occupation && ` • ${npc.occupation}`}
                     </p>

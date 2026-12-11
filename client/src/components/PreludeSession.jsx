@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import PreludeLorePanel from './PreludeLorePanel'
 import PreludeThemeCommitCard from './PreludeThemeCommitCard'
+import { normalizeGender } from '../data/genders.js'
 
 /**
  * PreludeSession — gameplay screen for a prelude-arc session.
@@ -546,7 +547,7 @@ export default function PreludeSession({ character, onBack }) {
           }}>
             <h4 style={{ margin: '0 0 0.5rem', color: '#c4b5fd', fontSize: '0.9rem' }}>Your prelude setup</h4>
             {row('Name', `${setup.first_name || ''} ${setup.last_name || ''}${setup.nickname ? ` ("${setup.nickname}")` : ''}`)}
-            {row('Gender', setup.gender || '—')}
+            {row('Gender', normalizeGender(setup.gender) || '—')}
             {row('Race', `${character.race}${character.subrace ? ` (${character.subrace})` : ''}`)}
             {row('Birth', setup.birth_circumstance || '—')}
             {row('Home', setup.home_setting || '—')}
