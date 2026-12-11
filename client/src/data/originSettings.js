@@ -67,20 +67,20 @@ export const ORIGIN_SETTINGS = [
 ]
 
 export const SETTING_DESCRIPTIONS = {
-  'Birthright': 'Cerilia, where kings rule by divine blood — domain play, where ruling a land and leading armies matters as much as swinging a sword. Political fantasy.',
-  'Dark Sun': 'Athas, a dying desert world where arcane magic drains life, psionics are common, and sorcerer-kings rule city-states with iron fists. Brutal survival fantasy.',
-  'Dragonlance': 'The world of Krynn, where the War of the Lance was fought — Knights of Solamnia, the Tower of High Sorcery, draconians, and dragons on both sides. Epic war fantasy.',
-  'Eberron': 'A world of magic-as-industry after a devastating war: lightning rails, airships, dragonmarked houses running commerce, and noir intrigue. Pulp adventure with moral grey areas.',
-  'Exandria': 'The world of Critical Role — the continents of Wildemount and Tal’Dorei, where young nations, old empires, and ancient evils collide. Heroic fantasy with political intrigue.',
-  'Forgotten Realms': 'The classic D&D world — the continent of Faerûn on the planet Toril: knights and wizards, ancient elven forests, dwarf holds under mountains, and drow cities in the Underdark. High fantasy with deep history; the game itself is set here.',
-  'Greyhawk': 'The original D&D world — the Flanaess, a land of petty kingdoms, scheming wizards, and old evils stirring under the surface. Gritty, classic sword-and-sorcery.',
-  'Mystara': 'The Known World — an old-school world of human kingdoms, halfling shires, wizard-princes, and the Savage Coast. Classic, wide-open exploration.',
-  'Planescape': 'Sigil, the City of Doors, and the planes beyond — a hub where fiends, celestials, and philosophers argue in the streets. Philosophical, planar adventure.',
-  'Ravenloft': 'The Domains of Dread — pocket realms of gothic horror, each ruled by a Darklord trapped by their own sins. Horror fantasy; the Mists take whom they please.',
-  'Ravnica': 'A single endless city covering an entire plane, ruled by ten guilds — law, death, nature, chaos, commerce, and more, all fighting for the streets. Urban fantasy; every block is contested ground.',
-  'Spelljammer': 'Wildspace — sailing between the stars in magic ships, from one crystal sphere to another. Swashbuckling space fantasy.',
-  'Strixhaven': 'Arcavios, home to Strixhaven — a university of magic where five colleges study every kind of spellcraft. Campus fantasy; school is the adventure.',
-  'Theros': 'A world of Greek myth: poleis of heroes, gods who walk among mortals, and monsters out of legend. Mythic heroism; fate and the gods are always watching.',
+  'Birthright': 'Cerilia, where the old gods died in a single great battle and their power passed into mortal blood. Those who carry it rule, and a monarch’s strength is bound to the land. Humans, elves and dwarves live among its rival realms, and some heirs of the blood have become monsters.',
+  'Dark Sun': 'Athas, a desert under a swollen red sun, where careless magic has drained the soil to ash and no gods answer. Sorcerer-kings rule the walled city-states through templars and slave labor. Elf traders, halfling hunters and insectlike thri-kreen live by water, wits and the powers of the mind.',
+  'Dragonlance': 'Krynn, under three moons that govern its magic. The gods once hurled a mountain of fire at the world, and the continent of Ansalon still bears the scars. Knights of Solamnia, robed wizards, elves, dwarves and light-fingered kender live in the shadow of the war between Paladine and the Dragon Queen.',
+  'Eberron': 'A world where magic is a trade: lightning rails cross the continent of Khorvaire, airships fill its skies, and dragonmarked families run its great businesses. A century of war has just ended, one whole nation lies dead under grey mist, and the living warforged built to fight are now free. Many pray to the Sovereign Host or the Silver Flame.',
+  'Exandria': 'A world the gods once nearly destroyed in a war among themselves, before sealing themselves away behind a divine gate. People still pray to them and build among the ruins of that age. On Tal’Dorei, free cities govern themselves; on Wildemount, a stern human empire and a dynasty of dark elves watch each other across the mountains.',
+  'Forgotten Realms': 'The continent of Faerûn on the world of Toril: walled cities and farming dales, ancient elven forests, dwarf holds under the mountains, and drow cities in the lightless Underdark. Its many gods are close at hand, and the ruins of fallen empires lie everywhere.',
+  'Greyhawk': 'The Flanaess, eastern lands of the world of Oerth, where the remains of a great kingdom have broken into quarreling realms. Merchants, sellswords and wizards crowd the Free City of Greyhawk, the faithful call on Pelor, St. Cuthbert and Heironeous, and in the north the demigod Iuz gathers his armies.',
+  'Mystara': 'A world watched over by the Immortals, mortals who rose to godhood. The legions of Thyatis, the wizard-princes of Glantri, the dwarf clans of Rockhome and the halfling farmers of the Five Shires live side by side, with wild frontiers and far older mysteries beyond their borders.',
+  'Planescape': 'Sigil, the City of Doors, a ring-shaped city where a doorway may open onto any plane for whoever carries the right key. Fiends, celestials and mortals share its crowded streets, factions quarrel over the meaning of existence, and the silent Lady of Pain rules, letting no god enter.',
+  'Ravenloft': 'The Domains of Dread, lands adrift in an endless Mist, each ruled by a Darklord who is also its prisoner. Villagers bar their doors at night, distrust strangers and speak carefully of the gods, who seem very far away. The wandering Vistani are among the few who can travel the Mists.',
+  'Ravnica': 'One city that covers an entire world, its towers built on the bones of older districts. Ten guilds run its courts, markets, armies, temples and sewers, and an old pact holds the uneasy peace between them. Humans, elves, goblins, vedalken and many others make their living in a guild’s service or in the cracks between.',
+  'Spelljammer': 'Wildspace, the airless dark between worlds, crossed by ships that a spellcaster steers from an enchanted helm. Traders, pirates and navies of every people meet in asteroid ports, from hippo-headed giff to spiderlike neogi slavers, and each sailor brings along the gods of home.',
+  'Strixhaven': 'Arcavios, a world where magic is studied in earnest and its greatest school is Strixhaven, founded by five elder dragons. Students come from every land to join the colleges of Lorehold, Prismari, Quandrix, Silverquill and Witherbloom, living among vast libraries, dueling grounds and old, unruly magic.',
+  'Theros': 'A land of sunlit city-states, wine-dark seas and wild mountains, where the gods walk among mortals and their deeds shine in the night sky. Heliod, Thassa, Erebos and their kin reward devotion and punish pride. Humans share the world with leonin, satyrs, centaurs, minotaurs and tritons.',
 }
 
 export const REGIONS_BY_SETTING = {
@@ -309,8 +309,8 @@ export const REGIONS_BY_SETTING = {
   { name: 'Undercity', description: 'The world below Ravnica’s streets — sewers, rot farms, and the Golgari’s kingdom of decay.' },
   ],
   'Spelljammer': [
-  { name: 'Greyspace', description: 'Oerth’s crystal sphere — the world of Greyhawk and its moons, where the spelljammers trade.' },
-  { name: 'Krynnspace', description: 'Krynn’s crystal sphere — the world of Dragonlance and its three moons, where the gods watch.' },
+  { name: 'Greyspace', description: 'Oerth’s crystal sphere — Oerth and its moons, where the spelljammers trade.' },
+  { name: 'Krynnspace', description: 'Krynn’s crystal sphere — Krynn and its three moons, where the gods watch.' },
   { name: 'Realmspace', description: 'Toril’s crystal sphere — the sun, the planets, and the Tears of Selûne, where spelljammers sail.' },
   { name: 'Rock of Bral', description: 'An asteroid city in Wildspace — the free port of the stars, where every crew docks and every deal is made.' },
   { name: 'Tears of Selûne', description: 'A cluster of asteroids around Toril — the Tears, where the spelljammers hide and the pirates lurk.' },
