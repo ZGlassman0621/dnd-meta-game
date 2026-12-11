@@ -4,7 +4,7 @@
 
 **BUILT + GREEN** on the touched suites. The full `npm test` was not run, per the brief.
 
-**Version pulled:** `phase-4-hybrid-combat` at `8a6fe15` (app version 1.0.263), up to date with origin. This job makes it **1.0.264**.
+**Version pulled:** `phase-4-hybrid-combat` at `8a6fe15` (app version 1.0.263), up to date with origin. This job made it **1.0.264**, and the follow-up below **1.0.265**.
 
 ## What changed
 
@@ -17,7 +17,7 @@ Two Spelljammer **region** lines also named sourcebooks, so they are fixed too:
 | Greyspace | Oerth’s crystal sphere — the world of Greyhawk and its moons, where the spelljammers trade. | Oerth’s crystal sphere — Oerth and its moons, where the spelljammers trade. |
 | Krynnspace | Krynn’s crystal sphere — the world of Dragonlance and its three moons, where the gods watch. | Krynn’s crystal sphere — Krynn and its three moons, where the gods watch. |
 
-Copy only. No layout, rules or data changes. The new descriptions are mostly a little longer than the old ones (260 to 342 characters).
+Copy only. No layout, rules or data changes. The new descriptions are mostly a little longer than the old ones (about 260 to 360 characters).
 
 ## Every world, new description in full
 
@@ -25,22 +25,22 @@ Copy only. No layout, rules or data changes. The new descriptions are mostly a l
 Cerilia, where the old gods died in a single great battle and their power passed into mortal blood. Those who carry it rule, and a monarch’s strength is bound to the land. Humans, elves and dwarves live among its rival realms, and some heirs of the blood have become monsters.
 
 ### Dark Sun
-Athas, a desert under a swollen red sun, where careless magic has drained the soil to ash and no gods answer. Sorcerer-kings rule the walled city-states through templars and slave labor. Elf traders, halfling hunters and insectlike thri-kreen live by water, wits and the powers of the mind.
+Athas, a desert under a swollen red sun, where careless magic has drained the soil to ash and no gods answer. Sorcerer-kings rule the walled city-states through templars and slave labor. Elf nomads, halfling hunters of the mountain forests and insectlike thri-kreen live by water, wits and the powers of the mind.
 
 ### Dragonlance
-Krynn, under three moons that govern its magic. The gods once hurled a mountain of fire at the world, and the continent of Ansalon still bears the scars. Knights of Solamnia, robed wizards, elves, dwarves and light-fingered kender live in the shadow of the war between Paladine and the Dragon Queen.
+Krynn, under three moons that govern its magic. The gods once hurled a mountain of fire at the world, and the continent of Ansalon still bears the scars. Knights of Solamnia, robed wizards, elves, dwarves and light-fingered kender share its lands, while the god Paladine and the Dragon Queen Takhisis contend for the world.
 
 ### Eberron
-A world where magic is a trade: lightning rails cross the continent of Khorvaire, airships fill its skies, and dragonmarked families run its great businesses. A century of war has just ended, one whole nation lies dead under grey mist, and the living warforged built to fight are now free. Many pray to the Sovereign Host or the Silver Flame.
+A world where magic is a trade: lightning rails cross the continent of Khorvaire, airships fill its skies, and dragonmarked families run its great businesses. A long war among its nations left one of them dead under grey mist, and the warforged, living soldiers built to fight in it, are free people. Many pray to the Sovereign Host or the Silver Flame.
 
 ### Exandria
-A world the gods once nearly destroyed in a war among themselves, before sealing themselves away behind a divine gate. People still pray to them and build among the ruins of that age. On Tal’Dorei, free cities govern themselves; on Wildemount, a stern human empire and a dynasty of dark elves watch each other across the mountains.
+A world the gods once nearly destroyed in a war among themselves, before sealing themselves away behind a divine gate. People still pray to them and build among the ruins of that age. On Tal’Dorei, a republic neighbors elven, dwarven and independent cities; on Wildemount, a stern human empire and a dynasty of dark elves watch each other across the mountains.
 
 ### Forgotten Realms
 The continent of Faerûn on the world of Toril: walled cities and farming dales, ancient elven forests, dwarf holds under the mountains, and drow cities in the lightless Underdark. Its many gods are close at hand, and the ruins of fallen empires lie everywhere.
 
 ### Greyhawk
-The Flanaess, eastern lands of the world of Oerth, where the remains of a great kingdom have broken into quarreling realms. Merchants, sellswords and wizards crowd the Free City of Greyhawk, the faithful call on Pelor, St. Cuthbert and Heironeous, and in the north the demigod Iuz gathers his armies.
+The Flanaess, eastern lands of the world of Oerth, where the remains of a great kingdom have broken into quarreling realms. Merchants, sellswords and wizards crowd the Free City of Greyhawk, the faithful call on Pelor, St. Cuthbert and Heironeous, and in the north the demigod Iuz rules a cruel realm of his own.
 
 ### Mystara
 A world watched over by the Immortals, mortals who rose to godhood. The legions of Thyatis, the wizard-princes of Glantri, the dwarf clans of Rockhome and the halfling farmers of the Five Shires live side by side, with wild frontiers and far older mysteries beyond their borders.
@@ -69,9 +69,15 @@ A land of sunlit city-states, wine-dark seas and wild mountains, where the gods 
 - **"Another setting…"** and its "Which setting?" box still use the word "setting".
 - **Region descriptions** (apart from the two above) were not rewritten. A few read as story pitches, for example Savage Coast ("the adventurers seek their fortunes"), Xen'drik ("full of treasure and danger") and Precinct Ten ("fresh opportunity").
 
+## Follow-up (1.0.265): timeless wording and a web check
+
+- Eberron said "A century of war has just ended", which pins the player to a date. It came from Eberron's Last War, about a century long, which ends shortly before the books' usual starting year. Eberron, Dragonlance and Greyhawk no longer describe a current moment.
+- Exandria now says Tal'Dorei has a republic. Dark Sun now calls the elves nomads and puts the halflings in the mountain forests.
+- The descriptions above are the current ones.
+
 ## Accuracy
 
-The lore in the new descriptions was written from memory and has not been checked against the books.
+The lore was first written from memory, then checked by web search. The sources were mostly fan wikis, with some official Wizards of the Coast pages, and not the books themselves. The searches did not cover every detail: some color (for example how Ravenloft villagers regard the gods, or Strixhaven's dueling grounds) is still unconfirmed.
 
 ## Test results
 
@@ -89,5 +95,5 @@ The creator was not opened in a browser, so the longer cards have not been check
 ## Files
 
 - `client/src/data/originSettings.js`: the descriptions
-- `package.json`, `client/package.json`: version 1.0.264
+- `package.json`, `client/package.json`: version 1.0.265
 - `docs/pm/homeland-copy/BRIEF.md`: the brief
