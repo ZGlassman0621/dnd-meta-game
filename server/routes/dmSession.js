@@ -1206,7 +1206,7 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
 
       // recall-in-play: a row-built campaign with sessions behind it is never begun again.
       if (rowBuilt && await dbGet("SELECT 1 AS ok FROM campaign_events WHERE campaign_id = ? AND type = 'session_ended' LIMIT 1", [character.campaign_id])) {
-        openingPrompt = `Continue the adventure! This campaign is already under way. Start where the party is now, ${startingLocation?.name || 'where they were'}. The engine's record of the chapter and the past is the truth: what it lists as finished is over, so do not offer it, start it or play it again. Write in second person ("you see", "you hear"). Do not speak dialogue for the player character.${lastSessionSummary ? `\n\nWhat happened last time, where the record does not say otherwise:\n${lastSessionSummary}` : ''}`;
+        openingPrompt = `Continue the adventure! This campaign is already under way. Start where the party is now, ${startingLocation?.name || 'where they were'}. The engine's record of the chapter and the past is the truth: what it lists as finished is over, so do not offer it, start it or play it again. Write in second person ("you see", "you hear"). Do not speak dialogue for the player character.${lastSessionSummary ? `\n\nHonor any plans, decisions or timing the party made last time: start at exactly that moment.\n\nWhat happened last time, where the record does not say otherwise:\n${lastSessionSummary}` : ''}`;
       }
 
       // Lean prompt: strips MECHANICAL MARKERS + softens Cardinal Rule 2.
