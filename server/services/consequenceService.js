@@ -2,6 +2,7 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import * as npcRelationshipService from './npcRelationshipService.js';
 import * as questService from './questService.js';
 import { askAboutPromise, keepPromise } from './campaignLedgerService.js';
+import { presence } from './campaignKnowledgeService.js';
 import * as narrativeQueueService from './narrativeQueueService.js';
 import { emit, GAME_EVENTS } from './eventEmitter.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
@@ -911,8 +912,35 @@ export async function getApproachingDeadlineQuests(characterId, currentGameDay) 
 // SC-6.4c — PROMISE_MADE / PROMISE_FULFILLED marker handlers
 // ============================================================
 
+/**
+ * The person of a row-built campaign a marker names. Two of one name are told apart
+ * by who is in the room; when that does not settle it, nobody is chosen. Somebody
+ * from another campaign is never taken (recall-in-play).
+ */
+async function npcInCampaign(name, campaignId) {
+  const own = await dbAll(
+    `SELECT DISTINCT n.id, n.name FROM npcs n WHERE LOWER(n.name) = LOWER(?) AND n.id IN (
+       SELECT npc_id FROM chapter_people WHERE campaign_id = ?
+       UNION SELECT c.npc_id FROM companions c JOIN characters h ON h.id = c.recruited_by_character_id WHERE h.campaign_id = ?)`,
+    [name, campaignId, campaignId]
+  );
+  if (own.length === 1) return own[0];
+  if (own.length > 1) {
+    const here = (await presence(campaignId)).ids;
+    const inRoom = own.filter((n) => here.includes(Number(n.id)));
+    return inRoom.length === 1 ? inRoom[0] : null;
+  }
+  // Met in play, with no chapter row: theirs only if no other campaign holds them and nobody else has the name.
+  const loose = await dbAll(
+    `SELECT n.id, n.name FROM npcs n WHERE LOWER(n.name) = LOWER(?) AND n.id NOT IN (SELECT npc_id FROM chapter_people WHERE npc_id IS NOT NULL) LIMIT 2`,
+    [name]
+  );
+  return loose.length === 1 ? loose[0] : null;
+}
+
 /** The NPC a marker names: this campaign's own person first, then anybody of that name. */
 async function npcNamed(name, campaignId) {
+  if (campaignId && (await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [campaignId]))?.build_kind === 'rows') return npcInCampaign(name, campaignId);
   const own = campaignId ? await dbGet(
     'SELECT n.id, n.name FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND LOWER(n.name) = LOWER(?) ORDER BY p.id DESC LIMIT 1',
     [campaignId, name]

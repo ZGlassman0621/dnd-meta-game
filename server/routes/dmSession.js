@@ -124,6 +124,8 @@ import {
 } from '../services/defeatOutcomeService.js';
 import { lastingCostLines } from '../services/lastChanceService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
+import { recall, recallDelivery } from '../services/campaignRecallService.js';
+import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
@@ -769,6 +771,7 @@ router.post('/start', async (req, res) => {
     // A row-built campaign is read from its rows, current chapter only; the old
     // plan text is never read for it. Older campaigns read their plan as before.
     const rowBuilt = await isRowBuilt(character.campaign_id);
+    if (rowBuilt) await syncLedger(character.campaign_id).catch((e) => console.error('[recall] capture failed:', e.message));
     const chapterBlock = rowBuilt ? await chapterPromptBlock(character.campaign_id, { opening: true }) : '';
     if (rowBuilt) {
       startingLocation = (await startingPlace(character.campaign_id)) || startingLocation;
@@ -2148,6 +2151,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // The chapter block is the live one every turn: quest states, the clock and
     // a chapter advance all show at once, and the earlier chapter's text is gone.
     if (rowCampaign && messages[0]?.role === 'system') {
+      // recall-in-play: record what changed since the last turn before choosing what to recall.
+      await syncLedger(playCampaignId).catch((e) => console.error('[recall] capture failed:', e.message));
       messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, playCampaignId, { voices: scene.voices }) };
     }
 
@@ -2510,6 +2515,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // dispatch pass below can amend the row with markers_detected,
       // marker_failures, triggered_correction_loop. logId is null when
       // logging persistence fails (best-effort; never blocks gameplay).
+      // recall-in-play diagnostic: which selected records are in the exact prompt sent. Keys only.
+      let recallTrace = null;
+      if (scene) {
+        try {
+          recallTrace = recallDelivery(apiSystemPrompt, await recall(playCampaignId, { voices: scene.voices }));
+          if (recallTrace.missing.length || recallTrace.omittedForBudget.length) console.log(`[recall] session ${sessionId}: missing ${recallTrace.missing.join(' ') || 'none'}; over budget ${recallTrace.omittedForBudget.join(' ') || 'none'}`);
+        } catch (e) { console.warn('[recall] diagnostic failed (non-fatal):', e.message); }
+      }
       const wrapped = await wrapLlmCallWithId(
         {
           character_id: session.character_id,
@@ -2525,6 +2538,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           metadata: {
             lean_prompt: !!leanPrompt,
             observation_verb_injected: !!observationVerbInjection,
+            ...(recallTrace ? { recall: recallTrace } : {}),
             player_dice: diceDirective ? dice.value : null
           }
         },
@@ -3489,6 +3503,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     if (scene) {
       try { await tagTurn(playCampaignId, result.messages, turnFrom, scene, revealedNow); } catch (err) { console.error('[knowledge] turn tags failed:', err.message); }
     }
+    // recall-in-play: what this turn's markers did goes on record with today's date.
+    if (rowCampaign) await syncLedger(playCampaignId).catch((e) => console.error('[recall] capture failed:', e.message));
     // This replaces five separate UPDATEs of the same column — one eager write
     // before dispatch plus four conditional re-writes after it — which on the
     // Turso path meant up to five sequential round trips per turn to store
@@ -4313,6 +4329,7 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
             end_time = datetime('now')
         WHERE id = ?
       `, ['The adventure ended before it truly began.', JSON.stringify({ xp: 0, gold: { cp: 0, sp: 0, gp: 0 }, loot: null }), 0, sessionId]);
+      if (character?.campaign_id) await syncLedger(character.campaign_id).catch((e) => console.error('[recall] capture failed:', e.message));
 
       return res.json({
         success: true,
@@ -4731,6 +4748,7 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
           end_time = datetime('now'), game_end_day = ?, game_end_year = ?
       WHERE id = ?
     `, [summary, JSON.stringify(rewards), hpChange, newGameDate.day, newGameDate.year, sessionId]);
+    if (character?.campaign_id) await syncLedger(character.campaign_id).catch((e) => console.error('[recall] capture failed:', e.message));
 
     // Playtest session-end summary — walks the FULL transcript (not the
     // possibly-compacted LLM-facing messages) so totals reflect the whole

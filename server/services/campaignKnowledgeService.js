@@ -198,14 +198,15 @@ export async function witnessPlace(campaignId, placeRowId, company) {
 /**
  * The facts one prompt may carry. With voices: what ALL of them know. Without: what
  * is public and what the player knows. A revealed payload needs more: the player
- * knows it, and somebody else who knows it is here (or speaking).
+ * knows it, and everybody speaking knows it, one of them here; with nobody speaking,
+ * everybody here knows it (recall-in-play: one person knowing did not clear a room).
  */
 export async function promptFacts(campaignId, { voices = [], here }) {
   const facts = await factsOf(campaignId);
   const all = (f, who) => who.every((w) => knows(f, w, facts));
   const usable = facts.filter((f) => open(f, facts) && (
     f.kind === 'secret'
-      ? knows(f, PC, facts) && (voices.length ? all(f, voices) && voices.some((v) => here.ids.includes(v)) : here.ids.some((id) => knows(f, id, facts)))
+      ? knows(f, PC, facts) && (voices.length ? all(f, voices) && voices.some((v) => here.ids.includes(v)) : here.ids.length > 0 && all(f, here.ids))
       : voices.length ? all(f, voices) : knows(f, PC, facts)
   ));
   const learned = usable.filter((f) => f.audience !== 'public' && isTold(f) && f.on !== 'place');

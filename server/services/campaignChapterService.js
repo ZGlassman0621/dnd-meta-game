@@ -29,6 +29,7 @@ import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignL
 import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } from './campaignKnowledgeService.js';
 import { checkReveals } from './campaignRevealService.js';
 import { maskLine } from './campaignBuilder/masks.js';
+import { recall } from './campaignRecallService.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -594,8 +595,10 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   const clock = await getClock(campaignId);
   const year = `The campaign began in ${build.year} DR and the year is now ${clock.year} DR. Never refer to anything later.`;
   const chapter = await currentChapter(campaignId);
+  // recall-in-play: what the ledger holds that bears on this scene, for whoever may know it.
+  const past = (await recall(campaignId, { voices, opening })).block;
   if (!chapter) {
-    return `${CHAPTER_OPEN}\n${year}\nEvery chapter of this campaign has ended. Play out the aftermath; start no new main story.\n${CHAPTER_CLOSE}`;
+    return [CHAPTER_OPEN, year, 'Every chapter of this campaign has ended. Play out the aftermath; start no new main story.', ...(past ? [past] : []), CHAPTER_CLOSE].join('\n');
   }
   const places = await placesOf(chapter.id);
   const people = await peopleInChapter(chapter.id);
@@ -658,6 +661,7 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   lines.push(chapter.status === 'advance_available'
     ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')
     : `The chapter ends when ${await exitText(chapter)}, or when the clock runs out.`);
+  if (past) lines.push(past);
   lines.push('EVERY time the party moves to one of these places, back to one included (leaving the cellar, returning to the brewery, waking there after a rest), write [PLACE_ENTERED: Place="exact name"]. Use only these people, places and quests for the story.');
   lines.push(CHAPTER_CLOSE);
   return lines.join('\n');

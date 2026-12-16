@@ -41,6 +41,9 @@ export const EVENT_TYPES = Object.freeze({
   person_fled: { audience: 'public', basis: 'fact' },
   person_joined: { audience: 'public', basis: 'fact' },
   person_departed: { audience: 'public', basis: 'fact' },
+  person_met: { audience: 'person', basis: 'fact' }, // the player and they have been in one place, or company
+  session_began: { audience: 'public', basis: 'fact' },
+  session_ended: { audience: 'public', basis: 'fact' },
   place_discovered: { audience: 'person', basis: 'told' },
   place_entered: { audience: 'public', basis: 'fact' },
   place_cleared: { audience: 'public', basis: 'fact' },
@@ -52,6 +55,7 @@ export const EVENT_TYPES = Object.freeze({
   debt_incurred: { audience: 'person', basis: 'fact' },
   promise_made: { audience: 'person', basis: 'agreed' },
   promise_kept: { audience: 'person', basis: 'fact' },
+  promise_broken: { audience: 'person', basis: 'fact' }, // the engine gave up waiting
   secret_planted: { audience: 'secret', basis: 'fact' },
   secret_surfaced: { audience: 'person', basis: 'told' }, // to everybody present, by name in audience_json
   secret_pressed: { audience: 'person', basis: 'fact' }, // and nothing given: they know the player is asking
@@ -74,9 +78,18 @@ function eventInsert(campaignId, type, key, fields = {}) {
   };
 }
 
-/** Write one event. Returns true when it was new. */
+const worldDay = async (campaignId) => (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [campaignId]))?.current_day ?? null;
+
+/** The session being played in this campaign, or null between sessions. */
+const sessionInPlay = async (campaignId) => (await dbGet(`SELECT s.id FROM dm_sessions s JOIN campaign_chapters c ON c.character_id = s.character_id
+  WHERE c.campaign_id = ? AND s.status = 'active' ORDER BY s.id DESC LIMIT 1`, [campaignId]))?.id ?? null;
+
+const stamped = (fields, session) => (session === null ? fields : { ...fields, detail: { ...fields.detail, session } });
+
+/** Write one event, with the day and session it happened in. Returns true when it was new. */
 export async function recordEvent(campaignId, type, key, fields = {}) {
-  const { sql, args } = eventInsert(campaignId, type, key, fields);
+  const day = fields.day ?? await worldDay(campaignId);
+  const { sql, args } = eventInsert(campaignId, type, key, stamped({ ...fields, day }, await sessionInPlay(campaignId)));
   return Number((await dbRun(sql, args)).changes) > 0;
 }
 
@@ -205,6 +218,29 @@ async function syncCompany(campaignId, characterId, put) {
   }
 }
 
+/** The words of a promise on one line. All of them: a player's words are never cut. */
+const oneLine = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+
+/** The relationship's own entry for a spoken promise: its deadline and how it came out. */
+async function heldPromise(p) {
+  const rel = await dbGet('SELECT promises_made FROM npc_relationships WHERE character_id = ? AND npc_id = ?', [p.character_id, p.npc_id]);
+  return safeParse(rel?.promises_made, []).find((x) => oneLine(x.promise) === oneLine(p.promise)) || null;
+}
+
+/**
+ * The world-clock day a promise falls due, or null. The deadline is kept with the
+ * relationship in the character's own day of the year; `day` counts without wrapping.
+ */
+async function promiseDueDay(p, day) {
+  if (day === null) return null;
+  const held = await heldPromise(p);
+  if (!held?.deadline_game_day) return null;
+  const today = (await dbGet('SELECT game_day FROM characters WHERE id = ?', [p.character_id]))?.game_day;
+  if (!today) return null;
+  const left = held.deadline_game_day - today;
+  return day + (left > 365 ? left - 365 : left);
+}
+
 /**
  * Write everything engine state says that the ledger does not yet. Safe at any
  * time, any number of times. A campaign that is not row-built has no ledger.
@@ -214,13 +250,14 @@ export async function syncLedger(campaignId) {
   if (!chapters.length) return;
   const characterId = chapters[0].character_id;
   const now = chapters.find((c) => c.status !== 'advanced') || chapters.at(-1);
-  const day = (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [campaignId]))?.current_day ?? null;
+  const day = await worldDay(campaignId);
+  const session = await sessionInPlay(campaignId);
   const written = new Set((await dbAll('SELECT event_key FROM campaign_events WHERE campaign_id = ?', [campaignId])).map((e) => e.event_key));
   const fresh = [];
   const put = async (type, key, fields) => {
     if (written.has(key)) return;
     written.add(key);
-    fresh.push(eventInsert(campaignId, type, key, { chapter: now.number, day, ...fields }));
+    fresh.push(eventInsert(campaignId, type, key, stamped({ chapter: now.number, day, ...fields }, session)));
   };
 
   if (!(await dbGet("SELECT 1 AS ok FROM campaign_events WHERE campaign_id = ? AND event_key = 'campaign:began'", [campaignId]))) {
@@ -229,6 +266,12 @@ export async function syncLedger(campaignId) {
       items: await heldItems(characterId),
       companions: company.filter((c) => !APART.includes(c.status) && !DEAD_COMPANION.includes(c.status)).map((c) => c.id),
     } });
+  }
+  // The first sync is the build's own: whatever session the character has open then, nothing in it has happened here.
+  const inPlay = session !== null && written.has('campaign:began') && !fresh.some((f) => f.args[2] === 'campaign:began');
+  if (inPlay) await put('session_began', `session:${session}:began`, { detail: {} });
+  for (const s of await dbAll(`SELECT id FROM dm_sessions WHERE character_id = ? AND status = 'completed'`, [characterId])) {
+    if (written.has(`session:${s.id}:began`)) await put('session_ended', `session:${s.id}:ended`, { detail: { session: s.id } });
   }
   for (const chapter of chapters) {
     const here = (fields) => ({ chapter: chapter.number, ...fields });
@@ -259,15 +302,33 @@ export async function syncLedger(campaignId) {
       await put('chapter_advanced', `chapter:${chapter.id}:advanced`, { ...aboutChapter, detail: { exit: chapter.exit_reason, at: place?.name ?? null } });
     }
   }
+  // Who the player has been with. Only in play: a build puts people in rooms before anybody has met them.
+  if (inPlay) {
+    const at = await dbGet('SELECT id, name FROM chapter_places WHERE id = ?', [now.current_place_id]);
+    const around = await dbAll(`SELECT p.npc_id, p.name, p.role, 0 AS company FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id
+        WHERE p.chapter_id = ? AND p.place_id = ? AND p.fled = 0 AND COALESCE(n.lifecycle_status, 'alive') != 'deceased'
+      UNION ALL SELECT c.npc_id, n.name, NULL, 1 FROM companions c JOIN npcs n ON n.id = c.npc_id
+        WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND COALESCE(n.lifecycle_status, 'alive') != 'deceased'`,
+      [now.id, now.current_place_id, characterId]);
+    const company = around.filter((p) => p.company).map((p) => Number(p.npc_id));
+    for (const p of around) {
+      await put('person_met', `npc:${p.npc_id}:met`, {
+        subjectKind: 'person', subjectName: p.name, npcId: p.npc_id, knownTo: ['pc', ...new Set([Number(p.npc_id), ...company])],
+        detail: { role: p.role, at: p.company ? null : at?.name ?? null },
+      });
+    }
+  }
   await syncItems(campaignId, characterId, put);
   await syncCompany(campaignId, characterId, put);
   for (const c of await dbAll("SELECT * FROM lasting_costs WHERE campaign_id = ? AND kind != 'scar' ORDER BY id", [campaignId])) {
     await put('debt_incurred', `cost:${c.id}`, { subjectKind: 'person', subjectName: c.owed_to, npcId: c.npc_id, knownTo: ['pc', ...(c.npc_id ? [Number(c.npc_id)] : [])], detail: { kind: c.kind, costId: c.id } });
   }
   for (const p of await dbAll("SELECT * FROM spoken_promises WHERE campaign_id = ? AND state IN ('agreed', 'kept') ORDER BY id", [campaignId])) {
-    const about = { subjectKind: 'person', subjectId: p.id, subjectName: p.npc_name, npcId: p.npc_id, knownTo: ['pc', Number(p.npc_id)], detail: { promiseId: p.id, words: p.promise } };
+    const due = await promiseDueDay(p, day);
+    const about = { subjectKind: 'person', subjectId: p.id, subjectName: p.npc_name, npcId: p.npc_id, knownTo: ['pc', Number(p.npc_id)], detail: { promiseId: p.id, words: p.promise, ...(due === null ? {} : { due }) } };
     await put('promise_made', `promise:${p.id}:made`, about);
     if (p.state === 'kept') await put('promise_kept', `promise:${p.id}:kept`, about);
+    else if ((await heldPromise(p))?.status === 'broken') await put('promise_broken', `promise:${p.id}:broken`, about);
   }
   // In the order found, all or none.
   if (fresh.length) await db.batch(fresh, 'write');
@@ -296,7 +357,7 @@ export async function recordSecretSurfaced(campaignId, secretId, to, how = null)
  * said, so the player is asked; only their own "yes" puts it in the ledger.
  */
 export async function askAboutPromise(campaignId, characterId, npc, promise) {
-  const text = String(promise || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const text = oneLine(promise);
   if (!campaignId || !text) return;
   if ((await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [campaignId]))?.build_kind !== 'rows') return;
   const same = await dbGet('SELECT 1 AS ok FROM spoken_promises WHERE campaign_id = ? AND npc_id = ? AND LOWER(promise) = LOWER(?)', [campaignId, npc.id, text]);
@@ -314,7 +375,7 @@ export async function answerPromise(campaignId, promiseId, agreed) {
   if (!agreed) {
     const rel = await dbGet('SELECT id, promises_made FROM npc_relationships WHERE character_id = ? AND npc_id = ?', [row.character_id, row.npc_id]);
     const list = safeParse(rel?.promises_made, []);
-    const held = list.find((p) => p.status === 'pending' && String(p.promise).replace(/\s+/g, ' ').trim().slice(0, 300) === row.promise);
+    const held = list.find((p) => p.status === 'pending' && oneLine(p.promise) === row.promise);
     if (held) {
       held.status = 'denied';
       await dbRun('UPDATE npc_relationships SET promises_made = ? WHERE id = ?', [JSON.stringify(list), rel.id]);
@@ -328,7 +389,7 @@ export async function answerPromise(campaignId, promiseId, agreed) {
 
 /** The engine settled a promise as kept (PROMISE_FULFILLED matched one on record). */
 export async function keepPromise(campaignId, npcId, promise) {
-  const words = String(promise || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const words = oneLine(promise);
   if (!campaignId || !words) return;
   await dbRun("UPDATE spoken_promises SET state = 'kept' WHERE campaign_id = ? AND npc_id = ? AND promise = ? AND state = 'agreed'", [campaignId, npcId, words]);
 }
@@ -362,7 +423,8 @@ export const MAX_RECORD_LINES = 30;
 const MAX_LINE = 240;
 
 /** One line of data: no line breaks, no markers, nothing that could close the fence it sits in. */
-export const dataLine = (text) => String(text).replace(/[<>[\]{}`]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINE);
+export const dataLine = (text) => wholeLine(text).slice(0, MAX_LINE);
+const wholeLine = (text) => oneLine(String(text).replace(/[<>[\]{}`]/g, ''));
 
 /**
  * The slice of the ledger a chapter build is given, as plain lines: what the
@@ -381,7 +443,9 @@ export async function ledgerSlice(campaignId, { npcIds = [], placeRowIds = [], c
   const must = wanted.filter((e) => ALWAYS.includes(e.type));
   const rest = wanted.filter((e) => !ALWAYS.includes(e.type)).slice(-Math.max(0, MAX_RECORD_LINES - must.length));
   const kept = new Set([...must, ...rest]);
-  return [...new Set(wanted.filter((e) => kept.has(e)).map((e) => SAY[e.type](e)).filter(Boolean).map(dataLine))];
+  // A promise carries the player's own words, so its line is never shortened.
+  const say = (e) => { const s = SAY[e.type](e); return s && (e.type === 'promise_made' ? wholeLine(s) : dataLine(s)); };
+  return [...new Set(wanted.filter((e) => kept.has(e)).map(say).filter(Boolean))];
 }
 
 export default { recordEvent, readLedger, syncLedger, ledgerSlice };

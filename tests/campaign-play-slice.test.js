@@ -331,7 +331,11 @@ try {
     llm.reply('A new day.');
     await server.post(`/api/dm-session/${sid}/message`, { action: 'I set out.' });
     const p2 = await prompt();
-    check(p2.includes('CHAPTER 2') && !p2.slice(p2.indexOf(C.CHAPTER_OPEN), p2.indexOf(C.CHAPTER_CLOSE)).includes('Beer Cellar') && p2.split(C.CHAPTER_OPEN).length === 2, 'the next turn reads chapter 2 only, in one block');
+    // recall-in-play: what happened before is in the block as recorded past, and only there.
+    const block = p2.slice(p2.indexOf(C.CHAPTER_OPEN), p2.indexOf(C.CHAPTER_CLOSE));
+    const chapterText = block.replace(/--- RECORDED PAST[\s\S]*--- END RECORDED PAST ---/, '');
+    check(p2.includes('CHAPTER 2') && !chapterText.includes('Beer Cellar') && p2.split(C.CHAPTER_OPEN).length === 2, 'the next turn reads chapter 2 only, in one block');
+    check(/The job "The Beer Cellar": .*DONE and finished/.test(block), 'and recalls chapter 1\'s job as finished');
     await dbRun("UPDATE campaign_chapters SET status = 'advance_available', exit_reason = 'condition' WHERE id = ?", [ch.id]);
     check((await move()).next === null && (await C.currentChapter(two.campaignId)) === null, 'the last chapter ends the campaign');
     check((await C.chapterView(two.campaignId)).finished === true && (await C.chapterPromptBlock(two.campaignId)).includes('Every chapter of this campaign has ended'), 'and both the page and the prompt say so');
