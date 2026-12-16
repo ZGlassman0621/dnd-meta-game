@@ -425,13 +425,18 @@ try {
     check(t4b.system.includes('SPEAKING NOW: TEST_CK Sera') && t4b.system.includes('Brannoch') && !t4b.system.includes('Sister Gerri') && !t4b.system.includes('Adelaide'), 'a companion\'s prompt has what that companion heard, and not what they did not');
     await C.enterPlace(g.campaignId, HOME);
     // The guard, through the route: a made-up confession never reaches the player, the history or the engine.
+    // invention-fix: a direct question of a mask is the engine's to answer, in one call,
+    // and nothing the model made up comes with it, not even its markers.
+    const asked = await turn('"Kenn, what are you hiding about the cellar keys?"', {}, 'Kenn breaks. "It was the weaver, Vesperine, who paid me." [PLACE_ENTERED: Place="Storeroom"]');
+    check(!asked.r.body.narrative.includes('Vesperine') && /Kenn Marsh gives you nothing. Turns curt/.test(asked.r.body.narrative) && asked.calls.length === 1 && (await C.chapterView(g.campaignId)).chapter.here === HOME, `asked outright: the mask, played by the engine (${asked.calls.length} call)`);
+    // Pressure that asks nothing is still the reply guard's.
     llm.reply('Kenn breaks. "It was the weaver, Vesperine, who paid me." [PLACE_ENTERED: Place="Storeroom"]');
-    const g1 = await turn('"Kenn, what are you hiding about the cellar keys?"', {}, 'Kenn turns curt and looks away.');
+    const g1 = await turn('"Kenn, come clean about the cellar keys."', {}, 'Kenn turns curt and looks away.');
     check(!g1.r.body.narrative.includes('Vesperine') && g1.r.body.narrative.includes('Kenn turns curt') && g1.calls.length === 2, `a made-up reply is thrown away and asked for again (${g1.calls.length} calls)`);
     const kept = (await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [sid])).messages;
     check(!kept.includes('Vesperine') && (await C.chapterView(g.campaignId)).chapter.here === HOME, 'it is not in the history, and its markers did nothing');
     llm.reply('"It was Vesperine who paid me," says Kenn.');
-    const g2 = await turn('"Kenn, tell me the truth about the cellar keys."', {}, '"It was Vesperine!" says Kenn.');
+    const g2 = await turn('"Kenn, the truth about the cellar keys. Now."', {}, '"It was Vesperine!" says Kenn.');
     check(/Kenn Marsh gives you nothing. Turns curt/.test(g2.r.body.narrative) && !g2.r.body.narrative.includes('Vesperine'), 'twice: the mask is played as it is written');
 
     const p1 = await turn('I press Glowkindle about the cordial.', { sceneIntent: { kind: 'press', name: 'Glowkindle', topic: 'the cordial', skill: 'Persuasion' } });

@@ -47,15 +47,46 @@ export async function seedFact(exec, { campaignId, chapterId, on, id, name, kind
   return factId;
 }
 
-/** Every fact of a campaign with its knowers. A revealed secret comes with its text; a locked one has none. */
-export async function factsOf(campaignId) {
-  const rows = await dbAll('SELECT * FROM campaign_facts WHERE campaign_id = ? ORDER BY id', [campaignId]);
+/** What a record that is not established fact may be. */
+export const CLAIM_BASES = ['rumor', 'gossip', 'lie'];
+
+/**
+ * Record a rumor, a piece of gossip or a lie (invention-fix, Zach 2026-12-16). It is a
+ * claim, never a fact: only a protected turn speaks it, as a claim. A rumor must hang
+ * from a recorded true core, the fact it leads to; a lie may name the fact it covers.
+ * `knowers` are those who tell it. Returns the new row's id.
+ */
+export async function recordClaim(campaignId, { chapterId, on = 'person', subjectId, subject, basis, text, knowers = [], coreFactId = null, audience = 'flagged' }) {
+  if (!CLAIM_BASES.includes(basis)) throw new TypeError(`"${basis}" is not a kind of claim`);
+  if (!String(text || '').trim()) throw new TypeError('a claim needs its words');
+  if (basis === 'rumor' && coreFactId === null) throw new TypeError('a rumor needs a recorded true core');
+  if (coreFactId !== null && !(await dbGet("SELECT 1 AS ok FROM campaign_facts WHERE id = ? AND campaign_id = ? AND basis = 'fact'", [coreFactId, campaignId]))) {
+    throw new TypeError('the true core must be a recorded fact of this campaign');
+  }
+  const id = Number((await dbRun(
+    "INSERT INTO campaign_facts (campaign_id, chapter_id, subject_kind, subject_id, subject_name, kind, audience, text, basis, core_fact_id) VALUES (?, ?, ?, ?, ?, 'fact', ?, ?, ?, ?)",
+    [campaignId, chapterId, on, subjectId, subject, audience, text, basis, coreFactId],
+  )).lastInsertRowid);
+  for (const k of new Set(knowers.map(String))) {
+    await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [id, campaignId, k]);
+  }
+  return id;
+}
+
+/**
+ * Every fact of a campaign with its knowers. A revealed secret comes with its text; a
+ * locked one has none. Claims are left out unless asked for, so nothing that treats a
+ * row as true ever meets one.
+ */
+export async function factsOf(campaignId, { claims = false } = {}) {
+  const rows = await dbAll(`SELECT * FROM campaign_facts WHERE campaign_id = ?${claims ? '' : " AND basis = 'fact'"} ORDER BY id`, [campaignId]);
   const knowers = await dbAll('SELECT fact_id, knower, source FROM fact_knowers WHERE campaign_id = ? ORDER BY rowid', [campaignId]);
   const texts = await revealedTexts(campaignId, rows.filter((f) => f.kind === 'secret' && f.audience !== 'locked').map((f) => f.secret_id));
   const by = new Map(rows.map((f) => [Number(f.id), {
     id: Number(f.id), parentId: f.parent_id === null ? null : Number(f.parent_id), chapterId: Number(f.chapter_id),
     on: f.subject_kind, subjectId: Number(f.subject_id), subject: f.subject_name, kind: f.kind, audience: f.audience,
     secretId: f.secret_id === null ? null : Number(f.secret_id),
+    basis: f.basis, coreFactId: f.core_fact_id === null ? null : Number(f.core_fact_id),
     text: f.kind === 'secret' ? (f.audience === 'locked' ? null : texts[Number(f.secret_id)] ?? null) : f.text,
     knowers: new Map(),
   }]));
@@ -285,8 +316,11 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
 // ── What a prompt may remember ─────────────────────────────────────────────
 // Messages carry a tag `k`: { p: npc ids there, v: was it talk, f: fact ids it may hold, s: those it says }.
 
-/** Tag this turn's messages. `revealed`: fact ids the engine revealed in it. */
-export async function tagTurn(campaignId, messages, from, scene, revealed = []) {
+/**
+ * Tag this turn's messages. `revealed`: fact ids the engine revealed in it. `claimed`:
+ * claims spoken in it, which no summary may take in as though they were so.
+ */
+export async function tagTurn(campaignId, messages, from, scene, revealed = [], claimed = []) {
   const facts = await factsOf(campaignId);
   for (let i = Math.max(1, from); i < messages.length; i++) {
     const m = messages[i];
@@ -294,7 +328,7 @@ export async function tagTurn(campaignId, messages, from, scene, revealed = []) 
     const payloads = facts.filter((f) => f.kind === 'secret' && f.audience !== 'locked' && f.text && (revealed.includes(f.id) || says(m.content, f.text, PAYLOAD_SHARE))).map((f) => f.id);
     const said = facts.filter((f) => isTold(f) && f.audience !== 'public' && f.kind !== 'secret' && f.text && f.on !== 'place' && says(m.content, f.text, SAID_SHARE, keyWords(f.subject))).map((f) => f.id);
     const inPrompt = scene.voices.length ? scene.facts : scene.facts.filter((id) => facts.find((f) => f.id === id)?.kind === 'secret');
-    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said] };
+    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said, ...(m.role === 'assistant' ? claimed : [])] };
   }
 }
 

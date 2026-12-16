@@ -125,6 +125,7 @@ import {
 import { lastingCostLines } from '../services/lastChanceService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
+import { composeProtected, protectedTurn } from '../services/protectedTurnService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
@@ -2479,6 +2480,17 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
     }
 
+    // A fight's narration is open, and so is the telling of what was just revealed. A
+    // press or a search the engine has already decided is left as it was.
+    const fightOn = !!(await getCurrentEncounterSeq(sessionId).then((seq) => (seq ? getTurnState(sidN, seq) : null)).catch(() => null));
+    // invention-fix: on a direct question of fact the engine decides the answer now,
+    // before the model writes, and speaks it itself afterwards.
+    let fence = null;
+    if (scene && !revealedNow.length && !fightOn && !intentOutcome) {
+      try { fence = await protectedTurn(playCampaignId, scene, action); }
+      catch (err) { console.error('[protected] verdict failed; the turn is open:', err.message); }
+    }
+
     let result;
     // Phase 4a SC-4a.1 — `__aiLogId` is the ai_call_log row for this turn
     // (null if logging persistence failed). Threaded into the marker-dispatch
@@ -2512,7 +2524,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       } catch { /* the directive is best-effort */ }
       actionForLlm += lightActionDirective(action);
       if (scene) {
-        const note = await sceneDirective(playCampaignId, scene);
+        const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
       }
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
@@ -2566,8 +2578,21 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
 
     // A player working on somebody gets what that person would say, not a secret the
     // model made up because it was given none (campaign-secrets-knowledge).
-    const fightOn = !!(await getCurrentEncounterSeq(sessionId).then((seq) => (seq ? getTurnState(sidN, seq) : null)).catch(() => null));
-    if (scene && !revealedNow.length && !fightOn) {
+    if (fence) {
+      // No second call: what of the model's words is only voice, then the engine's core.
+      // A failed check leaves the core standing alone.
+      let composed;
+      try { composed = composeProtected(fence, result.narrative, stripMarkers); }
+      catch (err) {
+        console.error('[protected] voice check failed; the engine core stands alone:', err.message);
+        composed = { reply: fence.core, diagnostics: { ...fence.diagnostics, voice: 'discarded', reasons: ['check_failed'], fallback: true, extraModelCalls: 0 } };
+      }
+      result.narrative = composed.reply;
+      result.messages[result.messages.length - 1] = { role: 'assistant', content: composed.reply };
+      const d = composed.diagnostics;
+      console.log(`[protected] session ${sessionId}: topics ${d.topics.join(' ')}; verdict ${d.verdict}; facts ${d.factKeys.join(' ') || 'none'}; voice ${d.voice}${d.reasons.length ? ` (${d.reasons.join(', ')})` : ''}; fallback ${d.fallback ? 'yes' : 'no'}`);
+      if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.protected', json(?)) WHERE id = ?", [JSON.stringify(d), __aiLogId]).catch(() => {});
+    } else if (scene && !revealedNow.length && !fightOn) {
       try {
         const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
         const guarded = await guardReply(playCampaignId, {
@@ -3506,7 +3531,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Every handler-derived system note has now been folded into
     // result.messages, so the LLM-facing history persists exactly once.
     if (scene) {
-      try { await tagTurn(playCampaignId, result.messages, turnFrom, scene, revealedNow); } catch (err) { console.error('[knowledge] turn tags failed:', err.message); }
+      try { await tagTurn(playCampaignId, result.messages, turnFrom, scene, revealedNow, fence?.claimed || []); } catch (err) { console.error('[knowledge] turn tags failed:', err.message); }
     }
     // recall-in-play: what this turn's markers did goes on record with today's date.
     if (rowCampaign) await syncLedger(playCampaignId).catch((e) => console.error('[recall] capture failed:', e.message));

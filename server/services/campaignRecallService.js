@@ -55,6 +55,20 @@ function scopeRefusal(e, { voices, opening, present }) {
   return null;
 }
 
+/** The game's wording for a day gone by; null when the day is not recorded. */
+export function agoWords(gameDay, today) {
+  if (gameDay === null || today === null) return null;
+  const ago = today - gameDay;
+  return ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`;
+}
+
+/** The game's wording for a day something is owed by. */
+export function dueWords(day, today) {
+  if (!Number.isInteger(day) || today === null) return '';
+  const left = day - today;
+  return left > 1 ? ` Due in ${left} days.` : left === 1 ? ' Due tomorrow.' : left === 0 ? ' Due today.' : ` Overdue by ${-left} day${left === -1 ? '' : 's'}.`;
+}
+
 /** Words of the record as data: one line, nothing that reads as a marker or a fence. Never shortened. */
 const clean = (text) => String(text ?? '').replace(/[<>[\]{}`]/g, '').replace(/---+/g, '-').replace(/\s+/g, ' ').trim();
 
@@ -89,15 +103,9 @@ function teller({ people, today }, events) {
   };
   const sessions = [...new Set(events.filter((e) => e.type === 'session_began').map((e) => e.detail.session))].sort((a, b) => a - b);
   const when = (e) => {
-    const ago = e.game_day === null || today === null ? null : today - e.game_day;
-    const time = ago === null ? 'day not recorded' : ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : `${ago} days ago`;
+    const time = agoWords(e.game_day, today) ?? 'day not recorded';
     const session = sessions.indexOf(e.detail.session);
     return `${time}, chapter ${e.chapter_number ?? '?'}${session < 0 ? '' : `, session ${session + 1}`}`;
-  };
-  const due = (day) => {
-    if (!Number.isInteger(day) || today === null) return '';
-    const left = day - today;
-    return left > 1 ? ` Due in ${left} days.` : left === 1 ? ' Due tomorrow.' : left === 0 ? ' Due today.' : ` Overdue by ${-left} day${left === -1 ? '' : 's'}.`;
   };
   const known = (e, text) => {
     if (e.audience !== 'person') return text;
@@ -150,7 +158,7 @@ function teller({ people, today }, events) {
         const made = list.find((e) => e.type === 'promise_made') || first;
         const kept = list.find((e) => e.type === 'promise_kept');
         const broken = list.find((e) => e.type === 'promise_broken');
-        return known(last, `The player promised ${person(made.npc_id, made.subject_name)}, in these words: "${clean(made.detail.words)}" (${when(made)}). ${kept ? `KEPT (${when(kept)}).` : broken ? `BROKEN, not kept (${when(broken)}).` : `STILL OWED.${due(made.detail.due)}`}`);
+        return known(last, `The player promised ${person(made.npc_id, made.subject_name)}, in these words: "${clean(made.detail.words)}" (${when(made)}). ${kept ? `KEPT (${when(kept)}).` : broken ? `BROKEN, not kept (${when(broken)}).` : `STILL OWED.${dueWords(made.detail.due, today)}`}`);
       }
       case 'debt': return known(last, `The player is under a ${clean(first.detail.kind)} to ${person(first.npc_id, first.subject_name)} (${when(first)}). No settling of it is recorded.`);
       case 'secret': return known(last, `${person(first.npc_id, 'Somebody')}: ${steps(list)}.`);
