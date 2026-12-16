@@ -608,11 +608,18 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   const speaking = [...people.map((p) => ({ npcId: Number(p.npc_id), name: p.name })), ...here.company].filter((p, i, all) => voices.includes(p.npcId) && all.findIndex((x) => x.npcId === p.npcId) === i);
   const cut = voices.length > 0;
   const may = (kind, on, id) => usable.filter((f) => f.kind === kind && f.on === on && f.subjectId === Number(id));
-  const lines = [CHAPTER_OPEN, year, `CHAPTER ${chapter.number}: ${chapter.title}. ${chapter.summary} (levels ${chapter.level_min}-${chapter.level_max}, ${build.region})`];
+  // recall-in-play: what is finished is not told as though it were still to do.
+  const jobs = await questsOf(chapter.id);
+  const settled = jobs.some((q) => q.kind === 'main' && q.state === 'resolved');
+  const lines = [CHAPTER_OPEN, year, `CHAPTER ${chapter.number}: ${chapter.title}. ${settled ? 'Its main job is done, and that trouble is over.' : chapter.summary} (levels ${chapter.level_min}-${chapter.level_max}, ${build.region})`];
   lines.push(`The party is at: ${placeName(chapter.current_place_id)}.`);
 
   lines.push('QUESTS (the player accepts and declines with their own buttons; the engine changes every state. Never treat a quest as taken or refused because of what was said):');
-  for (const q of await questsOf(chapter.id)) {
+  for (const q of jobs) {
+    if (['resolved', 'failed'].includes(q.state)) {
+      lines.push(`- ${q.title} [${q.state}]: over and finished. Nothing of it is still to be done.`);
+      continue;
+    }
     const open = (await approachesOf(q.id)).find((a) => a.status === 'open');
     // Whoever did not give a job knows only that it is about.
     if (cut && !people.some((p) => p.id === q.giver_person_id && voices.includes(Number(p.npc_id)))) {
@@ -656,7 +663,7 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   ];
   if (checks.length) lines.push('CHECKS WRITTEN FOR THIS PLACE AND THE JOBS TAKEN (when the player tries one, ask for it with ROLL_REQUEST; the engine judges it; never tell the player the difficulty):', ...checks);
   const steps = safeParse(chapter.clock_steps_json, []);
-  lines.push(`SITUATION CLOCK (${chapter.clock_done} of ${steps.length}): ${chapter.situation}`);
+  lines.push(`SITUATION CLOCK (${chapter.clock_done} of ${steps.length}): ${settled ? 'stopped. The trouble it counted has been dealt with.' : chapter.situation}`);
   for (const s of steps.slice(0, chapter.clock_done)) lines.push(`- Already happened: ${s.consequence}`);
   lines.push(chapter.status === 'advance_available'
     ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')

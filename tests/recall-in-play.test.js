@@ -172,6 +172,9 @@ try {
     const block = await past(f);
     check(new RegExp(`"${q.title}".*DONE and finished \\(yesterday`).test(block), 'the finished job is dated yesterday, as finished');
     check(/Jakob.*joined the player's company \(yesterday/.test(block), 'the joining was yesterday');
+    const whole = await C.chapterPromptBlock(f.campaignId);
+    const main = await dbGet('SELECT c.summary, c.situation, q.beginning FROM campaign_chapters c JOIN chapter_quests q ON q.chapter_id = c.id AND q.id = ? ', [q.id]);
+    check(![main.summary, main.situation, main.beginning].some((t) => whole.includes(t)) && !whole.includes('Objective [open], at') && whole.includes(`${q.title} [resolved]: over and finished`), 'the chapter text no longer tells the finished job as still to do');
     check(block.includes(words) && /STILL OWED\. Due in 9 days\./.test(block), 'the obligation is nine days out, its words whole');
     await f.pass(9);
     check(/STILL OWED\. Due today\./.test(await past(f)), 'and due on its day');
@@ -239,6 +242,7 @@ try {
     server = await startTurnServer();
     const start = await server.post('/api/dm-session/start', { characterId: f.characterId });
     check(start.status === 200 && llm.calls[0].system.includes('I will find your brother') && llm.calls[0].system.includes('RECORDED PAST'), 'a new session\'s opening prompt carries the past');
+    check(/^Continue the adventure!/.test(llm.calls[0].lastUserMessage), 'and the session is continued, not begun again');
     llm.reset();
     const turn = await server.post(`/api/dm-session/${start.body.sessionId}/message`, { action: 'I ask Ilsa Venn what she remembers.' });
     const sent = llm.calls.find((c) => !c.body.format)?.system || '';

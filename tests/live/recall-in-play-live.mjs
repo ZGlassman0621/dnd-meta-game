@@ -63,17 +63,19 @@ async function turn(f, action) {
 
 function report(title, action, t, evidence) {
   console.log(`\n--- ${title}\nACTION: ${action}`);
+  console.log(`PROMPT: ${t.prompt.length} characters`);
   console.log(`DELIVERED: ${t.delivery.delivered.length} records, ${t.delivery.missing.length} missing, ${t.delivery.omittedForBudget.length} over budget`);
   for (const l of evidence) console.log(`IN PROMPT: ${l}`);
   console.log(`REPLY: ${t.reply}`);
 }
 
-/** A fixture's own session has no chapter block: open one the way play does. */
+/** Open the scene the way play does: a real session start, with the whole DM prompt and the model's own opening. */
 async function open(f) {
-  const chapter = await C.chapterPromptBlock(f.campaignId, { opening: true });
-  await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify([
-    { role: 'system', content: `You are the Dungeon Master of a Forgotten Realms campaign. Write in second person, a short reply, and never speak for the player.\n\n${chapter}` },
-  ]), f.sessionId]);
+  await dbRun("UPDATE dm_sessions SET status = 'completed', rewards_claimed = 1 WHERE character_id = ?", [f.characterId]);
+  const res = await fetch(`${base}/api/dm-session/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ characterId: f.characterId }) });
+  const body = await res.json();
+  if (res.status !== 200) throw new Error(`start failed: ${res.status} ${JSON.stringify(body)}`);
+  f.sessionId = body.sessionId;
 }
 
 for (let run = 1; run <= runs; run++) {
