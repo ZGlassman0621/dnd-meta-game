@@ -9,6 +9,7 @@ import equipmentData from '../../data/equipment.json' with { type: 'json' }
 import { THEME_GOLD_MODIFIERS, applyGoldModifier } from '../../data/themeGoldModifiers.js'
 import { choiceCountOf, describeSentinel, isHeldOption, normalizeChoiceValues, resolveChoiceOptions } from './choiceOptions.js'
 import { ALIGNMENT_TAG_NAMES, OTHER_STARTER_VALUE, checkedMoments, pickerState, storyStarterOptions, toggleMoment } from './storyStarters.js'
+import { unreadHeightNote } from './sizeFromHeight.js'
 
 /**
  * Creator-next Stage 5 — Gear & Story (2026-11-07).
@@ -512,7 +513,7 @@ const STORY_QUESTIONS = [
   ['other_notes', 'Other notes'],
 ]
 
-export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null }) {
+export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null, speciesEntries = null, isEdit = false }) {
   const classId = state.classId || ''
   const cls = classesData[classId] || null
   const className = cls?.name || (classId ? classId : '')
@@ -875,6 +876,8 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
   const sourceLine = (starters) => (
     <div className="help" data-starter-source={starters.field} style={{ fontStyle: 'normal', marginTop: 4, color: 'var(--ink-2)' }}>{starters.source}</div>
   )
+  // A finished character keeps its size, so there is nothing to tell them.
+  const heightNote = isEdit ? '' : unreadHeightNote(state, speciesEntry, speciesEntries)
   const setOther = (key, open) => setStarterOtherOpen(prev => ({ ...prev, [key]: open }))
   const starterField = (key, label, tip, multiline = false, guide = null) => {
     const starters = storyStarterOptions(key, state, speciesEntry)
@@ -1120,7 +1123,12 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       <div className="help" style={{ fontStyle: 'normal', margin: '18px 0 0' }}>All seven below are needed before your character is created; you can change them later.</div>
       <div className="cr-fieldgrid">
         {starterField('age', 'Age', 'How old you are, in years or by your people’s own reckoning.')}
-        {starterField('height', 'Height', 'How tall you are, in feet and inches or your people’s own measure.')}
+        <div>
+          {starterField('height', 'Height', 'How tall you are, in feet and inches or your people’s own measure.')}
+          {heightNote && (
+            <div className="help" role="status" data-height-note style={{ fontStyle: 'normal', marginTop: 4, color: 'var(--ink-2)' }}>{heightNote}</div>
+          )}
+        </div>
         {starterField('weight', 'Weight', 'How much you weigh.')}
         {starterField('physical_build', 'Build', 'Your build: slender, stocky, wiry, broad, or in your own words.')}
         {starterField('eye_color', 'Eyes', 'The color of your eyes.')}

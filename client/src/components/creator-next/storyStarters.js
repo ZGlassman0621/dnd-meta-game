@@ -18,7 +18,8 @@
  *               range exists to offer). Height is never gated on size:
  *               size is worked out from it (sizeFromHeight.js).
  * A species or theme with no entry gets no list: the field stays free
- * text. There is NO fallback to another species' ranges.
+ * text. There is NO fallback to another species' ranges. Mixed Ancestry
+ * gets one list, height, spanning both parents (mixedHeightList).
  *
  * Storage: every pick is the plain string the field already holds
  * (existing columns, no new ones). A stored value that matches a
@@ -42,7 +43,7 @@ import { THEME_BONDS_PROMPTS } from '../../data/themeBondsPrompts.js'
 import { THEME_FLAWS_PROMPTS } from '../../data/themeFlawsPrompts.js'
 import { THEME_BACKSTORY_MOMENTS } from '../../data/themeBackstoryMoments.js'
 import { RACE_COLOR_TRAITS } from '../../data/raceColorTraits.js'
-import { RACE_DEMOGRAPHICS } from '../../data/raceDemographics.js'
+import { RACE_DEMOGRAPHICS, mixedHeightList } from '../../data/raceDemographics.js'
 
 export const THEME_SOURCE_NOTE = 'Pick one, or choose Other to write your own.'
 export const SPECIES_SOURCE_NOTE = 'Pick one, or choose Other to type your own.'
@@ -88,7 +89,7 @@ export function sizeMatchesData(state, speciesEntry) {
   return !!usual && chosen.toLowerCase() === usual.toLowerCase()
 }
 
-/** Species id for the appearance lists, or '' when none applies (mixed ancestry: no single species). */
+/** Species id for the appearance lists, or '' when none applies (mixed ancestry: no single species; its height list is built from both parents). */
 function speciesKey(state) {
   if (state?.mixedAncestry && Array.isArray(state.mixedAncestry.parents) && state.mixedAncestry.parents.length) return ''
   return String(state?.race || '').trim().toLowerCase()
@@ -116,10 +117,12 @@ export function storyStarterOptions(field, state = {}, speciesEntry = null) {
     return { field, driver, source: THEME_SOURCE_NOTE, options: set.map(p => ({ value: p.text, label: p.text, alignment: p.alignment })) }
   }
   const key = speciesKey(state)
-  if (!key) return null
+  const mixedHeight = field === 'height' ? mixedHeightList(state?.mixedAncestry?.parents) : null
+  if (!key && !mixedHeight) return null
   if (SIZE_DRIVEN.has(field) && !sizeMatchesData(state, speciesEntry)) return null
   let list = null
-  if (SPECIES_COLOR_FIELDS[field]) list = RACE_COLOR_TRAITS[key]?.[SPECIES_COLOR_FIELDS[field]]
+  if (mixedHeight) list = mixedHeight
+  else if (SPECIES_COLOR_FIELDS[field]) list = RACE_COLOR_TRAITS[key]?.[SPECIES_COLOR_FIELDS[field]]
   else if (SPECIES_DEMO_FIELDS[field]) list = RACE_DEMOGRAPHICS[key]?.[SPECIES_DEMO_FIELDS[field]]
   if (!Array.isArray(list) || !list.length) return null
   return { field, driver, source: SPECIES_SOURCE_NOTE, options: list.map(o => ({ value: String(o.value), label: String(o.label) })) }

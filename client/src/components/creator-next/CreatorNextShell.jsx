@@ -519,7 +519,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
           )}
           {step === 4 && (
-            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
+            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} speciesEntries={species} isEdit={mode === 'edit'} />
           )}
           {step === 5 && (
             <Stage6ReviewCommit

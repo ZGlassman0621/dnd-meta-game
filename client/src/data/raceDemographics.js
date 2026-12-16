@@ -71,6 +71,12 @@ function weightRange(minLbs, maxLbs, step) {
 }
 
 export const RACE_DEMOGRAPHICS = {
+  // Height only (height-fix, Zach 2026-12-16). No other Gnome lists exist,
+  // so age and weight stay free text.
+  gnome: {
+    height: heightRange(36, 48)        // 3'0" – 4'0"
+  },
+
   // Adulthood ~18, lifespan ~85. Every year through a long adventuring
   // window, then 5-year steps to natural lifespan.
   human: {
@@ -177,6 +183,28 @@ export const RACE_DEMOGRAPHICS = {
     height: heightRange(70, 84),       // 5'10" – 7'0"
     weight: weightRange(270, 400, 10)
   }
+}
+
+/** A listed height value (feet'inches") back to total inches. */
+function listedInches(value) {
+  const [feet, inches] = value.replace('"', '').split("'").map(Number)
+  return feet * 12 + inches
+}
+
+/**
+ * Mixed Ancestry height list (height-fix, Zach 2026-12-16): one continuous
+ * span from the lower of the two parents' shortest listed heights to the
+ * higher of their tallest, gaps filled. null until both parents are picked
+ * and both have a height list.
+ */
+export function mixedHeightList(parents) {
+  const lists = (parents || []).filter(Boolean)
+    .map(id => RACE_DEMOGRAPHICS[String(id).trim().toLowerCase()]?.height)
+  if (lists.length !== 2 || !lists.every(Boolean)) return null
+  return heightRange(
+    Math.min(...lists.map(l => listedInches(l[0].value))),
+    Math.max(...lists.map(l => listedInches(l[l.length - 1].value)))
+  )
 }
 
 /**

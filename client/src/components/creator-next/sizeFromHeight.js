@@ -31,6 +31,21 @@ export function parseHeightInches(text) {
   return inchesOnly ? Number(inchesOnly[1]) : null
 }
 
+export const UNREAD_HEIGHT_NOTE = 'That height could not be read as feet and inches, so your people’s usual size is being used.'
+
+/**
+ * The note to show under the height field, or ''. Only when a typed height
+ * cannot be read AND the size would have depended on it: a one-size
+ * species or pair is never affected by what was typed.
+ */
+export function unreadHeightNote(state, speciesEntry, speciesEntries) {
+  if (!String(state.height || '').trim() || parseHeightInches(state.height) != null) return ''
+  const allowed = isMixedAncestry(state)
+    ? allowedSizesForParents((state.mixedAncestry.parents || []).filter(Boolean), speciesEntries)
+    : (speciesEntry?.sizes || [])
+  return allowed.length > 1 ? UNREAD_HEIGHT_NOTE : ''
+}
+
 /**
  * The character's size, or '' when nothing decides it yet (no species,
  * or a species with both sizes and no height). A height that cannot be
