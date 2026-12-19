@@ -266,7 +266,7 @@ export async function openScene(campaignId, sessionId, action) {
   }
   await playerTells(campaignId, action, voices, here);
   const { learned } = await promptFacts(campaignId, { voices, here });
-  return { here, voices, facts: learned.map((f) => f.id) };
+  return { here, voices, facts: learned.map((f) => f.id), sessionId: Number(sessionId) };
 }
 
 /**
@@ -324,13 +324,17 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
  */
 export async function tagTurn(campaignId, messages, from, scene, revealed = [], claimed = []) {
   const facts = await factsOf(campaignId);
+  // fact-intake-build: a turn said privately (a whisper, an aside) to whoever was spoken
+  // to is theirs only, in the recent talk as in the carry-over: `x` marks it.
+  const turn = messages.slice(Math.max(1, from)).filter((m) => m && m.role !== 'system' && !m.k);
+  const aside = scene.voices.length > 0 && turn.some((m) => !String(m.content || '').startsWith('[') && PRIVATE_WORDS.test(String(m.content || '')));
   for (let i = Math.max(1, from); i < messages.length; i++) {
     const m = messages[i];
     if (!m || m.role === 'system' || m.k) continue;
     const payloads = facts.filter((f) => f.kind === 'secret' && f.audience !== 'locked' && f.text && (revealed.includes(f.id) || says(m.content, f.text, PAYLOAD_SHARE))).map((f) => f.id);
     const said = facts.filter((f) => isTold(f) && f.audience !== 'public' && f.kind !== 'secret' && f.text && f.on !== 'place' && says(m.content, f.text, SAID_SHARE, keyWords(f.subject))).map((f) => f.id);
     const inPrompt = scene.voices.length ? scene.facts : scene.facts.filter((id) => facts.find((f) => f.id === id)?.kind === 'secret');
-    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said, ...(m.role === 'assistant' ? claimed : [])], ...(scene.voices.length ? { a: scene.voices } : {}) };
+    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said, ...(m.role === 'assistant' ? claimed : [])], ...(scene.voices.length ? { a: scene.voices } : {}), ...(aside ? { x: 1 } : {}) };
   }
 }
 
@@ -338,11 +342,15 @@ export async function tagTurn(campaignId, messages, from, scene, revealed = [], 
 export const MAX_HEARD = 40;
 
 /** The history as these voices lived it: talk out of their hearing is left out, and whatever else holds what they do not know. */
-export async function heardBy(campaignId, messages, voices) {
+export async function heardBy(campaignId, messages, voices, { privateAt = new Map() } = {}) {
   if (!voices.length || !messages.some((m) => m?.k)) return messages;
   const facts = await factsOf(campaignId);
   const known = new Set(facts.filter((f) => voices.every((v) => knows(f, v, facts))).map((f) => f.id));
-  return messages.filter((m) => !m?.k || voices.every((v) => m.k.p.includes(v)) || (!m.k.v && m.k.f.every((id) => known.has(id))));
+  // fact-intake-build: a private line is heard only by whoever it was said to: the
+  // engine's own rule (`x`), or the intake's record of who heard it (`privateAt`, by index).
+  const aside = (m, i) => (m?.k?.x && !voices.every((v) => m.k.a?.includes(v)))
+    || (privateAt.has(i) && !voices.every((v) => privateAt.get(i).includes(v)));
+  return messages.filter((m, i) => !aside(m, i) && (!m?.k || voices.every((v) => m.k.p.includes(v)) || (!m.k.v && m.k.f.every((id) => known.has(id)))));
 }
 
 // ── What was said earlier ──────────────────────────────────────────────────
@@ -362,7 +370,9 @@ const LASTING = /\bmy (?:[\w'’-]+ ){0,3}?(?:is|was|are|were|has|had|died|lies)
 const TELLING = /\bI (?:[\w-]+ly )?(?:tell|say|explain|mention|admit|confess|confide|warn|introduce|remind|inform|announce|whisper|answer|reply)\b|["“]/i;
 const ASKS = /^["“'\s]*(?:I (?:ask|wonder)|(?:remind|tell) me)\b/i;
 const OWN = /\bmy\b|\bI(?:['’]m| am|['’]ve| have|['’]ll| will)\b/i;
-const PRIVATE_WORDS = /\b(?:whisper(?:s|ed|ing)?|privately|in private|in confidence|confidentially|between (?:you and me|us)|under my breath|low voice|so (?:that )?(?:only|no one|nobody)|quietly (?:tell|say|confide|ask)|(?:tell|say|confide)\b[^.?!]{0,40}\bquietly)\b/i;
+// fact-intake-build: widened with what the intake test found the word rules missing
+// ("out of Marisol's hearing", "so the others can't catch it", "Quietly, I tell...").
+export const PRIVATE_WORDS = /\b(?:whisper(?:s|ed|ing)?|privately|in private|in confidence|confidentially|between (?:you and me|us)|under my breath|low voice|so (?:that )?(?:only|no one|nobody)|quietly (?:tell|say|confide|ask)|(?:tell|say|confide)\b[^.?!]{0,40}\bquietly|out of (?:[\w'’]+ )?(?:earshot|hearing)|(?:others|anyone else|nobody else|no one else) (?:can['’]?t|cannot|won['’]t|couldn['’]t) (?:hear|catch|overhear)|(?:draw|draws|drew|take|takes|took|pull|pulls|pulled) (?:\w+ ){1,2}aside|aside to)\b|(?:^|[.!?]\s+)["“]?quietly,/i;
 const PLEDGE = /\bI['’]ll\b|\bI will\b|\bI (?:promise|swear|owe)\b|\bmy word\b|\byou owe\b|\bwe['’]ll\b|\bdeal\b|\bagreed\b|\bmy name is\b|\bcall me\b/i;
 
 const oneLine = (text) => String(text ?? '').replace(/\[[^\]]*(?:\]|$)/g, ' ').replace(/[<>\]{}`]/g, '').replace(/---+/g, '-').replace(/\s+/g, ' ').trim();
@@ -383,7 +393,7 @@ function weight(text, names) {
 }
 
 /** Records of one rank, taken newest, oldest, next newest and so on: neither end is crowded out. */
-const fromBothEnds = (list) => list.map((_, i) => (i % 2 ? list[(i - 1) / 2] : list[list.length - 1 - i / 2]));
+export const fromBothEnds = (list) => list.map((_, i) => (i % 2 ? list[(i - 1) / 2] : list[list.length - 1 - i / 2]));
 
 /**
  * What these voices heard in this session that the prompt no longer holds. Only
@@ -395,14 +405,44 @@ const fromBothEnds = (list) => list.map((_, i) => (i % 2 ? list[(i - 1) / 2] : l
 export function heardEarlier(messages, voices, { sent = [], action = '', people = [], names = '', budget = MAX_CARRY_TOKENS } = {}) {
   const none = { block: '', carried: 0, omitted: 0, tokens: 0 };
   if (!voices.length) return none;
-  const held = new Set(sent);
   const called = people.flatMap((p) => [p.name, ...String(p.name).split(/\s+/), p.nickname]).filter(Boolean);
   const drop = keyWords(called.join(' '));
   const asked = keyWords(action, drop);
+  const records = heardLines(messages, voices, { sent, people }).map((r) => ({
+    ...r, overlap: [...keyWords(r.line.slice(r.line.indexOf(':') + 1), drop)].filter((w) => asked.has(w)).length,
+  }));
+  if (!records.length) return none;
+
+  const tiers = new Map();
+  for (const r of records) tiers.set(r.overlap * 10 + r.rank, [...(tiers.get(r.overlap * 10 + r.rank) || []), r]);
+  let used = estimateTokens(CARRY_RULES);
+  const kept = [];
+  for (const key of [...tiers.keys()].sort((a, b) => b - a)) {
+    for (const r of fromBothEnds(tiers.get(key))) {
+      const cost = estimateTokens(r.line) + 1;
+      if (used + cost <= budget) { used += cost; kept.push(r); }
+    }
+  }
+  const omitted = records.length - kept.length;
+  if (!kept.length) return { ...none, omitted };
+  kept.sort((a, b) => a.at - b.at);
+  // fact-intake-build: what did not fit is counted in the diagnostics only, never in the prompt.
+  const block = [CARRY_OPEN, `${names || 'Those speaking'} heard this before the talk shown here. ${CARRY_RULES}`, ...kept.map((r) => r.line), CARRY_CLOSE].join('\n');
+  return { block, carried: kept.length, omitted, tokens: used };
+}
+
+/**
+ * The word rules' records, unranked by the question: { at, line, rank }. Lines in
+ * `skip` (message indexes) are left out: the intake carries those turns instead.
+ */
+export function heardLines(messages, voices, { sent = [], people = [], skip = new Set() } = {}) {
+  const held = new Set(sent);
+  const called = people.flatMap((p) => [p.name, ...String(p.name).split(/\s+/), p.nickname]).filter(Boolean);
   const seen = new Set();
   const records = [];
   (messages || []).forEach((m, at) => {
-    if (!m?.k || held.has(m) || !voices.every((v) => m.k.p.includes(v))) return;
+    if (!m?.k || held.has(m) || skip.has(at) || !voices.every((v) => m.k.p.includes(v))) return;
+    if (m.k.x && !voices.every((v) => m.k.a?.includes(v))) return;
     const toThem = voices.every((v) => m.k.a?.includes(v));
     let line = '';
     let rank = 0;
@@ -421,27 +461,9 @@ export function heardEarlier(messages, voices, { sent = [], action = '', people 
     }
     if (!rank || seen.has(line)) return;
     seen.add(line);
-    const overlap = [...keyWords(line.slice(line.indexOf(':') + 1), drop)].filter((w) => asked.has(w)).length;
-    records.push({ at, line, rank, overlap });
+    records.push({ at, line, rank });
   });
-  if (!records.length) return none;
-
-  const tiers = new Map();
-  for (const r of records) tiers.set(r.overlap * 10 + r.rank, [...(tiers.get(r.overlap * 10 + r.rank) || []), r]);
-  let used = estimateTokens(CARRY_RULES);
-  const kept = [];
-  for (const key of [...tiers.keys()].sort((a, b) => b - a)) {
-    for (const r of fromBothEnds(tiers.get(key))) {
-      const cost = estimateTokens(r.line) + 1;
-      if (used + cost <= budget) { used += cost; kept.push(r); }
-    }
-  }
-  const omitted = records.length - kept.length;
-  if (!kept.length) return { ...none, omitted };
-  kept.sort((a, b) => a.at - b.at);
-  const block = [CARRY_OPEN, `${names || 'Those speaking'} heard this before the talk shown here. ${CARRY_RULES}`, ...kept.map((r) => r.line),
-    ...(omitted ? [`(${omitted} more thing${omitted === 1 ? '' : 's'} said did not fit here.)`] : []), CARRY_CLOSE].join('\n');
-  return { block, carried: kept.length, omitted, tokens: used };
+  return records;
 }
 
 const KEPT = '[Here something was said that not everybody knows. The game engine keeps what it was, and who knows it; leave it out of any record.]';

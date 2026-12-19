@@ -18,6 +18,7 @@ import { speaksOf, topicWords } from './campaignBuilder/masks.js';
 import { plainReply } from './campaignBuilder/replyGuard.js';
 import { judgeVoice } from './campaignBuilder/protectedVoice.js';
 import { getClock } from './scheduleService.js';
+import { heardAbout } from './factIntakeService.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -57,6 +58,10 @@ const OWED = /\b(?:promise[sd]?|owe[sd]?|debts?|due|deadline|repay)\b/i;
 const JOB = /\b(?:jobs?|quest|task|contract|commission)\b/i;
 const DEATH = /\b(?:dead|died|die|alive|killed)\b/i;
 const HIDDEN = /\b(?:hid(?:e|es|ing|den)|secrets?|keep(?:s|ing)? (?:quiet|back|from))\b/i;
+/** The player asks what they themselves said. */
+/** Or what somebody else said. */
+const SAID = /\bwhat did [\w' ]{1,40}? (?:say|tell|mention|claim)\b|\bwhat (?:has|have) [\w' ]{1,40}? (?:said|told|claimed)\b/i;
+const TOLD = /\b(?:did|have) I (?:ever )?(?:tell|told|say|said|mention(?:ed)?)\b|\bwhat I (?:told|said)\b|\bI (?:told|said to) you\b|\bremind me\b/i;
 const SELF = /\b(?:where (?:were|are) you (?:born|from)|who are you|your (?:family|past|father|mother|home|name|age)|how old are you|where did you (?:grow up|come from))\b/i;
 
 // ── Resolution ─────────────────────────────────────────────────────────────
@@ -229,6 +234,30 @@ export async function protectedTurn(campaignId, scene, action) {
       const told = sentence(clean(f.text));
       put(`claim:${f.basis}:${f.id}`, lead ? `${voices.length ? lead : 'You have heard it said'}: ${told}` : told);
       claimed.push(f.id);
+    }
+
+    // fact-intake-build (Zach's ruling on the in-session-memory open item): what was
+    // only said in talk may answer, always as whose word it was, never as fact. After
+    // the record, unless the player asked what they themselves said. Otherwise only
+    // where the record has nothing: talk that merely names the topic is not an answer
+    // to "is Hal a good sort?" (first live run of this build).
+    const aboutTalk = TOLD.test(q) || SAID.test(q);
+    if (scene.sessionId != null && (aboutTalk || !facts.length)) {
+      const terms = [...others.flatMap((p) => [p.name, p.name.split(/\s+/)[0]]), ...(object ? object.group : [])].filter((t) => t.length >= 3 && !TITLES.has(t.toLowerCase()));
+      const heard = await heardAbout(campaignId, { voices, terms: [...new Set(terms)] });
+      if (heard.length) {
+        const own = heard.filter((h) => h.own);
+        const rest = heard.filter((h) => !h.own);
+        if (aboutTalk) {
+          // Asked what was said: what was said comes first, the player's own words first
+          // when they asked about those; the record follows.
+          const first = TOLD.test(q) ? [...own, ...rest] : [...rest, ...own];
+          const recorded = facts.splice(0);
+          for (const h of first.slice(0, 2)) put(h.key, h.text);
+          for (const f of recorded) put(f.key, f.text);
+          for (const h of first.slice(2)) put(h.key, h.text);
+        } else for (const h of [...own, ...rest]) put(h.key, h.text);
+      }
     }
   }
 

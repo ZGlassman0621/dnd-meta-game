@@ -112,7 +112,8 @@ try {
 
     const late = await turn(f, 'I ask Odile: "What did I call her, the old girl I rode in on?"');
     check(/Thistlewick/.test(late.carried), 'a pronoun and an epithet for the horse: what was said is still there to read it by');
-    check(/\(\d+ more/.test(late.carried), 'what did not fit is counted');
+    // fact-intake-build: what did not fit is counted in the diagnostics only, never in the prompt.
+    check(!/\(\d+ more|did not fit/.test(late.carried), 'what did not fit is not counted in the prompt');
     check(!/how long she has run|sit by the fire|count my coins/.test(late.carried), 'asking and doing are not carried, only telling');
     check(!/The room goes on around you/.test(late.carried), 'nothing the model narrated is carried');
     const stored = JSON.parse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [f.sessionId])).messages);
@@ -165,7 +166,7 @@ try {
     check(K.heardEarlier(messages, [me, 9]).block === '', 'everybody speaking must have heard it');
     const long = [said(`I have a great many things to say, ${'and more '.repeat(600)}today.`), said('I have a dog called Bramble.')];
     const cut = K.heardEarlier(long, [me]);
-    check(!/great many/.test(cut.block) && /Bramble/.test(cut.block) && cut.omitted === 1 && /\(1 more/.test(cut.block), 'a record too big is left out whole and counted');
+    check(!/great many/.test(cut.block) && /Bramble/.test(cut.block) && cut.omitted === 1 && !/more thing|did not fit/.test(cut.block), 'a record too big is left out whole, and counted for the diagnostics only');
     const many = Array.from({ length: 200 }, (_, i) => said(`I have ${i} brass tokens in pouch number ${i}.`));
     many.splice(100, 0, said('My sister is called Ysolde.'));
     check(/Ysolde/.test(K.heardEarlier(many, [me], { action: 'What is my sister called?' }).block), 'what the question names goes in first');

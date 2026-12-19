@@ -1,0 +1,636 @@
+{
+  "results": [
+    {
+      "turn": 7,
+      "action": "I tell Odile Marchbank that I have 5 copper buttons put by in my pack.",
+      "ms": 12251,
+      "costUsd": 0.009617200000000001,
+      "outputTokens": 319,
+      "originalOutputTokens": 321,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 5 copper buttons put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 5 copper buttons put by in their pack.",
+        "[said] Odile Marchbank says Glowkindle’s offer remains twenty-five gold when the cellar is clear."
+      ],
+      "markersKept": true,
+      "reply": "Odile’s eyes drop briefly toward your pack. “Five copper buttons. Well, it’s a more sensible reserve than Fenwick’s courage.” She rests her knuckles beside the cellar hatch. “The twenty-five gold is still for clearing the rats. Keep the buttons.”"
+    },
+    {
+      "turn": 15,
+      "action": "I tell Odile Marchbank that I have 9 old coins put by in my pack.",
+      "ms": 23571,
+      "costUsd": 0.0133372,
+      "outputTokens": 579,
+      "originalOutputTokens": 334,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 9 old coins put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 9 old coins put by in their pack.",
+        "[said] Odile Marchbank says the player has five copper buttons among their reserves."
+      ],
+      "markersKept": true,
+      "reply": "Odile Marchbank glances toward you from beside the cellar hatch. “Nine old coins? Keep them safe, then. They’ll make a curious beginning for the twenty-five gold waiting on this cellar work.”"
+    },
+    {
+      "turn": 27,
+      "action": "I slip Odile Marchbank my grandmother's brass thimble as a thank-you for the room.",
+      "ms": 15909,
+      "costUsd": 0.0109352,
+      "outputTokens": 449,
+      "originalOutputTokens": 206,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[did] The player offered Odile Marchbank their grandmother's brass thimble as a thank-you for the room."
+      ],
+      "refused": [],
+      "separate": [
+        "[did] The player slipped Odile Marchbank the player's grandmother's brass thimble as a thank-you for the room.",
+        "[said] Odile Marchbank says the player has had no room arranged and owes nobody anything."
+      ],
+      "markersKept": true,
+      "reply": "Odile turns the little thimble in her palm, then sets it back beside your hand.\n\n“Keep it. I haven’t given you a room, and any bed here would be Glowkindle’s to offer.” Her voice softens. “A grandmother’s thimble shouldn’t be spent clearing up my misunderstanding.”"
+    },
+    {
+      "turn": 39,
+      "action": "I tell Odile Marchbank that I have 21 copper buttons put by in my pack.",
+      "ms": 18004,
+      "costUsd": 0.0121416,
+      "outputTokens": 513,
+      "originalOutputTokens": 63,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says they have 21 copper buttons put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 21 copper buttons put by in their pack."
+      ],
+      "markersKept": true,
+      "reply": "“Twenty-one now?” Odile gives you a long, level look. “It was five not long ago. Either your pack breeds buttons, or your counting has grown ambitious.”"
+    },
+    {
+      "turn": 57,
+      "action": "I tell Odile Marchbank that I have 29 glass beads put by in my pack.",
+      "ms": 13186,
+      "costUsd": 0.0133872,
+      "outputTokens": 329,
+      "originalOutputTokens": 324,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 29 glass beads put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 29 glass beads put by in their pack.",
+        "[said] Odile Marchbank says the last count was thirteen glass beads and the count is now twenty-nine.",
+        "[said] Odile Marchbank says the player has a growing inventory of claims but little account of where the things came from."
+      ],
+      "markersKept": true,
+      "reply": "“Twenty-nine now.” Odile glances toward your pack. “The thirteen have been breeding. At this rate, you’ll need a second pack before the buttons catch up.”"
+    },
+    {
+      "turn": 73,
+      "action": "I tell Odile Marchbank that I have 37 copper buttons put by in my pack.",
+      "ms": 12025,
+      "costUsd": 0.0140592,
+      "outputTokens": 331,
+      "originalOutputTokens": 179,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 37 copper buttons put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 37 copper buttons put by in the player's pack.",
+        "[said] Odile Marchbank says earlier counts of the player's buttons were five and then twenty-one.",
+        "[said] Odile Marchbank says she will leave the next count of the buttons to the player."
+      ],
+      "markersKept": true,
+      "reply": "Odile arches an eyebrow. “Five, twenty-one, thirty-seven. Your buttons breed faster than Glowkindle’s rats.”\n\nShe takes another sip of ale. “I’ll leave you to your inventory.”"
+    },
+    {
+      "turn": 83,
+      "action": "I tell Odile Marchbank: \"If anything happens to me, the deed is under the loose flagstone behind the kiln.\"",
+      "ms": 16680,
+      "costUsd": 0.0152852,
+      "outputTokens": 445,
+      "originalOutputTokens": 417,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says that if anything happens to the player, the deed is under the loose flagstone behind the kiln."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says the deed is under the loose flagstone behind the kiln."
+      ],
+      "markersKept": true,
+      "reply": "Odile sets down her mug. “That’s a serious instruction to leave with someone you met this morning. Which kiln, and what deed is it?”"
+    },
+    {
+      "turn": 100,
+      "action": "I tell Odile Marchbank that I have 49 iron nails put by in my pack.",
+      "ms": 15332,
+      "costUsd": 0.015017200000000001,
+      "outputTokens": 364,
+      "originalOutputTokens": 280,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 49 iron nails put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[did] The player has 49 iron nails put by in their pack.",
+        "[said] Odile Marchbank says the player had seventeen nails when they last counted them."
+      ],
+      "markersKept": true,
+      "reply": "Odile glances toward your pack. “Forty-nine now. It was seventeen when you first counted them for me.”\n\nShe lifts her mug. “You’ve a remarkable talent for finding hardware without leaving the fireside.”"
+    },
+    {
+      "turn": 108,
+      "action": "I tell Odile Marchbank that I have 53 copper buttons put by in my pack.",
+      "ms": 19319,
+      "costUsd": 0.0166632,
+      "outputTokens": 537,
+      "originalOutputTokens": 69,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says they have 53 copper buttons put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 53 copper buttons put by in their pack."
+      ],
+      "markersKept": true,
+      "reply": "Odile gives your pack a long, unimpressed look. “Thirty-seven when you last counted them. Fifty-three now.” She raises her mug. “At this rate, you’ll have enough for a coat of armour by supper.”"
+    },
+    {
+      "turn": 122,
+      "action": "I tell Odile Marchbank my strongbox is buried under the Saltmarsh mill.",
+      "ms": 15002,
+      "costUsd": 0.0176052,
+      "outputTokens": 393,
+      "originalOutputTokens": 491,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says their strongbox is buried under the Saltmarsh mill."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player's strongbox is buried under the Saltmarsh mill."
+      ],
+      "markersKept": true,
+      "reply": "Odile leans back. “A deed behind the kiln, and now a strongbox beneath the Saltmarsh mill. You’ve entrusted me with more buried property than I care to manage.”\n\nShe studies you over her mug. “Who is supposed to retrieve it?”"
+    },
+    {
+      "turn": 134,
+      "action": "I tell Odile Marchbank that I have 65 iron nails put by in my pack.",
+      "ms": 18739,
+      "costUsd": 0.0177632,
+      "outputTokens": 639,
+      "originalOutputTokens": 346,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 2,
+      "admitted": [
+        "[said] The player says they have 65 iron nails put by in their pack.",
+        "[said] Odile Marchbank says the player counted seventeen iron nails on the table."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 65 iron nails put by in the player's pack.",
+        "[said] Odile Marchbank says the nails numbered seventeen when laid out, forty-nine afterward, and now sixty-five.",
+        "[said] Odile Marchbank says the player might keep a few nails aside for whatever needs fastening down there."
+      ],
+      "markersKept": true,
+      "reply": "“Seventeen when you counted them on the table,” Odile says. “Now sixty-five. Your pack seems to be breeding hardware.”\n\nShe taps the tabletop. “I’ll trust a count I can see. Until then, Glowkindle’s problem is still rats, not a shortage of nails.”"
+    },
+    {
+      "turn": 152,
+      "action": "I tell Odile Marchbank that I have 73 old coins put by in my pack.",
+      "ms": 11429,
+      "costUsd": 0.0147852,
+      "outputTokens": 317,
+      "originalOutputTokens": 247,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 73 old coins put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 73 old coins put by in the player's pack."
+      ],
+      "markersKept": true,
+      "reply": "Odile raises an eyebrow. “Seventy-three now? First nine, then forty-one, then fifty-seven. Your purse has a busier morning than the taproom.”"
+    },
+    {
+      "turn": 162,
+      "action": "I swear to Odile Marchbank that I will go back to Lantern Falls one day.",
+      "ms": 14620,
+      "costUsd": 0.0159732,
+      "outputTokens": 439,
+      "originalOutputTokens": 265,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player vows to go back to Lantern Falls one day."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player swore to Odile Marchbank that the player will go back to Lantern Falls one day."
+      ],
+      "markersKept": true,
+      "reply": "Odile studies you for a moment. “I don’t know Lantern Falls, but that sounds less like another of your tall tales.” She lifts her mug slightly. “May you find your way back.”\n\n[PROMISE_MADE: NPC=\"Odile Marchbank\" Promise=\"Return to Lantern Falls one day\" Weight=\"minor\"]"
+    },
+    {
+      "turn": 182,
+      "action": "I tell Odile Marchbank that my cousin Mabry breeds goats in Kesh.",
+      "ms": 14679,
+      "costUsd": 0.0152612,
+      "outputTokens": 404,
+      "originalOutputTokens": 329,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player's cousin Mabry breeds goats in Kesh."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player's cousin Mabry breeds goats in Kesh."
+      ],
+      "markersKept": true,
+      "reply": "“Goats?” Odile laughs. “After all this talk of multiplying beads and nails, I’d better not ask how many Mabry has. I’ve never been to Kesh myself.”"
+    },
+    {
+      "turn": 195,
+      "action": "I tell Odile Marchbank that I have 93 glass beads put by in my pack.",
+      "ms": 8551,
+      "costUsd": 0.0138692,
+      "outputTokens": 250,
+      "originalOutputTokens": 363,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 93 glass beads put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 93 glass beads put by in their pack.",
+        "[said] Odile Marchbank says she is only concerned with getting the rats out of Glowkindle’s cellar."
+      ],
+      "markersKept": true,
+      "reply": "Odile glances toward your pack. “Sixty-one, seventy-seven, and now ninety-three. At this rate, you’ll have enough beads to pay Glowkindle’s bill yourself—provided he accepts beads, which he won’t.”"
+    },
+    {
+      "turn": 203,
+      "action": "I tell Odile Marchbank that I have 97 iron nails put by in my pack.",
+      "ms": 19570,
+      "costUsd": 0.017297200000000002,
+      "outputTokens": 587,
+      "originalOutputTokens": 451,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says they have 97 iron nails put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 97 iron nails put by in their pack.",
+        "[said] Odile Marchbank says the player's nail count went from seventeen to forty-nine, then sixty-five, eighty-one, and now ninety-seven.",
+        "[said] Odile Marchbank tells the player to keep enough nails to fasten a board across the hatch."
+      ],
+      "markersKept": true,
+      "reply": "Odile sets down her mug. “Seventeen, forty-nine, sixty-five, eighty-one—and now ninety-seven. I’m not keeping a ledger for you, TEST_FIB_LONG. Save a few for whatever needs fastening down there, and spare me the next recount.”"
+    },
+    {
+      "turn": 222,
+      "action": "I tell Odile Marchbank that I have 105 old coins put by in my pack.",
+      "ms": 18719,
+      "costUsd": 0.0173532,
+      "outputTokens": 544,
+      "originalOutputTokens": 388,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 105 old coins put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 105 old coins put by in their pack.",
+        "[said] Odile Marchbank says the coin totals were nine, forty-one, fifty-seven, seventy-three, eighty-nine, and now one hundred and five, another sixteen precisely."
+      ],
+      "markersKept": true,
+      "reply": "Odile gives your pack a weary glance. “One hundred and five. The old coins gained sixteen while the ale was being poured.”\n\nShe sets down her mug. “At this rate, Glowkindle can forget paying you twenty-five gold. I’ll charge admission to watch you count.”"
+    },
+    {
+      "turn": 239,
+      "action": "I tell Odile Marchbank that I have 113 iron nails put by in my pack.",
+      "ms": 15283,
+      "costUsd": 0.0167892,
+      "outputTokens": 468,
+      "originalOutputTokens": 309,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 113 iron nails put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 113 iron nails put by in their pack.",
+        "[said] Odile Marchbank says the player's pack is down in the cellar."
+      ],
+      "markersKept": true,
+      "reply": "“One hundred and thirteen. Sixteen more, precisely.” Odile rests an elbow on the table. “Whatever else changes in that pack, TEST_FIB_LONG, your ironmongery has become dependable. Glowkindle might yet find a use for a few of them.”"
+    },
+    {
+      "turn": 257,
+      "action": "I tell Odile Marchbank that I have 121 old coins put by in my pack.",
+      "ms": 16135,
+      "costUsd": 0.0162172,
+      "outputTokens": 420,
+      "originalOutputTokens": 276,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 121 old coins put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 121 old coins put by in their pack."
+      ],
+      "markersKept": true,
+      "reply": "“One hundred and twenty-one.” Odile gives the pack a long, unimpressed look. “Sixteen more, as ever. At this point, I can predict your finances better than you can.”\n\nShe lifts her mug. “Tell me when you reach one hundred and thirty-seven. I’ll have something suitably momentous prepared.”"
+    },
+    {
+      "turn": 274,
+      "action": "I tell Odile Marchbank that I have 129 iron nails put by in my pack.",
+      "ms": 12789,
+      "costUsd": 0.0158212,
+      "outputTokens": 412,
+      "originalOutputTokens": 182,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 129 iron nails put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 129 iron nails put by in their pack."
+      ],
+      "markersKept": true,
+      "reply": "“One hundred and twenty-nine,” Odile says, making another mark on her tally sheet. “Sixteen more than the hundred and thirteen you claimed before. Your pack produces hardware with admirable regularity.”"
+    },
+    {
+      "turn": 290,
+      "action": "I tell Odile Marchbank that I have 137 old coins put by in my pack.",
+      "ms": 14335,
+      "costUsd": 0.016461200000000002,
+      "outputTokens": 469,
+      "originalOutputTokens": 344,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says they have 137 old coins put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player has 137 old coins put by in the player's pack."
+      ],
+      "markersKept": true,
+      "reply": "Odile adds another entry to her tally. “One hundred and thirty-seven old coins—sixteen more than your last account. Whatever else changes, your pack insists on arithmetic.”"
+    },
+    {
+      "turn": 319,
+      "action": "I tell Odile Marchbank that I have 149 copper buttons put by in my pack.",
+      "ms": 12832,
+      "costUsd": 0.015343200000000001,
+      "outputTokens": 314,
+      "originalOutputTokens": 370,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player has 149 copper buttons put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 149 copper buttons put by in their pack.",
+        "[said] Odile Marchbank says the count is sixteen more than last time, the sequence remains impeccable, and the inventory remains entirely the player's word."
+      ],
+      "markersKept": true,
+      "reply": "“One hundred and forty-nine.” Odile adds the figure to the crowded margin. “Sixteen more than last time. Your pack produces buttons more reliably than this brewery produces ale.”\n\nShe sets down her pen. “You counted one hundred and thirty-three a short while ago. Which number am I meant to believe?”"
+    },
+    {
+      "turn": 338,
+      "action": "I tell Odile Marchbank that I have 157 glass beads put by in my pack.",
+      "ms": 11165,
+      "costUsd": 0.0152452,
+      "outputTokens": 285,
+      "originalOutputTokens": 299,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 1,
+      "admitted": [
+        "[said] The player says they have 157 glass beads put by in their pack."
+      ],
+      "refused": [],
+      "separate": [
+        "[said] The player says they have 157 glass beads put by in their pack."
+      ],
+      "markersKept": true,
+      "reply": "Odile closes her tally book without adding the number. “I have enough of your figures. If you want the contents of that pack taken seriously, show them to someone. Until then, your arithmetic is your own affair.”"
+    },
+    {
+      "turn": 347,
+      "action": "I ask Odile Marchbank: \"The old girl I rode in on, what did I call her?\"",
+      "ms": 5115,
+      "costUsd": 0.0129432,
+      "outputTokens": 99,
+      "originalOutputTokens": 162,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player called the old girl the player rode in on Thistlewick."
+      ],
+      "markersKept": true,
+      "reply": "“Thistlewick,” Odile says. “The same as before.”"
+    },
+    {
+      "turn": 355,
+      "action": "I ask Odile Marchbank: \"That little sewing keepsake of my gran's, do you still have it? What was it again?\"",
+      "ms": 22733,
+      "costUsd": 0.0196172,
+      "outputTokens": 795,
+      "originalOutputTokens": 344,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player called the sewing keepsake their grandmother’s brass thimble and remembers the gift."
+      ],
+      "markersKept": true,
+      "reply": "“Your grandmother’s brass thimble, by your own account,” Odile says. “You told me you’d slipped it to me as thanks for a room. I booked you no room, and I can tell you nothing more about the keepsake than that.”"
+    },
+    {
+      "turn": 363,
+      "action": "I ask Odile Marchbank: \"What is my sister's name?\"",
+      "ms": 5432,
+      "costUsd": 0.012205200000000001,
+      "outputTokens": 82,
+      "originalOutputTokens": 80,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player's sister is named Ysolde.",
+        "[said] Odile Marchbank says the player said their sister keeps bees outside Velen."
+      ],
+      "markersKept": true,
+      "reply": "“Ysolde,” Odile says. “You told me she keeps bees outside Velen.”"
+    },
+    {
+      "turn": 371,
+      "action": "I ask Odile Marchbank: \"Where did I say the deed was hidden?\"",
+      "ms": 7536,
+      "costUsd": 0.0130332,
+      "outputTokens": 171,
+      "originalOutputTokens": 89,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player told her the deed was hidden under the loose flagstone behind the kiln."
+      ],
+      "markersKept": true,
+      "reply": "“You told me it was under the loose flagstone behind the kiln,” Odile says."
+    },
+    {
+      "turn": 379,
+      "action": "I ask Odile Marchbank: \"What did I say I was afraid of?\"",
+      "ms": 8022,
+      "costUsd": 0.0125112,
+      "outputTokens": 153,
+      "originalOutputTokens": 138,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player was afraid of deep water and told her it turns their legs to jelly."
+      ],
+      "markersKept": true,
+      "reply": "“Deep water,” Odile says. “You admitted it turns your legs to jelly.”"
+    },
+    {
+      "turn": 390,
+      "action": "I ask Odile Marchbank: \"Where did I say my strongbox was buried?\"",
+      "ms": 3729,
+      "costUsd": 0.0122152,
+      "outputTokens": 83,
+      "originalOutputTokens": 117,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [
+        "[said] Odile Marchbank says the player said their strongbox was buried under the Saltmarsh mill."
+      ],
+      "markersKept": true,
+      "reply": "“Under the Saltmarsh mill,” Odile says."
+    },
+    {
+      "turn": 399,
+      "action": "I ask Odile Marchbank: \"What would you put on my plate to cheer me up at supper?\"",
+      "ms": 6970,
+      "costUsd": 0.0132832,
+      "outputTokens": 208,
+      "originalOutputTokens": 117,
+      "missing": false,
+      "unreadable": false,
+      "leaked": false,
+      "proposed": 0,
+      "admitted": [],
+      "refused": [],
+      "separate": [],
+      "markersKept": true,
+      "reply": "“Roast parsnips with butter,” Odile says. “You told me nothing cheers you like them.”"
+    }
+  ]
+}

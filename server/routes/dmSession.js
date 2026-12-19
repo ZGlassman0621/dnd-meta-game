@@ -129,6 +129,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn } from '../services/protectedTurnService.js';
+import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
@@ -1870,10 +1871,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     }
     // Who is speaking this turn. A bare number answers a roll: the voices stay whose they were.
     let scene = null;
+    let intakeSearch = null;
+    let intakeEventsFrom = null;
     if (rowCampaign) {
       scene = await openScene(playCampaignId, sidN, /^[\d\s,+and]+$/i.test(action) ? 'I say' : action);
       const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
       if (fresh) session.session_config = fresh.session_config;
+      // fact-intake-build: search words for this moment start now, on the local model,
+      // so they are ready (or not waited for long) by the time the prompt is built.
+      try {
+        intakeEventsFrom = await intake.lastEventId(playCampaignId);
+        intakeSearch = await intake.startSearch(playCampaignId, action, scene.voices);
+      } catch (err) { console.warn('[intake] search words not started (non-fatal):', err.message); }
     }
     // mechanical-reactions (live probe 2026-11-25): a countered cast's
     // outcome is a binding fact for THIS turn's narration — the notice
@@ -2483,7 +2492,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const wholeHistory = augmentedMessages.filter((m) => m.role !== 'system');
     if (scene?.voices.length) {
       // Their own memory, word for word. A summary is of everybody's, so it is not used.
-      const heard = (await heardBy(playCampaignId, augmentedMessages, scene.voices)).filter((m) => m.role !== 'system');
+      const privateAt = await intake.privateLines(sidN).catch(() => new Map());
+      const heard = (await heardBy(playCampaignId, augmentedMessages, scene.voices, { privateAt })).filter((m) => m.role !== 'system');
       messagesToSend = [...augmentedMessages.filter((m) => m.role === 'system'), ...heard.slice(-MAX_HEARD)];
     }
     // Reactive context-window compression as a safety net. With rolling
@@ -2556,9 +2566,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       let carry = null;
       if (scene?.voices.length && !fence) {
         const people = [...scene.here.people, ...scene.here.company];
-        carry = heardEarlier(augmentedMessages, scene.voices, {
-          sent: messagesToSend, action, people,
+        // fact-intake-build: captured records chosen by relevance; the word rules for any turn not captured.
+        carry = await intake.carryFor({
+          campaignId: playCampaignId, sessionId: sidN, messages: augmentedMessages, voices: scene.voices,
+          sent: messagesToSend, action, people, search: intakeSearch,
           names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and '),
+        }).catch((err) => {
+          console.warn('[intake] carry-over by relevance failed; the word rules carry it:', err.message);
+          return heardEarlier(augmentedMessages, scene.voices, { sent: messagesToSend, action, people, names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and ') });
         });
         if (carry.block) actionForLlm = `${actionForLlm}\n\n${carry.block}`;
       }
@@ -2607,7 +2622,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             observation_verb_injected: !!observationVerbInjection,
             ...(recallTrace ? { recall: recallTrace } : {}),
             // Counts only, never the words.
-            ...(carry ? { heard_carry: { carried: carry.carried, omitted: carry.omitted, tokens: carry.tokens } } : {}),
+            ...(carry ? { heard_carry: { carried: carry.carried, omitted: carry.omitted, tokens: carry.tokens, captured: carry.captured ?? 0, legacy: carry.legacy ?? carry.carried, ...(carry.search ? { search: carry.search } : {}) } } : {}),
             player_dice: diceDirective ? dice.value : null
           }
         },
@@ -3629,6 +3644,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Turso path meant up to five sequential round trips per turn to store
     // successively longer versions of the same array.
     await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(result.messages), sessionId]);
+
+    // fact-intake-build: what in this exchange is worth remembering, proposed by a cheap
+    // call and admitted by the engine. After the turn is saved; the player never waits on it.
+    if (scene) {
+      intake.captureTurn({
+        campaignId: playCampaignId, sessionId: sidN, messages: result.messages, turnIndex: turnFrom,
+        action, reply: stripMarkers(result.narrative), scene, fenced: !!fence, eventsFrom: intakeEventsFrom,
+      }).catch((err) => console.warn('[intake] capture failed (non-fatal):', err.message));
+    }
 
     // Detect condition changes from AI response
     const conditionChanges = detectConditionChanges(result.narrative);

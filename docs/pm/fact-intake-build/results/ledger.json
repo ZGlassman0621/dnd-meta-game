@@ -1,0 +1,69 @@
+{
+  "runs": [
+    {
+      "phase": "gesture",
+      "at": "2026-12-19T19:10:02.302Z",
+      "spentUsd": 0.054218,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\fact-build-Jz0c6B\\gesture-1797707270521.db",
+      "checks": 10,
+      "failed": 0
+    },
+    {
+      "phase": "long",
+      "at": "2026-12-19T19:50:39.322Z",
+      "spentUsd": 3.1150708000000003,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\claude\\s\\700565793924\\scratchpad\\fib\\long-1797707407432.db",
+      "checks": 36,
+      "failed": 2
+    },
+    {
+      "phase": "gesture",
+      "at": "2026-12-19T19:57:23.598Z",
+      "spentUsd": 0.0436064,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\fact-build-OOWvdO\\gesture-1797710114348.db",
+      "checks": 10,
+      "failed": 0
+    },
+    {
+      "phase": "long",
+      "at": "2026-12-19T20:34:48.661Z",
+      "spentUsd": 2.9266856,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\claude\\s\\700565793924\\scratchpad\\fib\\long-1797710248195.db",
+      "checks": 37,
+      "failed": 1
+    },
+    {
+      "phase": "piggyback",
+      "at": "2026-12-19T20:42:30.727Z",
+      "spentUsd": 0.3879900000000003,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\claude\\s\\700565793924\\scratchpad\\fib\\long-1797710248195.db",
+      "checks": 0,
+      "failed": 0
+    },
+    {
+      "phase": "piggyback",
+      "at": "2026-12-19T20:49:40.989Z",
+      "spentUsd": 0.4420364000000001,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\claude\\s\\700565793924\\scratchpad\\fib\\long-1797710248195.db",
+      "checks": 0,
+      "failed": 0
+    },
+    {
+      "phase": "gesture",
+      "at": "2026-12-19T20:52:04.568Z",
+      "spentUsd": 0.0442372,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\fact-build-GzXoc5\\gesture-1797713399614.db",
+      "checks": 10,
+      "failed": 0
+    },
+    {
+      "phase": "liar",
+      "at": "2026-12-19T20:54:42.396Z",
+      "spentUsd": 0.0844136,
+      "db": "C:\\Users\\Zachd\\AppData\\Local\\Temp\\fact-build-4nKwOt\\liar-1797713598221.db",
+      "checks": 5,
+      "failed": 0
+    }
+  ],
+  "spentUsd": 7.098258000000001
+}

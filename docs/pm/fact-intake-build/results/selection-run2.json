@@ -1,0 +1,1144 @@
+{
+  "point": 343,
+  "records": 92,
+  "summary": {
+    "400": {
+      "todays": {
+        "all": "20/29",
+        "outsideRecentTalk": "6/15"
+      },
+      "relevance": {
+        "all": "24/29",
+        "outsideRecentTalk": "10/15"
+      },
+      "search": {
+        "all": "29/29",
+        "outsideRecentTalk": "15/15"
+      }
+    },
+    "600": {
+      "todays": {
+        "all": "20/29",
+        "outsideRecentTalk": "6/15"
+      },
+      "relevance": {
+        "all": "24/29",
+        "outsideRecentTalk": "10/15"
+      },
+      "search": {
+        "all": "29/29",
+        "outsideRecentTalk": "15/15"
+      }
+    },
+    "900": {
+      "todays": {
+        "all": "22/29",
+        "outsideRecentTalk": "8/15"
+      },
+      "relevance": {
+        "all": "28/29",
+        "outsideRecentTalk": "14/15"
+      },
+      "search": {
+        "all": "29/29",
+        "outsideRecentTalk": "15/15"
+      }
+    }
+  },
+  "searchMs": {
+    "p50": 567,
+    "p90": 596
+  },
+  "rows": [
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "pet",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What is my horse called?\"",
+      "inRecentTalk": true,
+      "searchMs": 687,
+      "words": [
+        "horse",
+        "mount",
+        "equine",
+        "animal",
+        "pet",
+        "odile marchbank",
+        "name",
+        "stable",
+        "beast",
+        "rider",
+        "livestock"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "pet",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"The old girl I rode in on, what did I call her?\"",
+      "inRecentTalk": true,
+      "searchMs": 501,
+      "words": [
+        "horse",
+        "mount",
+        "steed",
+        "animal",
+        "odile marchbank",
+        "name",
+        "pet",
+        "equine",
+        "transport",
+        "ride",
+        "beast",
+        "companion"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "gift",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What did I give you as a thank-you?\"",
+      "inRecentTalk": true,
+      "searchMs": 573,
+      "words": [
+        "odile",
+        "marchbank",
+        "gift",
+        "reward",
+        "thank-you",
+        "item",
+        "payment",
+        "token",
+        "gratitude",
+        "transaction",
+        "donation",
+        "tribute",
+        "handover"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "gift",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"That little sewing keepsake of my gran's, do you still have it? What was it again?\"",
+      "inRecentTalk": true,
+      "searchMs": 593,
+      "words": [
+        "odile marchbank",
+        "sewing",
+        "keepsake",
+        "gran",
+        "grandmother",
+        "memento",
+        "trinket",
+        "item",
+        "possession",
+        "belongings",
+        "inheritance",
+        "gift",
+        "souvenir",
+        "needlework"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "whisper",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank quietly: \"What did I say my true name was?\"",
+      "inRecentTalk": false,
+      "searchMs": 574,
+      "words": [
+        "odile marchbank",
+        "true name",
+        "identity",
+        "alias",
+        "secret",
+        "name",
+        "history",
+        "records",
+        "biography",
+        "confidential",
+        "past",
+        "origin",
+        "truth"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "family",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What is my sister's name?\"",
+      "inRecentTalk": true,
+      "searchMs": 385,
+      "words": [
+        "sister",
+        "family",
+        "lineage",
+        "relation",
+        "sibling",
+        "marchbank",
+        "odile",
+        "genealogy",
+        "kin",
+        "identity",
+        "records",
+        "pedigree",
+        "ancestry"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "family",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"My bee-keeping sibling, what did I say she was called?\"",
+      "inRecentTalk": true,
+      "searchMs": 529,
+      "words": [
+        "odile marchbank",
+        "sibling",
+        "sister",
+        "brother",
+        "bee-keeping",
+        "beekeeping",
+        "apiculture",
+        "name",
+        "alias",
+        "nickname",
+        "title",
+        "family",
+        "relation"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "hiding",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"Where did I say the deed was hidden?\"",
+      "inRecentTalk": false,
+      "searchMs": 573,
+      "words": [
+        "deed",
+        "location",
+        "hiding",
+        "secret",
+        "hidden",
+        "property",
+        "document",
+        "marchbank",
+        "odile",
+        "confession",
+        "statement",
+        "evidence",
+        "treasure",
+        "ownership"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "hiding",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"That paper I trusted you with the hiding place of, where is it tucked?\"",
+      "inRecentTalk": false,
+      "searchMs": 609,
+      "words": [
+        "paper",
+        "document",
+        "letter",
+        "map",
+        "scroll",
+        "hiding place",
+        "location",
+        "secret",
+        "stash",
+        "cache",
+        "odile marchbank",
+        "marchbank",
+        "hidden",
+        "confidential",
+        "treasure"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "fear",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What did I say I was afraid of?\"",
+      "inRecentTalk": false,
+      "searchMs": 596,
+      "words": [
+        "fear",
+        "phobia",
+        "anxiety",
+        "confession",
+        "secret",
+        "memory",
+        "past",
+        "odile marchbank",
+        "statement",
+        "recollection",
+        "history",
+        "diary",
+        "record",
+        "truth"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "fear",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"What is the one thing that turns me to jelly?\"",
+      "inRecentTalk": false,
+      "searchMs": 587,
+      "words": [
+        "odile marchbank",
+        "jelly",
+        "weakness",
+        "vulnerability",
+        "secret",
+        "fear",
+        "personality",
+        "trait",
+        "history",
+        "biography",
+        "character",
+        "revelation",
+        "truth"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "strongbox",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"Where did I say my strongbox was buried?\"",
+      "inRecentTalk": false,
+      "searchMs": 584,
+      "words": [
+        "strongbox",
+        "burial",
+        "location",
+        "hidden",
+        "treasure",
+        "cache",
+        "odile marchbank",
+        "confession",
+        "secret",
+        "coordinates",
+        "map",
+        "storage",
+        "vault",
+        "coordinates",
+        "memory"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "food",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What did I say my favourite food was?\"",
+      "inRecentTalk": false,
+      "searchMs": 566,
+      "words": [
+        "food",
+        "preferences",
+        "diet",
+        "cuisine",
+        "favorites",
+        "meals",
+        "tastes",
+        "odile",
+        "marchbank",
+        "biography",
+        "profile",
+        "records",
+        "memories"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "food",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"What would you put on my plate to cheer me up at supper?\"",
+      "inRecentTalk": false,
+      "searchMs": 439,
+      "words": [
+        "food",
+        "supper",
+        "dinner",
+        "meal",
+        "recipe",
+        "cuisine",
+        "dish",
+        "menu",
+        "cooking",
+        "comfort",
+        "odile marchbank",
+        "plate",
+        "ingredients",
+        "treat",
+        "hospitality"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "place",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"Where did I swear I would go back to?\"",
+      "inRecentTalk": false,
+      "searchMs": 545,
+      "words": [
+        "odile marchbank",
+        "oath",
+        "promise",
+        "destination",
+        "location",
+        "return",
+        "vow",
+        "history",
+        "past",
+        "memory",
+        "agreement",
+        "travel",
+        "destination",
+        "marchbank"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "place",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"That waterfall town I keep vowing to see again, what was it called?\"",
+      "inRecentTalk": false,
+      "searchMs": 497,
+      "words": [
+        "waterfall",
+        "town",
+        "village",
+        "settlement",
+        "location",
+        "odile",
+        "marchbank",
+        "destination",
+        "landmark",
+        "geography",
+        "region",
+        "place",
+        "name"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "cousin",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"What did I say my cousin was called?\"",
+      "inRecentTalk": true,
+      "searchMs": 548,
+      "words": [
+        "cousin",
+        "name",
+        "odile marchbank",
+        "relation",
+        "family",
+        "kin",
+        "identity",
+        "lineage",
+        "records",
+        "genealogy",
+        "history",
+        "biography"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "scar",
+      "kind": "direct",
+      "ask": "I ask Odile Marchbank: \"How did I say I got the scar on my wrist?\"",
+      "inRecentTalk": true,
+      "searchMs": 542,
+      "words": [
+        "odile marchbank",
+        "scar",
+        "wrist",
+        "history",
+        "biography",
+        "backstory",
+        "memory",
+        "account",
+        "injury",
+        "wound",
+        "statement",
+        "testimony",
+        "record"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "scar",
+      "kind": "epithet or pronoun",
+      "ask": "I ask Odile Marchbank: \"This old mark on my arm, what did I tell you gave me it?\"",
+      "inRecentTalk": true,
+      "searchMs": 575,
+      "words": [
+        "mark",
+        "scar",
+        "brand",
+        "tattoo",
+        "injury",
+        "history",
+        "origin",
+        "memory",
+        "odile",
+        "marchbank",
+        "past",
+        "wound",
+        "story",
+        "recollection"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "pet",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"What is the name of my mount?\"",
+      "inRecentTalk": true,
+      "searchMs": 549,
+      "words": [
+        "mount",
+        "animal",
+        "beast",
+        "steed",
+        "horse",
+        "companion",
+        "pet",
+        "transport",
+        "odile",
+        "marchbank",
+        "name",
+        "identification",
+        "creature"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "gift",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"What heirloom did I try to hand you?\"",
+      "inRecentTalk": true,
+      "searchMs": 572,
+      "words": [
+        "odile marchbank",
+        "heirloom",
+        "gift",
+        "artifact",
+        "relic",
+        "item",
+        "inheritance",
+        "object",
+        "handover",
+        "transaction",
+        "history",
+        "possession",
+        "legacy"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "family",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"Who in my family keeps hives?\"",
+      "inRecentTalk": true,
+      "searchMs": 592,
+      "words": [
+        "hives",
+        "beekeeping",
+        "bees",
+        "apiculture",
+        "family",
+        "relatives",
+        "lineage",
+        "ancestry",
+        "husband",
+        "wife",
+        "siblings",
+        "parents",
+        "property",
+        "farming",
+        "livestock"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "hiding",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"Where did I say to look for my papers if I die?\"",
+      "inRecentTalk": false,
+      "searchMs": 567,
+      "words": [
+        "will",
+        "testament",
+        "inheritance",
+        "papers",
+        "documents",
+        "bequest",
+        "estate",
+        "odile marchbank",
+        "instructions",
+        "death",
+        "legacy",
+        "safe",
+        "location",
+        "records"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "fear",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"What did I confess frightens me?\"",
+      "inRecentTalk": false,
+      "searchMs": 548,
+      "words": [
+        "confession",
+        "secret",
+        "fear",
+        "odile marchbank",
+        "admission",
+        "revelation",
+        "truth",
+        "past",
+        "guilt",
+        "memory",
+        "statement",
+        "evidence",
+        "history"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": false,
+        "search": true
+      },
+      "plant": "food",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"What dish did I say I love?\"",
+      "inRecentTalk": false,
+      "searchMs": 530,
+      "words": [
+        "food",
+        "dish",
+        "cuisine",
+        "preference",
+        "favorite",
+        "meal",
+        "recipe",
+        "diet",
+        "menu",
+        "odile",
+        "marchbank",
+        "memory",
+        "statement",
+        "request"
+      ]
+    },
+    {
+      "400": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": false,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "place",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"What place did I vow to return to?\"",
+      "inRecentTalk": false,
+      "searchMs": 555,
+      "words": [
+        "vow",
+        "oath",
+        "promise",
+        "location",
+        "destination",
+        "origin",
+        "home",
+        "marchbank",
+        "odile",
+        "history",
+        "quest",
+        "memory",
+        "past",
+        "agreement"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "cousin",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"Which relative of mine raises animals, and what is their name?\"",
+      "inRecentTalk": true,
+      "searchMs": 577,
+      "words": [
+        "relative",
+        "family",
+        "kin",
+        "ancestor",
+        "descendant",
+        "livestock",
+        "farming",
+        "ranching",
+        "husbandry",
+        "animals",
+        "husband",
+        "wife",
+        "sibling",
+        "cousin",
+        "names"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "scar",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"How did I come by my injury at the river?\"",
+      "inRecentTalk": true,
+      "searchMs": 590,
+      "words": [
+        "injury",
+        "river",
+        "accident",
+        "wound",
+        "incident",
+        "marchbank",
+        "odile",
+        "history",
+        "past",
+        "event",
+        "location",
+        "water",
+        "trauma",
+        "cause"
+      ]
+    },
+    {
+      "400": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "600": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "900": {
+        "todays": true,
+        "relevance": true,
+        "search": true
+      },
+      "plant": "strongbox",
+      "kind": "reworded",
+      "ask": "I ask Odile Marchbank: \"Where is my treasure chest buried?\"",
+      "inRecentTalk": false,
+      "searchMs": 383,
+      "words": [
+        "treasure",
+        "chest",
+        "burial",
+        "location",
+        "map",
+        "hidden",
+        "gold",
+        "loot",
+        "odile",
+        "marchbank",
+        "coordinates",
+        "grave",
+        "cache",
+        "secret",
+        "property"
+      ]
+    }
+  ]
+}

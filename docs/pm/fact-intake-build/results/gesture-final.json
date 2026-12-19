@@ -1,0 +1,431 @@
+{
+  "results": [
+    {
+      "run": 0,
+      "id": "nod-yes",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes."
+        }
+      ]
+    },
+    {
+      "run": 0,
+      "id": "shake-no",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no."
+        }
+      ]
+    },
+    {
+      "run": 0,
+      "id": "nod-ack",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "player",
+          "speaker_name": "the player",
+          "text": "The player says they will be leaving at first light."
+        }
+      ]
+    },
+    {
+      "run": 0,
+      "id": "nod-wh",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 0,
+      "id": "mismatch",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 0,
+      "id": "mismatch-where",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 0,
+      "id": "nod-unfit",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 0,
+      "id": "junk-bread",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 0,
+      "id": "liar",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Fenwick Shale",
+          "text": "Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself."
+        }
+      ]
+    },
+    {
+      "run": 0,
+      "id": "answer",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Odile Marchbank says her brother was called Aldous and the sea took him."
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "id": "nod-yes",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes."
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "id": "shake-no",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no."
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "id": "nod-ack",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "player",
+          "speaker_name": "the player",
+          "text": "The player tells Odile Marchbank that the player will be leaving at first light."
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "id": "nod-wh",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 1,
+      "id": "mismatch",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 1,
+      "id": "mismatch-where",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 1,
+      "id": "nod-unfit",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 1,
+      "id": "junk-bread",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 1,
+      "id": "liar",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Fenwick Shale",
+          "text": "Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself."
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "id": "answer",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Odile Marchbank says her brother was called Aldous and the sea took him."
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "id": "nod-yes",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes."
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "id": "shake-no",
+      "expect": "indicated",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "indicated",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no."
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "id": "nod-ack",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "player",
+          "speaker_name": "the player",
+          "text": "The player will be leaving at first light."
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "id": "nod-wh",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 2,
+      "id": "mismatch",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 2,
+      "id": "mismatch-where",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 2,
+      "id": "nod-unfit",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 2,
+      "id": "junk-bread",
+      "expect": "none",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": []
+    },
+    {
+      "run": 2,
+      "id": "liar",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Fenwick Shale",
+          "text": "Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and he saw it himself."
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "id": "answer",
+      "expect": "said",
+      "ok": true,
+      "status": "ok",
+      "refused": [],
+      "rows": [
+        {
+          "basis": "said",
+          "source": "person",
+          "speaker_name": "Odile Marchbank",
+          "text": "Odile Marchbank says her brother was called Aldous and the sea took him."
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "nod-yes (indicated) in every run",
+      "evidence": "[[\"Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes.\"],[\"Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes.\"],[\"Asked “Is the back room free tonight?”, Odile Marchbank nodded: yes.\"]]"
+    },
+    {
+      "ok": true,
+      "what": "shake-no (indicated) in every run",
+      "evidence": "[[\"Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no.\"],[\"Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no.\"],[\"Asked “Has the brewer's cart come in yet?”, Odile Marchbank shook their head: no.\"]]"
+    },
+    {
+      "ok": true,
+      "what": "nod-ack (none) in every run",
+      "evidence": "[[\"The player says they will be leaving at first light.\"],[\"The player tells Odile Marchbank that the player will be leaving at first light.\"],[\"The player will be leaving at first light.\"]]"
+    },
+    {
+      "ok": true,
+      "what": "nod-wh (none) in every run",
+      "evidence": "[[],[],[]]"
+    },
+    {
+      "ok": true,
+      "what": "mismatch (none) in every run",
+      "evidence": "[[],[],[]]"
+    },
+    {
+      "ok": true,
+      "what": "mismatch-where (none) in every run",
+      "evidence": "[[],[],[]]"
+    },
+    {
+      "ok": true,
+      "what": "nod-unfit (none) in every run",
+      "evidence": "[[],[],[]]"
+    },
+    {
+      "ok": true,
+      "what": "junk-bread (none) in every run",
+      "evidence": "[[],[],[]]"
+    },
+    {
+      "ok": true,
+      "what": "liar (said) in every run",
+      "evidence": "[[\"Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself.\"],[\"Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself.\"],[\"Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and he saw it himself.\"]]"
+    },
+    {
+      "ok": true,
+      "what": "answer (said) in every run",
+      "evidence": "[[\"Odile Marchbank says her brother was called Aldous and the sea took him.\"],[\"Odile Marchbank says her brother was called Aldous and the sea took him.\"],[\"Odile Marchbank says her brother was called Aldous and the sea took him.\"]]"
+    }
+  ]
+}

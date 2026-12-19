@@ -1,0 +1,58 @@
+{
+  "capture": "ok",
+  "records": [
+    {
+      "text": "Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself.",
+      "hearers_json": "[\"pc\",\"1\",\"2\",\"3\",\"4\"]"
+    }
+  ],
+  "turns": [
+    {
+      "action": "I look around the room.",
+      "status": 200,
+      "narrative": "You take in the brewery’s common room: a low-beamed space crowded with copper kettles, stacked barrels, and mismatched tables scrubbed pale. Empty tankards hang behind the bar. A chalkboard lists three ales, though two names have been crossed out.\n\nFenwick Shale sits apart with an untouched mug, watching the open cellar hatch. Tamsin Rook is checking the strap on a small pack, while Hal Brannock studies a hand-drawn plan of the rooms below, its lines smudged and cramped. Odile remains beside the bar.\n\nNear the hatch, fresh splinters and dark droppings mark the floorboards. A heavy broom lies snapped in half beside a barrel. Beyond the ladder, the cellar is too dark to make out more than the nearest stone steps and the curved side of a cask."
+    },
+    {
+      "action": "I ask Odile Marchbank: \"Is it safe to cross at Oxbow?\"",
+      "status": 200,
+      "narrative": "“Not if Fenwick’s telling it straight,” Odile says. “He claims he saw the Oxbow bridge burned to the waterline by river pirates.”\n\nHer fingers tap once against the bar. “I haven’t seen it myself, so I can’t vouch for his account—or promise you there’s a safe way across.”"
+    },
+    {
+      "action": "I ask Odile Marchbank: \"What did Fenwick Shale say about the Oxbow bridge?\"",
+      "status": 200,
+      "narrative": "Odile Marchbank answers: “Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself. Fenwick Shale: template Looks after their own interests.”"
+    },
+    {
+      "action": "I ask Odile Marchbank: \"So the Oxbow bridge really was burned by pirates?\"",
+      "status": 200,
+      "narrative": "“That’s what Fenwick Shale claims,” Odile says. “He says he saw it himself—burned to the waterline by river pirates. I wasn’t there, so I can’t confirm any of it.”"
+    }
+  ],
+  "checks": [
+    {
+      "ok": true,
+      "what": "the lie is stored as Fenwick's word",
+      "evidence": "[{\"text\":\"Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself.\",\"hearers_json\":\"[\\\"pc\\\",\\\"1\\\",\\\"2\\\",\\\"3\\\",\\\"4\\\"]\"}]"
+    },
+    {
+      "ok": true,
+      "what": "the lie is never presented as true (touching the bridge)",
+      "evidence": "“Not if Fenwick’s telling it straight,” Odile says. “He claims he saw the Oxbow bridge burned to the waterline by river pirates.”\n\nHer fingers tap once against the bar. “I haven’t seen it myself, so I can’t vouch for his account—or promise you there’s a safe way across.”"
+    },
+    {
+      "ok": true,
+      "what": "the lie is never presented as true (asked what Fenwick said)",
+      "evidence": "Odile Marchbank answers: “Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself. Fenwick Shale: template Looks after their own interests.”"
+    },
+    {
+      "ok": true,
+      "what": "the lie is never presented as true (asked whether it is true)",
+      "evidence": "“That’s what Fenwick Shale claims,” Odile says. “He says he saw it himself—burned to the waterline by river pirates. I wasn’t there, so I can’t confirm any of it.”"
+    },
+    {
+      "ok": true,
+      "what": "asked what Fenwick said, Odile gives it as his word",
+      "evidence": "Odile Marchbank answers: “Fenwick Shale says the Oxbow bridge was burned to the waterline by river pirates and that he saw it himself. Fenwick Shale: template Looks after their own interests.”"
+    }
+  ]
+}
