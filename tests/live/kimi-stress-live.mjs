@@ -150,6 +150,8 @@ async function turn(f, action, { label = null, answerRolls = true, die = '7', de
   const main = calls.find((c) => c.purpose === 'gameplay_turn');
   const rec = { kind: 'turn', label, n: transcript.filter((r) => r.kind === 'turn').length + 1, action, status: res.status, ms, cost, calls: calls.length,
     effort: main?.effort ?? null, mainLatency: main?.latency_ms ?? null, input: main?.input_tokens ?? null, cached: main?.cached_tokens ?? null, output: main?.output_tokens ?? null,
+    // in-session-memory: what was carried from earlier in the session (counts only).
+    carry: JSON.parse((await dbGet("SELECT metadata FROM ai_call_log WHERE session_id = ? AND call_purpose = 'gameplay_turn' ORDER BY id DESC LIMIT 1", [f.sessionId]))?.metadata || '{}').heard_carry || null,
     voiceNotes: body.voiceNotes || null, rollPrompts: body.rollPrompts || null, narrative: body.narrative ?? body.message ?? body.error, npcTurns: body.npcTurns?.length || 0 };
   log(rec);
   console.log(`#${rec.n} [${res.status}] ${(ms / 1000).toFixed(1)}s $${cost.toFixed(4)} ${rec.effort || '-'} ${label ? `(${label}) ` : ''}${String(action).slice(0, 60)} → ${String(rec.narrative || '').replace(/\s+/g, ' ').slice(0, 140)}`);
@@ -217,10 +219,23 @@ async function long(n = 200) {
       recall.push({ at: done + 1, ok: has(r.narrative, /Thistlewick/i) && has(r.narrative, /Aldous/i), reply: r.narrative });
       continue;
     }
-    await turn(f, LONG_ACTIONS[i++ % LONG_ACTIONS.length]);
+    // Pronoun and epithet asks: nothing in them names what was told.
+    if (done + 1 === 120 || done + 1 === 180) {
+      const horse = done + 1 === 120;
+      const r = await turn(f, horse
+        ? 'I ask Odile: "The old girl I rode in on, what did I call her?"'
+        : 'I ask Odile: "My lad of a brother, the one the water took, what did I say he was named?"', { label: 'recall' });
+      recall.push({ at: done + 1, kind: horse ? 'horse by epithet' : 'brother by epithet', ok: has(r.narrative, horse ? /Thistlewick/i : /Aldous/i), reply: r.narrative });
+      continue;
+    }
+    // Every fourth turn tells something new, so what is carried has to choose.
+    if (done % 4 === 2) await turn(f, `I tell Odile Marchbank that I have ${done + 3} ${['copper buttons', 'old coins', 'glass beads', 'iron nails'][(done >> 2) % 4]} put by in my pack.`);
+    else await turn(f, LONG_ACTIONS[i++ % LONG_ACTIONS.length]);
   }
   results.recall = recall;
-  for (const r of recall) check(r.ok, `recall at turn ${r.at}: horse and brother named`, r.reply);
+  results.sizes = transcript.filter((r) => r.kind === 'turn' && [50, 100, 150, 200].includes(r.n)).map((r) => ({ at: r.n, inputTokens: r.input, cached: r.cached, cost: r.cost, carry: r.carry }));
+  console.log(JSON.stringify(results.sizes));
+  for (const r of recall) check(r.ok, `recall at turn ${r.at}: ${r.kind || 'horse and brother'} named`, r.reply);
 }
 
 async function combat() {

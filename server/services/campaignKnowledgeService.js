@@ -21,6 +21,7 @@ import { keyWords, namesIn } from './campaignBuilder/senseChecks.js';
 import { recordEvent } from './campaignLedgerService.js';
 import { revealedTexts } from './campaignPayloadService.js';
 import { judgeReply, plainReply } from './campaignBuilder/replyGuard.js';
+import { estimateTokens } from '../utils/contextManager.js';
 
 export const PC = 'pc';
 /** Facts from play one prompt may carry; the oldest go first. Builder's number. */
@@ -314,7 +315,8 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
 }
 
 // ── What a prompt may remember ─────────────────────────────────────────────
-// Messages carry a tag `k`: { p: npc ids there, v: was it talk, f: fact ids it may hold, s: those it says }.
+// Messages carry a tag `k`: { p: npc ids there, v: was it talk, f: fact ids it may hold, s: those it says,
+// a: npc ids spoken with }.
 
 /**
  * Tag this turn's messages. `revealed`: fact ids the engine revealed in it. `claimed`:
@@ -328,7 +330,7 @@ export async function tagTurn(campaignId, messages, from, scene, revealed = [], 
     const payloads = facts.filter((f) => f.kind === 'secret' && f.audience !== 'locked' && f.text && (revealed.includes(f.id) || says(m.content, f.text, PAYLOAD_SHARE))).map((f) => f.id);
     const said = facts.filter((f) => isTold(f) && f.audience !== 'public' && f.kind !== 'secret' && f.text && f.on !== 'place' && says(m.content, f.text, SAID_SHARE, keyWords(f.subject))).map((f) => f.id);
     const inPrompt = scene.voices.length ? scene.facts : scene.facts.filter((id) => facts.find((f) => f.id === id)?.kind === 'secret');
-    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said, ...(m.role === 'assistant' ? claimed : [])] };
+    m.k = { p: scene.here.ids, v: scene.voices.length > 0, f: [...new Set([...inPrompt, ...payloads, ...said])], s: [...payloads, ...said, ...(m.role === 'assistant' ? claimed : [])], ...(scene.voices.length ? { a: scene.voices } : {}) };
   }
 }
 
@@ -341,6 +343,105 @@ export async function heardBy(campaignId, messages, voices) {
   const facts = await factsOf(campaignId);
   const known = new Set(facts.filter((f) => voices.every((v) => knows(f, v, facts))).map((f) => f.id));
   return messages.filter((m) => !m?.k || voices.every((v) => m.k.p.includes(v)) || (!m.k.v && m.k.f.every((id) => known.has(id))));
+}
+
+// ── What was said earlier ──────────────────────────────────────────────────
+// in-session-memory (2026-12-18): a speaker's prompt holds only the newest MAX_HEARD
+// messages, so what they were told before that is carried as the words themselves,
+// chosen from the stored history by its tags. No model writes or sums up any of it.
+
+export const CARRY_OPEN = '--- HEARD EARLIER (engine record) ---';
+export const CARRY_CLOSE = '--- END HEARD EARLIER ---';
+/** What one prompt gives to words heard before its history begins. Builder's number. */
+export const MAX_CARRY_TOKENS = 900;
+
+const CARRY_RULES = 'This is the words that were said, earlier in this sitting, not proof that what was claimed in them is so. Where the chapter record or the recorded past disagrees, the record is right. Who "he", "she", "the old man" or "it" means is as the talk shows. Draw on them as somebody who remembers would; do not recite them.';
+
+// Telling something that lasts: a name, a tie, a promise, a debt, a hurt, a decision.
+const LASTING = /\bmy (?:[\w'’-]+ ){0,3}?(?:is|was|are|were|has|had|died|lies)\b|\bmy name\b|\b(?:called|named)\b|\bI(?:['’]m| am| was|['’]ve| have| had|['’]ll| will)\b|\bI (?:carry|come from|grew up|lost|owe|serve|swear|vow|promise|hate|love|fear|killed|agree|decided?)\b|\b(?:promised?|promises|swore|sworn|owes?|owed|debt|wounded|injured|broken|hurt|agreed|remember that)\b/i;
+const TELLING = /\bI (?:[\w-]+ly )?(?:tell|say|explain|mention|admit|confess|confide|warn|introduce|remind|inform|announce|whisper|answer|reply)\b|["“]/i;
+const ASKS = /^["“'\s]*(?:I (?:ask|wonder)|(?:remind|tell) me)\b/i;
+const OWN = /\bmy\b|\bI(?:['’]m| am|['’]ve| have|['’]ll| will)\b/i;
+const PRIVATE_WORDS = /\b(?:whisper(?:s|ed|ing)?|privately|in private|in confidence|confidentially|between (?:you and me|us)|under my breath|low voice|so (?:that )?(?:only|no one|nobody)|quietly (?:tell|say|confide|ask)|(?:tell|say|confide)\b[^.?!]{0,40}\bquietly)\b/i;
+const PLEDGE = /\bI['’]ll\b|\bI will\b|\bI (?:promise|swear|owe)\b|\bmy word\b|\byou owe\b|\bwe['’]ll\b|\bdeal\b|\bagreed\b|\bmy name is\b|\bcall me\b/i;
+
+const oneLine = (text) => String(text ?? '').replace(/\[[^\]]*(?:\]|$)/g, ' ').replace(/[<>\]{}`]/g, '').replace(/---+/g, '-').replace(/\s+/g, ' ').trim();
+
+/** How much the player's words tell: 3 something lasting, 2 something told, 1 a detail, 0 nothing (asking, doing). */
+function weight(text, names) {
+  // "I ask Odile: '...'" is judged on what was then said.
+  const spoken = text.replace(/^[^"“]*[:,]\s*(?=["“])/, '');
+  let best = 0;
+  for (const s of spoken.split(/(?<=[.!?…]["”']?)\s+/)) {
+    if (/\?["”']?$/.test(s) || s.split(/\s+/).length < 3 || (ASKS.test(s) && !OWN.test(s))) continue;
+    const bare = names.reduce((t, n) => t.replaceAll(n, 'someone'), s);
+    const w = LASTING.test(s) ? 3 : TELLING.test(s) ? 2
+      : !/^["“']?I\b/.test(s) || /\d/.test(s) || /\s(?!I\b)\p{Lu}\p{Ll}{2,}/u.test(bare) ? 1 : 0;
+    best = Math.max(best, w);
+  }
+  return best;
+}
+
+/** Records of one rank, taken newest, oldest, next newest and so on: neither end is crowded out. */
+const fromBothEnds = (list) => list.map((_, i) => (i % 2 ? list[(i - 1) / 2] : list[list.length - 1 - i / 2]));
+
+/**
+ * What these voices heard in this session that the prompt no longer holds. Only
+ * messages from a time every one of them was there; words said privately only to
+ * whoever they were said to. The player's telling, and what was pledged aloud in
+ * the talk with them; never narration. A record goes in whole or not at all.
+ * `sent` is the history the prompt does hold. Returns { block, carried, omitted, tokens }.
+ */
+export function heardEarlier(messages, voices, { sent = [], action = '', people = [], names = '', budget = MAX_CARRY_TOKENS } = {}) {
+  const none = { block: '', carried: 0, omitted: 0, tokens: 0 };
+  if (!voices.length) return none;
+  const held = new Set(sent);
+  const called = people.flatMap((p) => [p.name, ...String(p.name).split(/\s+/), p.nickname]).filter(Boolean);
+  const drop = keyWords(called.join(' '));
+  const asked = keyWords(action, drop);
+  const seen = new Set();
+  const records = [];
+  (messages || []).forEach((m, at) => {
+    if (!m?.k || held.has(m) || !voices.every((v) => m.k.p.includes(v))) return;
+    const toThem = voices.every((v) => m.k.a?.includes(v));
+    let line = '';
+    let rank = 0;
+    if (m.role === 'user') {
+      const raw = String(m.content || '');
+      if (raw.startsWith('[') || (PRIVATE_WORDS.test(raw) && !toThem)) return;
+      const text = oneLine(raw);
+      rank = weight(text, called);
+      const to = toThem ? '' : people.filter((p) => m.k.a?.includes(p.npcId)).map((p) => p.name).join(' and ');
+      line = `- The player${to ? `, speaking to ${to}` : ''}: ${text}`;
+    } else if (m.role === 'assistant' && toThem && m.k.a.length === 1) {
+      const pledged = [...oneLine(m.content).matchAll(/["“]([^"”]+)["”]/g)].map((q) => q[1].trim()).filter((q) => PLEDGE.test(q));
+      if (!pledged.length) return;
+      rank = 3;
+      line = `- Said aloud in answer to the player: ${pledged.map((q) => `“${q}”`).join(' ')}`;
+    }
+    if (!rank || seen.has(line)) return;
+    seen.add(line);
+    const overlap = [...keyWords(line.slice(line.indexOf(':') + 1), drop)].filter((w) => asked.has(w)).length;
+    records.push({ at, line, rank, overlap });
+  });
+  if (!records.length) return none;
+
+  const tiers = new Map();
+  for (const r of records) tiers.set(r.overlap * 10 + r.rank, [...(tiers.get(r.overlap * 10 + r.rank) || []), r]);
+  let used = estimateTokens(CARRY_RULES);
+  const kept = [];
+  for (const key of [...tiers.keys()].sort((a, b) => b - a)) {
+    for (const r of fromBothEnds(tiers.get(key))) {
+      const cost = estimateTokens(r.line) + 1;
+      if (used + cost <= budget) { used += cost; kept.push(r); }
+    }
+  }
+  const omitted = records.length - kept.length;
+  if (!kept.length) return { ...none, omitted };
+  kept.sort((a, b) => a.at - b.at);
+  const block = [CARRY_OPEN, `${names || 'Those speaking'} heard this before the talk shown here. ${CARRY_RULES}`, ...kept.map((r) => r.line),
+    ...(omitted ? [`(${omitted} more thing${omitted === 1 ? '' : 's'} said did not fit here.)`] : []), CARRY_CLOSE].join('\n');
+  return { block, carried: kept.length, omitted, tokens: used };
 }
 
 const KEPT = '[Here something was said that not everybody knows. The game engine keeps what it was, and who knows it; leave it out of any record.]';

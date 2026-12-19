@@ -130,7 +130,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn } from '../services/protectedTurnService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
-import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn } from '../services/campaignKnowledgeService.js';
+import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
@@ -2550,6 +2550,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         actionForLlm += speciesActionDirective(speciesRow, action);
       } catch { /* the directive is best-effort */ }
       actionForLlm += lightActionDirective(action);
+      // in-session-memory: what these voices heard before the history sent. Like the
+      // note below it rides the action for this turn only, and is never stored. A
+      // protected turn needs none: the engine states that answer itself.
+      let carry = null;
+      if (scene?.voices.length && !fence) {
+        const people = [...scene.here.people, ...scene.here.company];
+        carry = heardEarlier(augmentedMessages, scene.voices, {
+          sent: messagesToSend, action, people,
+          names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and '),
+        });
+        if (carry.block) actionForLlm = `${actionForLlm}\n\n${carry.block}`;
+      }
       if (scene) {
         const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
@@ -2594,6 +2606,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             lean_prompt: !!leanPrompt,
             observation_verb_injected: !!observationVerbInjection,
             ...(recallTrace ? { recall: recallTrace } : {}),
+            // Counts only, never the words.
+            ...(carry ? { heard_carry: { carried: carry.carried, omitted: carry.omitted, tokens: carry.tokens } } : {}),
             player_dice: diceDirective ? dice.value : null
           }
         },
