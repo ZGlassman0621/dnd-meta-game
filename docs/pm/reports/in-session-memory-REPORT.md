@@ -101,6 +101,7 @@ Touched suites only; Zach runs the full gate.
 
 ## How to verify
 
+- **Commit:** `9b7fecf` (the build; this line was added in the commit after it), on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
 - **Gate:** `npm test` (full). Key suite: `npm test in-session-memory` → 26 passed.
 - **Back up first**, then `npm run backup` / `npm run dev`.
 - **:5173:** in a campaign with somebody present, tell them something ("my horse is called Thistlewick"). Play more than 20 further turns in their company. Ask them what your horse is called.
