@@ -247,7 +247,7 @@ Each is reversible.
 - **Results:** `D:\DnD Meta Game\tools\model-bakeoff\results\2026-12-18_12-39-26\`.
   - `VERDICT.md`, `gates.md`, `scores.md`, and `gate-evidence.md` (every hit quoted).
   - `transcripts\<arm>.jsonl`: one record per turn, with cost, tokens and latency.
-  - `judge\`: 211 items, all parsed, no errors.
+  - `judge\`: 211 replies for 210 items. One item, Gemma's companion-personhood run 1, came back as cut-off answers on both tries and was never graded, so that run is scored on its code check alone. Every other item was graded.
   - `samples\`.
 - **Rebuild** from the saved files, with no calls: `node bakeoff.mjs verdict 2026-12-18_12-39-26`.
 - **Logs:** `.scratch\option-c-run.log` and `.scratch\option-c-resume.log`.
