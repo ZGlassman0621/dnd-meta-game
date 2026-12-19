@@ -77,7 +77,8 @@ try {
     startingLocation: { name: 'TEST_START Town', description: 'A test town.', region: 'Sword Coast' },
   });
   check(down.status === 503, `Ollama down → 503 (got ${down.status})`);
-  check(/Ollama/.test(down.body?.details || ''), `the details say what to do (got ${down.body?.details})`);
+  // kimi-integration: no model or provider name reaches the player; the details still say what to do.
+  check(/try again/i.test(down.body?.details || '') && !/Ollama|gemma|Kimi|Moonshot/i.test(down.body?.details || ''), `the details say what to do, naming no model (got ${down.body?.details})`);
   const none = await dbGet('SELECT COUNT(*) AS n FROM dm_sessions WHERE character_id = ?', [fx2.characterId]);
   check(none.n === 0, 'no session row was written');
 } finally {

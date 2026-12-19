@@ -45,7 +45,7 @@ const BROWSER_GLOBALS = [
   'cancelAnimationFrame', 'alert', 'confirm', 'prompt', 'URL', 'URLSearchParams', 'Blob',
   'File', 'FileReader', 'FormData', 'Event', 'CustomEvent', 'AbortController', 'Image',
   'Audio', 'Node', 'HTMLElement', 'getComputedStyle', 'structuredClone', 'crypto',
-  'performance', 'location', 'history',
+  'performance', 'location', 'history', 'EventSource',
 ]
 
 const eslint = new ESLint({
