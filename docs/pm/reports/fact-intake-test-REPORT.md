@@ -163,7 +163,7 @@ Three revisions before building:
 
 ## How to verify
 
-- **Commit:** see the follow-up commit that records the build hash, on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
+- **Commit:** `cdbd385` (the build; this line was added in the commit after it), on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
 - **Gate:** `npm test` (full). Key suite: `npm test fact-intake` → 27 passed.
 - **Raw evidence:** `docs/pm/fact-intake-test/results/long.json` holds every query with all three answers, `honesty.json` every lie record and answer, `scoping.json` the who-was-given-what grid, and `piggyback.json` every reply and record.
 - **No :5173 check:** no screen changed. **No backup was taken:** the server was not started, and the real database was not touched (migrations 130 and 131 warning not triggered).
