@@ -74,6 +74,12 @@ function jsonResponse(body, status = 200) {
   })
 }
 
+/** Moonshot's address, or the test runner's dead-port stand-in for it. */
+function isMoonshotUrl(url) {
+  const configured = process.env.MOONSHOT_BASE_URL
+  return (configured && url.startsWith(configured)) || url.includes('api.moonshot.ai')
+}
+
 function isOllamaUrl(url) {
   const configured = process.env.OLLAMA_URL
   return (configured && url.startsWith(configured)) || url.includes(OLLAMA_DEFAULT_PORT)
@@ -132,12 +138,17 @@ export function installLlmStub(opts = {}) {
     queue: [],
     /** Every intercepted `/api/chat` call, in order. */
     calls: [],
+    /** Scripted Kimi (Moonshot) replies and the calls that consumed them. */
+    kimiQueue: [],
+    kimiCalls: [],
     /** Count of `/api/tags` probes (the availability check). */
     statusProbes: 0
   }
 
   async function stubFetch(input, init) {
     const url = urlOf(input)
+
+    if (isMoonshotUrl(url)) return kimiResponse(url, init)
 
     if (!isOllamaUrl(url)) {
       return REAL_FETCH(input, init)
@@ -198,9 +209,61 @@ export function installLlmStub(opts = {}) {
     return toResponse(value, body)
   }
 
+  /**
+   * The Kimi stub (kimi-integration). Responder values:
+   *   'text'                              → 200, streamed as SSE with usage
+   *   { text, usage, finish, chunks }     → 200 with those fields
+   *   { empty: true }                     → 200 with no content (billed usage)
+   *   { status, error }                   → that HTTP status
+   *   { hang: true }                      → never answers; aborts on the caller's timeout
+   *   { network: true }                   → the connection fails
+   */
+  async function kimiResponse(url, init) {
+    let body = {}
+    try { body = JSON.parse(init?.body || '{}') } catch { /* asserted on by tests */ }
+    const call = { url, body, headers: init?.headers || {}, messages: body.messages || [], effort: body.reasoning_effort }
+    state.kimiCalls.push(call)
+    const responder = state.kimiQueue.shift()
+    if (responder === undefined) {
+      throw new Error(`llmHarness: unscripted Kimi call #${state.kimiCalls.length}. Script it with llm.kimiReply(...)`)
+    }
+    const v = typeof responder === 'function' ? await responder(call) : responder
+    const spec = typeof v === 'string' ? { text: v } : (v || {})
+    if (spec.network) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
+    if (spec.hang) {
+      return new Promise((_, reject) => {
+        const sig = init?.signal
+        const abort = () => reject(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))
+        if (sig?.aborted) abort()
+        else sig?.addEventListener('abort', abort)
+      })
+    }
+    if (spec.status && spec.status !== 200) return jsonResponse({ error: { message: spec.error || `HTTP ${spec.status}` } }, spec.status)
+    const text = spec.empty ? '' : (spec.text ?? '')
+    const usage = spec.usage || { prompt_tokens: 1000, completion_tokens: 200, cached_tokens: 800 }
+    const pieces = spec.chunks || (text ? text.match(/[\s\S]{1,40}/g) : [])
+    const frames = [
+      ...pieces.map((p) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: p }, finish_reason: null }] })}\n\n`),
+      `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: spec.finish || 'stop' }], usage })}\n\n`,
+      'data: [DONE]\n\n',
+    ]
+    return new Response(frames.join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+
   globalThis.fetch = stubFetch
 
   active = {
+    /** Queue one Kimi reply (see kimiResponse above). */
+    kimiReply(...values) {
+      values.forEach((v) => state.kimiQueue.push(v))
+      return this
+    },
+    get kimiCalls() {
+      return state.kimiCalls
+    },
+    get kimiPending() {
+      return state.kimiQueue.length
+    },
     /** Queue one response. String, spec object, or `(call) => string|spec`. */
     reply(value) {
       state.queue.push(value)
@@ -230,6 +293,8 @@ export function installLlmStub(opts = {}) {
     reset() {
       state.calls.length = 0
       state.queue.length = 0
+      state.kimiCalls.length = 0
+      state.kimiQueue.length = 0
       state.statusProbes = 0
       return this
     }

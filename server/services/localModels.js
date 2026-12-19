@@ -1,11 +1,11 @@
 /**
- * Local model registry — the ONE place that names the models the game runs.
+ * Model registry — the ONE place that names the models the game runs.
  *
- * The game runs entirely on a local model served by Ollama on the player's
- * own PC (Zach, 2026-11-10: gemma4:12b). No part of the game calls a cloud
- * model (Zach, 2026-11-13: "The only Claude on the system is you building
- * it"). This file replaced the cloud-model registry (modelRegistry.js) in
- * the local-model-only job.
+ * Main voice: Kimi K3.1 Pro, online (Zach, 2026-12-18, on the bake-off
+ * evidence), with gemma4:12b through Ollama on the player's own PC as the
+ * offline fallback (Zach, 2026-11-10). This supersedes the 2026-11-13
+ * local-only ruling for the roles Kimi serves (see "The main voice" below).
+ * The Ollama settings that follow apply to every gemma call.
  *
  * ── Roles ────────────────────────────────────────────────────────────────
  * Every AI call names the ROLE it plays, never a model. Each role resolves to
@@ -100,7 +100,85 @@ export function thinkingEnabled() {
   return process.env.OLLAMA_THINK === 'true';
 }
 
+// ── The main voice (kimi-integration, Zach 2026-12-18) ──────────────────────
+// Kimi K3.1 Pro (Moonshot, online) is the game's main voice; gemma4:12b stays as
+// the offline fallback. MAIN_VOICE=gemma puts every role back on Ollama.
+//
+//   MAIN_VOICE                 'kimi' (default) | 'gemma'
+//   KIMI_ROLES                 roles Kimi serves when it is the main voice
+//                              (default dm,generation: the narrating voice and
+//                              campaign generation). The rest stay on gemma:
+//                              summary/extraction are background reads, and
+//                              planner/extractor send Ollama's `format` schema.
+//   MOONSHOT_API_KEY           the key; environment only, never stored or logged
+//   MOONSHOT_BASE_URL          default https://api.moonshot.ai/v1
+//   KIMI_TIMEOUT_MS            per attempt (default 120000)
+//   VOICE_MONTHLY_CEILING_USD  monthly spend ceiling; unset = no cap (default)
+//   KIMI_PRICE_INPUT / _CACHED_INPUT / _OUTPUT   USD per million tokens
+
+/** Kimi's model id — with DEFAULT_LOCAL_MODEL, the only model ids in server/. */
+export const KIMI_MODEL = 'kimi-k3.1-pro';
+export const DEFAULT_MOONSHOT_URL = 'https://api.moonshot.ai/v1';
+export const DEFAULT_KIMI_ROLES = Object.freeze(['dm', 'generation']);
+
+/**
+ * Kimi's price, USD per million tokens. Input and output CONFIRMED by Zach from
+ * Moonshot's pricing page, 2026-12-17. The cached-input rate is from secondary
+ * sources (bake-off config); the meter prices cached tokens at it, so the
+ * figure can be corrected in .env without a code change.
+ */
+export const KIMI_PRICE = Object.freeze({ input: 2, cachedInput: 0.2, output: 10 });
+
+export function mainVoice() {
+  return process.env.MAIN_VOICE === 'gemma' ? 'gemma' : 'kimi';
+}
+
+/** 'kimi' or 'gemma' for a role: Kimi only when it is the main voice and serves the role. */
+export function voiceFor(role = 'dm') {
+  if (mainVoice() !== 'kimi') return 'gemma';
+  const list = process.env.KIMI_ROLES
+    ? process.env.KIMI_ROLES.split(',').map((s) => s.trim()).filter(Boolean)
+    : DEFAULT_KIMI_ROLES;
+  return list.includes(role) ? 'kimi' : 'gemma';
+}
+
+export function moonshotUrl() {
+  return (process.env.MOONSHOT_BASE_URL || DEFAULT_MOONSHOT_URL).replace(/\/$/, '');
+}
+
+export function kimiKeyPresent() {
+  return !!process.env.MOONSHOT_API_KEY;
+}
+
+export function kimiTimeoutMs() {
+  const n = Number(process.env.KIMI_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 120000;
+}
+
+export function kimiPrice() {
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d);
+  return {
+    input: num(process.env.KIMI_PRICE_INPUT, KIMI_PRICE.input),
+    cachedInput: num(process.env.KIMI_PRICE_CACHED_INPUT, KIMI_PRICE.cachedInput),
+    output: num(process.env.KIMI_PRICE_OUTPUT, KIMI_PRICE.output),
+  };
+}
+
+/** Monthly ceiling in USD, or null when none is set (the default: no cap). */
+export function monthlyCeilingUsd() {
+  const n = Number(process.env.VOICE_MONTHLY_CEILING_USD);
+  return process.env.VOICE_MONTHLY_CEILING_USD && Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export default {
+  KIMI_MODEL,
+  mainVoice,
+  voiceFor,
+  moonshotUrl,
+  kimiKeyPresent,
+  kimiTimeoutMs,
+  kimiPrice,
+  monthlyCeilingUsd,
   DEFAULT_LOCAL_MODEL,
   DEFAULT_OLLAMA_URL,
   DEFAULT_CONTEXT_WINDOW,

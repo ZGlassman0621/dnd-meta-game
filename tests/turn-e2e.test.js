@@ -222,7 +222,7 @@ async function run() {
 
     assertEqual(failRes.status, 503, 'a missing local model surfaces as 503 with a plain-words fix')
     assertEqual(failRes.body.retryable, true, 'the player can resend once the model is installed')
-    assert(/ollama pull/.test(failRes.body.message || ''), `the message names the fix (got: ${failRes.body.message})`)
+    assert(/set up/.test(failRes.body.message || '') && !/ollama/i.test(failRes.body.message || ''), `the message is plain words, naming no provider (got: ${failRes.body.message})`)
 
     const afterFail = await readSession(f4.sessionId)
     assertEqual(

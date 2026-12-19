@@ -535,7 +535,7 @@ try {
     const f = await fixture('TEST_CF_DOWN');
     const r = await call('POST', `/api/campaign/${f.campaignId}/build`, { character_id: f.characterId, outline: 'brewery' });
     const c = await state(f);
-    check(r.status === 503 && r.body.code === 'LOCAL_MODEL_UNAVAILABLE' && /Start Ollama/.test(r.body.error), `the player is told to start Ollama (${r.status})`);
+    check(r.status === 503 && r.body.code === 'LOCAL_MODEL_UNAVAILABLE' && /can't be reached/.test(r.body.error) && !/ollama/i.test(r.body.error), `the player is told plainly that the Dungeon Master can't be reached (${r.status})`);
     check(c.build_state === 'failed' && await rows('campaign_chapters', f) === 0, 'and the build is failed, with no chapter');
     restoreLlm();
     installLlmStub({ strict: false, fallback: 'The road is quiet.' });

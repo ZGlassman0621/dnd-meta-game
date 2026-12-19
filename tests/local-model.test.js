@@ -137,7 +137,7 @@ async function run() {
     stub.reply({ status: 404, error: 'model not found' });
     let err404 = null;
     try { await llm.chat('SYS', [{ role: 'user', content: 'x' }], 3, 'dm'); } catch (e) { err404 = e; }
-    check(/^LOCAL_MODEL_MISSING: .*ollama pull/.test(err404?.message || ''), `a 404 is tagged LOCAL_MODEL_MISSING with the pull command (got ${err404?.message})`);
+    check(/^LOCAL_MODEL_MISSING: .*set up/.test(err404?.message || '') && !/ollama/i.test(err404?.message || ''), `a 404 is tagged LOCAL_MODEL_MISSING in plain words for the player (kimi-integration: no provider names) (got ${err404?.message})`);
     const callsBefore = stub.callCount;
     stub.reply({ status: 500, error: 'boom' });
     let err500 = null;
@@ -152,7 +152,7 @@ async function run() {
   try {
     let errDown = null;
     try { await llm.chat('SYS', [{ role: 'user', content: 'x' }], 1, 'dm'); } catch (e) { errDown = e; }
-    check(/^LOCAL_MODEL_UNAVAILABLE: .*Start Ollama/.test(errDown?.message || ''), `Ollama not running is tagged LOCAL_MODEL_UNAVAILABLE (got ${errDown?.message})`);
+    check(/^LOCAL_MODEL_UNAVAILABLE: .*can't be reached/.test(errDown?.message || '') && !/ollama/i.test(errDown?.message || ''), `Ollama not running is tagged LOCAL_MODEL_UNAVAILABLE (got ${errDown?.message})`);
     const status = await llm.checkStatus();
     eq(status.available, false, 'checkStatus reports unavailable when Ollama is down');
     eq(status.error_code, 'unreachable', 'and says why');
@@ -182,7 +182,7 @@ async function run() {
     const missing = await llm.checkStatus();
     eq(missing.available, false, 'a missing model makes the local AI unavailable');
     eq(missing.error_code, 'no_model', 'with error_code no_model');
-    check(/ollama pull/.test(missing.error || ''), 'and the error names the pull command');
+    check(/set up/.test(missing.error || '') && !/ollama/i.test(missing.error || '') && /ollama pull/.test(missing.technical || ''), 'the player reads plain words; the pull command stays in the technical detail');
 
     // A real Ollama stream: several NDJSON chunks, the last one done:true.
     globalThis.fetch = async (url) => {

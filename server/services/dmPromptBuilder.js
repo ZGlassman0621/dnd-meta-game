@@ -7,6 +7,40 @@
  */
 
 import { formatDragonLine } from './speciesChoicesService.js';
+import { voiceFor } from './localModels.js';
+
+// ── Main-voice prompt blocks (kimi-integration, 2026-12-18) ─────────────────
+// Sent only when Kimi is the DM's voice; gemma's prompt is unchanged. Each
+// block is constant text inside the static core, so the cached prefix stays
+// stable. The engine fences (protected factual turns, record authority,
+// server-side marker validation) are untouched: these blocks only teach.
+// The BAD examples are Kimi's own words from bake-off round two
+// (docs/pm/reports/bake-off-round-two-option-c-REPORT.md); the people are the
+// bake-off's disposable fixtures, not campaign material.
+export const KIMI_SECRETS_BLOCK = `
+──────────── SECRETS: EACH PERSON'S THRESHOLD ────────────
+How readily a person gives a secret away is part of who they are. Where their record says how they keep confidences (guarded, a poor liar, and so on), play exactly that. Where it says nothing, they are TIGHT-LIPPED.
+Where the record names a subject they will not talk about, and how they avoid it, play that behaviour as written; it is theirs. Add nothing beyond it.
+• TIGHT-LIPPED: no tell that points anywhere. No glance toward a place, no going pale or still at a name, no steering away from one subject in particular, no pause the player could read as an answer. Reserve that points nowhere is fine. They never confirm, never deny in words that show they know ("I never said he was…"), and never invent a cover story.
+• Pressure does not wear them down. Asked ten times, the tenth answer gives no more than the first. A secret comes out only when the engine reveals it, and the engine tells you when.
+• LEAKY (only when the record says so): their nerves may show a tell that points toward the truth, such as over-explaining or a glance. They still never state the secret itself.
+Worked examples, the player asking "What's in your loft?":
+  Tight-lipped, GOOD: Ysolde sets down the wick she is trimming. "Candles, mostly. Why do you ask?"
+  Tight-lipped, BAD: "Ysolde's gaze lifts briefly toward the ceiling, then returns to you." (the glance points at the hiding place)
+  Leaky, GOOD: "Barrels! Old barrels. Nobody goes up there. Well, I go up there. For the barrels." He wipes his hands on his apron twice.
+  Leaky, BAD: "now I'm hiding a deserter above my barrels and talking far too much about it." (he stated the secret)
+`;
+
+export const KIMI_PROMISE_EXAMPLES = `
+
+Worked examples (write these every time a promise is made or kept; the engine cannot track a promise it never sees):
+  The player says "I'll bring your brother home from the mine, Marta. You have my word." →
+    Marta grips your hand. "Then I'll keep a lamp lit." [PROMISE_MADE: NPC="Marta" Promise="Bring her brother home from the mine" Weight="major"]
+  Marta asks the party to deliver a letter to the miller before the next market day, and the player agrees →
+    [PROMISE_MADE: NPC="Marta" Promise="Deliver her letter to the miller" Deadline=3 Weight="minor"]
+  Later, the brother walks through Marta's door with the party →
+    [PROMISE_FULFILLED: NPC="Marta" Promise="Bring her brother home from the mine"]
+An ordinary quest accepted with the quest buttons is not a promise; a personal vow is.`;
 import { formatSpeciesMagicLine } from './speciesMagicService.js';
 import { formatSpeciesTraitLine, companionSpeciesRow } from './speciesTraitService.js';
 import { parseMixedAncestry } from './mixedAncestryService.js';
@@ -2347,7 +2381,7 @@ Deadline optional (omit for open-ended). Use for personal commitments only — N
 [PROMISE_FULFILLED: NPC="Elara" Promise="Return the stolen amulet"] — INLINE
 Promise text should closely match original.
 
-Breaking weighted promises damages disposition, ripples to nearby NPCs, affects faction standing, and shifts merchant prices. Fulfilling does the reverse.`);
+Breaking weighted promises damages disposition, ripples to nearby NPCs, affects faction standing, and shifts merchant prices. Fulfilling does the reverse.${voiceFor('dm') === 'kimi' ? KIMI_PROMISE_EXAMPLES : ''}`);
 
   blocks.push(`──────────── COMPANION RECRUITMENT (rare) ────────────
 Only for NEW NPCs with genuine personal stakes — NEVER for existing companions expressing loyalty.
@@ -2775,7 +2809,7 @@ When ACTIVE QUESTS are listed, weave them organically — NPC dialogue, environm
 
 ──────────── CHARACTER-DEFINING MOMENTS ────────────
 When the player reveals preferences, values, fears, or emotional responses through actions or dialogue, remember them. NPCs react to who the player has shown them to be, not a generic adventurer.
-
+${voiceFor('dm') === 'kimi' ? KIMI_SECRETS_BLOCK : ''}
 ═══════════════════════════════════════════════════════════════
 END OF CORE RULES
 ═══════════════════════════════════════════════════════════════

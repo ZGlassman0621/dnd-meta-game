@@ -51,6 +51,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
   const [messages, setMessages] = useState([]);
   const [inputAction, setInputAction] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // kimi-integration: the DM's words as they are written (display only; the
+  // finished turn's narrative replaces them).
+  const [liveText, setLiveText] = useState('');
   const [error, setError] = useState('');
 
   // Hybrid combat (Phase 4) — the player rolls their own attack/damage dice at
@@ -723,6 +726,17 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       dice: (attackRoll !== null || damage !== null) ? { attackRoll, damage } : null
     }]);
 
+    // The writing as it arrives, while the turn is out. Best-effort: with no
+    // stream the "thinking" line shows as before.
+    let writing = null;
+    setLiveText('');
+    try {
+      writing = new EventSource(`/api/dm-session/${activeSession.id}/stream`);
+      writing.addEventListener('writing', (e) => {
+        try { setLiveText(JSON.parse(e.data).text || ''); } catch { /* display only */ }
+      });
+    } catch { writing = null; }
+
     try {
       const response = await fetch(`/api/dm-session/${activeSession.id}/message`, {
         method: 'POST',
@@ -784,6 +798,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       }
 
       setMessages(prev => [...prev, { type: 'narrative', content: data.narrative }]);
+      // Plain out-of-character notes: the stand-in storyteller told this turn,
+      // or the month's allowance is used up.
+      if (Array.isArray(data.voiceNotes) && data.voiceNotes.length) {
+        setMessages(prev => [...prev, ...data.voiceNotes.map((content) => ({ type: 'ooc-note', content }))]);
+      }
 
       // Check for recruitment detection
       if (data.recruitment?.detected) {
@@ -897,6 +916,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       setMessages(prev => prev.slice(0, -1));
       return false;
     } finally {
+      try { writing?.close(); } catch { /* already closed */ }
+      setLiveText('');
       setIsLoading(false);
     }
   };
@@ -1573,19 +1594,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
           <h2>Dungeon Master</h2>
         </div>
 
+        {/* No model, provider or computing words for the player
+            (kimi-integration); the setup steps are in LLM_SETUP.md. */}
         <div className="ollama-error">
-          <h3>Local AI Not Available</h3>
+          <h3>Your Dungeon Master isn't ready</h3>
           <p>{llmStatus.error}</p>
-          <div className="ollama-instructions">
-            <h4>The AI DM runs on your PC through Ollama:</h4>
-            <ol>
-              <li>Install Ollama from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">ollama.com</a> if it isn't installed</li>
-              <li>Start Ollama (it runs in the background)</li>
-              {llmStatus.role_models?.dm && (
-                <li>Install the DM's model: <code>ollama pull {llmStatus.role_models.dm}</code></li>
-              )}
-            </ol>
-          </div>
           <button onClick={checkLLMStatus} className="retry-btn">
             Check Again
           </button>
@@ -2942,7 +2955,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
                 </span>
               )}
               {msg.type === 'summary' && <span className="summary-label">Adventure Summary:</span>}
-              <p>{msg.content}</p>
+              {msg.type === 'ooc-note'
+                ? <p style={{ fontStyle: 'italic', fontSize: '0.85em', opacity: 0.75 }}>{msg.content}</p>
+                : <p>{msg.content}</p>}
               {msg.dice && (
                 <div style={{
                   display: 'flex', gap: '0.5rem', marginTop: '0.35rem',
@@ -2955,11 +2970,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
             </div>
           ))}
 
-          {isLoading && (
+          {isLoading && (liveText ? (
+            <div className="dm-message narrative">
+              <p>{liveText}</p>
+            </div>
+          ) : (
             <div className="dm-message narrative loading">
               <span className="loading-dots">The DM is thinking...</span>
             </div>
-          )}
+          ))}
 
           <div ref={messagesEndRef} />
         </div>

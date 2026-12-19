@@ -2,7 +2,10 @@ import express from 'express';
 import db, { dbAll, dbGet, dbRun } from '../database.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import llm from '../services/llm.js';
-import { modelFor } from '../services/localModels.js';
+import { modelFor, voiceFor } from '../services/localModels.js';
+import { subscribe as subscribeVoice, streamTo, hasSubscribers, takeVoiceNotes } from '../services/voiceChannel.js';
+import { spendSummary } from '../services/voiceSpendService.js';
+import { turnEffort, repairMarkers } from '../services/voiceTurnService.js';
 import { wrapLlmCallWithId, annotateAiCallLog, loggedChat, pruneAiCallLog } from '../services/aiCallLogger.js';
 import { dayToDate, advanceTime, daysBetween, getSeason, getTimeOfDay } from '../config/harptos.js';
 import { XP_THRESHOLDS, getSpellSlots } from '../config/levelProgression.js';
@@ -288,6 +291,27 @@ router.get('/llm-status', async (req, res) => {
   } catch (error) {
     handleServerError(res, error, 'check local AI status');
   }
+});
+
+// Storytelling spend, out of character (pre-session meeting, settings): this
+// month, the ceiling if one is set, and one session when ?sessionId= is given.
+router.get('/spend', async (req, res) => {
+  try {
+    const sid = req.query.sessionId != null && req.query.sessionId !== '' ? Number(req.query.sessionId) : null;
+    res.json(await spendSummary(Number.isFinite(sid) ? sid : null));
+  } catch (error) {
+    handleServerError(res, error, 'read storytelling spend');
+  }
+});
+
+// The reply as it is written (kimi-integration): server-sent events, display
+// only. The finished turn's response replaces whatever was shown.
+router.get('/:sessionId/stream', (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.write(': open\n\n');
+  const unsubscribe = subscribeVoice(req.params.sessionId, res);
+  const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, 15000);
+  req.on('close', () => { clearInterval(ping); unsubscribe(); });
 });
 
 // Installed Ollama models (for the settings display).
@@ -1151,7 +1175,7 @@ router.post('/start', async (req, res) => {
     const llmStatus = await llm.checkStatus();
     if (!llmStatus.available) {
       return res.status(503).json({
-        error: 'Local AI not available',
+        error: "Your Dungeon Master isn't ready",
         details: llmStatus.error
       });
     }
@@ -1229,7 +1253,7 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
           user_message: openingPrompt,
           metadata: { lean_prompt: !!leanPrompt }
         },
-        (chatOptions) => llm.startSession(apiSystemPrompt, openingPrompt, 'dm', chatOptions)
+        (chatOptions) => llm.startSession(apiSystemPrompt, openingPrompt, 'dm', { ...chatOptions, purpose: 'session_start' })
       );
       const startResult = wrappedStart.result;
       const __sessionStartLogId = wrappedStart.logId;
@@ -2190,7 +2214,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // The local model must be reachable, with its model installed.
     const llmStatus = await llm.checkStatus();
     if (!llmStatus.available) {
-      return res.status(503).json({ error: 'Local AI not available', details: llmStatus.error });
+      return res.status(503).json({ error: "Your Dungeon Master isn't ready", details: llmStatus.error });
     }
 
     // Pillar 5: inject the repetition ledger into the system prompt so the DM
@@ -2496,6 +2520,9 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // (null if logging persistence failed). Threaded into the marker-dispatch
     // annotation below.
     let __aiLogId = null;
+    // kimi-integration: which voice told this turn ('kimi' | 'gemma'), and its thinking effort.
+    let turnVoice = null;
+    let turnEffortNow = null;
     {
       // leanPrompt=true strips MECHANICAL MARKERS for this call;
       //   we restore the full prompt to messages[0] before persisting so the toggle is reversible.
@@ -2540,6 +2567,17 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (recallTrace.missing.length || recallTrace.omittedForBudget.length) console.log(`[recall] session ${sessionId}: missing ${recallTrace.missing.join(' ') || 'none'}; over budget ${recallTrace.omittedForBudget.join(' ') || 'none'}`);
         } catch (e) { console.warn('[recall] diagnostic failed (non-fatal):', e.message); }
       }
+      // kimi-integration: how hard the main voice thinks on this turn, and
+      // whether the writing is shown as it arrives. Only an UNFENCED turn
+      // streams: a protected or guarded reply may be trimmed or thrown away
+      // by the engine after it is written, and the player must never see
+      // words the fence removes (the fences stay exactly as they are).
+      if (voiceFor('dm') === 'kimi') {
+        const encSeq = fightOn ? await getCurrentEncounterSeq(sessionId).catch(() => null) : null;
+        turnEffortNow = await turnEffort({ action, sessionId: sidN, encounterSeq: encSeq });
+      }
+      const fencedTurn = !!fence || !!(scene && !revealedNow.length && !fightOn);
+      const liveStream = !fencedTurn && hasSubscribers(sessionId) ? streamTo(sessionId) : null;
       const wrapped = await wrapLlmCallWithId(
         {
           character_id: session.character_id,
@@ -2561,8 +2599,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         },
         (chatOptions) => llm.continueSession(
           apiSystemPrompt, messagesToSend, actionForLlm, 'dm',
-          { ...chatOptions, sessionId }
-        )
+          {
+            ...chatOptions, sessionId, purpose: 'gameplay_turn',
+            ...(turnEffortNow ? { effort: turnEffortNow } : {}),
+            onVoice: (v) => { turnVoice = v.voice; },
+            ...(liveStream ? { onDelta: liveStream.onDelta } : {}),
+          }
+        ).finally(() => liveStream?.done())
       );
       const turnResult = wrapped.result;
       __aiLogId = wrapped.logId;  // threaded into the marker-dispatch annotation below
@@ -2616,6 +2659,26 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           result.messages[result.messages.length - 1] = { role: 'assistant', content: guarded.reply };
         }
       } catch (err) { console.warn('[knowledge] reply guard failed (non-fatal):', err.message); }
+    }
+
+    // kimi-integration: a broken marker in the main voice's reply gets one cheap
+    // marker-only re-ask before dispatch. A failed repair leaves the reply as it
+    // was; validation and the correction loop below handle it as before.
+    if (turnVoice === 'kimi' && result?.narrative) {
+      try {
+        const fixed = await repairMarkers(result.narrative, { sessionId: sidN });
+        if (fixed.repaired.length) {
+          result.narrative = fixed.text;
+          const last = result.messages[result.messages.length - 1];
+          if (last?.role === 'assistant') result.messages[result.messages.length - 1] = { ...last, content: fixed.text };
+        }
+        if ((fixed.repaired.length || fixed.missed.length) && __aiLogId != null) {
+          await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.marker_repair', json(?)) WHERE id = ?", [JSON.stringify({ repaired: fixed.repaired, missed: fixed.missed }), __aiLogId]).catch(() => {});
+        }
+      } catch (err) { console.warn('[marker-repair] failed (non-fatal):', err.message); }
+    }
+    if (__aiLogId != null && (turnVoice || turnEffortNow)) {
+      await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.voice', ?, '$.effort', ?) WHERE id = ?", [turnVoice, turnEffortNow, __aiLogId]).catch(() => {});
     }
 
     // Strip the dice directive back out of the history about to be persisted.
@@ -3257,6 +3320,9 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
               sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
               history = await heardBy(playCampaignId, npcHistory, voices);
             }
+            // A boss fight thinks harder on every turn of it (voiceTurnService).
+            let npcVoice = null;
+            const npcEffort = voiceFor('dm') === 'kimi' ? await turnEffort({ action: '', sessionId: sidN, encounterSeq: loopSeq }) : null;
             const w = await wrapLlmCallWithId(
               {
                 character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
@@ -3264,9 +3330,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
                 system_prompt: sysPrompt, user_message: directive,
                 conversation_history: history, metadata: { lean_prompt: !!leanPrompt },
               },
-              (chatOptions) => llm.continueSession(sysPrompt, history, directive, 'dm', { ...chatOptions, sessionId })
+              (chatOptions) => llm.continueSession(sysPrompt, history, directive, 'dm', {
+                ...chatOptions, sessionId, purpose: 'combat_npc_turn',
+                ...(npcEffort ? { effort: npcEffort } : {}),
+                onVoice: (v) => { npcVoice = v.voice; },
+              })
             );
-            const reply = w.result?.response || '';
+            let reply = w.result?.response || '';
+            // kimi-integration: the same one marker-only repair as the player's turn.
+            if (npcVoice === 'kimi' && reply) {
+              try { reply = (await repairMarkers(reply, { sessionId: sidN })).text; }
+              catch (err) { console.warn('[marker-repair] NPC turn failed (non-fatal):', err.message); }
+            }
             npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
             return reply;
           },
@@ -3686,16 +3761,20 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Campaign play slice: how this fight ended, and the chapter in play.
       fightEnding: combatEnd ? (fightEnding?.ending || undefined) : undefined,
       captive: (await captivity(session.character_id)) ? true : undefined,
-      chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined
+      chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined,
+      // kimi-integration: plain out-of-character notes (the turn was told by
+      // the stand-in voice, or the monthly allowance is used up).
+      voiceNotes: (() => { const n = takeVoiceNotes(sessionId); return n.length ? n : undefined; })()
     });
   } catch (error) {
+    takeVoiceNotes(req.params.sessionId); // a lost turn's notes are not carried to the next one
     // Tagged errors from llm.js: the local model is not reachable, or its
     // model is not installed. 503 with the fix in plain words; the player's
     // input is preserved client-side and a resend works once Ollama is up.
     if (error?.message?.startsWith('LOCAL_MODEL_UNAVAILABLE:') || error?.message?.startsWith('LOCAL_MODEL_MISSING:')) {
       return res.status(503).json({
-        error: 'Local AI not available',
-        message: `${error.message.replace(/^LOCAL_MODEL_[A-Z]+: /, '')} Your input has been preserved — send it again once it's running.`,
+        error: "Your Dungeon Master isn't ready",
+        message: `${error.message.replace(/^LOCAL_MODEL_[A-Z]+: /, '')} Your words are kept — send them again in a moment.`,
         retryable: true
       });
     }
@@ -5313,7 +5392,7 @@ router.post('/:sessionId/extract-npcs', requireSessionCampaign, async (req, res)
     // The local model must be reachable, with its model installed.
     const llmStatus = await llm.checkStatus();
     if (!llmStatus.available) {
-      return res.status(503).json({ error: 'Local AI not available', details: llmStatus.error });
+      return res.status(503).json({ error: "Your Dungeon Master isn't ready", details: llmStatus.error });
     }
 
     const npcExtractionPrompt = `List ALL named NPCs (non-player characters) who appeared in this session. For each NPC, provide their details in this EXACT format, one per line:

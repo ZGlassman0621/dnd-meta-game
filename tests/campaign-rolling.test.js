@@ -602,7 +602,7 @@ try {
     installLlmStub({ ollamaDown: true });
     await C.tickSituationClock(g.campaignId, { steps: 99 });
     const down = await call('POST', `/${g.campaignId}/chapter/advance`);
-    check(down.status === 503 && /Ollama/.test(down.body.error) && (await C.currentChapter(g.campaignId)).number === 2 && (await buildRow(g, 3)).state === 'failed', 'with the model off it says to start Ollama, and chapter 2 stays');
+    check(down.status === 503 && /can't be reached/.test(down.body.error) && (await C.currentChapter(g.campaignId)).number === 2 && (await buildRow(g, 3)).state === 'failed', 'with the model off it says plainly the Dungeon Master cannot be reached, and chapter 2 stays');
     await deleteCampaign(g.campaignId);
     const left = [];
     for (const t of ['campaign_events', 'open_threads', 'chapter_threads', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_chapters']) if (await count(t, g)) left.push(t);

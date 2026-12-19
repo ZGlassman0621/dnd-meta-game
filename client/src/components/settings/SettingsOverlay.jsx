@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import StorytellingCost from '../StorytellingCost.jsx'
 
 /**
  * Phase 3.5 — Settings overlay.
@@ -255,6 +256,15 @@ export default function SettingsOverlay({ character, context = 'home', onClose, 
                meaningful when the feature lights up in Phase 4. */}
             <FourPosDial positions={COMBAT_POSITIONS} value="standard" disabled />
           </div>
+        </div>
+
+        <div className="settings-section">
+          <div className="sec-head">
+            <span className="sec-eyebrow">Storytelling</span>
+            <span className="sec-rule" />
+            <span className="sec-count">01</span>
+          </div>
+          <StorytellingCost characterId={character?.id ?? null} />
         </div>
 
         <div className="future-list">

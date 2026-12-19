@@ -284,8 +284,8 @@ router.post('/sessions/:sessionId/message', async (req, res) => {
     // once Ollama is up.
     if (msg.startsWith('LOCAL_MODEL_UNAVAILABLE:') || msg.startsWith('LOCAL_MODEL_MISSING:')) {
       return res.status(503).json({
-        error: 'Local AI not available',
-        message: `${msg.replace(/^LOCAL_MODEL_[A-Z]+: /, '')} Your input has been preserved — send it again once it's running.`,
+        error: "Your Dungeon Master isn't ready",
+        message: `${msg.replace(/^LOCAL_MODEL_[A-Z]+: /, '')} Your words are kept — send them again in a moment.`,
         retryable: true
       });
     }

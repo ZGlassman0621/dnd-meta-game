@@ -538,6 +538,25 @@ console.log('\n=== Test 9: Allies, Enemies, Organizations, Other notes, Build ==
 }
 
 // ============================================================
+// kimi-integration: the main voice's secrets and promise-marker blocks
+// ============================================================
+{
+  console.log('\n--- kimi-integration: voice-only prompt blocks ---');
+  const saved = process.env.MAIN_VOICE;
+  process.env.MAIN_VOICE = 'gemma';
+  const gemmaPrompt = createDMSystemPrompt(makeCharacter(), makeSessionContext());
+  process.env.MAIN_VOICE = 'kimi';
+  const kimiPrompt = createDMSystemPrompt(makeCharacter(), makeSessionContext());
+  if (saved === undefined) delete process.env.MAIN_VOICE; else process.env.MAIN_VOICE = saved;
+  assert(!gemmaPrompt.includes("SECRETS: EACH PERSON'S THRESHOLD") && !gemmaPrompt.includes('Worked examples (write these every time a promise'), "gemma's prompt is unchanged (no Kimi blocks)");
+  assert(kimiPrompt.includes("SECRETS: EACH PERSON'S THRESHOLD") && kimiPrompt.includes('TIGHT-LIPPED'), "Kimi's prompt carries the per-person secrets threshold");
+  assert(kimiPrompt.indexOf("SECRETS: EACH PERSON'S THRESHOLD") < kimiPrompt.indexOf('END OF CORE RULES'), 'inside the static core, so the cached prefix stays stable');
+  assert(/\[PROMISE_MADE: NPC="Marta"[^\]]*Weight="major"\]/.test(kimiPrompt) && /\[PROMISE_FULFILLED: NPC="Marta"/.test(kimiPrompt), "Kimi's prompt carries worked PROMISE_MADE and PROMISE_FULFILLED examples");
+  const { validateDmMarkers } = await import('../server/services/markerSchemas.js');
+  assertEqual(validateDmMarkers(kimiPrompt.slice(kimiPrompt.indexOf('Worked examples (write these'))).failures.length, 0, 'every worked marker example validates against its schema');
+}
+
+// ============================================================
 // Summary
 // ============================================================
 console.log(`\n========================================`);

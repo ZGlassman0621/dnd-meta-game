@@ -72,7 +72,15 @@ const env = {
   // a minute in Ollama and depending on the model's mood. Tests that exercise
   // the AI path install the harness stub, which answers this address.
   OLLAMA_URL: 'http://127.0.0.1:9',
+  // SAFETY, the same for the paid main voice (kimi-integration): no test may
+  // spend money or reach Moonshot. The key is removed below, the address is
+  // the same dead port, and the suite runs on gemma unless a test opts in
+  // (MAIN_VOICE=kimi plus a stubbed fetch, as tests/kimi-voice.test.js does).
+  MAIN_VOICE: 'gemma',
+  MOONSHOT_BASE_URL: 'http://127.0.0.1:9/v1',
+  VOICE_MONTHLY_CEILING_USD: '',
 }
+delete env.MOONSHOT_API_KEY
 
 // Windows only: a preload that lets process.exit() settle one short
 // timer before exiting. Node 24 on Windows aborts a process that exits

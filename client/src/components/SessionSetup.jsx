@@ -4,6 +4,7 @@ import {
   ARRIVAL_HOOKS,
   CAMPAIGN_LENGTHS
 } from '../data/forgottenRealms';
+import StorytellingCost from './StorytellingCost.jsx';
 
 // Presentation lives in `../styles/session-setup.css`, scoped under
 // `.session-setup`. The ~40 inline style objects that used to sit in this
@@ -49,9 +50,8 @@ export default function SessionSetup({
   isLoading,
   error
 }) {
-  // The model the DM role runs on, as the server resolves it (localModels.js).
-  const dmModelId = llmStatus?.role_models?.dm || null;
-
+  // No model or provider name is shown to the player (kimi-integration:
+  // the creator immersion rule applies game-wide).
   return (
     <div className="session-setup">
       <div className="page-head">
@@ -88,7 +88,6 @@ export default function SessionSetup({
               <span className="v">
                 {llmStatus.available ? 'Ready' : 'Cannot be reached'}
               </span>
-              {dmModelId && <span className="model">{dmModelId}</span>}
             </span>
             <div className="seg-group">
               <button
@@ -105,6 +104,8 @@ export default function SessionSetup({
               <span className="msg">{llmStatus.error}</span>
             </div>
           )}
+          <StorytellingCost compact />
+
 
           {/* Campaign Continuity - Show if there are previous sessions */}
           {campaignContext?.hasPreviousSessions && (

@@ -1,26 +1,48 @@
 # LLM Setup & Configuration
 
-The game's AI runs entirely on a local model, through [Ollama](https://ollama.com), on your own PC. There's no API key, no cloud service, and no internet connection involved in play.
+The game's Dungeon Master speaks with **Kimi K3.1 Pro** (Moonshot, online), with **gemma4:12b** through [Ollama](https://ollama.com) on your own PC as the offline fallback. The player never sees a model or provider name.
 
-## The decision
+## The decisions
 
-- **Model:** gemma4:12b, offline through Ollama on Zach's PC (Zach, 2026-11-10).
-- **No cloud model anywhere in the game** (Zach, 2026-11-13: "The only Claude on the system is you building it." Claude Code builds the project; nothing in the game calls it).
-- **Acceptance check:** a secret-holding leak test. The DM must keep hidden information hidden. It runs separately from `npm test`; see **The leak test** below.
-- **Per-role models are open.** Every AI call names a role, so moving one role to a different model later is a one-line setting.
+- **Main voice: Kimi K3.1 Pro** (Zach, 2026-12-18, on the bake-off evidence: `docs/pm/reports/bake-off-round-two-option-c-REPORT.md`). This supersedes the 2026-11-13 local-only ruling for the roles Kimi serves.
+- **Fallback: gemma4:12b**, offline through Ollama (Zach, 2026-11-10). A call falls back when the key is missing, when the monthly ceiling is reached, or when Kimi fails after one retry. The player's turn is never lost; a plain out-of-character note says the stand-in storyteller told it.
+- **Spend:** metered per call, session and month at $2 input / $10 output per million tokens (confirmed by Zach from Moonshot's pricing page, 2026-12-17). Cached input is priced at $0.20 per million, a secondary-source figure (`KIMI_PRICE_CACHED_INPUT` corrects it). No monthly ceiling until Zach names one; the meter runs regardless.
+- **Acceptance check:** a secret-holding leak test, run separately from `npm test`; see **The leak test** below.
 
-## How it works
+## The main voice — Kimi
 
-Every AI call goes through one client, `server/services/llm.js`, to Ollama's `/api/chat`. Each call names a **role**, and `server/services/localModels.js` maps the role to a model. That file is the only place in the code that names a model.
+| Setting | Default | What it does |
+|---|---|---|
+| `MAIN_VOICE` | `kimi` | `gemma` puts every role back on Ollama |
+| `MOONSHOT_API_KEY` | (unset) | The key. Environment only: never in `.env` committed to git, never logged |
+| `KIMI_ROLES` | `dm,generation` | Roles Kimi serves. The rest stay on gemma (summary and extraction are background reads; planner and extractor need Ollama's JSON-schema `format`) |
+| `KIMI_TIMEOUT_MS` | `120000` | Per attempt; one retry |
+| `VOICE_MONTHLY_CEILING_USD` | (unset) | Monthly ceiling; at it, calls go to gemma with a plain note |
+| `KIMI_PRICE_INPUT` / `_CACHED_INPUT` / `_OUTPUT` | `2` / `0.2` / `10` | USD per million tokens |
+| `MOONSHOT_BASE_URL` | `https://api.moonshot.ai/v1` | The API address |
+
+How a Kimi call runs (`server/services/moonshotProvider.js`, routed by `llm.js`):
+- **Streamed.** On an unfenced turn the reply text is shown to the player as it is written (`GET /api/dm-session/:id/stream`), markers hidden. A turn the engine fences (a protected factual turn, or a campaign scene the reply guard judges) is not streamed, because the engine may trim or replace that reply after it is written. Markers are always parsed from the finished reply.
+- **Thinking effort by turn type** (`server/services/voiceTurnService.js`): `low` for ordinary narration and talk; `high` for a negotiation, a boss fight (a named enemy of 30+ HP standing), and campaign generation.
+- **Failures:** timeout, dropped connection, 429/5xx or an empty reply get one retry; a 4xx does not. An empty assistant turn is never sent to the API or written to history.
+- **Malformed marker:** one cheap marker-only re-ask; if it fails, the turn stands without the marker, the existing correction loop runs, and the miss is logged.
+- **Prompt caching:** Moonshot caches a repeated prefix automatically. The system prompt goes first, unchanged, so its static core is the cached part.
+- **Spend:** `voice_spend` (migration 131), shown out of character in the pre-session meeting and the settings sheet (`GET /api/dm-session/spend`).
+- **Live probes:** `npm run test:kimi-stress -- <scenario>` (paid; not part of `npm test`).
+
+## The fallback — gemma through Ollama
+
+Every gemma call goes through `server/services/llm.js` to Ollama's `/api/chat`. Each call names a **role**, and `server/services/localModels.js` maps the role to a model. That file is the only place in the code that names a model.
 
 | Role | Used for | Default model |
 |---|---|---|
-| `dm` | Narrative turns: DM sessions, Prelude sessions, rest narration | gemma4:12b |
+| `dm` | Narrative turns: DM sessions, Prelude sessions, rest narration | Kimi; gemma4:12b as fallback |
 | `summary` | Session summaries, recaps, rolling summaries, context compression | gemma4:12b |
 | `extraction` | Chronicles (memory between sessions), notes, NPCs, memories, XP scoring, backstory parsing, relationship and transition reads | gemma4:12b |
-| `generation` | Campaign plans, quests, locations, living world, adventures, companions, parties, NPC voices, letters, Prelude arcs | gemma4:12b |
+| `generation` | Campaign plans, quests, locations, living world, adventures, companions, parties, NPC voices, letters, Prelude arcs | Kimi; gemma4:12b as fallback |
+| `planner` / `extractor` | Campaign chapter building; adventure ingest (JSON schema) | gemma4:12b |
 
-What every request carries:
+What every gemma request carries:
 - **The context window (`num_ctx`), always.** Without it Ollama runs a model at its own small default window and silently drops the start of a long prompt, which is where the DM's rules are. The default is 65,536 tokens. That was measured on the builder PC (RTX 5070 Ti, 16 GB): gemma4:12b runs fully on the GPU at that size. The DM system prompt alone is about 12,900 tokens.
 - **The system prompt first, once.** The old prompt-cache markers in the DM prompt are stripped.
 - **Thinking off** unless `OLLAMA_THINK=true`. It adds time to every turn, and the game reads only the reply.
@@ -29,7 +51,7 @@ What every request carries:
 
 Every call is logged to `ai_call_log` with its model (`model_id`), its role (`metadata.role`), and token counts. The context budgets in `server/utils/contextManager.js` and the prompt-size warnings in `server/services/aiCallLogger.js` are all derived from the same window.
 
-When Ollama isn't running or the model isn't installed, the game says so in plain words: "Can't reach Ollama… Start Ollama", or "gemma4:12b is not installed… Run `ollama pull gemma4:12b`". The player's input is kept so they can send it again.
+When neither voice can answer, the player reads plain words ("Your Dungeon Master can't be reached right now…") and their input is kept so they can send it again. The technical fix ("Start Ollama", "Run `ollama pull gemma4:12b`") goes to the server console and the status endpoint's `technical` field, never to the player.
 
 ## Setup on the PC
 

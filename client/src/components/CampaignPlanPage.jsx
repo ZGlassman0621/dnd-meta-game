@@ -270,7 +270,7 @@ const TABS = [
 ];
 
 const GENERATION_STEPS = [
-  { label: 'Waking the local AI...', duration: 3000 },
+  { label: 'Calling up the storyteller...', duration: 3000 },
   { label: 'Analyzing character backstory...', duration: 5000 },
   { label: 'Building world state & politics...', duration: 8000 },
   { label: 'Creating main quest arc...', duration: 10000 },
@@ -419,7 +419,7 @@ export default function CampaignPlanPage({ character }) {
       <div style={styles.container}>
         <div style={styles.header}>
           <h1 style={styles.title}>Campaign Plan</h1>
-          <p style={styles.subtitle}>Generate a comprehensive campaign plan with the local AI</p>
+          <p style={styles.subtitle}>Have the storyteller draw up a full campaign plan</p>
         </div>
 
         <div style={styles.generateSection}>

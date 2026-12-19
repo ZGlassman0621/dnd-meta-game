@@ -1,8 +1,17 @@
 /**
- * Local LLM client — every AI call in the game goes through here, to Ollama
- * on the player's own PC. Nothing in the game calls a cloud model (Zach,
- * 2026-11-13). Which model answers is decided per ROLE in localModels.js;
- * callers name a role, never a model.
+ * LLM client — every AI call in the game goes through here. Which voice
+ * answers is decided per ROLE in localModels.js; callers name a role, never a
+ * model.
+ *
+ * Main voice (kimi-integration, Zach 2026-12-18): roles Kimi serves
+ * (voiceFor(role) === 'kimi') go to Kimi K3.1 Pro (moonshotProvider.js) first.
+ * One retry on a timeout, a dropped connection, a server error or an empty
+ * reply. A missing key, the monthly ceiling, or a second failure sends THAT
+ * call to gemma through Ollama, below, with a plain out-of-character note
+ * queued for the session (voiceChannel.js). The caller sees one reply either
+ * way, so the player's turn and the scene are never lost. Every paid call is
+ * metered (voiceSpendService.js). Everything below this header is the Ollama
+ * (gemma) path, unchanged.
  *
  * Replaced, in the local-model-only job: the cloud-model API client,
  * llmClient.js and ollama.js (the old Ollama fallback). The function names
@@ -37,7 +46,22 @@ import {
   ollamaUrl,
   contextWindow,
   thinkingEnabled,
+  voiceFor,
+  mainVoice,
+  kimiKeyPresent,
+  KIMI_MODEL,
 } from './localModels.js';
+import { kimiChat, costOf } from './moonshotProvider.js';
+import { recordSpend, ceilingReached } from './voiceSpendService.js';
+import { noteVoice } from './voiceChannel.js';
+
+// Player-facing text for the tagged failures: no model, provider or computing
+// words (creator immersion rule, game-wide). The technical detail goes to the
+// server console instead.
+export const PLAYER_TEXT = Object.freeze({
+  unavailable: "Your Dungeon Master can't be reached right now. Give it a moment, then try again; if it keeps happening, the game's setup needs checking.",
+  missing: "Your Dungeon Master isn't fully set up on this computer yet, so the game's setup needs finishing before play.",
+});
 
 // Ceiling for an interactive DM turn (opening, continuation). A ceiling, not a
 // spend; overridable for slower machines.
@@ -96,6 +120,28 @@ function cleanupResponse(text) {
  * `error` is written for the player: it says what to do.
  */
 export async function checkStatus() {
+  const local = await ollamaStatus();
+  const voice = voiceFor('dm');
+  // The main voice is ready with its key and under the ceiling; then the game
+  // can play with Ollama down (a failed call still falls back per turn).
+  const voiceReady = voice === 'kimi' && kimiKeyPresent() && !(await ceilingReached());
+  const status = { ...local, main_voice: mainVoice(), dm_voice: voice, voice_ready: voiceReady, fallback_ready: !!local.available };
+  if (voice === 'kimi') status.voice_model = KIMI_MODEL;
+  if (voiceReady) {
+    status.available = true;
+    delete status.error;
+    delete status.error_code;
+  } else if (!status.available) {
+    // The technical detail stays in `technical` (and the server console); the
+    // player reads plain words.
+    status.technical = local.error;
+    status.error = local.error_code === 'no_model' ? PLAYER_TEXT.missing : PLAYER_TEXT.unavailable;
+  }
+  return status;
+}
+
+/** Is Ollama reachable, with every model the gemma roles need installed? */
+async function ollamaStatus() {
   const url = ollamaUrl();
   const role_models = roleModels();
   const required_models = requiredModels();
@@ -212,6 +258,83 @@ function parseChatBody(text) {
  *        then off), temperature?, seed? }
  */
 export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', maxTokens = 2000, rawResponse = false, options = {}) {
+  // Main voice first, when it serves this role. A JSON-schema call (`format`)
+  // is Ollama's own guarantee and stays on gemma.
+  if (voiceFor(role) === 'kimi' && !options?.format) {
+    const spoken = await kimiTurn(systemPrompt, messages, role, maxTokens, options);
+    if (spoken != null) return rawResponse ? stripThinkingTokens(spoken).trim() : cleanupResponse(spoken);
+  }
+  return ollamaChat(systemPrompt, messages, maxRetries, role, maxTokens, rawResponse, options);
+}
+
+/** Can a retry help? Timeouts, dropped connections, rate limits, server errors and empty replies. */
+function retryable(err) {
+  if (['timeout', 'network', 'empty'].includes(err?.kind)) return true;
+  return err?.kind === 'http' && (err.status === 429 || err.status >= 500);
+}
+
+/**
+ * The main voice's attempt at a call: the reply text, or null when the call
+ * must go to the fallback voice (the reason is noted for the session).
+ *
+ * options used here: sessionId, effort ('low' | 'high' | 'max'; default low,
+ * high for the generation role), onDelta (display stream), onApiMeta,
+ * onVoice({ voice, reason }), purpose (spend label).
+ */
+async function kimiTurn(systemPrompt, messages, role, maxTokens, options = {}) {
+  const sessionId = options?.sessionId ?? null;
+  const tell = (voice, reason = null) => {
+    if (typeof options?.onVoice === 'function') { try { options.onVoice({ voice, reason }); } catch { /* informational */ } }
+  };
+  const fallback = (reason, detail) => {
+    console.warn(`[voice] ${role} call to the fallback voice: ${reason}${detail ? ` (${detail})` : ''}`);
+    noteVoice(sessionId, reason);
+    tell('gemma', reason);
+    if (typeof options?.onDelta === 'function') { try { options.onDelta(''); } catch { /* display only */ } }
+    return null;
+  };
+  if (!kimiKeyPresent()) return fallback('no_key');
+  if (await ceilingReached()) return fallback('ceiling');
+
+  const effort = options?.effort || (role === 'generation' ? 'high' : 'low');
+  const system = stripCacheMarkers(systemPrompt);
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const r = await kimiChat({ systemPrompt: system, messages, maxTokens, effort, onDelta: options?.onDelta || null });
+      await recordSpend({ sessionId, role, purpose: options?.purpose || null, effort: r.effort, usage: r.usage, costUsd: r.costUsd, latencyMs: r.latencyMs, outcome: attempt === 1 ? 'ok' : 'ok_retry' });
+      if (typeof options?.onApiMeta === 'function') {
+        try {
+          options.onApiMeta({
+            model: r.model,
+            role,
+            voice: 'kimi',
+            usage: { input_tokens: r.usage?.input_tokens ?? null, output_tokens: r.usage?.output_tokens ?? null, cache_read_input_tokens: r.usage?.cached_tokens ?? 0 },
+            stop_reason: r.finish ?? null,
+            cost_usd: r.costUsd,
+            latency_ms: r.latencyMs,
+            effort: r.effort,
+          });
+        } catch (e) { console.warn('[llm.chat] onApiMeta callback error:', e?.message); }
+      }
+      if (r.finish === 'length') console.warn(`⚠️ Main voice reply TRUNCATED at max_tokens (role ${role}, effort ${r.effort}). Markers at the end of the reply may be lost.`);
+      tell('kimi');
+      return r.text;
+    } catch (err) {
+      lastErr = err;
+      // An empty reply was still billed: meter it.
+      if (err?.usage) await recordSpend({ sessionId, role, purpose: options?.purpose || null, effort, usage: err.usage, costUsd: costOf(err.usage), latencyMs: err.latencyMs ?? null, outcome: 'empty' });
+      console.warn(`[voice] main voice attempt ${attempt}/2 failed: ${err?.message}`);
+      if (err?.kind === 'no_key') return fallback('no_key');
+      if (!retryable(err)) break;
+      if (typeof options?.onDelta === 'function') { try { options.onDelta(''); } catch { /* display only */ } }
+    }
+  }
+  return fallback('unreachable', lastErr?.message);
+}
+
+/** The gemma path through Ollama (the whole client before kimi-integration). */
+async function ollamaChat(systemPrompt, messages, maxRetries = 3, role = 'dm', maxTokens = 2000, rawResponse = false, options = {}) {
   const model = modelFor(role);
   const url = `${ollamaUrl()}/api/chat`;
 
@@ -250,7 +373,8 @@ export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', 
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
         if (response.status === 404) {
-          throw new Error(`LOCAL_MODEL_MISSING: ${model} is not installed in Ollama. Run \`ollama pull ${model}\`.`);
+          console.warn(`[llm] ${model} is not installed in Ollama. Run \`ollama pull ${model}\`.`);
+          throw new Error(`LOCAL_MODEL_MISSING: ${PLAYER_TEXT.missing}`);
         }
         throw new Error(`Ollama error (HTTP ${response.status}): ${errText.slice(0, 300)}`);
       }
@@ -262,6 +386,7 @@ export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', 
           options.onApiMeta({
             model: final?.model || model,
             role,
+            voice: 'gemma',
             usage: {
               input_tokens: final?.prompt_eval_count ?? null,
               output_tokens: final?.eval_count ?? null,
@@ -287,7 +412,8 @@ export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', 
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
-        throw new Error(`LOCAL_MODEL_UNAVAILABLE: Can't reach Ollama at ${ollamaUrl()}. Start Ollama, then try again.`);
+        console.warn(`[llm] Can't reach Ollama at ${ollamaUrl()}. Start Ollama, then try again.`);
+        throw new Error(`LOCAL_MODEL_UNAVAILABLE: ${PLAYER_TEXT.unavailable}`, { cause: error });
       }
       throw error;
     }
@@ -295,10 +421,22 @@ export async function chat(systemPrompt, messages, maxRetries = 3, role = 'dm', 
   throw lastError;
 }
 
+/**
+ * A turn with no words is never written into history (Moonshot rejects an
+ * empty assistant turn in later history; bake-off round two). By the time a
+ * reply gets here both voices have had their chance, so it fails like an
+ * unreachable voice: the route answers 503 and keeps the player's input.
+ */
+function refuseEmpty(response) {
+  if (typeof response === 'string' && response.trim()) return response;
+  console.warn('[llm] the reply was empty after every attempt; the turn is not recorded');
+  throw new Error(`LOCAL_MODEL_UNAVAILABLE: ${PLAYER_TEXT.unavailable}`);
+}
+
 /** Open a session: the opening scene from the DM role. */
 export async function startSession(systemPrompt, openingPrompt, role = 'dm', options = {}) {
   const messages = [{ role: 'user', content: openingPrompt }];
-  const response = await chat(systemPrompt, messages, 3, role, GAMEPLAY_MAX_TOKENS, false, options);
+  const response = refuseEmpty(await chat(systemPrompt, messages, 3, role, GAMEPLAY_MAX_TOKENS, false, options));
   return {
     response,
     model: modelFor(role),
@@ -316,7 +454,7 @@ export async function continueSession(systemPrompt, messages, playerAction, role
     ...(messages || []).filter((m) => m.role !== 'system'),
     { role: 'user', content: playerAction },
   ];
-  const response = await chat(systemPrompt, updatedMessages, 3, role, GAMEPLAY_MAX_TOKENS, false, options);
+  const response = refuseEmpty(await chat(systemPrompt, updatedMessages, 3, role, GAMEPLAY_MAX_TOKENS, false, options));
   return {
     response,
     messages: [

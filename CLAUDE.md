@@ -15,7 +15,7 @@ D&D Meta Game: a solo D&D 2024 campaign game with an AI Dungeon Master.
 - **Frontend**: React 18 + Vite (SPA at `client/`)
 - **Backend**: Node.js + Express, ES modules (`server/`)
 - **Database**: SQLite via `@libsql/client` — Turso cloud when `TURSO_DATABASE_URL` is set, local `file:local.db` otherwise
-- **AI**: a local model through **Ollama on the player's PC** — gemma4:12b by default (Zach, 2026-11-10). No part of the game calls a cloud model or needs an API key (Zach, 2026-11-13: "The only Claude on the system is you building it"). See **Which model runs** below.
+- **AI**: the main voice is **Kimi K3.1 Pro** (Moonshot, online; key from `MOONSHOT_API_KEY` in the environment only) for the `dm` and `generation` roles (Zach, 2026-12-18), with **gemma4:12b through Ollama on the player's PC** as the offline fallback and for every other role (Zach, 2026-11-10). This superseded the 2026-11-13 local-only ruling. No model or provider name ever reaches the player. See **Which model runs** below.
 
 Conventions: ES modules only, no TypeScript. React function components with hooks, inline styles, no CSS framework. Parameterized `?` SQL. JSON stored in TEXT columns. REST routes at `/api/<resource>`.
 
@@ -51,7 +51,7 @@ The suite runs against a throwaway SQLite file — **never** the live database. 
 - Add or update tests for any non-trivial change.
 - Run the full suite before finishing. Compare against the known-failing set below.
 - Build the client when you touch `client/`.
-- No file in `npm test` calls a live model. The runner points `OLLAMA_URL` at a dead loopback port (`http://127.0.0.1:9`), so a call no stub catches fails in milliseconds. The live-model checks run separately, on purpose: `npm run test:leak` and the `test:campaign-*` scripts.
+- No file in `npm test` calls a live model or spends money. The runner points `OLLAMA_URL` and `MOONSHOT_BASE_URL` at a dead loopback port (`http://127.0.0.1:9`), removes `MOONSHOT_API_KEY`, and sets `MAIN_VOICE=gemma`, so a call no stub catches fails in milliseconds. A test of the main voice opts in (`MAIN_VOICE=kimi`, a fake key) and scripts replies with `llm.kimiReply(...)` (`tests/kimi-voice.test.js`). The live-model checks run separately, on purpose: `npm run test:leak` and the `test:campaign-*` scripts.
 
 **Known failing: none.** The full suite ran 247/247 files green on the PC on 2026-11-12 (`docs/pm/reports/windows-test-portability-REPORT.md`, `docs/pm/reports/creation-solidification-REPORT.md`). On Windows the runner names any file it counted as `pass*` or retried once after libSQL's native `0xC0000005` crash; see `server/scripts/run-tests.js`. macOS/Linux never take those branches.
 
@@ -144,7 +144,9 @@ Schemas without handlers are a legitimate end state — validation alone provide
 2. **`num_predict` bounds the reply** (`DM_MAX_TOKENS`, default 4,000 for a DM turn). A reply cut off there (`done_reason: 'length'`) loses the markers at its end; `llm.js` logs it.
 3. **The reply is streamed** and accumulated, so a long generation never hits Node's 300-second header wait. Thinking is off (`OLLAMA_THINK`); any inline `<think>` block is stripped before the player sees text.
 
-Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection errors retry with short backoff) and `LOCAL_MODEL_MISSING:` (model not installed; not retried). The turn route maps both to a 503 that names the fix and keeps the player's input. The DM prompt still carries the `<!-- CACHE_BREAK:... -->` markers from the old prompt-cache design; `llm.js` strips them before sending.
+Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection errors retry with short backoff) and `LOCAL_MODEL_MISSING:` (model not installed; not retried). The turn route maps both to a 503 in plain words (no model, provider or computing names; the technical fix goes to the console) and keeps the player's input. The DM prompt still carries the `<!-- CACHE_BREAK:... -->` markers from the old prompt-cache design; `llm.js` strips them before sending.
+
+**The main voice runs in front of all this** (kimi-integration, 2026-12-18). `chat()` first asks `voiceFor(role)` (`localModels.js`): for `dm` and `generation` (`KIMI_ROLES`) with `MAIN_VOICE=kimi`, the call goes to Kimi K3.1 Pro through `moonshotProvider.js` (streamed SSE, thinking effort `low` or `high`, one retry on timeout / dropped connection / 429 / 5xx / empty reply). A missing key, the monthly ceiling (`VOICE_MONTHLY_CEILING_USD`, unset by default) or a second failure sends that one call to the gemma path above, and queues a plain out-of-character note (`voiceChannel.js`) the turn returns as `voiceNotes`. An empty assistant turn is never sent to Moonshot (it answers HTTP 400) or written to history (`refuseEmpty`). Every paid call is metered in `voice_spend` (migration 131, `voiceSpendService.js`). The turn route adds three things on a Kimi turn (`voiceTurnService.js`): the effort by turn type, one marker-only repair re-ask before dispatch, and the live text stream (`GET /:sessionId/stream`), which runs **only on unfenced turns**: a protected or guarded reply can be trimmed or replaced after it is written, and the player must never see words a fence removes. Kimi-only prompt blocks (`KIMI_SECRETS_BLOCK`, `KIMI_PROMISE_EXAMPLES` in `dmPromptBuilder.js`) sit inside the static core; gemma's prompt is unchanged.
 
 ### HP and death — `server/services/characterHpService.js`
 
