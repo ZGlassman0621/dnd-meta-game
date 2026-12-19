@@ -264,7 +264,7 @@ The two false records found were different kinds, each now refused by an engine 
 
 ## How to verify
 
-- **Commit:** `<build commit>` (the build; this line is filled in by the commit after it), on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
+- **Commit:** `964079b` (the build; this line was added in the commit after it), on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
 - **Gate:** `npm test` (full). Key suite: `npm test fact-intake-build` → 69 passed.
 - **Live probe** (spends money, capped): `npm run test:fact-intake -- long 200`, `-- gesture`, `-- liar`, `-- piggyback`. Free: `node tests/live/fact-intake-selection.mjs`. Set `FACT_BUILD_TAG` to keep runs apart.
 - **Back up first,** then `npm run backup` / `npm run dev`.
