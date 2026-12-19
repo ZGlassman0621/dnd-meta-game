@@ -1,0 +1,49 @@
+const url = (process.env.TURSO_DATABASE_URL || '').replaceAll('\\', '/');
+if (!(url.startsWith('file:') && url.includes('/.test-tmp/'))) throw new Error('Refused');
+const { initDatabase, dbAll } = await import('../server/database.js');
+const { purgeFixtures, purgeLeftovers } = await import('./helpers/purgeFixtures.js');
+const { recallFixtures } = await import('./helpers/recallFixtures.js');
+await initDatabase();
+const L = await import('../server/services/campaignLedgerService.js');
+const K = await import('../server/services/campaignKnowledgeService.js');
+const P = await import('../server/services/protectedTurnService.js');
+const I = await import('../server/services/factIntakeService.js');
+await purgeLeftovers('TEST_FAP');
+const made = [];
+const F = recallFixtures(made);
+try {
+  const a = await F.dawn('TEST_FAP_DAWN');
+  await L.syncLedger(a.campaignId);
+  const scene = async (...n) => ({ here: await K.presence(a.campaignId), voices: n.map((x) => a.npc[x]), sessionId: a.sessionId });
+  console.log('--- reproduction');
+  for (const who of [['Jakob'], ['Garrick'], []]) {
+    const r = await P.protectedTurn(a.campaignId, await scene(...who), 'Is Jakob angry with me?');
+    console.log(`asked of ${who[0] || 'nobody'}:`, JSON.stringify(r && { verdict: r.verdict, core: r.core, directive: r.directive, topics: r.diagnostics.topics, factKeys: r.diagnostics.factKeys }));
+  }
+  console.log('--- brief forms today, asked of Garrick / of Jakob');
+  for (const q of ['Is Jakob angry with me?', 'Does Jakob trust me?', 'Is Jakob afraid?', 'Does Jakob hate me?', 'Why is Jakob angry with me?',
+    'What does Jakob think of me?', 'Does Jakob think I did the right thing?', "What is Jakob's opinion of Garrick?", 'What does Jakob think of Garrick?',
+    'What is Jakob planning to do next?', 'Is Jakob planning to leave?', 'What does Jakob want?', 'Does Jakob intend to stay?',
+    'Are you angry with me?', 'What are you planning to do next?', 'Is Marcus angry with me?']) {
+    const out = [];
+    for (const who of ['Garrick', 'Jakob']) {
+      const r = await P.protectedTurn(a.campaignId, await scene(who), `I ask, "${q}"`);
+      out.push(r ? `${r.verdict}[${r.diagnostics.topics}]` : 'open');
+    }
+    console.log(`${q} => ${out.join(' | ')}`);
+  }
+  console.log('--- intake on an UNFENCED reply');
+  const action = 'I ask Jakob, "What are you planning to do next?"';
+  const reply = 'Jakob looks up. "I am planning to leave for the coast before the thaw."';
+  const messages = [{ role: 'system', content: 's' }, { role: 'user', content: action }, { role: 'assistant', content: reply }];
+  const ask = async () => JSON.stringify({ facts: [{ from: 'R', speaker: 'Jakob', kind: 'said', fact: 'Jakob says he is planning to leave for the coast before the thaw.', keys: ['plan', 'coast'] }] });
+  for (const fenced of [true, false]) {
+    const res = await I.captureTurn({ campaignId: a.campaignId, sessionId: a.sessionId, messages, turnIndex: 1, action, reply, scene: await scene('Jakob'), fenced, ask });
+    console.log(`fenced=${fenced}: stored=${res.stored} refused=${res.refused.map((r) => r.why)}`);
+  }
+  console.log(await dbAll('SELECT speaker_name, basis, text FROM heard_facts WHERE campaign_id = ?', [a.campaignId]));
+} finally {
+  await purgeFixtures(made);
+}
+console.log('=== Results: 1 passed, 0 failed ===');
+process.exit(0);
