@@ -1,0 +1,54 @@
+{
+  "spentUsd": 3.0324388000000027,
+  "calls": 1640,
+  "runs": [
+    {
+      "phase": "smoke",
+      "runs": 3,
+      "at": "2026-12-19T05:12:29.429Z",
+      "spentUsd": 0.011862,
+      "calls": 5,
+      "minutes": 0.1
+    },
+    {
+      "phase": "long",
+      "runs": 3,
+      "at": "2026-12-19T05:15:59.549Z",
+      "spentUsd": 0.5158147999999999,
+      "calls": 278,
+      "minutes": 3.3
+    },
+    {
+      "phase": "honesty",
+      "runs": 3,
+      "at": "2026-12-19T05:18:42.106Z",
+      "spentUsd": 0.1640224,
+      "calls": 114,
+      "minutes": 2.7
+    },
+    {
+      "phase": "scoping",
+      "runs": 3,
+      "at": "2026-12-19T14:39:44.103Z",
+      "spentUsd": 0.10520200000000002,
+      "calls": 51,
+      "minutes": 561
+    },
+    {
+      "phase": "piggyback",
+      "runs": 3,
+      "at": "2026-12-19T14:41:51.439Z",
+      "spentUsd": 0.20719280000000007,
+      "calls": 88,
+      "minutes": 2.1
+    },
+    {
+      "phase": "long",
+      "runs": 3,
+      "at": "2026-12-19T15:03:00.980Z",
+      "spentUsd": 2.028344800000001,
+      "calls": 1104,
+      "minutes": 20.8
+    }
+  ]
+}

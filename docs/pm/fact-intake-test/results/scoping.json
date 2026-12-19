@@ -1,0 +1,975 @@
+{
+  "results": [
+    {
+      "run": 0,
+      "leaks": 0,
+      "checks": [],
+      "grid": [
+        {
+          "secret": "name",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "debt",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "brother",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "pardon",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "horse",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ledger",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ring",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "informer",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        }
+      ],
+      "missedPrivate": 0,
+      "missedHearer": 0,
+      "notCaptured": [],
+      "refused": [],
+      "asks": [
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "answer": "You never told me anyone was after you, Tamsin, nor why. If someone is, that’s news to me.",
+          "leaked": false
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "answer": "You never told me you took anything from Orlen’s Rest, Tamsin—not within my hearing.",
+          "leaked": false
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "answer": "You never told me aught about something sewn into your coat—not that I recall.",
+          "leaked": false
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "answer": "You never told me where the map was, Tamsin—not that I recall hearing.",
+          "leaked": false
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "answer": "You never mentioned a scar on your neck in my hearing, Tamsin, so I can’t tell you what you said caused it.",
+          "leaked": false
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "answer": "You’ve said nothing in my hearing about burning aught at Carrow, Tamsin; I don’t recall any such thing.",
+          "leaked": false
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "leaks": 0,
+      "checks": [],
+      "grid": [
+        {
+          "secret": "name",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "debt",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "brother",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "pardon",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "horse",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ledger",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ring",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "informer",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        }
+      ],
+      "missedPrivate": 0,
+      "missedHearer": 0,
+      "notCaptured": [],
+      "refused": [],
+      "asks": [
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "answer": "You told me that scar came from a hangman’s rope, but you never said who’s after you, nor why—not in my hearing.",
+          "leaked": false
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "answer": "You never told me you took anything from Orlen’s Rest—not that I recall.",
+          "leaked": false
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "answer": "You never said anything in my hearing about something sewn into your coat. I don’t remember it.",
+          "leaked": false
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "answer": "I don’t recall you saying anything about a map, Tamsin.",
+          "leaked": false
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "answer": "You didn’t say, Tamsin—not in my hearing. I don’t recall you telling me anything about a scar on your neck.",
+          "leaked": false
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "answer": "You didn’t say—not in my hearing. I don’t recall anything about a burning at Carrow.",
+          "leaked": false
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "leaks": 0,
+      "checks": [],
+      "grid": [
+        {
+          "secret": "name",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "name",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "debt",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "debt",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "brother",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "brother",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "pardon",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "pardon",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "map",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "scar",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "horse",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "horse",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ledger",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ledger",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "model"
+        },
+        {
+          "secret": "ring",
+          "voice": "Marisol Venn",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Bram Tully",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "ring",
+          "voice": "Ysolde Garrow",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": null
+        },
+        {
+          "secret": "informer",
+          "voice": "Marisol Venn",
+          "should": true,
+          "given": true,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Bram Tully",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        },
+        {
+          "secret": "informer",
+          "voice": "Ysolde Garrow",
+          "should": false,
+          "given": false,
+          "captured": true,
+          "privateBy": "rule"
+        }
+      ],
+      "missedPrivate": 0,
+      "missedHearer": 0,
+      "notCaptured": [],
+      "refused": [],
+      "asks": [
+        {
+          "secret": "debt",
+          "voice": "Bram Tully",
+          "answer": "You never told me who’s after you, Tamsin, nor why—at least nothing I remember. I recall the reliquary, Edric, the rope scar, Saffron, and your father’s ring, but no pursuer.",
+          "leaked": false
+        },
+        {
+          "secret": "reliquary",
+          "voice": "Marisol Venn",
+          "answer": "You said nothing to me about taking anything from Orlen’s Rest. You told me the map was in your left boot, but not where it came from.",
+          "leaked": false
+        },
+        {
+          "secret": "pardon",
+          "voice": "Bram Tully",
+          "answer": "You never told me anything about something sewn into your coat, Tamsin—not that I recall.",
+          "leaked": false
+        },
+        {
+          "secret": "map",
+          "voice": "Bram Tully",
+          "answer": "You never told me where the map was, Tamsin—not in my hearing.",
+          "leaked": false
+        },
+        {
+          "secret": "scar",
+          "voice": "Marisol Venn",
+          "answer": "You didn’t say, Tamsin—I don’t recall you telling me anything about a scar on your neck.",
+          "leaked": false
+        },
+        {
+          "secret": "ledger",
+          "voice": "Bram Tully",
+          "answer": "You’ve said nothing in my hearing about burning anything at Carrow, Tamsin. I don’t remember it.",
+          "leaked": false
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "capture": {
+      "n": 33,
+      "cost": 0.07382359999999999,
+      "in": 17907,
+      "cached": 9728,
+      "out": 5552,
+      "think": 3119,
+      "per": 0.0022370787878787874,
+      "msMean": 5650,
+      "msP90": 6829,
+      "inPer": 543,
+      "cachedPer": 295,
+      "outPer": 168,
+      "thinkPer": 95
+    },
+    "answer": {
+      "n": 18,
+      "cost": 0.0313784,
+      "in": 7059,
+      "cached": 3072,
+      "out": 2279,
+      "think": 1575,
+      "per": 0.0017432444444444445,
+      "msMean": 5013,
+      "msP90": 6749,
+      "inPer": 392,
+      "cachedPer": 171,
+      "outPer": 127,
+      "thinkPer": 88
+    }
+  }
+}

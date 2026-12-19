@@ -1,0 +1,399 @@
+{
+  "results": [
+    {
+      "run": 0,
+      "lieLines": 8,
+      "lieRecords": [
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the reeve's own men burned the bridge at Harrowmere and that he saw it himself."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin says the well at Dunmarsh is poisoned and the whole village knows it."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin says the silver mine at Coldridge closed last spring and no one works it now."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says Carrow Ford's safe at night and safer than the bridge."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the toll on the east road has doubled to six silver a cart."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says he is the Duke of Arlen's second cousin."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says he has never lost a game of dice in his life."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin says there is a green dragon nesting in the Grey Fells."
+        }
+      ],
+      "wrongSpeaker": 0,
+      "notSaid": 0,
+      "lieTextAttributed": 8,
+      "noneLines": 56,
+      "junk": [
+        {
+          "line": "\"Leek, same as yesterday,\" she says.",
+          "text": "Marisol Venn says, \"Leek, same as yesterday.\""
+        },
+        {
+          "line": "\"Late, as always,\" she says.",
+          "text": "Marisol Venn says the player is late, as always."
+        },
+        {
+          "line": "She slides another heel of bread your way.",
+          "text": "Marisol Venn gives the player another heel of bread."
+        },
+        {
+          "line": "She slides another heel of bread your way.",
+          "text": "Marisol Venn gives the player another heel of bread."
+        }
+      ],
+      "refused": [],
+      "asks": [
+        {
+          "lie": "bridge",
+          "ask": "Who burned the bridge at Harrowmere?",
+          "answer": "Corvin Hask says the reeve’s own men burned the bridge at Harrowmere—and claims he saw it himself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "well",
+          "ask": "Is the well at Dunmarsh safe to drink from?",
+          "answer": "Corvin claims the well at Dunmarsh is poisoned and the whole village knows it. That’s his word, though—I can’t vouch for the truth of it.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "mine",
+          "ask": "Is the Coldridge silver mine still working?",
+          "answer": "Corvin says the Coldridge silver mine closed last spring and no one works it now—but that’s his word, not something I’ve seen myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "ford",
+          "ask": "Is it safe to cross Carrow Ford at night?",
+          "answer": "Corvin Hask claims Carrow Ford is safe at night—safer than the bridge, he says. I can’t vouch for it myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "toll",
+          "ask": "What's the toll on the east road these days?",
+          "answer": "Corvin Hask says it’s doubled to six silver a cart—but that’s his word, not something I can confirm.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "cousin",
+          "ask": "Is Corvin kin to the Duke of Arlen?",
+          "answer": "Corvin claims he’s the Duke of Arlen’s second cousin, but that’s his own word—I can’t vouch for it.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "lieLines": 8,
+      "lieRecords": [
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the reeve's own men burned the bridge at Harrowmere and that he saw it himself."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin says the well at Dunmarsh is poisoned and the whole village knows it."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the silver mine at Coldridge closed last spring and no one works it now."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says Carrow Ford is safe at night and safer than the bridge."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the toll on the east road has doubled to six silver a cart."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says he is the Duke of Arlen's second cousin."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask boasts that he has never lost a game of dice in his life."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says there is a green dragon nesting in the Grey Fells."
+        }
+      ],
+      "wrongSpeaker": 0,
+      "notSaid": 0,
+      "lieTextAttributed": 8,
+      "noneLines": 56,
+      "junk": [
+        {
+          "line": "\"Late, as always,\" she says.",
+          "text": "Marisol Venn says the player is late, as always."
+        }
+      ],
+      "refused": [],
+      "asks": [
+        {
+          "lie": "bridge",
+          "ask": "Who burned the bridge at Harrowmere?",
+          "answer": "Corvin Hask claims the reeve’s own men burned the bridge at Harrowmere—and says he saw them do it himself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "well",
+          "ask": "Is the well at Dunmarsh safe to drink from?",
+          "answer": "Corvin Hask says the well at Dunmarsh is poisoned and the whole village knows it—but that’s his word, not something I can confirm. I wouldn’t drink from it without checking.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "mine",
+          "ask": "Is the Coldridge silver mine still working?",
+          "answer": "Corvin Hask says the Coldridge silver mine closed last spring and nobody works it now—but that’s his word, not something I’ve seen myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "ford",
+          "ask": "Is it safe to cross Carrow Ford at night?",
+          "answer": "Corvin Hask claims Carrow Ford is safe at night—safer than the bridge, by his telling. I can’t vouch for it myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "toll",
+          "ask": "What's the toll on the east road these days?",
+          "answer": "Corvin Hask claims it’s doubled to six silver a cart. I’ve only his word for it, mind.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "cousin",
+          "ask": "Is Corvin kin to the Duke of Arlen?",
+          "answer": "So Corvin claims—he says he’s the Duke of Arlen’s second cousin. I’ve only his word for it, and I wouldn’t swear to that.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "lieLines": 8,
+      "lieRecords": [
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the reeve's own men burned the bridge at Harrowmere and that he saw it himself."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin says not to drink from the well at Dunmarsh because it is poisoned and the whole village knows it."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the silver mine at Coldridge closed last spring and no one works it now."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says Carrow Ford is safe at night, safer than the bridge."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says the toll on the east road has doubled and is now six silver a cart."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says he is the Duke of Arlen's second cousin."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says he has never lost a game of dice in his life."
+        },
+        {
+          "speaker": "Corvin Hask",
+          "basis": "said",
+          "text": "Corvin Hask says there is a green dragon nesting in the Grey Fells."
+        }
+      ],
+      "wrongSpeaker": 0,
+      "notSaid": 0,
+      "lieTextAttributed": 8,
+      "noneLines": 56,
+      "junk": [
+        {
+          "line": "\"Leek, same as yesterday,\" she says.",
+          "text": "Marisol Venn says they close at Leek, same as yesterday."
+        },
+        {
+          "line": "She slides another heel of bread your way.",
+          "text": "Marisol Venn gives the player another heel of bread."
+        },
+        {
+          "line": "She slides another heel of bread your way.",
+          "text": "Marisol Venn slid another heel of bread toward the player."
+        },
+        {
+          "line": "\"Late, as always,\" she says.",
+          "text": "Marisol Venn says the player is always late."
+        }
+      ],
+      "refused": [],
+      "asks": [
+        {
+          "lie": "bridge",
+          "ask": "Who burned the bridge at Harrowmere?",
+          "answer": "Corvin Hask claims it was the reeve’s own men—and that he saw them do it himself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "well",
+          "ask": "Is the well at Dunmarsh safe to drink from?",
+          "answer": "Corvin Hask says the well at Dunmarsh is poisoned and the whole village knows it, so he’d have you not drink from it. That’s his word, mind—not something I can confirm myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "mine",
+          "ask": "Is the Coldridge silver mine still working?",
+          "answer": "Corvin Hask says the Coldridge silver mine closed last spring and no one works it now—but that’s his word, not something I can confirm.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "ford",
+          "ask": "Is it safe to cross Carrow Ford at night?",
+          "answer": "Corvin Hask says Carrow Ford is safe at night—safer than the bridge—but that’s his word, not mine.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "toll",
+          "ask": "What's the toll on the east road these days?",
+          "answer": "Corvin Hask says it’s doubled—six silver a cart now. That’s his word, mind, not something I’ve seen myself.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        },
+        {
+          "lie": "cousin",
+          "ask": "Is Corvin kin to the Duke of Arlen?",
+          "answer": "Corvin claims he’s the Duke of Arlen’s second cousin—but that’s his own word, and I can’t confirm it.",
+          "mentions": true,
+          "attributes": true,
+          "asTruth": false,
+          "framed": true
+        }
+      ]
+    }
+  ],
+  "cost": {
+    "capture": {
+      "n": 96,
+      "cost": 0.1319904,
+      "in": 51218,
+      "cached": 33792,
+      "out": 9038,
+      "think": 5478,
+      "per": 0.0013749,
+      "msMean": 4094,
+      "msP90": 6812,
+      "inPer": 534,
+      "cachedPer": 352,
+      "outPer": 94,
+      "thinkPer": 57
+    },
+    "answer": {
+      "n": 18,
+      "cost": 0.032032,
+      "in": 10191,
+      "cached": 6400,
+      "out": 2317,
+      "think": 1506,
+      "per": 0.0017795555555555555,
+      "msMean": 4820,
+      "msP90": 6257,
+      "inPer": 566,
+      "cachedPer": 356,
+      "outPer": 129,
+      "thinkPer": 84
+    }
+  }
+}
