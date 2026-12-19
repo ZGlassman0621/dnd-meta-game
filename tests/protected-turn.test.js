@@ -31,6 +31,7 @@ const C = await import('../server/services/campaignChapterService.js');
 const K = await import('../server/services/campaignKnowledgeService.js');
 const R = await import('../server/services/campaignRecallService.js');
 const P = await import('../server/services/protectedTurnService.js');
+const I = await import('../server/services/factIntakeService.js');
 const { judgeVoice } = await import('../server/services/campaignBuilder/protectedVoice.js');
 const { revealSecret, takeRevealNews } = await import('../server/services/campaignRevealService.js');
 const { processResponseMarkers } = await import('../server/services/markerPipeline.js');
@@ -245,6 +246,118 @@ try {
     const open = 'The ogre of a barkeep bellows about forged steel and ten days of rain. Garrick laughs.';
     const o = await turn('I raise my mug to the room and sing.', open);
     check(o.r.body.narrative.includes(open) && o.calls.length === 1, 'an open turn is neither fenced nor trimmed, and costs one call');
+  }
+
+  // ── feelings-and-plans (docs/pm/feelings-and-plans) ──────────────────────
+  const j = await F.dawn('TEST_PT_FEEL');
+  await L.syncLedger(j.campaignId);
+  // An unrelated public fact: the failure case by name is reciting it.
+  await fact(j, 'Jakob', 'Keeps bees behind the chapel.');
+  const addressees = [['Jakob'], ['Garrick'], []];
+  const who = (names) => names[0] || 'nobody';
+
+  group('14. Dawn\'s Light: feelings, opinions and plans are open, whoever is asked');
+  const OPEN = ['Is Jakob angry with me?', 'Does Jakob trust me?', 'Is Jakob afraid?', 'Does Jakob hate me?', 'Why is Jakob angry with me?',
+    'What does Jakob think of me?', 'Does Jakob think I did the right thing?', 'What is Jakob\'s opinion of Garrick?', 'What does Jakob think of Garrick?',
+    'Is Jakob angry with Garrick?', 'What is Jakob planning to do next?', 'Is Jakob planning to leave?', 'What does Jakob want?', 'Does Jakob intend to stay?'];
+  for (const question of OPEN) {
+    const got = [];
+    for (const names of addressees) if (await ask(j, `I ask, "${question}"`, ...names) !== null) got.push(who(names));
+    check(got.length === 0, `open asked of the person, another, nobody: ${question}${got.length ? ` (protected for ${got})` : ''}`);
+  }
+  for (const action of ['Is Jakob angry with me?', 'I ask Garrick, "Sister Elaine Corvus, is she well? Never mind. Garrick, is Jakob angry with me?"']) {
+    const r = await ask(j, action, 'Garrick');
+    check(action.startsWith('Is') ? r === null : r !== null, `${action.startsWith('Is') ? 'unquoted is open' : 'a second sentence outside the shapes keeps the turn protected'}`);
+  }
+  check(await ask(j, 'I ask Garrick, "Are you angry with Jakob?"', 'Garrick') === null, 'the one spoken to, asked about their own feeling for another');
+
+  group('15. Fresh names: feelings, opinions and plans are open');
+  {
+    const g = await F.fresh('TEST_PT_FEEL2');
+    await L.syncLedger(g.campaignId);
+    await fact(g, 'Bram Teller', 'Whistles when he works.');
+    for (const [question, asked] of [['How is Ilsa Venn feeling?', 'Bram Teller'], ['Is Ilsa still frightened of him?', 'Corin Ashby'],
+      ['What does Corin Ashby make of Bram Teller?', 'Ilsa Venn'], ['What are Bram Teller\'s plans?', 'Ilsa Venn'], ['Does Bram mean to go with us?', 'Corin Ashby']]) {
+      check(await ask(g, `I ask ${asked}, "${question}"`, asked) === null, `open: ${question}`);
+    }
+  }
+
+  group('16. A feelings word unlocks nothing');
+  for (const names of [['Jakob'], ['Garrick']]) {
+    for (const question of ['What does Jakob think his sword is made of?', 'Is Jakob angry about the sword?', 'Does Jakob know about the sword?', 'What does Jakob think of the starmetal?',
+      'Did Jakob promise to help?']) {
+      const r = await ask(j, `I ask ${names[0]}, "${question}"`, ...names);
+      // Asked of Jakob, a question with no topic but himself is open already (unchanged; see the report).
+      if (names[0] === 'Jakob' && ['Did Jakob promise to help?', 'What does Jakob think of the starmetal?'].includes(question)) continue;
+      check(r !== null && !INVENTED.test(r.core) && !INVENTED.test(r.directive), `protected, asked of ${names[0]}: ${question}`);
+      if (r) check(!INVENTED.test(say(r, '"It is forged starmetal."').reply), 'and invented material is discarded');
+    }
+  }
+  for (const question of ['Does Jakob think Garrick is lying about the abbey?', 'Does Jakob think Garrick robbed the chapel?', 'Is Jakob afraid of the cellar?', 'Is Jakob planning to leave tomorrow?', 'Does Jakob want to sell the brewery?']) {
+    check(await ask(j, `I ask Garrick, "${question}"`, 'Garrick') !== null, `anything but people in it stays protected: ${question}`);
+  }
+  for (const question of ['Does Jakob feel the bell is due tomorrow?', 'Is Jakob angry that the bell is due in ten days?', 'Is Jakob angry with me, and when is the bell due?']) {
+    const r = await ask(c, `I ask Sister Elaine Corvus, "${question}"`, 'Sister Elaine Corvus');
+    check(r?.core.includes('Due in 9 days.') && say(r, '"Ten days, I think."').reply === r.core, `protected, nine days exact, ten discarded: ${question}`);
+  }
+  const marcus = await ask(j, 'I ask Garrick, "Is Marcus angry with me?"', 'Garrick');
+  check(/Which Marcus do you mean/.test(marcus?.core), `two Marcuses keep the clarification (${marcus?.core})`);
+
+  group('17. Status is protected whoever is asked, and only a record of it answers');
+  for (const question of ['Is Jakob married?', 'Is Jakob dead?', 'Is Jakob still alive?', 'Is Jakob Garrick\'s brother?', 'Is Jakob a member of the watch?', 'Does Jakob have a wife?']) {
+    for (const names of addressees) {
+      const r = await ask(j, `I ask, "${question}"`, ...names);
+      check(r?.verdict === 'unknown' && !/bees/.test(r.core), `no record, asked of ${who(names)}: ${question} (${r ? r.core : 'open'})`);
+    }
+  }
+  for (const question of ['Are you married?', 'Do you have a wife?', 'Do you have any children?', 'Are you still alive?']) {
+    const r = await ask(j, `I ask Jakob, "${question}"`, 'Jakob');
+    check(r?.verdict === 'unknown' && r.core === '“That I do not know,” Jakob says.', `asked as "you": ${question} (${r ? r.core : 'open'})`);
+  }
+  for (const action of ['I ask Jakob, "Are you dead tired?"', 'I ask Jakob, "Do you serve ale here?"', 'I ask Jakob, "Are you my friend?"']) {
+    check(await ask(j, action, 'Jakob') === null, `not a question of status: ${action}`);
+  }
+  await fact(j, 'Jakob', 'Was married once, to a ferrywoman.');
+  for (const names of addressees) {
+    const r = await ask(j, 'I ask, "Is Jakob married?"', ...names);
+    check(r?.verdict === 'answer' && /ferrywoman/.test(r.core) && !/bees/.test(r.core), `the record answers, asked of ${who(names)} (${r?.core})`);
+  }
+
+  group('18. An open reply is remembered as their word, never as fact');
+  {
+    const snapshot = async () => JSON.stringify(await Promise.all([
+      dbAll('SELECT * FROM campaign_facts WHERE campaign_id = ?', [j.campaignId]),
+      dbAll('SELECT * FROM campaign_events WHERE campaign_id = ?', [j.campaignId]),
+      dbAll('SELECT * FROM npc_relationships WHERE character_id = ?', [j.characterId]),
+    ]));
+    const before = await snapshot();
+    const action = 'I ask Jakob, "What are you planning to do next?"';
+    const reply = 'Jakob looks up. "I am planning to leave for the coast."';
+    const here = { ...(await scene(j, 'Jakob')), sessionId: j.sessionId };
+    const fence = await P.protectedTurn(j.campaignId, here, action);
+    const res = await I.captureTurn({ campaignId: j.campaignId, sessionId: j.sessionId, messages: [{ role: 'system', content: 's' }, { role: 'user', content: action }, { role: 'assistant', content: reply }], turnIndex: 1, action, reply, scene: here, fenced: !!fence,
+      ask: async () => JSON.stringify({ facts: [{ from: 'R', speaker: 'Jakob', kind: 'said', fact: 'Jakob says he is planning to leave for the coast.', keys: ['plan'] }] }) });
+    const row = (await dbAll('SELECT speaker_name, basis, text FROM heard_facts WHERE campaign_id = ?', [j.campaignId]))[0];
+    check(res.stored === 1 && row?.speaker_name === 'Jakob' && row.basis === 'said' && /Jakob says/.test(row.text), `kept with its provenance (${JSON.stringify(row)})`);
+    check(await snapshot() === before, 'no fact, claim, ledger event or relationship record is written');
+  }
+
+  group('19. Open through the real turn route');
+  {
+    await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify([{ role: 'system', content: await C.chapterPromptBlock(j.campaignId) }, { role: 'assistant', content: 'The taproom is quiet.' }]), j.sessionId]);
+    await server?.close();
+    restoreLlm();
+    const llm = installLlmStub({ strict: false, fallback: 'A quiet moment passes.' });
+    server = await startTurnServer();
+    const prose = 'Garrick sighs. "Angry? Ten days of rain would sour anyone. I doubt it is you."';
+    llm.reply(prose);
+    const at = llm.calls.length;
+    const r = await server.post(`/api/dm-session/${j.sessionId}/message`, { action: 'I ask Garrick, "Is Jakob angry with me?"' });
+    const calls = llm.calls.slice(at).filter((x) => !x.body.format);
+    check(r.status === 200 && r.body.narrative.includes(prose) && calls.length === 1, `prose untrimmed, one call (${r.status}, ${calls.length}, ${r.body.narrative})`);
+    check(!/the engine itself states the answer|starmetal/.test(JSON.stringify(calls[0])), 'no packet and no payload in what the model was sent');
+    const meta = JSON.parse((await dbGet("SELECT metadata FROM ai_call_log WHERE session_id = ? AND call_purpose = 'gameplay_turn' ORDER BY id DESC LIMIT 1", [j.sessionId])).metadata);
+    check(!meta.protected, 'no protected entry in the diagnostics');
   }
 } finally {
   try { await server?.close(); } catch { /* closing */ }

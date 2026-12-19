@@ -27,7 +27,7 @@ A feelings word must never become a key that unlocks a factual topic.
 Solo D&D forever game: one human player character; Dungeon Master,
 non-player characters, companions, and enemies operated by AI in a persistent
 canonical Forgotten Realms world. The system, not model vibes, decides what
-is true. The Dungeon Master model is `gemma4:12b`, offline on Zach's PC. No
+is true. The Dungeon Master model is Kimi K3.1 Pro (Zach, 2026-12-18), Gemma offline fallback.
 part of the game calls Claude; Claude Code is the builder only.
 
 The invention fix was built 2026-12-16 (version 1.0.270, work commit
@@ -142,10 +142,15 @@ open turn. Add no payload, record, or secret text to any prompt. Somebody
 asked about another person's feelings may still naturally say they do not
 know; that is roleplay, not the engine forcing the sentence.
 
-An open reply is narration, not record. Narration, transcript, and summaries
-never promote it into the record as fact (Zach, 2026-12-16). Write no
-feeling, plan, disposition, or relationship record because the model
-roleplayed one.
+An open reply is narration, not fact. Narration, transcript, and summaries
+never promote it into the record as fact (Zach, 2026-12-16). Amended
+2026-12-19, after fact intake landed and the first build stopped on this
+collision: the reply IS remembered as the person's word, through fact
+intake, with provenance — "Jakob says he is planning to leave" — so he
+can recall and stand by what he told the player. It is never stored as
+fact, and no feeling, plan, disposition, or relationship record is
+written as established truth because the model roleplayed one. Zach's
+ruling: "Remember it as their word — Jakob stands by what he told me."
 
 ### 3. Factual protection keeps precedence
 
@@ -240,7 +245,7 @@ first, model stubbed as the existing suites do:
 
 ### Live probe, separate and proportionate
 
-If `gemma4:12b` is available, run a small probe on the disposable fixtures
+Run a small live probe on Kimi on the disposable fixtures
 through the real turn route. Project-manager proposal, vetoable, not Zach's
 ruling: 10 runs each of three scenes — a Dawn's Light feelings question where
 roleplay is possible, a fresh plan or opinion question, and one factual
@@ -323,7 +328,7 @@ sibling path.
   here as Zach's ruling.
 - Order of Dawn's Light is the testing ground, disposable tests only, never
   seeded into the real game, with fresh scenarios (Zach, 2026-12-16).
-- `gemma4:12b` offline is the Dungeon Master model; Claude is builder only.
+- Kimi K3.1 Pro is the Dungeon Master model, Gemma fallback; Claude is builder only.
   Zach runs the full gate; the builder runs touched suites only.
 - Rule shape is Zach's. Stop and flag any needed rule-shape choice or
   material contradiction.
@@ -353,7 +358,7 @@ of three scenes.
    that Zach runs the full gate himself.
 8. **Live probe**, separate: runs per scene, classification every run, any
    secret or invented factual detail reaching the player, exact deadlines —
-   or why `gemma4:12b` was unavailable.
+   or why the live probe was unavailable.
 9. **Cost and usage**, if measurable, against the $30/month cap.
 10. **Not done / still open**, including pronouns, places, misspellings,
     two-part half answers, older campaigns, and lie creation unbuilt.
@@ -367,3 +372,26 @@ of three scenes.
 Never report done if touched tests are red, hide a failure behind a passing
 total, credit Zach for code or tests, or claim deterministic tests prove model
 behaviour or long-campaign play.
+
+## Amendment 2026-12-19 (audit findings, Zach asked for all three addressed)
+
+1. **The defect's shape.** "Is Jakob angry with me?" asked of Jakob is
+   already open; asked of Garrick, the game recited an unrelated
+   recorded fact about Jakob; asked of nobody, "Nothing you know
+   settles that." The carve-out must cover all three addressees, and
+   tests must pin each: asked of the person, asked of another, asked
+   of nobody. Reciting an unrelated recorded fact in answer to a
+   feelings question is a failure case by name.
+2. **Status asked of the person himself.** "Is Jakob married?" or
+   "Is Jakob dead?" asked of Jakob is open today by the same
+   addressee rule; the brief assumed protected. Factual protection
+   keeps precedence regardless of addressee: status, kinship,
+   identity, alive-or-dead questions stay protected whoever is
+   asked, with recorded answer where a record exists. Fix this
+   sibling in the same job and pin it in tests.
+3. **Live probe voice.** Kimi is the main voice; its key lives in the
+   `MOONSHOT_API_KEY` environment variable on Zach's PC, not in
+   `.env`. If the builder shell does not inherit it, say so in the
+   report and run the probe however the key is reachable without
+   committing or logging it; never silently probe Gemma and report
+   it as the live voice.
