@@ -223,7 +223,7 @@ Seven assertions in five existing suites were changed, all for the same reason. 
 
 ## How to verify
 
-- **Commit:** see the commit hash in the push for this report, on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
+- **Commit:** `76fb2e9` (the build; this report line was added in the commit after it), on `phase-4-hybrid-combat`, PC repo `D:\DnD Meta Game\dnd-meta-game`.
 - **Gate:** `npm test` (full). Key suite: `npm test kimi-voice` → 85 passed.
 - **Back up first** (migration 131 applies on first start; 130's warning stands): `npm run backup`, then `npm run dev`.
 - **:5173, with `MOONSHOT_API_KEY` in the environment of the shell that starts the server:**
