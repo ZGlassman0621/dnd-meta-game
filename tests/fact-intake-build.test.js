@@ -228,6 +228,10 @@ try {
     await dbRun("UPDATE dm_sessions SET status = 'active' WHERE id = ?", [f.sessionId]);
     const here = await K.presence(f.campaignId);
     const scene = { here, voices: [odile], facts: [], sessionId: f.sessionId };
+    // open-turn-news: an agenda never answers a question about a person, so Hal's record
+    // needs a fact of its own here (his template agenda was what answered before).
+    const chapterId = (await dbGet("SELECT id FROM campaign_chapters WHERE campaign_id = ? ORDER BY number LIMIT 1", [f.campaignId])).id;
+    await K.seedFact((s) => dbRun(s.sql, s.args), { campaignId: f.campaignId, chapterId, on: 'person', id: f.npc['Hal Brannock'], name: 'Hal Brannock', audience: 'public', text: 'Hal Brannock keeps the ferry at the ford.', knowers: [], kind: 'fact' });
     const ask = 'I ask Odile Marchbank: "What did I tell you about Hal Brannock?"';
     const before = await P.protectedTurn(f.campaignId, scene, ask);
     check(!/nine silver/.test(before?.core || ''), `before: only the record (${before?.core})`);

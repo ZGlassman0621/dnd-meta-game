@@ -130,7 +130,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
 import { settleInvention, settleSelfState, withoutSelfAnswer, deflection } from '../services/selfKnowledgeService.js';
-import { settleLifeEvents } from '../services/lifeEventService.js';
+import { newsDirective, settleLifeEvents } from '../services/lifeEventService.js';
 import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
@@ -2533,6 +2533,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try { selfAsk = await selfStateAsk(playCampaignId, scene, action); }
       catch (err) { console.warn('[self] feeling check failed (non-fatal):', err.message); }
     }
+    // open-turn-news (Zach, 2026-12-20): on an open turn, a speaker the record links to
+    // somebody away may tell ordinary news of their life. A protected turn never gets it.
+    let news = { text: '', offered: [] };
+    if (scene && !fence && !revealedNow.length && !fightOn && !intentOutcome) {
+      news = await newsDirective(playCampaignId, scene).catch((err) => { console.warn('[news] directive failed (non-fatal):', err.message); return news; });
+    }
 
     let result;
     // Phase 4a SC-4a.1 — `__aiLogId` is the ai_call_log row for this turn
@@ -2589,6 +2595,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (scene) {
         const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
+        if (news.text) actionForLlm = `${actionForLlm}\n\n${news.text}`;
         if (selfAsk) actionForLlm = `${actionForLlm}\n\n${selfStateDirective(selfAsk)}`;
       }
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
@@ -2734,6 +2741,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     }
     if (__aiLogId != null && (turnVoice || turnEffortNow)) {
       await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.voice', ?, '$.effort', ?) WHERE id = ?", [turnVoice, turnEffortNow, __aiLogId]).catch(() => {});
+    }
+    // open-turn-news: who was offered news of whom (ids, link and days away only).
+    if (__aiLogId != null && news.offered.length) {
+      await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.news', json(?)) WHERE id = ?", [JSON.stringify(news.offered), __aiLogId]).catch(() => {});
     }
 
     // Strip the dice directive back out of the history about to be persisted.

@@ -77,6 +77,20 @@ const PLACES_OF_TRADE = '(?:shop|location|store|branch|workshop|stall|premises|f
 const EXPANSION = new RegExp(`\\b(?:second|another) (?:[a-z]+ )?${PLACES_OF_TRADE}\\b|\\bbranch\\b|\\bexpand(?:s|ed|ing)?\\b|\\bbought out\\b`, 'i');
 const PREMISES = /\b(?:shop|business|store|workshop|stall|forge|smithy|tavern|inn|practice|premises)\b/i;
 const SEPARATED = /\b(?:separated|divorced?|left (?:his|her|their) (?:wife|husband|spouse))\b/i;
+/** A fact that says somebody is married now: not a betrothal, not a denial, not an ending. */
+const WEDDED = /\b(?:married|wed|wedded|wife|husband|spouse)\b/i;
+const wedded = (text) => WEDDED.test(text) && !NEG.test(text) && !SEPARATED.test(text) && !DIED.test(text);
+/**
+ * A recorded end to a marriage (Zach, 2026-12-20): widowed or separated, as a life event or
+ * a recorded fact that speaks of the marriage or names the spouse, or a spouse of the record
+ * whose death is in the ledger. `others`: the record's other people; `dead`: npc ids dead.
+ */
+function marriageEnded(now, vows, others, dead) {
+  const spouses = others.filter((p) => vows.some((v) => namesPerson(v.text, p)));
+  if (spouses.some((p) => dead.has(p.npcId))) return true;
+  return now.some((f) => (SEPARATED.test(f.text) || DIED.test(f.text))
+    && (f.topic === 'married' || LIFE_TOPICS.marriage.record.test(f.text) || spouses.some((p) => namesPerson(f.text, p))));
+}
 const BORN = /\b(?:born|birth|gave birth|newborn|baby|babe)\b/i;
 const EXPECTING = /\b(?:expecting|with child|pregnant)\b/i;
 
@@ -237,17 +251,24 @@ const dayOf = (row) => {
   return row.origin === 'life_event' && p?.day != null ? Number(p.day) : null;
 };
 
+/** Each session of the campaign: the world day it began, and every voice that took part in it. */
+async function sessionsHeard(campaignId) {
+  const rows = await dbAll(`SELECT s.messages, s.game_start_day FROM dm_sessions s JOIN characters c ON c.id = s.character_id
+    WHERE c.campaign_id = ? AND s.game_start_day IS NOT NULL`, [campaignId]).catch(() => []);
+  return rows.map((s) => ({
+    day: Number(s.game_start_day),
+    voices: new Set((safeParse(s.messages, []) || []).flatMap((m) => (Array.isArray(m?.k?.a) ? m.k.a.map(Number) : []))),
+  }));
+}
+
 /** When the player last saw a person, or anything of their life was settled: the latest day the record holds. */
-async function lastSeen(campaignId, npcId) {
+async function lastSeen(campaignId, npcId, { ledger = null, sessions = null } = {}) {
   const days = [];
-  for (const e of await readLedger(campaignId, { engine: true, types: ['person_met', 'person_joined', 'person_departed'] })) {
+  for (const e of ledger || await readLedger(campaignId, { engine: true, types: ['person_met', 'person_joined', 'person_departed'] })) {
     if (Number(e.npc_id) === npcId && e.game_day != null) days.push(Number(e.game_day));
   }
-  const sessions = await dbAll(`SELECT s.messages, s.game_start_day FROM dm_sessions s JOIN characters c ON c.id = s.character_id
-    WHERE c.campaign_id = ? AND s.game_start_day IS NOT NULL`, [campaignId]).catch(() => []);
-  for (const s of sessions) {
-    const took = (safeParse(s.messages, []) || []).some((m) => Array.isArray(m?.k?.a) && m.k.a.includes(npcId));
-    if (took) days.push(Number(s.game_start_day));
+  for (const s of sessions || await sessionsHeard(campaignId)) {
+    if (s.voices.has(npcId)) days.push(s.day);
   }
   // Asked in person, or a change seen in play: they were seen then. A change only told of is not a sighting.
   for (const f of await dbAll("SELECT provenance_json FROM campaign_facts WHERE campaign_id = ? AND subject_id = ? AND origin IS NOT NULL", [campaignId, npcId])) {
@@ -255,6 +276,12 @@ async function lastSeen(campaignId, npcId) {
     if (p?.day != null && p.grounds !== 'told') days.push(Number(p.day));
   }
   return days.length ? Math.max(...days) : null;
+}
+
+/** The change budget: a told change of this person already stands within BUDGET_DAYS of today. */
+async function overBudget(campaignId, npcId, today) {
+  const told = await dbAll(`SELECT provenance_json FROM campaign_facts WHERE campaign_id = ? AND subject_id = ? AND origin = 'life_event'`, [campaignId, npcId]);
+  return told.some((r) => { const p = safeParse(r.provenance_json, null); return p?.grounds === 'told' && p.day != null && today - Number(p.day) < BUDGET_DAYS; });
 }
 
 /** How the record links a teller to the person they speak of, or null. */
@@ -281,6 +308,67 @@ const DOMAIN = {
   trade: ['trade', 'home'],
   acquaintance: ['marriage', 'home'],
 };
+
+// ── News on an open turn (open-turn-news, Zach 2026-12-20) ──────────────────
+
+const LINK_WORDS = { close: 'close to them', home: 'from the same place', trade: 'deals with them in trade', acquaintance: 'knows them' };
+const awayWords = (days) => (days < 60 ? `${days} days` : days < 330 ? `about ${Math.round(days / MONTH_DAYS)} months` : days < 540 ? 'about a year' : `about ${Math.round(days / 365)} years`);
+
+/**
+ * Zach's ruling on the life-fact report's finding B, option (a): on an open turn, a
+ * speaker with a recorded channel to somebody absent may tell ordinary news of that
+ * person's life, which the DM decides; the engine admits it under the six tests as
+ * built (settleLifeEvent). This names, for each voice, only the absent people the record
+ * links them to, what that link would know, and how long since the player saw them;
+ * anybody else stays under "nothing else". Nobody with a link: no directive at all.
+ * Not narrowed by the tests themselves beyond what could never pass (somebody seen
+ * within a month, dead, with the party, or already told of within the budget).
+ * Returns { text, offered: [{ teller, person, link, away }] }; text '' when none.
+ */
+export async function newsDirective(campaignId, scene) {
+  const none = { text: '', offered: [] };
+  const voices = (scene?.voices || []).map(Number).filter((v) => v > 0);
+  if (!voices.length) return none;
+  const people = await peopleOf(campaignId);
+  const tellers = people.filter((p) => voices.includes(p.npcId));
+  if (!tellers.length) return none;
+  const here = new Set([...(scene.here?.ids || []).map(Number), ...voices]);
+  const ledger = await readLedger(campaignId, { engine: true, types: ['person_met', 'person_joined', 'person_departed', 'person_died'] });
+  const dead = new Set(ledger.filter((e) => e.type === 'person_died').map((e) => Number(e.npc_id)));
+  for (const r of await dbAll("SELECT id FROM npcs WHERE lifecycle_status = 'deceased' AND id IN (SELECT npc_id FROM chapter_people WHERE campaign_id = ?)", [campaignId]).catch(() => [])) dead.add(Number(r.id));
+  const away = people.filter((p) => !here.has(p.npcId) && !dead.has(p.npcId) && p.companion !== 'active');
+  if (!away.length) return none;
+  const today = Number((await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [campaignId]).catch(() => null))?.current_day ?? 0);
+  const sessions = await sessionsHeard(campaignId);
+  const seenOf = new Map();
+  const offered = [];
+  const lines = [];
+  for (const teller of tellers) {
+    const of = [];
+    for (const person of away) {
+      const link = await channelOf(campaignId, teller, person);
+      if (!link) continue;
+      if (!seenOf.has(person.npcId)) seenOf.set(person.npcId, await lastSeen(campaignId, person.npcId, { ledger: ledger.filter((e) => e.type !== 'person_died'), sessions }));
+      const seen = seenOf.get(person.npcId);
+      if (seen == null || today - seen < TIER_DAYS.minor) continue;
+      if (await overBudget(campaignId, person.npcId, today)) continue;
+      offered.push({ teller: teller.npcId, person: person.npcId, link: link.kind, away: today - seen });
+      of.push(`${person.name} (${teller.name} ${LINK_WORDS[link.kind]}; would know of their ${DOMAIN[link.kind].join(', ')}; the player last saw them ${awayWords(today - seen)} ago)`);
+    }
+    if (of.length) lines.push(of.join('; '));
+  }
+  if (!offered.length) return none;
+  const names = tellers.filter((t) => offered.some((o) => o.teller === t.npcId)).map((t) => t.name).join(' and ');
+  return {
+    offered,
+    text: `[ENGINE, news, for this reply only: away from here, with a recorded link to ${names}: ${lines.join('; ')}. `
+      + `If the talk turns to one of them, ${names} may pass on what they have heard of that person's life since the player last saw them, within what their link would know. `
+      + 'You decide what, if anything, has changed. A life may change, and never has to: "much the same as ever" is as good an answer as any. '
+      + 'News is ordinary, the kind of change a life sees in that much time: small things in a month or two, larger ones over half a year or more. '
+      + 'Never a death, injury, illness, betrayal, crime, capture, curse or danger; never news of anybody not named here, or of the player\'s own character; never to move a life along or to set up the story. '
+      + `When a change is told, add the LIFE_EVENT line with Grounds="told" and Teller="<who told it>"; the engine decides whether it stands. Only for this news are they not held to "nothing else".]`,
+  };
+}
 
 const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The same fact said of the other person: "Jakob is married to Ilsa." becomes "Ilsa is married to Jakob." Pure. */
@@ -363,10 +451,7 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
     const kinNow = await dbAll("SELECT text FROM campaign_facts WHERE campaign_id = ? AND subject_id = ? AND superseded_by IS NULL AND basis = 'fact' AND text IS NOT NULL", [campaignId, person.npcId]);
     const need = Math.max(TIER_DAYS[tier], BORN.test(fact) && !kinNow.some((f) => EXPECTING.test(f.text)) ? BIRTH_DAYS : 0);
     if (today - baseline < need) return { ...refuse(`too soon: ${today - baseline} of ${need} days since last seen`), ...base, tier };
-    const told = await dbAll(`SELECT provenance_json FROM campaign_facts WHERE campaign_id = ? AND subject_id = ? AND origin = 'life_event'`, [campaignId, person.npcId]);
-    if (told.some((r) => { const p = safeParse(r.provenance_json, null); return p?.grounds === 'told' && p.day != null && today - Number(p.day) < BUDGET_DAYS; })) {
-      return { ...refuse('over the change budget'), ...base, tier };
-    }
+    if (await overBudget(campaignId, person.npcId, today)) return { ...refuse('over the change budget'), ...base, tier };
   } else return { ...refuse('no grounding: witnessed or told'), ...base };
 
   // Consistency with the record (both groundings): a change from what is so, and possible from it.
@@ -376,6 +461,20 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
   if (current.some((f) => clean(f.text).toLowerCase() === fact.toLowerCase())) return { ...refuse('already so: no change'), ...base };
   if (EXPANSION.test(fact) && !current.some((f) => PREMISES.test(f.text) && (f.topic === 'trade' || f.topic === null || f.topic === 'abode'))) return { ...refuse('contradicts the record: nothing on record to expand'), ...base };
   if (topicKey === 'marriage' && (SEPARATED.test(fact) || DIED.test(fact)) && !marriedNow.some((f) => !NEG.test(f.text))) return { ...refuse('contradicts the record: not married on record'), ...base };
+  // open-turn-news (Zach, 2026-12-20, life-fact report §13 C): a new marriage needs a recorded end to the first.
+  if (topicKey === 'marriage' && wedded(fact)) {
+    for (const who of [person, checked.counterpart].filter(Boolean)) {
+      const now = who === person ? current : await dbAll(`SELECT id, text, topic FROM campaign_facts WHERE campaign_id = ? AND subject_kind = 'person' AND subject_id = ? AND kind = 'fact' AND basis = 'fact'
+        AND superseded_by IS NULL AND text IS NOT NULL`, [campaignId, who.npcId]);
+      const other = who === person ? checked.counterpart : person;
+      const vows = now.filter((f) => (f.topic === 'married' || (f.topic === null && OLD_FACT.married.test(f.text))) && wedded(f.text));
+      if (!vows.length) continue;
+      if (other && vows.some((f) => namesPerson(f.text, other))) return { ...refuse('already so: no change'), ...base };
+      if (!marriageEnded(now, vows, people.filter((p) => p.npcId !== who.npcId), dead)) {
+        return { ...refuse(`contradicts the record: ${who === person ? '' : `${who.name} is `}already married, with no end to it on record`), ...base };
+      }
+    }
+  }
 
   // A secret-holder's life never moves near what they keep (Part 2's guard).
   const held = await masksFor(campaignId, [person.npcId]);

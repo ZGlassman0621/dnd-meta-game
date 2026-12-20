@@ -448,9 +448,10 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
       if (f.on !== 'person') return false;
       // A question of status, or of somebody's own life, is answered only by a record that speaks to it.
       if (topicRecord && !topicRecord.test(f.text)) return false;
-      // What somebody wants is not what is so about them: an agenda never answers a status
-      // (self-knowledge-invention: a hidden agenda was recited as the answer to "are you married?").
-      if (topicRecord && f.kind === 'motivation') return false;
+      // What somebody wants is not what is so about them: an agenda never answers a question
+      // about a person, of status or general (self-knowledge-invention: recited for "are you
+      // married?"; open-turn-news: recited for "how is she doing these days?").
+      if (f.kind === 'motivation') return false;
       if (object) {
         const whose = object.owner ? f.subjectId === object.owner.npcId || has(f.text, object.owner.name.split(/\s+/)[0]) : !about.length || about.includes(f.subjectId);
         return whose && object.group.some((w) => has(f.text, w));
@@ -468,7 +469,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     }
     // Asked of somebody about their own life: another person's record that speaks of them on it answers too.
     if (pureSelf && topicRecord && !facts.length) {
-      for (const f of usable.filter((x) => mayHear(x) && x.on === 'person' && x.subjectId !== subject.npcId && x.text && topicRecord.test(x.text)
+      for (const f of usable.filter((x) => mayHear(x) && x.on === 'person' && x.kind !== 'motivation' && x.subjectId !== subject.npcId && x.text && topicRecord.test(x.text)
         && [subject.name, subject.name.split(/\s+/)[0]].some((n) => has(x.text, n)))) put(`fact:${f.id}`, recordLine(f, false));
     }
 
