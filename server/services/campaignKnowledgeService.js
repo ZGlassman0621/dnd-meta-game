@@ -57,7 +57,7 @@ export const CLAIM_BASES = ['rumor', 'gossip', 'lie'];
  * from a recorded true core, the fact it leads to; a lie may name the fact it covers.
  * `knowers` are those who tell it. Returns the new row's id.
  */
-export async function recordClaim(campaignId, { chapterId, on = 'person', subjectId, subject, basis, text, knowers = [], coreFactId = null, audience = 'flagged' }) {
+export async function recordClaim(campaignId, { chapterId, on = 'person', subjectId, subject, basis, text, knowers = [], coreFactId = null, audience = 'flagged', origin = null, topic = null, provenance = null }) {
   if (!CLAIM_BASES.includes(basis)) throw new TypeError(`"${basis}" is not a kind of claim`);
   if (!String(text || '').trim()) throw new TypeError('a claim needs its words');
   if (basis === 'rumor' && coreFactId === null) throw new TypeError('a rumor needs a recorded true core');
@@ -65,8 +65,8 @@ export async function recordClaim(campaignId, { chapterId, on = 'person', subjec
     throw new TypeError('the true core must be a recorded fact of this campaign');
   }
   const id = Number((await dbRun(
-    "INSERT INTO campaign_facts (campaign_id, chapter_id, subject_kind, subject_id, subject_name, kind, audience, text, basis, core_fact_id) VALUES (?, ?, ?, ?, ?, 'fact', ?, ?, ?, ?)",
-    [campaignId, chapterId, on, subjectId, subject, audience, text, basis, coreFactId],
+    "INSERT INTO campaign_facts (campaign_id, chapter_id, subject_kind, subject_id, subject_name, kind, audience, text, basis, core_fact_id, origin, topic, provenance_json) VALUES (?, ?, ?, ?, ?, 'fact', ?, ?, ?, ?, ?, ?, ?)",
+    [campaignId, chapterId, on, subjectId, subject, audience, text, basis, coreFactId, origin, topic, provenance ? JSON.stringify(provenance) : null],
   )).lastInsertRowid);
   for (const k of new Set(knowers.map(String))) {
     await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [id, campaignId, k]);
@@ -79,8 +79,10 @@ export async function recordClaim(campaignId, { chapterId, on = 'person', subjec
  * locked one has none. Claims are left out unless asked for, so nothing that treats a
  * row as true ever meets one.
  */
-export async function factsOf(campaignId, { claims = false } = {}) {
-  const rows = await dbAll(`SELECT * FROM campaign_facts WHERE campaign_id = ?${claims ? '' : " AND basis = 'fact'"} ORDER BY id`, [campaignId]);
+export async function factsOf(campaignId, { claims = false, history = false } = {}) {
+  // self-knowledge-invention: a feeling or plan stated again supersedes the older
+  // statement, which stays as history and is read only when history is asked for.
+  const rows = await dbAll(`SELECT * FROM campaign_facts WHERE campaign_id = ?${claims ? '' : " AND basis = 'fact'"}${history ? '' : ' AND superseded_by IS NULL'} ORDER BY id`, [campaignId]);
   const knowers = await dbAll('SELECT fact_id, knower, source FROM fact_knowers WHERE campaign_id = ? ORDER BY rowid', [campaignId]);
   const texts = await revealedTexts(campaignId, rows.filter((f) => f.kind === 'secret' && f.audience !== 'locked').map((f) => f.secret_id));
   const by = new Map(rows.map((f) => [Number(f.id), {
@@ -88,6 +90,8 @@ export async function factsOf(campaignId, { claims = false } = {}) {
     on: f.subject_kind, subjectId: Number(f.subject_id), subject: f.subject_name, kind: f.kind, audience: f.audience,
     secretId: f.secret_id === null ? null : Number(f.secret_id),
     basis: f.basis, coreFactId: f.core_fact_id === null ? null : Number(f.core_fact_id),
+    origin: f.origin ?? null, topic: f.topic ?? null, provenance: f.provenance_json ? safeParse(f.provenance_json, null) : null,
+    supersededBy: f.superseded_by == null ? null : Number(f.superseded_by),
     text: f.kind === 'secret' ? (f.audience === 'locked' ? null : texts[Number(f.secret_id)] ?? null) : f.text,
     knowers: new Map(),
   }]));

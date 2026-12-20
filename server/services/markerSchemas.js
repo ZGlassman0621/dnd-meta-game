@@ -741,6 +741,19 @@ PERCEPTION_PREROLL: {
     }
   },
 
+  // self-knowledge-invention (2026-12-20): a person's answer about their own life,
+  // feeling or plan, asked for by an engine directive on that turn only. No handler:
+  // the turn route reads it (selfKnowledgeService.js) and the engine decides whether
+  // it is written. Fact is third person; Says is the line spoken (an invented answer).
+  SELF_ANSWER: {
+    position: 'inline',
+    fields: {
+      Fact: { type: 'string', required: true },
+      Says: { type: 'string', required: false },
+      Lie: { type: 'bool', required: false }
+    }
+  },
+
   PROMISE_MADE: {
     position: 'inline',
     fields: {

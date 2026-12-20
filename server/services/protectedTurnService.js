@@ -19,6 +19,7 @@ import { plainReply } from './campaignBuilder/replyGuard.js';
 import { judgeVoice } from './campaignBuilder/protectedVoice.js';
 import { getClock } from './scheduleService.js';
 import { heardAbout } from './factIntakeService.js';
+import { classifyMeaning, deflection, witnessed } from './selfKnowledgeService.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -65,7 +66,40 @@ const HIDDEN = /\b(?:hid(?:e|es|ing|den)|secrets?|keep(?:s|ing)? (?:quiet|back|f
 /** Or what somebody else said. */
 const SAID = /\bwhat did [\w' ]{1,40}? (?:say|tell|mention|claim)\b|\bwhat (?:has|have) [\w' ]{1,40}? (?:said|told|claimed)\b/i;
 const TOLD = /\b(?:did|have) I (?:ever )?(?:tell|told|say|said|mention(?:ed)?)\b|\bwhat I (?:told|said)\b|\bI (?:told|said to) you\b|\bremind me\b/i;
-const SELF = /\b(?:where (?:were|are) you (?:born|from)|who are you|your (?:family|past|father|mother|home|name|age)|how old are you|where did you (?:grow up|come from))\b/i;
+
+/**
+ * A person asked about their own life (self-knowledge-invention, Zach 2026-12-20):
+ * what is asked, the words a record must hold to answer it, and whether the person
+ * may decide it when nothing is recorded. Age is a number the engine cannot verify;
+ * a name the engine already has. Neither is invented.
+ */
+const KIN_RECORD = /\b(?:brothers?|sisters?|father|mother|sons?|daughters?|cousins?|uncle|aunt|kin|family|heir|related|child(?:ren)?|parents?|orphan(?:ed)?)\b/i;
+const KIN_OR_SPOUSE = new RegExp(`${KIN_RECORD.source}|\\b(?:wife|husband|spouse|married|widow(?:ed|er)?)\\b`, 'i');
+const SELF_TOPICS = [
+  { topic: 'home', label: 'where they come from', invent: true,
+    asks: /\b(?:where (?:were|are) you (?:born|from)|where did you (?:grow up|come from)|where do you (?:come|hail) from|where is your home|your (?:home|homeland|birthplace))\b/i,
+    record: /\b(?:born|birth(?:place)?|grew up|raised|hails?|hailed|(?:is|was|comes?|came) from|home(?:land)?|native)\b/i,
+    third: /\bwhere (?:was|is) § (?:born|from)\b|\bwhere did § (?:grow up|come from)\b|\bwhere does § (?:come|hail) from\b|§'s (?:home|homeland|birthplace)\b/ },
+  { topic: 'kin', label: 'their family', invent: true,
+    asks: /\byour (?:family|father|mother|parents|kin|people|wife|husband|children|sons?|daughters?|brothers?|sisters?)\b/i, record: KIN_OR_SPOUSE,
+    third: /§'s (?:family|father|mother|parents|kin|people|wife|husband|children|sons?|daughters?|brothers?|sisters?)\b/ },
+  { topic: 'past', label: 'their past', invent: true,
+    asks: /\b(?:your past|tell me about yourself|what did you do before)\b/i,
+    record: /\b(?:once|used to|before|served|came|left|grew|lived|worked|was an?|were an?)\b/i,
+    third: /§'s past\b|\bwhat did § do before\b/ },
+  { topic: 'trade', label: 'their trade', invent: true,
+    asks: /\b(?:what do you do(?: for (?:a living|work|coin|your bread))?(?=\W*$)|what(?: is|'s) your (?:trade|work|craft|line of work|calling)|your (?:trade|craft)|how do you (?:make|earn) (?:a|your) living)\b/i,
+    // "Whistles when he works" is not a trade (live probe): the work must be named.
+    record: /\b(?:trade|craft|apprentice(?:d)?|calling|works? as|worked as|(?:makes?|made|earns?|earned) (?:a|his|her|their) living)\b|\b(?:is|was) an? [a-z]{3,}\b/i,
+    // Said of one's own work: "I make and mend barrels" answers it (live probe).
+    says: /\bI(?:['’]m| am)? (?:\w+ )?(?:make|makes|mend|work|keep|sell|brew|build|fix|repair|tend|guard|serve|hunt|farm|fish|haul|forge|cook|teach|heal|carry|craft|trade|run|ride|sail|herd|dig|mine|weave|sew|bake|labou?r)\w*\b/i,
+    third: /\bwhat does § do(?: for (?:a living|work|coin))?(?=\W*$)|§'s (?:trade|craft|work|line of work|calling)\b|\bhow does § (?:make|earn) (?:a|his|her|their) living\b/ },
+  { topic: 'name', label: 'their name', invent: false,
+    asks: /\b(?:who are you|your name|what are you called|what do they call you)\b/i, record: /\b(?:name|named|called|known as)\b/i },
+  { topic: 'age', label: 'their age', invent: false,
+    asks: /\b(?:how old are you|your age)\b/i, record: /\b(?:age|aged|years old)\b/i, third: /\bhow old is §\b|§'s age\b/ },
+];
+const SELF = { test: (q) => SELF_TOPICS.some((t) => t.asks.test(q)) };
 
 // ── Feelings and plans, or status? ────────────────────────────────────────
 // feelings-and-plans (Zach, 2026-12-16): a question whose point is a person's
@@ -74,7 +108,7 @@ const SELF = /\b(?:where (?:were|are) you (?:born|from)|who are you|your (?:fami
 // never opens a factual topic: a word not listed here leaves the turn protected.
 // Read on a line where each person named is written §.
 
-const WHO = '(?:§|you)';
+const WHO = '(?<who>§|you)';
 const WHOM = '(?:me and §|§ and (?:me|§)|me|us|myself|him|her|them|§)';
 const ADV = '(?:(?:still|really|truly|even|actually|very|so|not) )*';
 const FEELING = '(?:angry|cross|upset|annoyed|mad|furious|afraid|scared|frightened|worried|nervous|anxious|uneasy|happy|unhappy|glad|sad|sorry|jealous|proud|ashamed|disappointed|suspicious|fond|pleased|bored|lonely|grateful|calm|hopeful|content|relieved|offended|resentful|bitter|in love)';
@@ -89,11 +123,11 @@ const FEELING_SHAPES = [
   `how (?:is|are) ${WHO} feeling(?: about ${WHOM})?`,
   `how (?:does|do|did) ${WHO} feel(?: about ${WHOM})?`,
   `what (?:does|do|did) ${WHO} (?:really )?(?:think|feel|make) (?:of|about) ${WHOM}`,
-  `what (?:is|are) (?:§'s|your) (?:opinion|view) (?:of|on|about) ${WHOM}`,
+  `what (?:is|are) (?:(?<who>§)'s|your) (?:opinion|view) (?:of|on|about) ${WHOM}`,
   `(?:does|do|did) ${WHO} think (?:that )?(?:i|we) ${JUDGED}`,
   `what (?:is|are) ${WHO} (?:planning|plotting|intending|hoping|going)(?: on doing| to do)?(?: about ${WHOM})?`,
   `what (?:does|do|did) ${WHO} (?:really )?(?:want|intend|plan|hope|wish|mean)(?: to do)?(?: (?:from|of|with|for) ${WHOM})?`,
-  `what (?:is|are) (?:§'s|your) (?:plans?|intentions?)(?: for ${WHOM})?`,
+  `what (?:is|are) (?:(?<who>§)'s|your) (?:plans?|intentions?)(?: for ${WHOM})?`,
   `(?:is|are|was|were) ${WHO} ${ADV}(?:planning|going|thinking of|thinking about|hoping|intending|meaning|wanting) (?:(?:on )?to )?${DOING}`,
   `(?:does|do|did) ${WHO} ${ADV}(?:want|intend|plan|mean|hope|wish) to ${DOING}`,
 ].map((shape) => new RegExp(`^${shape}${LATER}$`));
@@ -102,16 +136,25 @@ const FEELING_SHAPES = [
  * Status of record: protected whoever is asked, the person themselves included.
  * Each pairs how it is asked with the words a record must hold to answer it.
  */
+// self-knowledge-invention: `topic` names what is asked; `invent` says whether the person
+// asked about themselves decides it when nothing is recorded. Alive or dead is the
+// engine's (a death is an event); membership would write a faction tie, and "are you
+// really ..." would invent round a secret: those are never invented.
 const STATUS = [
-  { asks: '(?:(?:is|are|was|were) # (?:still )?(?:married|wed|betrothed|engaged|widowed|single)(?![\\p{L}-]| in )|(?:has|have) # (?:ever )?(?:married|wed)|(?:does|do) # have a (?:wife|husband|spouse)|who (?:is|are) # married to)',
-    record: /\b(?:married|marries|marriage|wed|wedded|wedding|wife|husband|spouse|betrothed|engaged|widow(?:ed|er)?|bachelor)\b/i },
-  { asks: '(?:(?:is|are|was|were) # (?:still )?(?:dead|alive|living)(?![\\p{L}-]| (?:tired|on|set|certain|serious|drunk|sure|right)\\b)|(?:did|has|have) # (?:die|died))',
+  { topic: 'married', label: 'whether they are married', invent: true,
+    asks: '(?:(?:is|are|was|were) # (?:still )?(?:married|wed|betrothed|engaged|widowed|single)(?![\\p{L}-]| in )|(?:has|have) # (?:ever )?(?:married|wed)|(?:does|do) # have a (?:wife|husband|spouse)|who (?:is|are) # married to)',
+    record: /\b(?:married|marries|marriage|wed|wedded|wedding|wife|husband|spouse|betrothed|engaged|widow(?:ed|er)?|bachelor|unmarried|unwed|single)\b/i },
+  { topic: 'alive', label: 'whether they are alive', invent: false,
+    asks: '(?:(?:is|are|was|were) # (?:still )?(?:dead|alive|living)(?![\\p{L}-]| (?:tired|on|set|certain|serious|drunk|sure|right)\\b)|(?:did|has|have) # (?:die|died))',
     record: /\b(?:dead|died|dies|death|alive|killed|slain)\b/i },
-  { asks: "(?:(?:is|are|was|were) # (?:(?:§'s|my|your|his|her|their) (?:own )?(?:brother|sister|father|mother|son|daughter|cousin|uncle|aunt|wife|husband|kin|heir)|related to (?:§|me|him|her|them))|(?:does|do) # have (?:any |a )?(?:children|family|kin|brothers?|sisters?|sons?|daughters?))",
-    record: /\b(?:brother|sister|father|mother|son|daughter|cousin|uncle|aunt|kin|family|heir|related|child(?:ren)?|parents?)\b/i },
-  { asks: '(?:(?:is|are|was|were) # (?:still )?(?:a member of|one of|employed by|working for|in the service of|sworn to)\\b|(?:does|do|did) # (?:still )?(?:work for|belong to|serve (?=§))\\b)',
+  { topic: 'kin', label: 'their family', invent: true,
+    asks: "(?:(?:is|are|was|were) # (?:(?:§'s|my|your|his|her|their) (?:own )?(?:brother|sister|father|mother|son|daughter|cousin|uncle|aunt|wife|husband|kin|heir)|related to (?:§|me|him|her|them))|(?:does|do) # (?:still )?have (?:any |a )?(?:children|family|kin|brothers?|sisters?|sons?|daughters?))",
+    record: KIN_RECORD },
+  { topic: 'member', label: 'whom they serve', invent: false,
+    asks: '(?:(?:is|are|was|were) # (?:still )?(?:a member of|one of|employed by|working for|in the service of|sworn to)\\b|(?:does|do|did) # (?:still )?(?:work for|belong to|serve (?=§))\\b)',
     record: /\b(?:member|belongs?|serves?|service|works? for|employ(?:ed|er|s)?|sworn|joined|guild|order)\b/i },
-  { asks: '(?:(?:is|are) # (?:really|truly|actually) (?:§|who (?:he|she|they|you) says?)\\b)',
+  { topic: 'identity', label: 'who they are', invent: false,
+    asks: '(?:(?:is|are) # (?:really|truly|actually) (?:§|who (?:he|she|they|you) says?)\\b)',
     record: /\b(?:name|named|known as|disguise[sd]?|impostor)\b/i },
 ];
 
@@ -128,13 +171,52 @@ function marked(q, people) {
   return line.replace(/\s+/g, ' ').trim();
 }
 
-/** Is every sentence asked about a feeling, an opinion, a plan or a desire, and nothing else? */
-function asksFeeling(line) {
+/** The first shape that asks of a plan or intention; those before it ask of a feeling or an opinion. */
+const FIRST_PLAN = 8;
+
+/**
+ * The feelings read of a line: null, or { kind: 'feeling'|'plan', who } where `who`
+ * lists, per sentence, whose inner life is asked: 'you' (the one spoken to) or '§' (a
+ * person named).
+ */
+function feelingRead(line) {
   const sentences = line.split(/[.?!…]+/).map((x) => x
     .replace(/^[\s"“”]+|[\s"“”]+$/g, '')
     .replace(/^(?:(?:(?:so|and|but|well|then|honestly|truly|tell me|be honest|sister|friend)\b|i (?:ask|say to|whisper to) §|§(?= ?[,:]))[\s,:]*)+/, '')
     .replace(/, ?(?:§|sister|friend)$/, '')).filter(Boolean);
-  return sentences.length > 0 && sentences.every((x) => FEELING_SHAPES.some((shape) => shape.test(x)));
+  if (!sentences.length) return null;
+  const who = [];
+  let plan = false;
+  for (const x of sentences) {
+    const i = FEELING_SHAPES.findIndex((shape) => shape.test(x));
+    if (i < 0) return null;
+    who.push(x.match(FEELING_SHAPES[i]).groups?.who === '§' ? '§' : 'you');
+    if (i >= FIRST_PLAN) plan = true;
+  }
+  return { kind: plan ? 'plan' : 'feeling', who };
+}
+
+/**
+ * Whose inner life a question asks about, when it names somebody: the first person
+ * named who is not only called to ("Garrick, is Jakob angry?"). Pure.
+ */
+function firstNamed(q, people) {
+  const text = String(q).replace(/[’‘]/g, '\'');
+  let best = null;
+  for (const p of people) {
+    for (const t of [p.name, ...p.name.split(/\s+/), p.nickname].filter((x) => x && x.length >= 3 && !TITLES.has(x.toLowerCase()))) {
+      const re = new RegExp(`(?<![\\p{L}])${escape(t)}(?![\\p{L}])`, 'giu');
+      for (const m of text.matchAll(re)) {
+        const after = text.slice(m.index + m[0].length);
+        const before = text.slice(0, m.index);
+        // Called to, at the start of a sentence or after "I ask": not the subject.
+        if (/^\s*[,:]/.test(after) && /(?:^|[.!?"“]\s*|\bI (?:ask|say to|whisper to)\s*)$/i.test(before)) continue;
+        if (!best || m.index < best.at) best = { at: m.index, person: p };
+        break;
+      }
+    }
+  }
+  return best?.person || null;
 }
 
 /** The status asked of a person, or null. `someone`: somebody is spoken to, so "you" is a person. */
@@ -205,7 +287,7 @@ async function eventsFor(campaignId, voices) {
  * Returns { verdict: 'answer'|'evade'|'unknown', core, directive, claimed, voice
  * (what the voice check needs), diagnostics (keys only, never text of a record) }.
  */
-export async function protectedTurn(campaignId, scene, action) {
+export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning } = {}) {
   if (!campaignId || !scene?.here || !isFactQuestion(action)) return null;
   const { voices, here } = scene;
   const q = asked(action);
@@ -217,10 +299,15 @@ export async function protectedTurn(campaignId, scene, action) {
   const { people, ambiguous } = namedIn(q, cast);
   const line = marked(q, people);
   const status = statusAsked(line, voices.length > 0);
+  // A person's own life asked of in the third person ("where was Jakob born?"): like a status.
+  const thirdTopic = status ? null : SELF_TOPICS.find((t) => t.third && t.third.test(line)) || null;
   // Asked of the person themselves, they are still the subject of a question of status.
-  const others = people.filter((p) => !voices.includes(p.npcId) || status || new RegExp(`${escape(p.name.split(/\s+/)[0])}['’]s`, 'i').test(q));
-  if (status && !others.length) others.push(...speakers);
+  const others = people.filter((p) => !voices.includes(p.npcId) || status || thirdTopic || new RegExp(`${escape(p.name.split(/\s+/)[0])}['’]s`, 'i').test(q));
+  if ((status || thirdTopic) && !others.length) others.push(...speakers);
   const open = ambiguous.filter((a) => !a.list.every((p) => voices.includes(p.npcId)));
+  // self-knowledge-invention: what of a person's own life is asked, when somebody is spoken to.
+  const selfTopic = status || (voices.length ? SELF_TOPICS.find((t) => t.asks.test(q)) || null : null) || thirdTopic;
+  const subject = voices.length === 1 ? speakers[0] || null : null;
 
   const events = await eventsFor(campaignId, voices);
   const allFacts = await factsOf(campaignId, { claims: true });
@@ -234,7 +321,9 @@ export async function protectedTurn(campaignId, scene, action) {
 
   // A mask of those asked (of anybody here when the DM is asked) whose subject the words name.
   const masks = (await masksFor(campaignId, voices.length ? voices : here.ids))
-    .filter((m) => speaksOf(q, m.mask_topic) || (HIDDEN.test(q) && (voices.includes(Number(m.npc_id)) || others.some((p) => p.npcId === Number(m.npc_id)))));
+    .filter((m) => speaksOf(q, m.mask_topic) || (HIDDEN.test(q) && (voices.includes(Number(m.npc_id)) || others.some((p) => p.npcId === Number(m.npc_id))))
+      // A secret whose mask is about the very part of their life asked of them: nothing is invented round it.
+      || (selfTopic && subject && subject.npcId === Number(m.npc_id) && (others.length === 0 || others.every((p) => p.npcId === subject.npcId)) && selfTopic.record.test(String(m.mask_topic))));
   const ownMask = masks.find((m) => !others.length || others.some((p) => p.npcId === Number(m.npc_id)) || voices.includes(Number(m.npc_id)));
 
   const quests = await dbAll('SELECT id, title, state, beginning FROM chapter_quests WHERE chapter_id = ? ORDER BY id', [here.chapter?.id ?? -1]);
@@ -249,7 +338,42 @@ export async function protectedTurn(campaignId, scene, action) {
   const otherTopic = open.length || object || masks.length || met || self || jobs.length || owed.length || debts.length;
   if (!(others.length || otherTopic)) return null;
   // Only a person is in it, and what is asked is how they feel or what they mean to do.
-  if (!otherTopic && !status && asksFeeling(line)) return null;
+  let meaning = null;
+  let unwitnessed = null;
+  if (!otherTopic && !status && !thirdTopic) {
+    let read = feelingRead(line);
+    let whose = read ? (read.who.every((w) => w === 'you') ? 'you' : 'named') : null;
+    if (!read && others.length) {
+      // Amendment 2026-12-20: by meaning, not by word list. Every factual check above
+      // came first; a question that names or presumes anything the record holds stays
+      // protected whatever the read says.
+      const t0 = Date.now();
+      const m = await Promise.resolve(classify(q, { sessionId: scene.sessionId ?? null })).catch(() => null);
+      const names = new Set(cast.flatMap((p) => [p.name, ...p.name.split(/\s+/), p.nickname]).filter(Boolean).flatMap((n) => [...keyWords(n)]));
+      const places = await dbAll('SELECT name FROM chapter_places WHERE campaign_id = ?', [campaignId]);
+      const recordWords = keyWords([recorded, ...places.map((p) => p.name), ...quests.map((x) => x.title)].join(' \n '));
+      // A question that presumes a status, a death, a debt or a hidden thing is a question of fact in disguise.
+      const presumes = STATUS.some((st) => st.record.test(q)) || DEATH.test(q) || OWED.test(q) || HIDDEN.test(q);
+      const things = [...keyWords(q, names)].filter((w) => recordWords.has(w)).concat(presumes ? ['presumes'] : []);
+      meaning = { point: m?.point ?? null, thing: m ? m.thing : null, recordWords: things.length, ms: Date.now() - t0 };
+      if (m && m.point !== 'fact' && !m.thing && !things.length) {
+        read = { kind: ['plan', 'intention', 'desire'].includes(m.point) ? 'plan' : 'feeling' };
+        whose = m.subject === 'addressee' ? 'you' : 'named';
+      }
+      meaning.opened = !!read;
+    }
+    if (read) {
+      // Nobody spoken to: the narrator plays it, as shipped.
+      if (!voices.length) return null;
+      const about = whose === 'you' ? null : firstNamed(q, people);
+      // Their own inner life: theirs to say (selfStateAsk remembers it).
+      if (!about || voices.includes(about.npcId)) return null;
+      // Somebody else's (amendment 2026-12-20): presence is the licence.
+      const seen = await Promise.all(voices.map((v) => witnessed(campaignId, { sessionId: scene.sessionId ?? null, witness: v, subject: about.npcId, hereIds: here.ids })));
+      if (seen.every((s) => s.witnessed)) return null;
+      unwitnessed = about;
+    }
+  }
 
   const today = (await getClock(campaignId)).day;
   const when = (e) => agoWords(e.game_day, today);
@@ -258,7 +382,14 @@ export async function protectedTurn(campaignId, scene, action) {
     ...others.map((p) => `person:${p.npcId}`), ...open.map((a) => `ambiguous:${a.list.map((p) => p.npcId).join('+')}`),
     ...(object ? [`object:${object.word}`] : []), ...(ownMask ? [`mask:${ownMask.id}`] : []), ...(met ? ['met'] : []), ...(self ? ['self'] : []),
     ...jobs.map((j) => `quest:${j.id}`), ...owed.map((e) => `promise:${e.detail.promiseId}`), ...debts.map((e) => `debt:${e.detail.costId}`),
+    ...(unwitnessed ? [`unwitnessed:${unwitnessed.npcId}`] : []),
   ];
+  // A question of status or of somebody's own life is answered only by a record that speaks to it.
+  const topicRecord = status?.record || ((self || thirdTopic) ? selfTopic?.record : null) || null;
+  // Asked of the one person spoken to, about their own life and nothing else.
+  const pureSelf = !!(subject && selfTopic && others.every((p) => p.npcId === subject.npcId)
+    && !open.length && !object && !met && !jobs.length && !owed.length && !debts.length);
+  const aboutSpeaker = !!(subject && selfTopic && (self || others.some((p) => p.npcId === subject.npcId)));
 
   const facts = [];
   const claimed = [];
@@ -266,7 +397,7 @@ export async function protectedTurn(campaignId, scene, action) {
   const toSpeaker = (npcId) => voices.length === 1 && voices[0] === Number(npcId);
   const nameOf = (id, fallback) => cast.find((p) => p.npcId === Number(id))?.name || clean(fallback);
 
-  if (!ownMask && !open.length) {
+  if (!ownMask && !open.length && !unwitnessed) {
     if (met) {
       const who = voices.length ? voices : others.map((p) => p.npcId);
       for (const e of events.filter((x) => x.type === 'person_met' && who.includes(Number(x.npc_id)))) {
@@ -306,8 +437,11 @@ export async function protectedTurn(campaignId, scene, action) {
     const about = [...others, ...(self ? speakers : [])].map((p) => p.npcId);
     const bears = (f) => {
       if (f.on !== 'person') return false;
-      // A question of status is answered only by a record that speaks to that status.
-      if (status && !status.record.test(f.text)) return false;
+      // A question of status, or of somebody's own life, is answered only by a record that speaks to it.
+      if (topicRecord && !topicRecord.test(f.text)) return false;
+      // What somebody wants is not what is so about them: an agenda never answers a status
+      // (self-knowledge-invention: a hidden agenda was recited as the answer to "are you married?").
+      if (topicRecord && f.kind === 'motivation') return false;
       if (object) {
         const whose = object.owner ? f.subjectId === object.owner.npcId || has(f.text, object.owner.name.split(/\s+/)[0]) : !about.length || about.includes(f.subjectId);
         return whose && object.group.some((w) => has(f.text, w));
@@ -316,12 +450,17 @@ export async function protectedTurn(campaignId, scene, action) {
     };
     // A lie is told in place of the fact it covers.
     const covered = new Set(claims.filter((f) => f.basis === 'lie' && bears(f) && f.coreFactId !== null).map((f) => f.coreFactId));
-    for (const f of usable.filter((x) => mayHear(x) && bears(x) && !covered.has(x.id))) put(`fact:${f.id}`, `${clean(f.subject)}: ${sentence(clean(f.text))}`);
+    for (const f of usable.filter((x) => mayHear(x) && bears(x) && !covered.has(x.id))) put(`fact:${f.id}`, recordLine(f, toSpeaker(f.subjectId)));
     for (const f of claims.filter(bears)) {
       const lead = { rumor: 'I have heard it said', gossip: 'People say', lie: null }[f.basis];
-      const told = sentence(clean(f.text));
+      const told = f.basis === 'lie' && f.origin && toSpeaker(f.subjectId) && f.provenance?.says ? sentence(clean(f.provenance.says)) : sentence(clean(f.text));
       put(`claim:${f.basis}:${f.id}`, lead ? `${voices.length ? lead : 'You have heard it said'}: ${told}` : told);
       claimed.push(f.id);
+    }
+    // Asked of somebody about their own life: another person's record that speaks of them on it answers too.
+    if (pureSelf && topicRecord && !facts.length) {
+      for (const f of usable.filter((x) => mayHear(x) && x.on === 'person' && x.subjectId !== subject.npcId && x.text && topicRecord.test(x.text)
+        && [subject.name, subject.name.split(/\s+/)[0]].some((n) => has(x.text, n)))) put(`fact:${f.id}`, recordLine(f, false));
     }
 
     // fact-intake-build (Zach's ruling on the in-session-memory open item): what was
@@ -331,8 +470,8 @@ export async function protectedTurn(campaignId, scene, action) {
     // to "is Hal a good sort?" (first live run of this build).
     const aboutTalk = TOLD.test(q) || SAID.test(q);
     if (scene.sessionId != null && (aboutTalk || !facts.length)) {
-      const terms = [...others.flatMap((p) => [p.name, p.name.split(/\s+/)[0]]), ...(object ? object.group : [])].filter((t) => t.length >= 3 && !TITLES.has(t.toLowerCase()));
-      const heard = (await heardAbout(campaignId, { voices, terms: [...new Set(terms)] })).filter((h) => !status || status.record.test(h.text));
+      const terms = [...others.flatMap((p) => [p.name, p.name.split(/\s+/)[0]]), ...(aboutSpeaker ? [subject.name, subject.name.split(/\s+/)[0]] : []), ...(object ? object.group : [])].filter((t) => t.length >= 3 && !TITLES.has(t.toLowerCase()));
+      const heard = (await heardAbout(campaignId, { voices, terms: [...new Set(terms)] })).filter((h) => !topicRecord || topicRecord.test(h.text));
       if (heard.length) {
         const own = heard.filter((h) => h.own);
         const rest = heard.filter((h) => !h.own);
@@ -350,10 +489,33 @@ export async function protectedTurn(campaignId, scene, action) {
   }
 
   const kept = facts.slice(0, MAX_FACTS);
-  const verdict = ownMask ? 'evade' : kept.length ? 'answer' : 'unknown';
+  let verdict = ownMask ? 'evade' : kept.length ? 'answer' : 'unknown';
+  // self-knowledge-invention (Zach, 2026-12-20): a person asked about their own life
+  // knows it. Nothing recorded: they decide it now, and it becomes fact (verdict
+  // 'invent'; selfKnowledgeService.settleInvention). What may not be decided is turned
+  // aside in their own words, never "That I do not know".
+  let selfCase = null;
+  let engineLine = null;
+  let invention = null;
+  if (aboutSpeaker && verdict === 'unknown' && !open.length) {
+    if (pureSelf && selfTopic.topic === 'alive') { verdict = 'answer'; engineLine = `“I am alive,” ${subject.name} says.`; selfCase = 'engine'; }
+    else if (pureSelf && selfTopic.topic === 'name') { verdict = 'answer'; engineLine = `“I am ${subject.name},” ${subject.name} says.`; selfCase = 'engine'; }
+    else if (pureSelf && selfTopic.invent) {
+      verdict = 'invent';
+      selfCase = 'invent';
+      // A recorded agenda that touches this part of their life lets them lie about it.
+      const mayLie = allFacts.some((f) => f.kind === 'motivation' && f.subjectId === subject.npcId && f.text && selfTopic.record.test(f.text));
+      const theirMasks = (await masksFor(campaignId, [subject.npcId])).map((m) => String(m.mask_topic));
+      invention = { subject: { npcId: subject.npcId, name: subject.name }, topic: selfTopic.topic, label: selfTopic.label, record: selfTopic.record, says: selfTopic.says || null, mayLie, masks: theirMasks };
+    } else { verdict = 'deflect'; selfCase = 'deflect'; }
+  } else if (aboutSpeaker) selfCase = ownMask ? 'secret' : kept.some((f) => f.key.startsWith('claim:lie:')) ? 'lie' : kept.length ? 'record' : null;
+  else if (selfTopic && others.length && voices.length && !others.some((p) => voices.includes(p.npcId))) selfCase = 'third-party';
   const masked = ownMask ? cast.find((p) => p.npcId === Number(ownMask.npc_id))?.name || ownMask.name : null;
   let core;
   if (verdict === 'evade') core = plainReply({ names: masked, masks: [{ behavior: ownMask.mask_behavior }], speaking: true });
+  else if (verdict === 'answer' && engineLine) core = engineLine;
+  else if (verdict === 'deflect') core = deflection(subject.name);
+  else if (verdict === 'invent') core = deflection(subject.name); // until the answer is checked
   else if (verdict === 'answer') {
     const text = kept.map((f) => f.text).join(' ');
     core = name ? `${name} answers: “${text.replace(/[“”]/g, '\'')}”` : text;
@@ -366,16 +528,65 @@ export async function protectedTurn(campaignId, scene, action) {
     ...(owed.length ? ['promise'] : []), ...(debts.length ? ['debt'] : []), ...(jobs.length ? ['job'] : []),
   ])];
   const show = name || 'the narrator';
+  if (verdict === 'invent') {
+    const first = subject.name.split(/\s+/)[0];
+    const directive = `[ENGINE, for this reply: ${subject.name} is asked about their own life (${invention.label}), and nothing is recorded about it yet. ${subject.name} knows the answer: decide it now, as the truth of who they are, fitting everything the record says of them (their work, their place, what they want)${invention.mayLie ? '; what they are after may lead them to answer falsely, and then mark it Lie=true' : ''}. Answer only what was asked, as one plain fact: no number, date, sum or length of time, no promise or debt, and nobody else from the record (a spouse or kin of their own gets a new name). Write one or two short sentences of gesture only, with no spoken words, then on a line of its own: [SELF_ANSWER: Fact="<one plain sentence stating the answer itself as true of ${first}, not that they said it>" Says="<what ${first} says aloud, first person, at most two sentences, no double quotes>"${invention.mayLie ? ' Lie=false' : ''}]. The engine checks it and speaks the line itself.]`;
+    return {
+      verdict, core, directive, claimed, self: invention, question: q,
+      voice: { terms: [...new Set([subject.name, first, ...topicWords(invention.label)])], affirms: false, speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
+      diagnostics: { protected: true, topics, verdict, factKeys: [], self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie } },
+    };
+  }
   const directive = `[ENGINE, for this reply: the engine itself states the answer to what was asked, after your words. You (${show}) write only one or two short sentences of plain gesture, expression or the room around you: no spoken answer, no names, numbers, dates, materials, history or anything about what was asked.${verdict === 'evade' ? ' If the player is plainly working on them, also write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation").' : ''}]`;
 
   return {
     verdict, core, directive, claimed,
     voice: { terms, affirms: verdict === 'answer', speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
-    diagnostics: { protected: true, topics, verdict, factKeys: kept.map((f) => f.key) },
+    diagnostics: { protected: true, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null } } : {}), ...(meaning ? { meaning } : {}) },
   };
 }
 
+/** A recorded fact as an answer. A fact recorded on asking already names its person; asked of them, they say it as they first did. */
+function recordLine(f, ownMouth) {
+  if (f.origin && ownMouth && f.provenance?.says) return sentence(clean(f.provenance.says));
+  if (f.origin && has(f.text, String(f.subject).split(/\s+/)[0])) return sentence(clean(f.text));
+  return `${clean(f.subject)}: ${sentence(clean(f.text))}`;
+}
+
 const titled = (word) => word[0].toUpperCase() + word.slice(1);
+
+// ── A person's own feeling or plan (self-knowledge-invention, rule 3) ────────
+
+/**
+ * On an open turn: is the one person spoken to asked how they feel or what they mean
+ * to do? Their answer is theirs, and authoritative (Zach, 2026-12-20). Returns null or
+ * { subject, kind ('feeling'|'plan', or null when only a meaning read can tell),
+ * topic, towardNames, question }. No model call: the read, when needed, comes after
+ * the reply (selfKnowledgeService.settleSelfState), off the player's wait.
+ */
+export async function selfStateAsk(campaignId, scene, action) {
+  if (!campaignId || !scene?.here || scene.voices?.length !== 1 || !ASKING.test(String(action || ''))) return null;
+  const q = asked(action);
+  const cast = await castOf(campaignId, scene.here.company);
+  const subject = cast.find((p) => p.npcId === scene.voices[0]);
+  if (!subject) return null;
+  const { people, ambiguous } = namedIn(q, cast);
+  if (ambiguous.length) return null;
+  const line = marked(q, people);
+  if (!/\byou(?:r|rs|rself)?\b/.test(line)) return null;
+  const read = feelingRead(line);
+  if (read && !read.who.every((w) => w === 'you')) return null;
+  const toward = people.find((p) => p.npcId !== subject.npcId) || null;
+  const towardPc = /\b(?:me|us|myself|i)\b/.test(line.replace(/^i (?:ask|say to|whisper to)\b/, ''));
+  const topic = read?.kind === 'plan' ? 'plan' : towardPc ? 'feeling:pc' : toward ? `feeling:${toward.npcId}` : 'feeling';
+  return { subject: { npcId: subject.npcId, name: subject.name }, kind: read?.kind || null, topic, towardNames: toward ? [toward.name, ...toward.name.split(/\s+/)] : [], question: q };
+}
+
+/** The line an open turn's prompt gets when a person is asked their own feeling or plan. */
+export function selfStateDirective(ask) {
+  const first = ask.subject.name.split(/\s+/)[0];
+  return `[ENGINE, for this reply: if ${ask.subject.name}, answering, says how they feel or what they mean to do now, end the reply with [SELF_ANSWER: Fact="<one plain sentence: how ${first} feels, or what ${first} means to do, stated as true of ${first} (not that they said it); call the player 'the player'>"]. Leave it out if they do not say.]`;
+}
 
 /**
  * The reply a protected turn gives: whatever of the model's voice is only voice, then

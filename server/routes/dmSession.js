@@ -128,7 +128,8 @@ import {
 import { lastingCostLines } from '../services/lastChanceService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
-import { composeProtected, protectedTurn } from '../services/protectedTurnService.js';
+import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
+import { settleInvention, settleSelfState, withoutSelfAnswer, deflection } from '../services/selfKnowledgeService.js';
 import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
@@ -2524,6 +2525,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try { fence = await protectedTurn(playCampaignId, scene, action); }
       catch (err) { console.error('[protected] verdict failed; the turn is open:', err.message); }
     }
+    // self-knowledge-invention: on an open turn, the one person spoken to asked how they
+    // feel or what they mean to do; what they say is theirs, and is recorded.
+    let selfAsk = null;
+    if (scene && !fence && !revealedNow.length && !fightOn && !intentOutcome) {
+      try { selfAsk = await selfStateAsk(playCampaignId, scene, action); }
+      catch (err) { console.warn('[self] feeling check failed (non-fatal):', err.message); }
+    }
 
     let result;
     // Phase 4a SC-4a.1 — `__aiLogId` is the ai_call_log row for this turn
@@ -2580,6 +2588,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (scene) {
         const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
+        if (selfAsk) actionForLlm = `${actionForLlm}\n\n${selfStateDirective(selfAsk)}`;
       }
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
       // returns { result: <continueSession return>, logId } so the marker
@@ -2654,7 +2663,22 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // No second call: what of the model's words is only voice, then the engine's core.
       // A failed check leaves the core standing alone.
       let composed;
-      try { composed = composeProtected(fence, result.narrative, stripMarkers); }
+      // self-knowledge-invention: a person's own life, decided now. The engine checks the
+      // proposed answer before the player sees it, and writes it as fact only if it passes.
+      let selfOutcome = null;
+      if (fence.verdict === 'invent') {
+        try {
+          const settled = await settleInvention(playCampaignId, fence, result.narrative, { scene, action, sessionId: sidN, turnIndex: turnFrom });
+          fence.core = settled.core;
+          fence.voice.affirms = settled.outcome !== 'deflected';
+          selfOutcome = { outcome: settled.outcome, factId: settled.factId, reasons: settled.reasons };
+        } catch (err) {
+          console.error('[self] invention failed; the person turns it aside:', err.message);
+          fence.core = deflection(fence.self.subject.name);
+          selfOutcome = { outcome: 'deflected', factId: null, reasons: ['check_failed'] };
+        }
+      }
+      try { composed = composeProtected(fence, withoutSelfAnswer(result.narrative), stripMarkers); }
       catch (err) {
         console.error('[protected] voice check failed; the engine core stands alone:', err.message);
         composed = { reply: fence.core, diagnostics: { ...fence.diagnostics, voice: 'discarded', reasons: ['check_failed'], fallback: true, extraModelCalls: 0 } };
@@ -2662,7 +2686,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       result.narrative = composed.reply;
       result.messages[result.messages.length - 1] = { role: 'assistant', content: composed.reply };
       const d = composed.diagnostics;
-      console.log(`[protected] session ${sessionId}: topics ${d.topics.join(' ')}; verdict ${d.verdict}; facts ${d.factKeys.join(' ') || 'none'}; voice ${d.voice}${d.reasons.length ? ` (${d.reasons.join(', ')})` : ''}; fallback ${d.fallback ? 'yes' : 'no'}`);
+      if (selfOutcome) d.self = { ...(d.self || {}), ...selfOutcome };
+      console.log(`[protected] session ${sessionId}: topics ${d.topics.join(' ')}; verdict ${d.verdict}${d.self ? ` (self: ${d.self.case}${d.self.outcome ? ` ${d.self.outcome}` : ''})` : ''}; facts ${d.factKeys.join(' ') || 'none'}; voice ${d.voice}${d.reasons.length ? ` (${d.reasons.join(', ')})` : ''}; fallback ${d.fallback ? 'yes' : 'no'}`);
       if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.protected', json(?)) WHERE id = ?", [JSON.stringify(d), __aiLogId]).catch(() => {});
     } else if (scene && !revealedNow.length && !fightOn) {
       try {
@@ -3644,6 +3669,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Turso path meant up to five sequential round trips per turn to store
     // successively longer versions of the same array.
     await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(result.messages), sessionId]);
+
+    // self-knowledge-invention: a feeling or plan the person stated, asked of them, is
+    // theirs. Checked and written after the turn is saved; the player never waits on it.
+    if (selfAsk) {
+      const logId = __aiLogId;
+      settleSelfState(playCampaignId, selfAsk, result.narrative, { scene, action, sessionId: sidN, turnIndex: turnFrom })
+        .then(async (r) => {
+          if (r.outcome === 'written') console.log(`[self] session ${sessionId}: ${r.kind} of npc ${selfAsk.subject.npcId} recorded (fact ${r.factId})`);
+          if (logId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.self_state', json(?)) WHERE id = ?", [JSON.stringify({ topic: selfAsk.topic, ...r }), logId]);
+        })
+        .catch((err) => console.warn('[self] stated feeling not recorded (non-fatal):', err.message));
+    }
 
     // fact-intake-build: what in this exchange is worth remembering, proposed by a cheap
     // call and admitted by the engine. After the turn is saved; the player never waits on it.

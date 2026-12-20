@@ -304,15 +304,21 @@ try {
   check(/Which Marcus do you mean/.test(marcus?.core), `two Marcuses keep the clarification (${marcus?.core})`);
 
   group('17. Status is protected whoever is asked, and only a record of it answers');
-  for (const question of ['Is Jakob married?', 'Is Jakob dead?', 'Is Jakob still alive?', 'Is Jakob Garrick\'s brother?', 'Is Jakob a member of the watch?', 'Does Jakob have a wife?']) {
+  // self-knowledge-invention (Zach, 2026-12-20): asked of Jakob himself, he knows his own
+  // life. A status he may decide is 'invent'; alive is the engine's; what he may not
+  // decide (somebody else's kin, membership) he turns aside. Never "That I do not know".
+  const OWN = { 'Is Jakob married?': 'invent', 'Is Jakob dead?': 'answer', 'Is Jakob still alive?': 'answer', 'Is Jakob Garrick\'s brother?': 'deflect', 'Is Jakob a member of the watch?': 'deflect', 'Does Jakob have a wife?': 'invent' };
+  for (const question of Object.keys(OWN)) {
     for (const names of addressees) {
       const r = await ask(j, `I ask, "${question}"`, ...names);
-      check(r?.verdict === 'unknown' && !/bees/.test(r.core), `no record, asked of ${who(names)}: ${question} (${r ? r.core : 'open'})`);
+      // Garrick asked whether Jakob is his brother is asked about his own kin: he turns it aside too.
+      const want = names[0] === 'Jakob' ? OWN[question] : question === 'Is Jakob Garrick\'s brother?' && names[0] === 'Garrick' ? 'deflect' : 'unknown';
+      check(r?.verdict === want && !/bees/.test(r.core) && !/That I do not know,” Jakob/.test(r.core), `no record, asked of ${who(names)}: ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
     }
   }
-  for (const question of ['Are you married?', 'Do you have a wife?', 'Do you have any children?', 'Are you still alive?']) {
+  for (const [question, want] of [['Are you married?', 'invent'], ['Do you have a wife?', 'invent'], ['Do you have any children?', 'invent'], ['Are you still alive?', 'answer']]) {
     const r = await ask(j, `I ask Jakob, "${question}"`, 'Jakob');
-    check(r?.verdict === 'unknown' && r.core === '“That I do not know,” Jakob says.', `asked as "you": ${question} (${r ? r.core : 'open'})`);
+    check(r?.verdict === want && r.core !== '“That I do not know,” Jakob says.', `asked as "you": ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
   }
   for (const action of ['I ask Jakob, "Are you dead tired?"', 'I ask Jakob, "Do you serve ale here?"', 'I ask Jakob, "Are you my friend?"']) {
     check(await ask(j, action, 'Jakob') === null, `not a question of status: ${action}`);
