@@ -10,7 +10,7 @@
  * is not row-built has no scene, and so no protected turns.
  */
 import { dbAll } from '../database.js';
-import { factsOf, knows, masksFor, promptFacts, PC } from './campaignKnowledgeService.js';
+import { factsOf, knewOf, knows, masksFor, promptFacts, PC } from './campaignKnowledgeService.js';
 import { readLedger } from './campaignLedgerService.js';
 import { agoWords, dueWords } from './campaignRecallService.js';
 import { keyWords } from './campaignBuilder/senseChecks.js';
@@ -320,13 +320,16 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   const subject = voices.length === 1 ? speakers[0] || null : null;
 
   const events = await eventsFor(campaignId, voices);
-  const allFacts = await factsOf(campaignId, { claims: true });
+  // per-knower-replacement (Zach, 2026-12-20): read with history; `knows` gives each person the newest
+  // version they know. What the record holds now (`current`) is only for recognising what is asked of.
+  const allFacts = await factsOf(campaignId, { claims: true, history: true });
+  const current = allFacts.filter((f) => f.supersededBy == null);
   const listeners = here.ids;
   // Every topic a mask or an item or a promise gives, so an object can be recognised.
   const allMasks = await masksFor(campaignId, cast.map((p) => p.npcId));
   const promises = events.filter((e) => e.type === 'promise_made');
   const items = events.filter((e) => e.type === 'item_acquired' || e.type === 'item_lost');
-  const recorded = [...allMasks.map((m) => m.mask_topic), ...promises.map((e) => e.detail.words), ...items.map((e) => e.subject_name), ...allFacts.filter((f) => f.text).map((f) => f.text)].join(' \n ');
+  const recorded = [...allMasks.map((m) => m.mask_topic), ...promises.map((e) => e.detail.words), ...items.map((e) => e.subject_name), ...current.filter((f) => f.text).map((f) => f.text)].join(' \n ');
   const object = objectIn(q, cast, recorded);
 
   // A mask of those asked (of anybody here when the DM is asked) whose subject the words name.
@@ -522,7 +525,8 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   if (!ownMask && !open.length && !unwitnessed && topicRecord && pastWho && PAST_ASKED.test(q)) {
     // knowledge-scoping: only what whoever is asked knows, then and now (told news is not everybody's).
     const past = await factsOf(campaignId, { history: true });
-    const knownBy = (id) => { const f = past.find((x) => x.id === id); return !!f && (voices.length ? voices : [PC]).every((v) => knows(f, v, past)); };
+    // per-knower-replacement: what they ever knew, then and since; lifeHistory walks only as far as they know.
+    const knownBy = (id) => { const f = past.find((x) => x.id === id); return !!f && (voices.length ? voices : [PC]).every((v) => knewOf(f, v, past)); };
     const h = await lifeHistory(campaignId, pastWho.npcId, (status || selfTopic).topic, { question: q, knownBy });
     if (h) kept = [{ key: h.key, text: `At the time: ${sentence(clean(h.then))} Now: ${sentence(clean(h.now))}` }];
   }
@@ -540,7 +544,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     else if (pureSelf && selfTopic.topic === 'name') { verdict = 'answer'; engineLine = `“I am ${subject.name},” ${subject.name} says.`; selfCase = 'engine'; }
     else if (pureSelf && selfTopic.invent) {
       // A recorded agenda that touches this part of their life lets them lie about it.
-      const mayLie = allFacts.some((f) => f.kind === 'motivation' && f.subjectId === subject.npcId && f.text && selfTopic.record.test(f.text));
+      const mayLie = current.some((f) => f.kind === 'motivation' && f.subjectId === subject.npcId && f.text && selfTopic.record.test(f.text));
       const held = await masksFor(campaignId, [subject.npcId]);
       // life-fact-changes Part 2 (Zach, 2026-12-20): a secret-holder may invent about their
       // life. Read by meaning how near the question comes to each thing they keep: near

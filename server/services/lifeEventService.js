@@ -565,15 +565,30 @@ export const PAST_ASKED = /\b(?:was|were|did|had)\b[^?]*\b(?:when (?:we|i|you) (
  * What was so of a person on a topic at the time asked about, beside what is so now.
  * "When we met" is the day they met; otherwise, before the latest change. Null when
  * nothing on that topic has changed (the current fact is true then too). The old fact
- * must be public; with `knownBy(factId)`, both must be known to whoever is asked.
+ * must be public; with `knownBy(factId)` (did whoever is asked ever know it), it may be
+ * one told to them, and both then and now are what they know: per-knower-replacement
+ * (Zach, 2026-12-20), "now" is the newest version they know, not the record's.
  */
 export async function lifeHistory(campaignId, npcId, topic, { question = '', knownBy = null } = {}) {
   const rows = await dbAll(`SELECT id, text, topic, origin, provenance_json, superseded_by, audience FROM campaign_facts WHERE campaign_id = ? AND subject_kind = 'person'
     AND subject_id = ? AND kind = 'fact' AND basis = 'fact' AND text IS NOT NULL ORDER BY id`, [campaignId, npcId]);
   const byId = new Map(rows.map((r) => [Number(r.id), r]));
-  const chain = rows.filter((r) => r.superseded_by != null && byId.get(Number(r.superseded_by))?.topic === topic && r.audience === 'public');
-  if (!chain.length) return null;
-  const nowRow = (r) => { let x = r; while (x.superseded_by != null && byId.get(Number(x.superseded_by))) x = byId.get(Number(x.superseded_by)); return x; };
+  const known = (r) => !knownBy || knownBy(Number(r.id));
+  const chain = rows.filter((r) => r.superseded_by != null && byId.get(Number(r.superseded_by))?.topic === topic
+    && (r.audience === 'public' || (knownBy && r.audience === 'flagged')) && known(r));
+  // What is so now, to whoever is asked: the newest later version they know.
+  const nowRow = (r) => {
+    let x = r;
+    const seen = new Set([Number(r.id)]);
+    for (let n = byId.get(Number(r.superseded_by)); n && !seen.has(Number(n.id)); n = byId.get(Number(n.superseded_by))) {
+      seen.add(Number(n.id));
+      if (known(n)) x = n;
+    }
+    return x;
+  };
+  // Only a version they know to have changed is history to them.
+  const changed = chain.filter((r) => nowRow(r) !== r);
+  if (!changed.length) return null;
   let ref = null;
   if (/\bwhen (?:we|i|you) (?:first )?met\b/i.test(question)) {
     const met = (await readLedger(campaignId, { engine: true, types: ['person_met'] })).find((e) => Number(e.npc_id) === npcId);
@@ -582,15 +597,14 @@ export async function lifeHistory(campaignId, npcId, topic, { question = '', kno
   let then;
   if (ref != null) {
     // The oldest record still true on that day: its change came after it.
-    then = chain.find((r) => { const d = dayOf(byId.get(Number(r.superseded_by))); return d == null || d > ref; }) || null;
+    then = changed.find((r) => { const d = dayOf(byId.get(Number(r.superseded_by))); return d == null || d > ref; }) || null;
     if (!then) return null;
   } else {
-    then = chain.at(-1);
+    then = changed.at(-1);
   }
-  const now = nowRow(then);
   // knowledge-scoping (Zach, 2026-12-20): told news is known only to who heard it, so
-  // history answers only when whoever is asked knows both what was and what is now.
-  if (knownBy && (!knownBy(Number(then.id)) || !knownBy(Number(now.id)))) return null;
+  // history answers only from what whoever is asked knows, then and now.
+  const now = nowRow(then);
   return { then: then.text, now: now.text, key: `history:${then.id}>${now.id}` };
 }
 

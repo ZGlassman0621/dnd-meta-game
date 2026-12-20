@@ -556,10 +556,13 @@ export async function chapterView(campaignId) {
     });
   }
   // What the player has been told or shown since: theirs to read.
-  const facts = await factsOf(campaignId);
+  // per-knower-replacement: read with history; the player's page holds the newest version the player knows.
+  const facts = await factsOf(campaignId, { history: true });
   const learned = facts.filter((f) => f.on === 'person' && ['fact', 'secret'].includes(f.kind) && f.audience === 'flagged' && f.text && knows(f, PC, facts));
   // self-knowledge-invention: what a person settled about their own life when asked is public, like their other facts.
-  const settled = facts.filter((f) => f.on === 'person' && ['invented_on_asking', 'life_event'].includes(f.origin) && f.audience === 'public' && f.text);
+  const settled = facts.filter((f) => f.on === 'person' && ['invented_on_asking', 'life_event'].includes(f.origin) && f.audience === 'public' && f.text && knows(f, PC, facts));
+  // A built public fact the player knows has been replaced is history, not what is so (fix-as-you-find).
+  const outdated = new Set(facts.filter((f) => f.on === 'person' && f.supersededBy != null && f.text && !knows(f, PC, facts)).map((f) => `${f.subjectId}|${String(f.text).trim()}`));
   const present = await presence(campaignId);
   return {
     ...base, totalChapters: total, finished: false,
@@ -573,7 +576,7 @@ export async function chapterView(campaignId) {
       ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
       quests,
       places: (await knownPlaces(chapter)).map((p) => ({ id: p.id, name: p.name, visited: !!p.entered, cleared: !!p.cleared })),
-      people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: [...safeParse(p.public_facts_json, []), ...settled.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text), ...learned.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text)] })),
+      people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: [...safeParse(p.public_facts_json, []).filter((t) => !outdated.has(`${Number(p.npc_id)}|${String(t).trim()}`)), ...settled.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text), ...learned.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text)] })),
     },
   };
 }
@@ -646,7 +649,11 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   // self-knowledge-invention: a person's own life, settled when they were asked, is part of what is known of them.
   // life-fact-changes: a change play has established is too, and a fact it superseded is history, not news.
   const ownLife = usable.filter((f) => f.on === 'person' && ['invented_on_asking', 'life_event'].includes(f.origin) && f.audience === 'public' && f.text);
-  const gone = new Set((await factsOf(campaignId, { history: true })).filter((f) => f.on === 'person' && f.supersededBy != null && f.text).map((f) => `${f.subjectId}|${String(f.text).trim()}`));
+  // per-knower-replacement (Zach, 2026-12-20): a replaced fact is gone only for those who know what replaced it;
+  // whoever speaking knows nothing newer still has it (with nobody speaking, as the player knows it).
+  const history = await factsOf(campaignId, { history: true });
+  const holders = cut ? voices : [PC];
+  const gone = new Set(history.filter((f) => f.on === 'person' && f.supersededBy != null && f.text && !holders.every((v) => knows(f, v, history))).map((f) => `${f.subjectId}|${String(f.text).trim()}`));
   for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).filter((f) => !gone.has(`${Number(p.npc_id)}|${String(f).trim()}`)).map((f) => ` ${f}`).join('')}${ownLife.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => ` ${f.text}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
   const masks = await masksFor(campaignId, cut ? voices : [...people.filter((p) => p.state !== 'dead').map((p) => Number(p.npc_id)), ...here.company.map((c) => c.npcId)]);
   if (masks.length) lines.push(`WHAT THEY WILL NOT TALK ABOUT (${SHUT}):`, ...masks.map((m) => `- ${maskLine(m.name, { topic: m.mask_topic, behavior: m.mask_behavior }, Number(m.presses))}`));

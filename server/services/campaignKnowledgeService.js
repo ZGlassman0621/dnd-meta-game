@@ -99,11 +99,38 @@ export async function factsOf(campaignId, { claims = false, history = false } = 
   return [...by.values()];
 }
 
-/** Does somebody know this fact? `facts` is the whole list, for its parent. */
-export function knows(fact, who, facts) {
+/** Did somebody ever come to know this fact, replaced since or not? `facts` is the whole list, for its parent. */
+export function knewOf(fact, who, facts) {
   if (!fact) return false;
-  if (fact.parentId !== null && !knows(facts.find((f) => f.id === fact.parentId), who, facts)) return false;
+  if (fact.parentId !== null && !knewOf(facts.find((f) => f.id === fact.parentId), who, facts)) return false;
   return fact.audience === 'public' || fact.knowers.has(num(who));
+}
+
+const byIdOf = new WeakMap();
+/** The fact that replaced this one, when the list holds it. */
+function successor(fact, facts) {
+  if (fact.supersededBy == null) return null;
+  let by = byIdOf.get(facts);
+  if (!by) { by = new Map(facts.map((f) => [f.id, f])); byIdOf.set(facts, by); }
+  return by.get(fact.supersededBy) || null;
+}
+
+/**
+ * Does somebody know this fact, as what is so now? `facts` is the whole list, for its
+ * parent and for what replaced it. per-knower-replacement (Zach, 2026-12-20): a person
+ * answers from what they actually know, even when it is out of date. A replaced fact is
+ * still theirs while they know nothing that replaced it; once they know a newer one on
+ * it (told, heard, witnessed, or public), the older is only history to them. A list
+ * read without history holds no replaced fact, so it reads as before.
+ */
+export function knows(fact, who, facts) {
+  if (!knewOf(fact, who, facts)) return false;
+  const seen = new Set([fact.id]);
+  for (let next = successor(fact, facts); next && !seen.has(next.id); next = successor(next, facts)) {
+    if (knewOf(next, who, facts)) return false;
+    seen.add(next.id);
+  }
+  return true;
 }
 
 /** May this fact be in a prompt at all? */
@@ -127,7 +154,7 @@ export async function learn(campaignId, fact, who, source, { chapter = null, by 
 
 /** What one person knows, as plain facts. A public fact is everybody's. */
 export async function knownTo(campaignId, who) {
-  const facts = await factsOf(campaignId);
+  const facts = await factsOf(campaignId, { history: true });
   return facts.filter((f) => open(f, facts) && knows(f, who, facts));
 }
 
@@ -191,7 +218,7 @@ const isTold = (f) => f.kind === 'fact' || f.kind === 'secret';
 /** The player says what they know to whoever they are talking to: those now know it, and everybody there heard it. */
 export async function playerTells(campaignId, action, voices, here) {
   if (!voices.length) return [];
-  const facts = await factsOf(campaignId);
+  const facts = await factsOf(campaignId, { history: true });
   const told = [];
   for (const f of facts) {
     if (!isTold(f) || f.audience === 'public' || !open(f, facts) || !knows(f, PC, facts)) continue;
@@ -205,20 +232,28 @@ export async function playerTells(campaignId, action, voices, here) {
   return told;
 }
 
-/** Somebody speaking says what they know: the player is told, and everybody there heard it. */
+/**
+ * Somebody speaking says what they know: the player is told, and everybody there heard it.
+ * per-knower-replacement (Zach, 2026-12-20): said aloud where others hear it, they learn it
+ * even when the player knew it already (Wren tells the news again with Tam at the table).
+ * Returns the facts the player was told.
+ */
 export async function heardInReply(campaignId, narrative, scene, here, { action = '' } = {}) {
   if (!scene.voices.length) return [];
-  const facts = await factsOf(campaignId);
+  const facts = await factsOf(campaignId, { history: true });
   const told = [];
   const aside = PRIVATE_WORDS.test(String(action || '')) || PRIVATE_WORDS.test(String(narrative || ''));
   for (const id of scene.facts) {
     const f = facts.find((x) => x.id === id);
-    if (!f || f.kind !== 'fact' || f.audience === 'public' || knows(f, PC, facts) || !says(narrative, f.text, SAID_SHARE, keyWords(f.subject))) continue;
+    if (!f || f.kind !== 'fact' || f.audience === 'public' || !says(narrative, f.text, SAID_SHARE, keyWords(f.subject))) continue;
+    // What the player ever knew, an outdated version included, is not news to them.
+    const fresh = !knewOf(f, PC, facts);
+    if (!fresh && (aside || here.ids.every((w) => knewOf(f, w, facts)))) continue;
     const opts = { chapter: here.chapter?.number ?? null, by: scene.voices[0] };
-    await learn(campaignId, f, [PC], 'told', opts);
+    if (fresh) await learn(campaignId, f, [PC], 'told', opts);
     // knowledge-scoping (Zach, 2026-12-20): told to the player alone, it stays with the player and the teller.
     if (!aside) await learn(campaignId, f, here.ids, 'witnessed', opts);
-    told.push(id);
+    if (fresh) told.push(id);
   }
   return told;
 }
@@ -241,7 +276,8 @@ export async function witnessPlace(campaignId, placeRowId, company) {
  * everybody here knows it (recall-in-play: one person knowing did not clear a room).
  */
 export async function promptFacts(campaignId, { voices = [], here }) {
-  const facts = await factsOf(campaignId);
+  // per-knower-replacement: read with history, so a replaced fact is still in the prompt of whoever knows nothing newer.
+  const facts = await factsOf(campaignId, { history: true });
   const all = (f, who) => who.every((w) => knows(f, w, facts));
   const usable = facts.filter((f) => open(f, facts) && (
     f.kind === 'secret'
@@ -330,7 +366,8 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
  * claims spoken in it, which no summary may take in as though they were so.
  */
 export async function tagTurn(campaignId, messages, from, scene, revealed = [], claimed = []) {
-  const facts = await factsOf(campaignId);
+  // per-knower-replacement: an outdated version not everybody knew, said aloud, is tagged like any other.
+  const facts = await factsOf(campaignId, { history: true });
   // fact-intake-build: a turn said privately (a whisper, an aside) to whoever was spoken
   // to is theirs only, in the recent talk as in the carry-over: `x` marks it.
   const turn = messages.slice(Math.max(1, from)).filter((m) => m && m.role !== 'system' && !m.k);
@@ -351,7 +388,7 @@ export const MAX_HEARD = 40;
 /** The history as these voices lived it: talk out of their hearing is left out, and whatever else holds what they do not know. */
 export async function heardBy(campaignId, messages, voices, { privateAt = new Map() } = {}) {
   if (!voices.length || !messages.some((m) => m?.k)) return messages;
-  const facts = await factsOf(campaignId);
+  const facts = await factsOf(campaignId, { history: true });
   const known = new Set(facts.filter((f) => voices.every((v) => knows(f, v, facts))).map((f) => f.id));
   // fact-intake-build: a private line is heard only by whoever it was said to: the
   // engine's own rule (`x`), or the intake's record of who heard it (`privateAt`, by index).
