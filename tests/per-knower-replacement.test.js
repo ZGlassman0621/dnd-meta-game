@@ -249,6 +249,8 @@ try {
     const tamB = await C.chapterPromptBlock(p.campaignId, { voices: [p.npc['Tam Reed']] });
     const garB = await C.chapterPromptBlock(p.campaignId, { voices: [p.npc.Garrick] });
     check(OLD_RE.test(tamB) && !NEWS.test(tamB) && NEWS.test(garB) && !OLD_RE.test(garB), 'prompts: Tam the old, Garrick the new');
+    const page = (await C.chapterView(p.campaignId))?.chapter.people.find((x) => x.name === 'Lyra')?.facts || [];
+    check(page.some((t) => NEWS.test(t)) && !page.some((t) => OLD_RE.test(t)), `the player's page: a built public fact the player knows is replaced is not listed beside the new one (${page.join(' | ')})`);
   }
 
   group('R7. History, per knower');
