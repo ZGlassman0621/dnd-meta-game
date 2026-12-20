@@ -6,6 +6,7 @@
 //   campaign_facts.origin          NULL (seeded or recorded any other way), or
 //                                  'invented_on_asking'  a person's own life, decided when asked
 //                                  'stated_on_asking'    a person's own feeling or plan, as they stated it
+//                                  ('life_event', a change play established, was added by migration 134)
 //   campaign_facts.topic           what it answers: 'married', 'kin', 'home', 'past', 'trade',
 //                                  'feeling:pc', 'feeling:<npc id>', 'feeling', 'plan'
 //   campaign_facts.provenance_json { asked, askedName, asker, characterId, day, question,

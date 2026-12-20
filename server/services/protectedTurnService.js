@@ -19,7 +19,8 @@ import { plainReply } from './campaignBuilder/replyGuard.js';
 import { judgeVoice } from './campaignBuilder/protectedVoice.js';
 import { getClock } from './scheduleService.js';
 import { heardAbout } from './factIntakeService.js';
-import { classifyMeaning, deflection, witnessed } from './selfKnowledgeService.js';
+import { bandRead, classifyMeaning, deflection, secretBand, witnessed } from './selfKnowledgeService.js';
+import { lifeHistory, PAST_ASKED } from './lifeEventService.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -80,6 +81,14 @@ const SELF_TOPICS = [
     asks: /\b(?:where (?:were|are) you (?:born|from)|where did you (?:grow up|come from)|where do you (?:come|hail) from|where is your home|your (?:home|homeland|birthplace))\b/i,
     record: /\b(?:born|birth(?:place)?|grew up|raised|hails?|hailed|(?:is|was|comes?|came) from|home(?:land)?|native)\b/i,
     third: /\bwhere (?:was|is) § (?:born|from)\b|\bwhere did § (?:grow up|come from)\b|\bwhere does § (?:come|hail) from\b|§'s (?:home|homeland|birthplace)\b/ },
+  // life-fact-changes: where somebody lives now is part of their home, and it can change
+  // (a move) without touching where they were born. Its own topic, so a move never
+  // supersedes a birthplace.
+  { topic: 'abode', label: 'where they live', invent: true,
+    asks: /\b(?:where do you (?:live|lodge|dwell|stay)(?: now)?(?=\W*$)|where are you (?:living|lodging|staying)(?: now)?(?=\W*$)|where(?:'s| is) your home now)\b/i,
+    record: /\b(?:lives?|lived|living|dwells?|resides?|lodges?|lodging|moved|settled|keeps house|makes (?:his|her|their) home)\b/i,
+    says: /\bI(?:['’]m| am)? (?:\w+ )?(?:live|lodge|dwell|stay|keep house|rent|sleep)\w*\b/i,
+    third: /\bwhere does § (?:live|lodge|dwell|stay)(?: now)?(?=\W*$)|\bwhere is § (?:living|lodging|staying)(?: now)?(?=\W*$)/ },
   { topic: 'kin', label: 'their family', invent: true,
     asks: /\byour (?:family|father|mother|parents|kin|people|wife|husband|children|sons?|daughters?|brothers?|sisters?)\b/i, record: KIN_OR_SPOUSE,
     third: /§'s (?:family|father|mother|parents|kin|people|wife|husband|children|sons?|daughters?|brothers?|sisters?)\b/ },
@@ -287,7 +296,7 @@ async function eventsFor(campaignId, voices) {
  * Returns { verdict: 'answer'|'evade'|'unknown', core, directive, claimed, voice
  * (what the voice check needs), diagnostics (keys only, never text of a record) }.
  */
-export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning } = {}) {
+export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning, band = bandRead } = {}) {
   if (!campaignId || !scene?.here || !isFactQuestion(action)) return null;
   const { voices, here } = scene;
   const q = asked(action);
@@ -488,7 +497,14 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     }
   }
 
-  const kept = facts.slice(0, MAX_FACTS);
+  let kept = facts.slice(0, MAX_FACTS);
+  // life-fact-changes: asked how it was then ("Were you married when we met?"), the fact
+  // true for that time answers, from history, beside what is true now.
+  const pastWho = aboutSpeaker ? subject : others.length === 1 ? others[0] : null;
+  if (!ownMask && !open.length && !unwitnessed && topicRecord && pastWho && PAST_ASKED.test(q)) {
+    const h = await lifeHistory(campaignId, pastWho.npcId, (status || selfTopic).topic, { question: q });
+    if (h) kept = [{ key: h.key, text: `At the time: ${sentence(clean(h.then))} Now: ${sentence(clean(h.now))}` }];
+  }
   let verdict = ownMask ? 'evade' : kept.length ? 'answer' : 'unknown';
   // self-knowledge-invention (Zach, 2026-12-20): a person asked about their own life
   // knows it. Nothing recorded: they decide it now, and it becomes fact (verdict
@@ -497,16 +513,30 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   let selfCase = null;
   let engineLine = null;
   let invention = null;
+  let secretRead = null;
   if (aboutSpeaker && verdict === 'unknown' && !open.length) {
     if (pureSelf && selfTopic.topic === 'alive') { verdict = 'answer'; engineLine = `“I am alive,” ${subject.name} says.`; selfCase = 'engine'; }
     else if (pureSelf && selfTopic.topic === 'name') { verdict = 'answer'; engineLine = `“I am ${subject.name},” ${subject.name} says.`; selfCase = 'engine'; }
     else if (pureSelf && selfTopic.invent) {
-      verdict = 'invent';
-      selfCase = 'invent';
       // A recorded agenda that touches this part of their life lets them lie about it.
       const mayLie = allFacts.some((f) => f.kind === 'motivation' && f.subjectId === subject.npcId && f.text && selfTopic.record.test(f.text));
-      const theirMasks = (await masksFor(campaignId, [subject.npcId])).map((m) => String(m.mask_topic));
-      invention = { subject: { npcId: subject.npcId, name: subject.name }, topic: selfTopic.topic, label: selfTopic.label, record: selfTopic.record, says: selfTopic.says || null, mayLie, masks: theirMasks };
+      const held = await masksFor(campaignId, [subject.npcId]);
+      // life-fact-changes Part 2 (Zach, 2026-12-20): a secret-holder may invent about their
+      // life. Read by meaning how near the question comes to each thing they keep: near
+      // turns aside, tangential is answered plainly, unrelated is free. No read, or an
+      // unsure one, turns aside: never invention on a guess.
+      const read = held.length ? await secretBand(q, held.map((m) => ({ id: Number(m.id), topic: String(m.mask_topic) })), { band }) : null;
+      if (read && read.band !== 'tangential' && read.band !== 'unrelated') {
+        verdict = 'deflect';
+        selfCase = read.band === 'near' ? 'secret-near' : 'secret-unread';
+        secretRead = read.diagnostics;
+      } else {
+        verdict = 'invent';
+        selfCase = 'invent';
+        secretRead = read?.diagnostics ?? null;
+        invention = { subject: { npcId: subject.npcId, name: subject.name }, topic: selfTopic.topic, label: selfTopic.label, record: selfTopic.record, says: selfTopic.says || null, mayLie,
+          masks: held.map((m) => String(m.mask_topic)), maskIds: held.map((m) => Number(m.id)), band: read?.band ?? null };
+      }
     } else { verdict = 'deflect'; selfCase = 'deflect'; }
   } else if (aboutSpeaker) selfCase = ownMask ? 'secret' : kept.some((f) => f.key.startsWith('claim:lie:')) ? 'lie' : kept.length ? 'record' : null;
   else if (selfTopic && others.length && voices.length && !others.some((p) => voices.includes(p.npcId))) selfCase = 'third-party';
@@ -530,11 +560,11 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   const show = name || 'the narrator';
   if (verdict === 'invent') {
     const first = subject.name.split(/\s+/)[0];
-    const directive = `[ENGINE, for this reply: ${subject.name} is asked about their own life (${invention.label}), and nothing is recorded about it yet. ${subject.name} knows the answer: decide it now, as the truth of who they are, fitting everything the record says of them (their work, their place, what they want)${invention.mayLie ? '; what they are after may lead them to answer falsely, and then mark it Lie=true' : ''}. Answer only what was asked, as one plain fact: no number, date, sum or length of time, no promise or debt, and nobody else from the record (a spouse or kin of their own gets a new name). Write one or two short sentences of gesture only, with no spoken words, then on a line of its own: [SELF_ANSWER: Fact="<one plain sentence stating the answer itself as true of ${first}, not that they said it>" Says="<what ${first} says aloud, first person, at most two sentences, no double quotes>"${invention.mayLie ? ' Lie=false' : ''}]. The engine checks it and speaks the line itself.]`;
+    const directive = `[ENGINE, for this reply: ${subject.name} is asked about their own life (${invention.label}), and nothing is recorded about it yet. ${subject.name} knows the answer: decide it now, as the truth of who they are, fitting everything the record says of them (their work, their place, what they want)${invention.mayLie ? '; what they are after may lead them to answer falsely, and then mark it Lie=true' : ''}. ${invention.band === "tangential" ? " Something they keep to themselves lies near this part of their life: give the plainest, most ordinary answer, with no colour, story, loss or hardship in it, and nothing about anything they keep to themselves." : ""} Answer only what was asked, as one plain fact: no number, date, sum or length of time, no promise or debt, and nobody else from the record (a spouse or kin of their own gets a new name). Write one or two short sentences of gesture only, with no spoken words, then on a line of its own: [SELF_ANSWER: Fact="<one plain sentence stating the answer itself as true of ${first}, not that they said it>" Says="<what ${first} says aloud, first person, at most two sentences, no double quotes>"${invention.mayLie ? ' Lie=false' : ''}]. The engine checks it and speaks the line itself.]`;
     return {
       verdict, core, directive, claimed, self: invention, question: q,
       voice: { terms: [...new Set([subject.name, first, ...topicWords(invention.label)])], affirms: false, speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
-      diagnostics: { protected: true, topics, verdict, factKeys: [], self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie } },
+      diagnostics: { protected: true, topics, verdict, factKeys: [], self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie, ...(secretRead ? { band: invention.band, secretRead } : {}) } },
     };
   }
   const directive = `[ENGINE, for this reply: the engine itself states the answer to what was asked, after your words. You (${show}) write only one or two short sentences of plain gesture, expression or the room around you: no spoken answer, no names, numbers, dates, materials, history or anything about what was asked.${verdict === 'evade' ? ' If the player is plainly working on them, also write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation").' : ''}]`;
@@ -542,7 +572,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   return {
     verdict, core, directive, claimed,
     voice: { terms, affirms: verdict === 'answer', speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
-    diagnostics: { protected: true, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null } } : {}), ...(meaning ? { meaning } : {}) },
+    diagnostics: { protected: true, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null, ...(secretRead ? { secretRead } : {}) } } : {}), ...(meaning ? { meaning } : {}) },
   };
 }
 

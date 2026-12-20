@@ -38,24 +38,24 @@ export const STATE_SHARE = 0.5;
 export const CLASSIFY_WAIT_MS = Number(process.env.SELF_CLASSIFY_WAIT_MS ?? 4000);
 
 const escape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const has = (text, word) => new RegExp(`(?<![\\p{L}])${escape(word)}(?![\\p{L}])`, 'iu').test(String(text || ''));
-const clean = (text) => String(text ?? '').replace(/[<>[\]{}`"“”]/g, '').replace(/\s+/g, ' ').trim();
+export const has = (text, word) => new RegExp(`(?<![\\p{L}])${escape(word)}(?![\\p{L}])`, 'iu').test(String(text || ''));
+export const clean = (text) => String(text ?? '').replace(/[<>[\]{}`"“”]/g, '').replace(/\s+/g, ' ').trim();
 
 /** A date, a length of time, a sum: what the engine cannot verify. A count of kin ("two sons") is not one. */
 const NUMBER = '(?:\\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|few|several|couple|dozen|score)';
 const UNIT = '(?:days?|nights?|weeks?|tendays?|months?|years?|hours?|winters?|summers?|seasons?|gold|silver|copper|platinum|coins?|crowns?|pieces?|gp|sp|cp)';
 export const QUANTITY = new RegExp(`\\d|\\b${NUMBER}\\b[\\s-]+(?:\\w+\\s+)?${UNIT}\\b|\\b(?:tomorrow|yesterday|tonight|today|fortnight|midsummer|midwinter|dowry)\\b`, 'i');
 /** What an invented life fact may not carry: the record's own boxes. */
-const BOXED = /\b(?:promise[sd]?|owe[sd]?|owing|debts?|due|deadline|repay|vow(?:ed|s)?|swore|sworn|quest|job)\b/i;
-const REPORTED = /\b(?:tells?|told|says?|said|claims?|claimed|admits?|admitted|insists?|replies|replied|answers?|answered)\b/i;
+export const BOXED = /\b(?:promise[sd]?|owe[sd]?|owing|debts?|due|deadline|repay|vow(?:ed|s)?|swore|sworn|quest|job)\b/i;
+export const REPORTED = /\b(?:tells?|told|says?|said|claims?|claimed|admits?|admitted|insists?|replies|replied|answers?|answered)\b/i;
 /** Words that frame a feeling or plan, never its content. */
 const FRAMING = ['mean', 'means', 'intend', 'intends', 'plan', 'plans', 'want', 'wants', 'feel', 'feels', 'go', 'going', 'say', 'says', 'now'].map((w) => [...words(w)][0] || w);
-const NEG = /\b(?:no|not|never|none|nor|nobody|neither|nay|unwed|unmarried|single|alone)\b|n['’]t\b/i;
+export const NEG = /\b(?:no|not|never|none|nor|nobody|neither|nay|unwed|unmarried|single|alone)\b|n['’]t\b/i;
 const YES_NO = /^\W*(?:aye|yes|yea|yeah|no|nay|nope|not|never|i am|i'm|i do|i have|i was)\b/i;
 /** Capitalised words that are not first in a sentence or a quote: names. */
-const namesIn = (text) => [...String(text || '').matchAll(/(?<![.!?]\s|^|["“]\s?)\b([A-Z][a-z]{2,})\b/g)].map((m) => m[1]);
+export const namesIn = (text) => [...String(text || '').matchAll(/(?<![.!?]\s|^|["“]\s?)\b([A-Z][a-z]{2,})\b/g)].map((m) => m[1]);
 // A new sentence starts with a capital or a quote: "Co. for now" is one sentence (live probe).
-const sentences = (text) => String(text || '').split(/(?<=[.!?…])\s+(?=[A-Z"“'‘])/).map((s) => s.trim()).filter(Boolean);
+export const sentences = (text) => String(text || '').split(/(?<=[.!?…])\s+(?=[A-Z"“'‘])/).map((s) => s.trim()).filter(Boolean);
 
 // ── The marker ─────────────────────────────────────────────────────────────
 
@@ -72,7 +72,7 @@ export const withoutSelfAnswer = (text) => String(text || '').replace(/\[SELF_AN
 // ── Who is named in the record ─────────────────────────────────────────────
 
 /** Every name token of the campaign's people and the player character, by npc id ('pc' for the player). */
-async function namesOfRecord(campaignId) {
+export async function namesOfRecord(campaignId) {
   const people = await dbAll('SELECT DISTINCT npc_id, name FROM chapter_people WHERE campaign_id = ?', [campaignId]);
   const company = await dbAll(`SELECT c.npc_id, n.name, n.nickname FROM companions c JOIN npcs n ON n.id = c.npc_id
     JOIN characters ch ON ch.id = c.recruited_by_character_id WHERE ch.campaign_id = ?`, [campaignId]).catch(() => []);
@@ -191,7 +191,7 @@ async function provenanceOf(campaignId, { subject, question, sessionId, turnInde
  * without the marker), outcome: 'written'|'lie'|'deflected', factId, reasons }.
  * Nothing is written unless every check passes; a failure deflects in character.
  */
-export async function settleInvention(campaignId, fence, narrative, { scene, action, sessionId = null, turnIndex = null } = {}) {
+export async function settleInvention(campaignId, fence, narrative, { scene, action, sessionId = null, turnIndex = null, band = bandRead } = {}) {
   const self = fence.self;
   const rest = withoutSelfAnswer(narrative);
   const { found, data } = selfAnswerIn(narrative);
@@ -200,6 +200,13 @@ export async function settleInvention(campaignId, fence, narrative, { scene, act
   const names = await namesOfRecord(campaignId);
   const checked = checkInvention(data, { ...self, names });
   if (!checked.ok) return out('deflected', deflection(self.subject.name), { reasons: checked.reasons });
+  // life-fact-changes Part 2: a secret-holder's answer must not drift near what they keep.
+  // Read by meaning against each locked mask; near, unsure or no read turns it aside.
+  if (self.masks?.length) {
+    const read = await secretBand(`${checked.fact} ${checked.says}`, self.masks.map((topic, i) => ({ id: self.maskIds?.[i] ?? `m${i + 1}`, topic })), { band });
+    self.bandFact = read.diagnostics;
+    if (read.band !== 'tangential' && read.band !== 'unrelated') return out('deflected', deflection(self.subject.name), { reasons: [read.band === 'near' ? 'drifts toward a secret' : 'secret read failed'], band: read.diagnostics });
+  }
   const provenance = await provenanceOf(campaignId, { subject: self.subject, question: fence.question, sessionId, turnIndex, kind: checked.lie ? 'lie' : 'invent', topic: self.topic });
   const hearers = hearersOf(scene, self.subject.npcId, action, narrative);
   const chapterId = scene?.here?.chapter?.id;
@@ -212,7 +219,7 @@ export async function settleInvention(campaignId, fence, narrative, { scene, act
     return out('lie', spoken(self.subject.name, checked.says), { factId: id });
   }
   const { id } = await writeSelfFact(campaignId, { chapterId, subject: self.subject, kind: 'invent', topic: self.topic, text: checked.fact, hearers, provenance });
-  return out('written', spoken(self.subject.name, checked.says), { factId: id });
+  return out('written', spoken(self.subject.name, checked.says), { factId: id, ...(self.bandFact ? { band: self.bandFact } : {}) });
 }
 
 /**
@@ -358,6 +365,83 @@ export async function classifyMeaning(question, { timeoutMs = CLASSIFY_WAIT_MS, 
     return done(readOf(reply), 'local');
   } catch { return done(null, 'local'); } finally { clearTimeout(timer); }
 }
+
+// ── How near a secret (life-fact-changes Part 2, Zach 2026-12-20) ─────────────
+// The engine never reads a locked payload, only its public mask topic, and a mask can
+// be oblique ("the old fire" for a dead wife). So nearness is read by meaning, not by
+// words: near turns aside, tangential passes constrained, unrelated passes. A read that
+// fails, times out or is unsure fails closed: never into invention.
+
+// What the live probe showed (life-fact-changes report, section 9): asked to judge nearness
+// outright, the local model read "Are you married?" as unrelated to "the old fire". Asked
+// first to list what a phrase could hide and then to judge against that list, it does far
+// better. Still an attempt: an oblique enough mask can be missed, and the report says so.
+export const BAND_RULES = `A person in a role-playing game keeps one thing to themselves. It is known only by a short public phrase, often oblique, and you never learn what it really is. You are given that PHRASE and one TEXT (a question put to the person, or a statement about their own life).
+First, list six different things about a person's own life the phrase could be hiding, as short plain phrases; think broadly about losses, people, places, deeds and what a person might hide (a phrase about a river could hide a drowned brother, a lost farm, a body never found).
+Then judge the TEXT against that whole list:
+"near": the TEXT asks about, or states, the same part of life as any of them (for example the person's marriage, spouse, children, family or home when any of them is a lost spouse, child, family member or home), so answering it could contradict or expose one of them.
+"tangential": the TEXT is about the same broad area of life as one of them but can be answered plainly without touching any.
+"unrelated": nothing to do with any of them.
+Reply with JSON only: {"hides":["...", "..."],"band":"near|tangential|unrelated"}`;
+
+const BANDS = ['near', 'tangential', 'unrelated'];
+/** How long the band read may take, at most. */
+export const BAND_WAIT_MS = Number(process.env.SECRET_BAND_WAIT_MS ?? 4000);
+
+/** One phrase, one read: its band, or null on any failure or past the wait. */
+async function readOne(text, topic, timeoutMs) {
+  const controller = new globalThis.AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${ollamaUrl()}/api/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+      body: JSON.stringify({
+        model: modelFor('extraction'), stream: false, think: false, keep_alive: '30m',
+        format: { type: 'object', properties: { hides: { type: 'array', items: { type: 'string' } }, band: { type: 'string', enum: BANDS } }, required: ['hides', 'band'] },
+        options: { num_ctx: contextWindow(), temperature: 0, num_predict: 220 },
+        messages: [{ role: 'system', content: BAND_RULES }, { role: 'user', content: `PHRASE: ${clean(topic).slice(0, 120)}\nTEXT: ${clean(text).slice(0, 400)}` }],
+      }),
+    });
+    if (!r.ok) return null;
+    const raw = await r.text();
+    const reply = raw.split('\n').map((l) => { try { return JSON.parse(l)?.message?.content || ''; } catch { return ''; } }).join('');
+    const obj = safeParse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1), null);
+    return BANDS.includes(obj?.band) ? obj.band : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
+/**
+ * Read a text against mask topics by meaning, on the local model: one read per topic,
+ * all at once. Resolves to an array of bands, one per topic, or null if any read fails
+ * or passes `timeoutMs`: no read is never a far read.
+ */
+export async function bandRead(text, topics, { timeoutMs = BAND_WAIT_MS } = {}) {
+  if (!topics.length) return [];
+  const bands = await Promise.all(topics.map((t) => readOne(text, t, timeoutMs)));
+  return bands.every(Boolean) ? bands : null;
+}
+
+/**
+ * The band a text falls in for a person's locked masks: the nearest of them. `masks`:
+ * [{ id, topic }] or topic strings. A topic the text names in words is near without a
+ * read (as shipped). Returns { band: 'near'|'tangential'|'unrelated'|null, diagnostics
+ * (secret ids and bands, the read's time; never a mask's or a secret's words) }.
+ */
+export async function secretBand(text, masks, { band = bandRead } = {}) {
+  const list = masks.map((m, i) => (typeof m === 'string' ? { id: `m${i + 1}`, topic: m } : m));
+  const touched = list.filter((m) => speaksOf(text, m.topic));
+  if (touched.length) return { band: 'near', diagnostics: { by: 'words', secrets: touched.map((m) => m.id), ms: 0 } };
+  const t0 = Date.now();
+  const read = await Promise.resolve(band(text, list.map((m) => m.topic))).catch(() => null);
+  const ms = Date.now() - t0;
+  lastBand.ms = ms; lastBand.ok = !!read;
+  if (!read || read.length !== list.length || read.includes('unsure')) return { band: null, diagnostics: { by: 'meaning', read: read ? 'unsure' : 'failed', ms } };
+  const nearest = ['near', 'tangential', 'unrelated'].find((b) => read.includes(b));
+  return { band: nearest, diagnostics: { by: 'meaning', bands: list.map((m, i) => ({ secret: m.id, band: read[i] })), ms } };
+}
+
+/** The last band read's timing, for diagnostics and the live probe: { ms, ok }. */
+export const lastBand = { ms: null, ok: null };
 
 // ── Diagnostics ────────────────────────────────────────────────────────────
 

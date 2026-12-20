@@ -44,7 +44,9 @@ let server = null;
 const F = recallFixtures(made);
 
 const scene = async (f, ...names) => ({ here: await K.presence(f.campaignId), voices: names.map((n) => f.npc[n]), facts: [] });
-const ask = async (f, action, ...names) => P.protectedTurn(f.campaignId, await scene(f, ...names), action);
+// life-fact-changes: the secret band read, stubbed far (Jakob keeps the sword); its own suite is life-fact-changes.
+const farBand = async (text, topics) => topics.map(() => 'unrelated');
+const ask = async (f, action, ...names) => P.protectedTurn(f.campaignId, await scene(f, ...names), action, { band: farBand });
 const say = (fence, reply) => P.composeProtected(fence, reply, stripMarkers);
 const fact = async (f, name, text, { audience = 'public', knowers = [] } = {}) => K.seedFact((s) => dbRun(s.sql, s.args), {
   campaignId: f.campaignId, chapterId: (await C.currentChapter(f.campaignId)).id, on: 'person', id: f.npc[name], name, audience, text, knowers,
@@ -340,7 +342,7 @@ try {
     const action = 'I ask Jakob, "What are you planning to do next?"';
     const reply = 'Jakob looks up. "I am planning to leave for the coast."';
     const here = { ...(await scene(j, 'Jakob')), sessionId: j.sessionId };
-    const fence = await P.protectedTurn(j.campaignId, here, action);
+    const fence = await P.protectedTurn(j.campaignId, here, action, { band: farBand });
     const res = await I.captureTurn({ campaignId: j.campaignId, sessionId: j.sessionId, messages: [{ role: 'system', content: 's' }, { role: 'user', content: action }, { role: 'assistant', content: reply }], turnIndex: 1, action, reply, scene: here, fenced: !!fence,
       ask: async () => JSON.stringify({ facts: [{ from: 'R', speaker: 'Jakob', kind: 'said', fact: 'Jakob says he is planning to leave for the coast.', keys: ['plan'] }] }) });
     const row = (await dbAll('SELECT speaker_name, basis, text FROM heard_facts WHERE campaign_id = ?', [j.campaignId]))[0];

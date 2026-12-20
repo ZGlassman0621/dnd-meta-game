@@ -46,20 +46,24 @@ const F = recallFixtures(made);
 const noRead = async () => null;
 const reads = [];
 const readAs = (r) => async (q) => { reads.push(q); return r; };
+// life-fact-changes: the secret band read, stubbed. Jakob (the sword) and Mara hold secrets: unless a
+// test says otherwise, their life questions read as unrelated to what they keep.
+const farBand = async (text, topics) => topics.map(() => 'unrelated');
+const BAND_REPLY = '{"hides":["a stolen blade"],"band":"unrelated"}';
 
 const sceneOf = async (f, ...names) => ({ here: await K.presence(f.campaignId), voices: names.map((n) => f.npc[n]), facts: [], sessionId: f.sessionId });
-const ask = async (f, action, names, classify = noRead) => P.protectedTurn(f.campaignId, await sceneOf(f, ...names), action, { classify });
+const ask = async (f, action, names, classify = noRead, band = farBand) => P.protectedTurn(f.campaignId, await sceneOf(f, ...names), action, { classify, band });
 const fact = async (f, name, text, { audience = 'public', knowers = [], kind = 'fact' } = {}) => K.seedFact((s) => dbRun(s.sql, s.args), {
   campaignId: f.campaignId, chapterId: (await C.currentChapter(f.campaignId)).id, on: 'person', id: f.npc[name], name, audience, text, knowers, kind,
 });
 const rows = (f) => dbAll('SELECT * FROM campaign_facts WHERE campaign_id = ? ORDER BY id', [f.campaignId]);
 const marker = (fields) => `[SELF_ANSWER: ${Object.entries(fields).map(([k, v]) => (typeof v === 'boolean' ? `${k}=${v}` : `${k}="${v}"`)).join(' ')}]`;
 /** The protected turn, settled as the route settles it: the engine's core after the voice. */
-async function invent(f, action, name, reply) {
+async function invent(f, action, name, reply, band = farBand) {
   const scene = await sceneOf(f, name);
-  const fence = await P.protectedTurn(f.campaignId, scene, action, { classify: noRead });
+  const fence = await P.protectedTurn(f.campaignId, scene, action, { classify: noRead, band });
   if (fence?.verdict !== 'invent') return { fence, settled: null, reply: null };
-  const settled = await S.settleInvention(f.campaignId, fence, reply, { scene, action, sessionId: f.sessionId, turnIndex: 1 });
+  const settled = await S.settleInvention(f.campaignId, fence, reply, { scene, action, sessionId: f.sessionId, turnIndex: 1, band });
   fence.core = settled.core;
   const out = P.composeProtected(fence, S.withoutSelfAnswer(reply), stripMarkers);
   return { fence, settled, reply: out.reply };
@@ -80,7 +84,10 @@ try {
   {
     const action = 'I ask Jakob, "Are you married?"';
     const proposal = `Jakob rubs the back of his neck and glances at the door.\n${marker({ Fact: 'Jakob is married to Hilde, a weaver.', Says: 'Aye, I am wed to Hilde. She weaves.' })}`;
+    // Jakob keeps a secret (the sword): the band read before the call and after it, on the local model.
+    llm.reply(BAND_REPLY);
     llm.reply(proposal);
+    llm.reply(BAND_REPLY);
     const at = llm.calls.length;
     const r = await server.post(`/api/dm-session/${a.sessionId}/message`, { action });
     const calls = llm.calls.slice(at).filter((x) => !x.body.format);

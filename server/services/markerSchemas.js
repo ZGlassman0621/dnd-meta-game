@@ -754,6 +754,22 @@ PERCEPTION_PREROLL: {
     }
   },
 
+  // life-fact-changes (2026-12-20): a change in a person's life that play has shown or a
+  // knowledgeable person has told. No handler: the turn route reads it after the turn
+  // (lifeEventService.js) and the engine admits or refuses it before anything is written.
+  LIFE_EVENT: {
+    position: 'inline',
+    fields: {
+      Person: { type: 'string', required: true },
+      Topic: { type: 'enum', enum: ['marriage', 'family', 'home', 'trade'], required: true },
+      Fact: { type: 'string', required: true },
+      Grounds: { type: 'enum', enum: ['witnessed', 'told'], required: true },
+      Teller: { type: 'string', required: false },
+      Tier: { type: 'enum', enum: ['minor', 'major', 'monumental'], required: false },
+      Says: { type: 'string', required: false }
+    }
+  },
+
   PROMISE_MADE: {
     position: 'inline',
     fields: {

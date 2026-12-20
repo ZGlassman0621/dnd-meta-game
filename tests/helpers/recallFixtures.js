@@ -26,6 +26,16 @@ const CASTS = {
     names: ['Ilsa Venn', 'Bram Teller', 'Corin Ashby'],
     secrets: { 'Corin Ashby': ['Is heir to the bellfounder of Easting.', 'their family', 'Finds work to do.'] },
   },
+  // life-fact-changes: lives that change, and people positioned (or not) to tell of it.
+  life: { names: ['Jakob', 'Garrick', 'Ilsa', 'Lyra', 'Wren', 'Tam Reed'], secrets: {} },
+  // life-fact-changes Part 2: oblique masks over secrets of a person's own life.
+  oblique: {
+    names: ['Jakob', 'Wenna', 'Garrick'],
+    secrets: {
+      Jakob: ['Lost his wife Edda in the blaze that took their house.', 'the old fire', 'Goes quiet and stirs the hearth.'],
+      Wenna: ['Left her infant daughter at a temple door one winter.', 'the winter road', 'Talks about the weather instead.'],
+    },
+  },
 };
 const ROLES = ['patron', 'rival', 'ally', 'guide', 'neutral', 'neutral'];
 
@@ -88,5 +98,5 @@ export function recallFixtures(made) {
     };
     return f;
   }
-  return { HOME, dawn: (prefix) => make(prefix, CASTS.dawn), fresh: (prefix) => make(prefix, CASTS.fresh) };
+  return { HOME, dawn: (prefix) => make(prefix, CASTS.dawn), fresh: (prefix) => make(prefix, CASTS.fresh), life: (prefix) => make(prefix, CASTS.life), oblique: (prefix) => make(prefix, CASTS.oblique) };
 }

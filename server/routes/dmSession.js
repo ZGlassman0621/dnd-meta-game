@@ -130,6 +130,7 @@ import { lastingCostLines } from '../services/lastChanceService.js';
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
 import { settleInvention, settleSelfState, withoutSelfAnswer, deflection } from '../services/selfKnowledgeService.js';
+import { settleLifeEvents } from '../services/lifeEventService.js';
 import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
@@ -2671,7 +2672,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           const settled = await settleInvention(playCampaignId, fence, result.narrative, { scene, action, sessionId: sidN, turnIndex: turnFrom });
           fence.core = settled.core;
           fence.voice.affirms = settled.outcome !== 'deflected';
-          selfOutcome = { outcome: settled.outcome, factId: settled.factId, reasons: settled.reasons };
+          selfOutcome = { outcome: settled.outcome, factId: settled.factId, reasons: settled.reasons, ...(settled.band ? { answerRead: settled.band } : {}) };
         } catch (err) {
           console.error('[self] invention failed; the person turns it aside:', err.message);
           fence.core = deflection(fence.self.subject.name);
@@ -3680,6 +3681,19 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (logId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.self_state', json(?)) WHERE id = ?", [JSON.stringify({ topic: selfAsk.topic, ...r }), logId]);
         })
         .catch((err) => console.warn('[self] stated feeling not recorded (non-fatal):', err.message));
+    }
+
+    // life-fact-changes: a change in somebody's life the reply showed or a knowledgeable
+    // person told, proposed on [LIFE_EVENT]. The engine admits or refuses it after the turn
+    // is saved; a refusal writes nothing and the narration stands as talk.
+    if (scene && /\[LIFE_EVENT\b/i.test(result.narrative || '')) {
+      const logId = __aiLogId;
+      settleLifeEvents(playCampaignId, result.narrative, { fenced: !!fence, scene, action, sessionId: sidN, turnIndex: turnFrom })
+        .then(async (outcomes) => {
+          for (const o of outcomes) console.log(`[life] session ${sessionId}: ${o.outcome}${o.factId ? ` (fact ${o.factId}, supersedes ${(o.superseded || []).join(' ') || 'none'})` : ''}${o.reasons?.length ? ` (${o.reasons.join(', ')})` : ''}`);
+          if (logId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.life_events', json(?)) WHERE id = ?", [JSON.stringify(outcomes), logId]);
+        })
+        .catch((err) => console.warn('[life] life event not settled (non-fatal):', err.message));
     }
 
     // fact-intake-build: what in this exchange is worth remembering, proposed by a cheap

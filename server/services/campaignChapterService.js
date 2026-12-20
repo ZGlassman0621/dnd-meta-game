@@ -559,7 +559,7 @@ export async function chapterView(campaignId) {
   const facts = await factsOf(campaignId);
   const learned = facts.filter((f) => f.on === 'person' && ['fact', 'secret'].includes(f.kind) && f.audience === 'flagged' && f.text && knows(f, PC, facts));
   // self-knowledge-invention: what a person settled about their own life when asked is public, like their other facts.
-  const settled = facts.filter((f) => f.on === 'person' && f.origin === 'invented_on_asking' && f.audience === 'public' && f.text);
+  const settled = facts.filter((f) => f.on === 'person' && ['invented_on_asking', 'life_event'].includes(f.origin) && f.audience === 'public' && f.text);
   const present = await presence(campaignId);
   return {
     ...base, totalChapters: total, finished: false,
@@ -582,6 +582,13 @@ export const CHAPTER_OPEN = '=== CURRENT CHAPTER (engine record) ===';
 export const CHAPTER_CLOSE = '=== END CURRENT CHAPTER ===';
 
 const checkLines = (json, where) => safeParse(json, []).map((c) => `- ${c.check}, difficulty ${c.dc}, ${where}: ${c.purpose}`);
+
+/**
+ * life-fact-changes (Zach, 2026-12-20): a life may change through play, and never has
+ * to. The DM proposes; the engine decides (lifeEventService.js). Neutral on purpose:
+ * nothing here invites a change that play has not shown.
+ */
+export const LIFE_EVENT_RULE = 'LIFE CHANGES: a person\'s life may change, and never has to. Only when this reply itself shows a change in somebody\'s marriage, family, home or trade happening before the player, or has somebody here who would know tell the player of one, add on its own line [LIFE_EVENT: Person="<their name>" Topic="marriage|family|home|trade" Fact="<one plain sentence of what is now so of them>" Grounds="witnessed|told" Teller="<who told it, when told>"]. The engine decides whether it stands. Never for hearsay, never to move a life along.';
 
 const SHUT = 'behavior only. Why is not in this record, and is not yours to decide: show the avoidance, give no reason, invent none, and hint at none, in speech, thought or narration';
 
@@ -637,10 +644,14 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   }
   lines.push('PEOPLE (what is publicly known; invent no secrets for them):');
   // self-knowledge-invention: a person's own life, settled when they were asked, is part of what is known of them.
-  const ownLife = usable.filter((f) => f.on === 'person' && f.origin === 'invented_on_asking' && f.audience === 'public' && f.text);
-  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).map((f) => ` ${f}`).join('')}${ownLife.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => ` ${f.text}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
+  // life-fact-changes: a change play has established is too, and a fact it superseded is history, not news.
+  const ownLife = usable.filter((f) => f.on === 'person' && ['invented_on_asking', 'life_event'].includes(f.origin) && f.audience === 'public' && f.text);
+  const gone = new Set((await factsOf(campaignId, { history: true })).filter((f) => f.on === 'person' && f.supersededBy != null && f.text).map((f) => `${f.subjectId}|${String(f.text).trim()}`));
+  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).filter((f) => !gone.has(`${Number(p.npc_id)}|${String(f).trim()}`)).map((f) => ` ${f}`).join('')}${ownLife.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => ` ${f.text}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
   const masks = await masksFor(campaignId, cut ? voices : [...people.filter((p) => p.state !== 'dead').map((p) => Number(p.npc_id)), ...here.company.map((c) => c.npcId)]);
   if (masks.length) lines.push(`WHAT THEY WILL NOT TALK ABOUT (${SHUT}):`, ...masks.map((m) => `- ${maskLine(m.name, { topic: m.mask_topic, behavior: m.mask_behavior }, Number(m.presses))}`));
+  // life-fact-changes (Zach, 2026-12-20): lives may change through play, and never have to.
+  if (!opening) lines.push(LIFE_EVENT_RULE);
   if (cut) {
     const who = speaking.map((p) => p.name).join(' and ') || 'Those speaking';
     lines.push(`SPEAKING NOW: ${who}. They know what is in this record and what they have seen and heard, and nothing else. Asked about anything else, they do not know, and say so in their own way.`);
