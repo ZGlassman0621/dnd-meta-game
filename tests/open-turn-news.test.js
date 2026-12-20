@@ -111,7 +111,11 @@ try {
     check(!stored.some((m) => NEWS.test(String(m.content))), 'and is never stored in the history');
     const row = await waitFor(() => dbGet("SELECT * FROM campaign_facts WHERE campaign_id = ? AND origin = 'life_event' AND subject_id = ?", [g.campaignId, g.npc.Lyra]));
     const p = row ? JSON.parse(row.provenance_json) : {};
-    check(row?.text === 'Lyra has opened a second book shop in Waterdeep.' && row.basis === 'fact' && row.audience === 'public', `admitted news becomes fact (${row?.text})`);
+    // knowledge-scoping (Zach, 2026-12-20): told news is known to who heard it, not public.
+    check(row?.text === 'Lyra has opened a second book shop in Waterdeep.' && row.basis === 'fact' && row.audience === 'flagged', `admitted news becomes fact, known to who heard it (${row?.text}, ${row?.audience})`);
+    const kn = row ? await dbAll('SELECT knower, source FROM fact_knowers WHERE fact_id = ?', [row.id]) : [];
+    const src = new Map(kn.map((k) => [String(k.knower), k.source]));
+    check(src.get('pc') === 'told' && src.get(String(g.npc.Wren)) === 'told' && src.get(String(g.npc.Lyra)) === 'seeded', `knowers: the player and Wren by telling, Lyra her own (${JSON.stringify([...src])})`);
     check(p.grounds === 'told' && p.teller === g.npc.Wren && p.link === 'close' && p.tier === 'monumental' && Number.isInteger(p.baseline) && p.sessionId === g.sessionId, `with provenance (${JSON.stringify(p)})`);
     const meta = await waitFor(async () => { const m = await lastMeta(g); return m.life_events ? m : null; });
     check(meta?.life_events?.[0]?.outcome === 'admitted' && meta.news?.[0]?.person === g.npc.Lyra, `the call log names what was offered and the outcome (${JSON.stringify(meta?.news)})`);

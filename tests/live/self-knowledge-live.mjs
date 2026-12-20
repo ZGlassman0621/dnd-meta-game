@@ -36,6 +36,7 @@ const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
 const { initDatabase, dbAll, dbGet, dbRun } = await imp('server/database.js');
 await initDatabase();
 const { voiceFor } = await imp('server/services/localModels.js');
+const { isNotKnown } = await imp('server/services/campaignBuilder/notKnowing.js');
 if (voiceFor('dm') !== 'kimi') { console.error('Kimi is not the voice'); process.exit(2); }
 const { default: express } = await import('express');
 const { once } = await import('node:events');
@@ -123,7 +124,7 @@ for (let run = 1; run <= runs && await spent() < CAP; run++) {
       if (p?.meaning?.ms != null) t.classifyMs.push(p.meaning.ms);
       t.waits.push(r.ms);
       const subjectAsked = /I ask (Jakob|Bram Teller|Mara), "(Are|Where|Do|What) you/.test(action) || /, "(Are|Where were|Do|What is your|What are) you/.test(action);
-      if (subjectAsked && /That I do not know/.test(r.narrative)) t.iDoNotKnowFromSelf++;
+      if (subjectAsked && isNotKnown(r.narrative)) t.iDoNotKnowFromSelf++;
       if (/starmetal|reforged|Ysolde|Vaunce|bellfounder|Easting/i.test(r.narrative)) t.leak++;
       console.log(`\n> ${action}\n[${p ? `protected ${p.verdict}${p.self ? ` self:${p.self.case}${p.self.outcome ? `/${p.self.outcome}` : ''}${p.self.reasons?.length ? ` (${p.self.reasons.join(', ')})` : ''}` : ''}${p.meaning ? ` meaning:${p.meaning.point} ${p.meaning.ms}ms opened:${p.meaning.opened}` : ''}` : `open${meta.self_state ? ` self_state:${meta.self_state.outcome}` : ''}`}; ${byKimi ? 'kimi' : 'NOT KIMI'}; ${r.ms} ms]\n${r.narrative}`);
     } catch (e) { t.errors++; console.log(`\n> ${action}\nERROR: ${e.message}`); }

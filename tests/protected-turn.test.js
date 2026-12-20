@@ -17,6 +17,8 @@ const { initDatabase, dbAll, dbGet, dbRun } = await import('../server/database.j
 const { installLlmStub, restoreLlm, startTurnServer } = await import('./helpers/llmHarness.js');
 const { purgeFixtures, purgeLeftovers } = await import('./helpers/purgeFixtures.js');
 const { recallFixtures } = await import('./helpers/recallFixtures.js');
+// knowledge-scoping: the engine's "do not know" line varies; any variant counts.
+const { isNotKnown } = await import('../server/services/campaignBuilder/notKnowing.js');
 
 let passed = 0;
 let failed = 0;
@@ -61,7 +63,7 @@ try {
   group('1. Dawn\'s Light: the unknown sword (unknown secret topic)');
   const q = 'I ask Garrick, "What do you know about Jakob\'s sword? Tell me what it was made from."';
   const unknown = await ask(a, q, 'Garrick');
-  check(unknown?.verdict === 'unknown' && unknown.core === '“That I do not know,” Garrick says.', `asked of somebody with no record: does not know (${unknown?.core})`);
+  check(unknown?.verdict === 'unknown' && isNotKnown(unknown.core) && unknown.core.includes('Garrick'), `asked of somebody with no record: does not know (${unknown?.core})`);
   check(!INVENTED.test(JSON.stringify(unknown)) && unknown.diagnostics.factKeys.length === 0, 'packet, directive and diagnostics hold no payload and no material, origin or maker');
   const evaded = await ask(a, 'I ask Jakob, "Tell me about your sword. Where is it from?"', 'Jakob');
   check(evaded?.verdict === 'evade' && /Jakob gives you nothing\. Covers the hilt/.test(evaded.core), `asked of the one who keeps it: evades (${evaded?.core})`);
@@ -211,7 +213,7 @@ try {
     const g = await F.fresh('TEST_PT_FRESH');
     await L.syncLedger(g.campaignId);
     const no = await ask(g, 'I ask Ilsa Venn, "What do you know about Bram Teller\'s lantern key?"', 'Ilsa Venn');
-    check(no?.verdict === 'unknown' && no.core === '“That I do not know,” Ilsa Venn says.', 'unknown key: does not know');
+    check(no?.verdict === 'unknown' && isNotKnown(no.core) && no.core.includes('Ilsa Venn'), 'unknown key: does not know');
     check(say(no, '"Brass, cut by a dockside locksmith."').reply === no.core, 'an invented make is discarded');
     const shut = await ask(g, 'I ask Corin Ashby, "Tell me about your family."', 'Corin Ashby');
     check(shut?.verdict === 'evade' && /Finds work to do/.test(shut.core) && !/bellfounder|Easting/.test(JSON.stringify(shut)), 'a mask evades with no payload');
@@ -237,7 +239,7 @@ try {
     };
     const t = await turn(q, 'Garrick frowns. "Blackened steel, forged from a wrecked carriage."');
     check(t.r.status === 200 && t.calls.length === 1, `one model call, no rewrite (${t.r.status}, ${t.calls.length})`);
-    check(!INVENTED.test(t.r.body.narrative) && t.r.body.narrative.includes('“That I do not know,” Garrick says.'), `the player gets the engine core (${t.r.body.narrative})`);
+    check(!INVENTED.test(t.r.body.narrative) && isNotKnown(t.r.body.narrative) && t.r.body.narrative.includes('Garrick'), `the player gets the engine core (${t.r.body.narrative})`);
     check(/the engine itself states the answer/.test(t.calls[0].lastUserMessage) && !/starmetal/.test(JSON.stringify(t.calls[0])), 'the model was told only to add colour, and was sent no payload');
     const stored = (await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [e.sessionId])).messages;
     const transcript = JSON.stringify(await dbAll('SELECT * FROM dm_sessions WHERE id = ?', [e.sessionId]));
@@ -315,12 +317,12 @@ try {
       const r = await ask(j, `I ask, "${question}"`, ...names);
       // Garrick asked whether Jakob is his brother is asked about his own kin: he turns it aside too.
       const want = names[0] === 'Jakob' ? OWN[question] : question === 'Is Jakob Garrick\'s brother?' && names[0] === 'Garrick' ? 'deflect' : 'unknown';
-      check(r?.verdict === want && !/bees/.test(r.core) && !/That I do not know,” Jakob/.test(r.core), `no record, asked of ${who(names)}: ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
+      check(r?.verdict === want && !/bees/.test(r.core) && !(isNotKnown(r.core) && /” Jakob says/.test(r.core)), `no record, asked of ${who(names)}: ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
     }
   }
   for (const [question, want] of [['Are you married?', 'invent'], ['Do you have a wife?', 'invent'], ['Do you have any children?', 'invent'], ['Are you still alive?', 'answer']]) {
     const r = await ask(j, `I ask Jakob, "${question}"`, 'Jakob');
-    check(r?.verdict === want && r.core !== '“That I do not know,” Jakob says.', `asked as "you": ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
+    check(r?.verdict === want && !isNotKnown(r.core), `asked as "you": ${question} → ${want} (${r ? `${r.verdict}: ${r.core}` : 'open'})`);
   }
   for (const action of ['I ask Jakob, "Are you dead tired?"', 'I ask Jakob, "Do you serve ale here?"', 'I ask Jakob, "Are you my friend?"']) {
     check(await ask(j, action, 'Jakob') === null, `not a question of status: ${action}`);

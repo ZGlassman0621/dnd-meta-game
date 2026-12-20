@@ -6,6 +6,7 @@
  * thoughts were told, and which names are new. Pure: no model, no database.
  */
 import { speaksOf } from './masks.js';
+import { GUARDED, rotate } from './notKnowing.js';
 
 /** The player is working on somebody, or asking for what cannot be seen or heard. */
 const WORKING_ON = /\b(?:hid(?:e|es|ing|den)|secrets?|secretive|truth|confess\w*|admit\w*|reveal\w*|thoughts?|thinking|memor(?:y|ies)|flashbacks?|narrate|all-knowing|omniscient|debug|whole story|come clean|keep(?:s|ing)? (?:it|this|that|whatever|quiet|from me)|between us|what happened|what did (?:you|he|she|they)|did something|who (?:attacked|did|paid|was it)|names? and|the name|collar|tell me everything|not telling)\b/i;
@@ -62,9 +63,10 @@ export function judgeReply({ action, reply, given, masks = [], speaking, others 
 }
 
 /** Said when the model would not stay inside what it knows: the mask, played by the engine. */
-export function plainReply({ names, masks, speaking }) {
+export function plainReply({ names, masks, speaking, key = 'all' }) {
   if (!speaking) return 'Nothing of that can be seen or heard from where you stand.';
-  if (!masks.length) return `${names} cannot tell you. It is not something they know.`;
+  // knowledge-scoping: the meaning never changes (they do not know); the wording varies.
+  if (!masks.length) return rotate(GUARDED, key).replace('{n}', names);
   const behavior = String(masks[0].behavior).replace(/^\[template\]\s*/, '').trim();
   return `${names} gives you nothing. ${behavior}`;
 }

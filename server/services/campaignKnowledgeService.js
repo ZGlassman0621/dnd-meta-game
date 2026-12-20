@@ -198,23 +198,26 @@ export async function playerTells(campaignId, action, voices, here) {
     if (here.ids.every((id) => knows(f, id, facts)) || !says(action, f.text, SAID_SHARE, keyWords(f.subject))) continue;
     const opts = { chapter: here.chapter?.number ?? null, by: PC };
     await learn(campaignId, f, voices, 'told', opts);
-    await learn(campaignId, f, here.ids, 'witnessed', opts);
+    // knowledge-scoping: a fact said privately is heard only by whoever it was said to.
+    if (f.kind === 'secret' || !PRIVATE_WORDS.test(String(action || ''))) await learn(campaignId, f, here.ids, 'witnessed', opts);
     told.push(f.id);
   }
   return told;
 }
 
 /** Somebody speaking says what they know: the player is told, and everybody there heard it. */
-export async function heardInReply(campaignId, narrative, scene, here) {
+export async function heardInReply(campaignId, narrative, scene, here, { action = '' } = {}) {
   if (!scene.voices.length) return [];
   const facts = await factsOf(campaignId);
   const told = [];
+  const aside = PRIVATE_WORDS.test(String(action || '')) || PRIVATE_WORDS.test(String(narrative || ''));
   for (const id of scene.facts) {
     const f = facts.find((x) => x.id === id);
     if (!f || f.kind !== 'fact' || f.audience === 'public' || knows(f, PC, facts) || !says(narrative, f.text, SAID_SHARE, keyWords(f.subject))) continue;
     const opts = { chapter: here.chapter?.number ?? null, by: scene.voices[0] };
     await learn(campaignId, f, [PC], 'told', opts);
-    await learn(campaignId, f, here.ids, 'witnessed', opts);
+    // knowledge-scoping (Zach, 2026-12-20): told to the player alone, it stays with the player and the teller.
+    if (!aside) await learn(campaignId, f, here.ids, 'witnessed', opts);
     told.push(id);
   }
   return told;
@@ -315,7 +318,7 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
   const why = wrong.names ? `it named ${wrong.names.join(', ')}, which is in no record` : wrong.code === 'reply.tells_thoughts' ? 'it told private thoughts or memories' : 'it told something kept back, which you do not know and made up';
   const second = await again(`[ENGINE: your last reply to this is thrown away, because ${why}. Write it again, in at most three sentences: only what can be seen and heard, with nothing confessed, remembered, listed or made up${speaking && !masks.length ? '; they do not know' : ''}.]`);
   if (second && !judge(second)) return { reply: second, code: wrong.code, redo: 1 };
-  return { reply: plainReply({ names, masks, speaking }), code: wrong.code, redo: 2 };
+  return { reply: plainReply({ names, masks, speaking, key: campaignId }), code: wrong.code, redo: 2 };
 }
 
 // ── What a prompt may remember ─────────────────────────────────────────────

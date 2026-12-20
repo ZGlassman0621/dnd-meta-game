@@ -20,7 +20,8 @@ import { judgeVoice } from './campaignBuilder/protectedVoice.js';
 import { getClock } from './scheduleService.js';
 import { heardAbout } from './factIntakeService.js';
 import { bandRead, classifyMeaning, deflection, secretBand, witnessed } from './selfKnowledgeService.js';
-import { lifeHistory, PAST_ASKED } from './lifeEventService.js';
+import { lifeHistory, linkBetween, PAST_ASKED } from './lifeEventService.js';
+import { notKnown } from './campaignBuilder/notKnowing.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -349,6 +350,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   // Only a person is in it, and what is asked is how they feel or what they mean to do.
   let meaning = null;
   let unwitnessed = null;
+  let positioned = null;
   if (!otherTopic && !status && !thirdTopic) {
     let read = feelingRead(line);
     let whose = read ? (read.who.every((w) => w === 'you') ? 'you' : 'named') : null;
@@ -380,7 +382,17 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
       // Somebody else's (amendment 2026-12-20): presence is the licence.
       const seen = await Promise.all(voices.map((v) => witnessed(campaignId, { sessionId: scene.sessionId ?? null, witness: v, subject: about.npcId, hereIds: here.ids })));
       if (seen.every((s) => s.witnessed)) return null;
-      unwitnessed = about;
+      // knowledge-scoping (Zach, 2026-12-20): not witnessed, but positioned to know how
+      // they are. Who knows something of them not everybody knows (news they told or
+      // heard) answers from what they know; a close recorded link may speak for itself,
+      // on an open turn, and what they guess stays their word (fact intake), never fact.
+      const placed = await Promise.all(voices.map(async (v) => {
+        if (allFacts.some((f) => f.on === 'person' && f.subjectId === about.npcId && f.kind === 'fact' && f.basis === 'fact' && f.audience === 'flagged' && f.text && knows(f, v, allFacts))) return 'record';
+        return (await linkBetween(campaignId, v, about.npcId).catch(() => null))?.kind === 'close' ? 'link' : null;
+      }));
+      if (placed.every((p) => p === 'record')) positioned = { about, by: 'record' };
+      else if (placed.every(Boolean)) return null;
+      else unwitnessed = about;
     }
   }
 
@@ -392,6 +404,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     ...(object ? [`object:${object.word}`] : []), ...(ownMask ? [`mask:${ownMask.id}`] : []), ...(met ? ['met'] : []), ...(self ? ['self'] : []),
     ...jobs.map((j) => `quest:${j.id}`), ...owed.map((e) => `promise:${e.detail.promiseId}`), ...debts.map((e) => `debt:${e.detail.costId}`),
     ...(unwitnessed ? [`unwitnessed:${unwitnessed.npcId}`] : []),
+    ...(positioned ? [`positioned:${positioned.about.npcId}:${positioned.by}`] : []),
   ];
   // A question of status or of somebody's own life is answered only by a record that speaks to it.
   const topicRecord = status?.record || ((self || thirdTopic) ? selfTopic?.record : null) || null;
@@ -460,7 +473,11 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     };
     // A lie is told in place of the fact it covers.
     const covered = new Set(claims.filter((f) => f.basis === 'lie' && bears(f) && f.coreFactId !== null).map((f) => f.coreFactId));
-    for (const f of usable.filter((x) => mayHear(x) && bears(x) && !covered.has(x.id))) put(`fact:${f.id}`, recordLine(f, toSpeaker(f.subjectId)));
+    // Asked how somebody is, by one who knows news of them: that news first, newest first.
+    const answering = usable.filter((x) => mayHear(x) && bears(x) && !covered.has(x.id));
+    const isNews = (f) => !!positioned && f.audience === 'flagged' && f.subjectId === positioned.about.npcId;
+    const ordered = positioned ? [...answering.filter(isNews).reverse(), ...answering.filter((f) => !isNews(f))] : answering;
+    for (const f of ordered) put(`fact:${f.id}`, recordLine(f, toSpeaker(f.subjectId)));
     for (const f of claims.filter(bears)) {
       const lead = { rumor: 'I have heard it said', gossip: 'People say', lie: null }[f.basis];
       const told = f.basis === 'lie' && f.origin && toSpeaker(f.subjectId) && f.provenance?.says ? sentence(clean(f.provenance.says)) : sentence(clean(f.text));
@@ -503,7 +520,10 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   // true for that time answers, from history, beside what is true now.
   const pastWho = aboutSpeaker ? subject : others.length === 1 ? others[0] : null;
   if (!ownMask && !open.length && !unwitnessed && topicRecord && pastWho && PAST_ASKED.test(q)) {
-    const h = await lifeHistory(campaignId, pastWho.npcId, (status || selfTopic).topic, { question: q });
+    // knowledge-scoping: only what whoever is asked knows, then and now (told news is not everybody's).
+    const past = await factsOf(campaignId, { history: true });
+    const knownBy = (id) => { const f = past.find((x) => x.id === id); return !!f && (voices.length ? voices : [PC]).every((v) => knows(f, v, past)); };
+    const h = await lifeHistory(campaignId, pastWho.npcId, (status || selfTopic).topic, { question: q, knownBy });
     if (h) kept = [{ key: h.key, text: `At the time: ${sentence(clean(h.then))} Now: ${sentence(clean(h.now))}` }];
   }
   let verdict = ownMask ? 'evade' : kept.length ? 'answer' : 'unknown';
@@ -551,7 +571,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     const text = kept.map((f) => f.text).join(' ');
     core = name ? `${name} answers: “${text.replace(/[“”]/g, '\'')}”` : text;
   } else if (open.length) core = name ? `“Which ${titled(open[0].token)} do you mean?” ${name} asks.` : `There is more than one ${titled(open[0].token)}.`;
-  else core = name ? `“That I do not know,” ${name} says.` : 'Nothing you know settles that.';
+  else core = notKnown(name, campaignId); // knowledge-scoping: varied, never the same line twice running
 
   const terms = [...new Set([
     ...[...others, ...open.flatMap((a) => a.list)].flatMap((p) => [p.name, p.name.split(/\s+/)[0]]),

@@ -18,6 +18,8 @@ const { initDatabase, dbAll, dbGet, dbRun } = await import('../server/database.j
 const { installLlmStub, restoreLlm, startTurnServer } = await import('./helpers/llmHarness.js');
 const { purgeFixtures, purgeLeftovers } = await import('./helpers/purgeFixtures.js');
 const { recallFixtures } = await import('./helpers/recallFixtures.js');
+// knowledge-scoping: the engine's "do not know" line varies; any variant counts.
+const { isNotKnown } = await import('../server/services/campaignBuilder/notKnowing.js');
 
 let passed = 0;
 let failed = 0;
@@ -94,7 +96,7 @@ try {
     check(r.status === 200 && calls.length === 1, `one model call, no second one (${r.status}, ${calls.length})`);
     check(/SELF_ANSWER/.test(JSON.stringify(calls[0]?.body)) && /nothing is recorded about it yet/.test(JSON.stringify(calls[0]?.body)), 'the model was asked for the answer, on the same call');
     check(r.body.narrative.includes('“Aye, I am wed to Hilde. She weaves,” Jakob says.'), `he answers in character (${r.body.narrative})`);
-    check(!/do not know/i.test(r.body.narrative) && !/SELF_ANSWER/.test(r.body.narrative), 'never "That I do not know", and no marker shown');
+    check(!/do not know/i.test(r.body.narrative) && !isNotKnown(r.body.narrative) && !/SELF_ANSWER/.test(r.body.narrative), 'never "That I do not know", and no marker shown');
     married = (await rows(a)).find((x) => x.origin === 'invented_on_asking');
     check(married && married.text === 'Jakob is married to Hilde, a weaver.' && married.basis === 'fact' && married.audience === 'public' && married.topic === 'married' && Number(married.subject_id) === a.npc.Jakob,
       `recorded as established fact (${married?.text}, ${married?.basis}, ${married?.audience}, ${married?.topic})`);
@@ -163,7 +165,7 @@ try {
     const before = (await rows(b)).length;
     const r = await invent(b, 'I ask Jakob, "Are you married?"', 'Jakob', `Jakob pauses.\n${marker(fields)}`);
     check(r.settled?.outcome === 'deflected' && r.settled.reasons.includes(why) && r.reply.includes('“That is my own business,” Jakob says.'), `${label}: refused (${r.settled?.reasons})`);
-    check((await rows(b)).length === before && !/That I do not know/.test(r.reply), `${label}: nothing written, and he turns it aside`);
+    check((await rows(b)).length === before && !isNotKnown(r.reply), `${label}: nothing written, and he turns it aside`);
   }
 
   group('5. A secret is never invented away');
@@ -222,9 +224,9 @@ try {
     const g = a.fresh;
     const before = (await rows(g)).length;
     const ilsa = await ask(g, 'I ask Ilsa Venn, "Is Corin Ashby married?"', ['Ilsa Venn']);
-    check(ilsa?.verdict === 'unknown' && ilsa.core === '“That I do not know,” Ilsa Venn says.' && ilsa.diagnostics.self?.case === 'third-party', `Ilsa does not know (${ilsa?.core})`);
+    check(ilsa?.verdict === 'unknown' && isNotKnown(ilsa.core) && ilsa.core.includes('Ilsa Venn') && ilsa.diagnostics.self?.case === 'third-party', `Ilsa does not know (${ilsa?.core})`);
     const nobody = await ask(g, 'Is Corin Ashby married?', []);
-    check(nobody?.verdict === 'unknown' && nobody.core === 'Nothing you know settles that.', `nobody in particular: the same (${nobody?.core})`);
+    check(nobody?.verdict === 'unknown' && isNotKnown(nobody.core) && !/Ilsa|Garrick|Jakob/.test(nobody.core), `nobody in particular: the same (${nobody?.core})`);
     for (const action of ['I ask Ilsa Venn, "Where was Corin Ashby born?"', 'I ask Ilsa Venn, "Does Corin Ashby have a wife?"']) {
       const r = await ask(g, action, ['Ilsa Venn']);
       check(r?.verdict !== 'invent', `${action}: never invented (${r?.verdict})`);
@@ -340,7 +342,7 @@ try {
     }
     for (const [action, want] of [['I ask Jakob, "Are you a member of the watch?"', 'deflect'], ['I ask Jakob, "How old are you?"', 'deflect'], ['I ask Jakob, "Who are you?"', 'answer']]) {
       const r = await ask(c, action, ['Jakob']);
-      check(r?.verdict === want && !/That I do not know/.test(r.core), `${action}: not invented, and never "I do not know" (${r?.verdict}: ${r?.core})`);
+      check(r?.verdict === want && !isNotKnown(r.core), `${action}: not invented, and never "I do not know" (${r?.verdict}: ${r?.core})`);
     }
   }
 
@@ -370,7 +372,7 @@ try {
     check(await ask(w, action, ['Garrick']) === null, 'Jakob is here: Garrick sees his face, and answers from it (open)');
     await w.move(['Jakob'], 'Well Room');
     const blind = await ask(w, action, ['Garrick']);
-    check(blind?.verdict === 'unknown' && blind.core === '“That I do not know,” Garrick says.' && !/bees/.test(blind.core) && blind.diagnostics.topics.includes(`unwitnessed:${w.npc.Jakob}`), `not there, no record: he does not know, and recites nothing (${blind?.core})`);
+    check(blind?.verdict === 'unknown' && isNotKnown(blind.core) && blind.core.includes('Garrick') && !/bees/.test(blind.core) && blind.diagnostics.topics.includes(`unwitnessed:${w.npc.Jakob}`), `not there, no record: he does not know, and recites nothing (${blind?.core})`);
     const here = (await K.presence(w.campaignId)).ids;
     const tag = (k) => ({ role: 'assistant', content: 'Jakob slams the table.', k });
     await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify([{ role: 'system', content: 's' }, tag({ p: [...here, w.npc.Jakob], v: true, a: [w.npc.Jakob], f: [], s: [], x: 1 })]), w.sessionId]);

@@ -300,6 +300,14 @@ async function channelOf(campaignId, teller, person) {
   return null;
 }
 
+/** The recorded link between two people by npc id, or null (knowledge-scoping: who is positioned to know how somebody is). */
+export async function linkBetween(campaignId, tellerId, personId) {
+  const people = await peopleOf(campaignId);
+  const teller = people.find((p) => p.npcId === Number(tellerId));
+  const person = people.find((p) => p.npcId === Number(personId));
+  return teller && person ? channelOf(campaignId, teller, person) : null;
+}
+
 /** What a channel lets its speaker know (builder's reading of "domain fit", for veto). */
 const DOMAIN = {
   self: ['marriage', 'family', 'home', 'trade'],
@@ -488,6 +496,11 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
   const chapterId = here.chapter?.id ?? (await dbGet("SELECT id FROM campaign_chapters WHERE campaign_id = ? ORDER BY number DESC LIMIT 1", [campaignId]).catch(() => null))?.id;
   if (chapterId == null) return { ...refuse('no chapter'), ...base };
   const hearers = hearersOf(scene, person.npcId, action, narrative);
+  // knowledge-scoping (Zach, 2026-12-20): told news is known to the person it is about,
+  // the teller, and whoever heard it told (the player, 'pc', always; everybody here unless
+  // it was said privately), not to the world. A change seen in play stays public.
+  const audience = grounds === 'told' ? 'flagged' : 'public';
+  if (teller && !hearers.map(String).includes(String(teller.npcId))) hearers.push(teller.npcId);
   const provenance = {
     case: 'life_event', grounds, topic, tier, day: today, baseline, link: link?.kind ?? null,
     teller: teller?.npcId ?? null, tellerName: teller?.name ?? null, placeId: here.placeId ?? null, present: here.ids || [],
@@ -497,12 +510,14 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
     const prior = await priorFacts(campaignId, who.npcId, topic, text);
     const id = Number((await dbRun(
       `INSERT INTO campaign_facts (campaign_id, chapter_id, subject_kind, subject_id, subject_name, kind, audience, text, basis, origin, topic, provenance_json)
-       VALUES (?, ?, 'person', ?, ?, 'fact', 'public', ?, 'fact', 'life_event', ?, ?)`,
-      [campaignId, chapterId, who.npcId, who.name, text, topic, JSON.stringify(prov)],
+       VALUES (?, ?, 'person', ?, ?, 'fact', ?, ?, 'fact', 'life_event', ?, ?)`,
+      [campaignId, chapterId, who.npcId, who.name, audience, text, topic, JSON.stringify(prov)],
     )).lastInsertRowid);
     await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [id, campaignId, String(who.npcId)]);
+    // Told news: the teller and the player have it by telling; the rest who heard it, as witnesses.
+    const toldBy = (h) => audience === 'flagged' && (String(h) === 'pc' || String(h) === String(teller.npcId));
     for (const h of hearers.filter((x) => String(x) !== String(who.npcId))) {
-      await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'witnessed')", [id, campaignId, String(h)]);
+      await dbRun('INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, ?)', [id, campaignId, String(h), toldBy(h) ? 'told' : 'witnessed']);
     }
     for (const r of prior) await dbRun('UPDATE campaign_facts SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL', [id, r.id]);
     return { id, superseded: prior.map((r) => Number(r.id)) };
@@ -514,8 +529,13 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
     const cp = checked.counterpart;
     const swapped = swapNames(fact, person, cp);
     other = { npcId: cp.npcId, ...(await write(cp, swapped, { ...provenance, counterpartOf: person.npcId })) };
+    // The other half of a told marriage is theirs to know too, and their spouse's.
+    if (audience === 'flagged') {
+      await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [main.id, campaignId, String(cp.npcId)]);
+      await dbRun("INSERT OR IGNORE INTO fact_knowers (fact_id, campaign_id, knower, source) VALUES (?, ?, ?, 'seeded')", [other.id, campaignId, String(person.npcId)]);
+    }
   }
-  return { outcome: 'admitted', reasons: [], factId: main.id, superseded: main.superseded, counterpart: other, grounds, tier, ...base, ...(secretRead ? { secretRead } : {}) };
+  return { outcome: 'admitted', reasons: [], factId: main.id, superseded: main.superseded, counterpart: other, grounds, tier, audience, ...base, ...(secretRead ? { secretRead } : {}) };
 }
 
 /**
@@ -544,10 +564,10 @@ export const PAST_ASKED = /\b(?:was|were|did|had)\b[^?]*\b(?:when (?:we|i|you) (
 /**
  * What was so of a person on a topic at the time asked about, beside what is so now.
  * "When we met" is the day they met; otherwise, before the latest change. Null when
- * nothing on that topic has changed (the current fact is true then too). Public facts
- * only: a person's life, like their other public facts.
+ * nothing on that topic has changed (the current fact is true then too). The old fact
+ * must be public; with `knownBy(factId)`, both must be known to whoever is asked.
  */
-export async function lifeHistory(campaignId, npcId, topic, { question = '' } = {}) {
+export async function lifeHistory(campaignId, npcId, topic, { question = '', knownBy = null } = {}) {
   const rows = await dbAll(`SELECT id, text, topic, origin, provenance_json, superseded_by, audience FROM campaign_facts WHERE campaign_id = ? AND subject_kind = 'person'
     AND subject_id = ? AND kind = 'fact' AND basis = 'fact' AND text IS NOT NULL ORDER BY id`, [campaignId, npcId]);
   const byId = new Map(rows.map((r) => [Number(r.id), r]));
@@ -568,6 +588,9 @@ export async function lifeHistory(campaignId, npcId, topic, { question = '' } = 
     then = chain.at(-1);
   }
   const now = nowRow(then);
+  // knowledge-scoping (Zach, 2026-12-20): told news is known only to who heard it, so
+  // history answers only when whoever is asked knows both what was and what is now.
+  if (knownBy && (!knownBy(Number(then.id)) || !knownBy(Number(now.id)))) return null;
   return { then: then.text, now: now.text, key: `history:${then.id}>${now.id}` };
 }
 

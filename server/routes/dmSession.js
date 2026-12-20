@@ -3505,7 +3505,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
         }
         news.push(...(await evaluateChapter(playCampaignId)).lines);
-        if (scene) await heardInReply(playCampaignId, stripMarkers(result.narrative || ''), scene, scene.here);
+        if (scene) await heardInReply(playCampaignId, stripMarkers(result.narrative || ''), scene, scene.here, { action });
         const out = await takeRevealNews(playCampaignId);
         revealedNow.push(...out.factIds);
         news.push(...out.lines.map((l) => l.replace(/^⚙ /, '')));
