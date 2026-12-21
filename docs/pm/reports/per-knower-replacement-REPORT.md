@@ -295,3 +295,7 @@ Nothing blocks this job. The gate itself is Zach's.
   3. Take a party member who heard the news aside and ask. They give the new one.
   4. Tell the second person the news. Ask again: they give the new one.
   5. The player's chapter page lists only the new lodging.
+
+## 14. Gate follow-up (2026-12-20)
+
+Zach's full gate: 316/317 files, 25320 passed, 1 failed: `campaign-builder-skeleton.test.js`, "thirteen modules (14)". Cause: a stale count, not this job's code. The previous job (knowledge-scoping, commit 194faa7) added `server/services/campaignBuilder/notKnowing.js` and did not update the test's module count; this job touched nothing in that folder. `notKnowing.js` passes the same section's checks (no year, region, faction or campaign named; no database, model or unseeded roll), so the count was the only failure. Fix: `tests/campaign-builder-skeleton.test.js` now expects fourteen modules. Rerun: 545/545. Test-only change, no version bump. The full gate is Zach's to rerun.
