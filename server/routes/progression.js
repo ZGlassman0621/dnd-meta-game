@@ -100,8 +100,8 @@ router.get('/themes/:id', async (req, res) => {
 router.get('/ancestry-feats/:listId', async (req, res) => {
   try {
     const tierFilter = req.query.tier ? parseInt(req.query.tier, 10) : null;
-    // The 2024 aasimar has no path at creation; its feats are catalogued under
-    // the three former paths, so 'aasimar' reads all of them.
+    // 'aasimar' on its own (a character with no path) reads all three path lists;
+    // a path's own list id ('aasimar_protector') reads just that one.
     const listIds = req.params.listId === 'aasimar'
       ? ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen']
       : [req.params.listId];

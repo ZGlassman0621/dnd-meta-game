@@ -266,7 +266,8 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
     featListAvailable: true,
     mixedTables,
     speciesEntries: species,
-    speciesEntry
+    speciesEntry,
+    editing: mode === 'edit'
   })
 
   // Themes come from the server theme registry (/api/themes) when

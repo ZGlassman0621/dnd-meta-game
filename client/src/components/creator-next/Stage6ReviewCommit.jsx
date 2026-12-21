@@ -366,7 +366,7 @@ export function validateReview(state, ctx = {}) {
   const push = (stageIndex, field, message, short = null) => errors.push({ stage: STAGE_NAMES[stageIndex], stageIndex, field, message, short })
 
   // Stage 1 — reuse the Stage 1 validator (origin gates + needed list).
-  const v1 = validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry })
+  const v1 = validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true })
   for (const b of v1.blocking) {
     const field = String(b).split(':')[0] || 'origin'
     push(0, field, String(b))
@@ -689,7 +689,7 @@ export default function Stage6ReviewCommit({
     [state.base_scores, state.generation_method, state.ability_choice_picks, speciesEntry, state.subrace, theme, mixed]
   )
   const validation = useMemo(
-    () => validateReview(state, { speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels }),
+    () => validateReview(state, { speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels, editing: isEdit }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels]
   )

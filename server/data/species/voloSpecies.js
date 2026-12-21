@@ -14,6 +14,7 @@
 // the gate, like the Batch 4 subclass numbers. Later book files merge
 // by species id (variants + origins union); they never edit this file.
 import { AASIMAR_TRAITS, AASIMAR_GRANTS } from './base2024.js';
+import { AASIMAR_PATH_VARIANTS } from './aasimarPaths.js';
 
 export const VOLOSPECIES = [
   {
@@ -30,6 +31,9 @@ export const VOLOSPECIES = [
     source: "Player's Handbook (2024)",
     origins: ["Forgotten Realms"],
     innateSpells: [{"name": "Light", "level": 0, "uses": "at will"}],
-    variants: [],
+    // HOMEBREW HB-AASIMAR-PATHS (aasimarPaths.js): the creation-time path. Hidden by the flag in speciesService.
+    variantRequired: true,
+    variantLabel: "Celestial Path",
+    variants: AASIMAR_PATH_VARIANTS,
   },
 ];

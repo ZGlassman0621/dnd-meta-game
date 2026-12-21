@@ -1,5 +1,5 @@
 import express from 'express';
-import { creationLockRefusal } from '../services/creationLockService.js';
+import { creationLockRefusal, isFinishedCharacter } from '../services/creationLockService.js';
 import db, { dbAll, dbGet, dbRun } from '../database.js';
 import { assignWorldId } from '../services/worldIdService.js';
 import * as questService from '../services/questService.js';
@@ -2266,15 +2266,19 @@ function canonicalOriginFeatKey(raw) {
 
 // Ancestry-feat list ids for a species + subrace, mirroring the
 // client rule (Stage1OriginIdentity.jsx computeAncestryListId):
-// elf + the drow lineage -> 'drow'; aasimar -> all three aasimar lists
-// (the 2024 aasimar has no creation-time path; the feat catalog still
-// groups them that way); otherwise the species id with '-' -> '_'.
+// elf + the drow lineage -> 'drow'; an aasimar with a path -> that path's list
+// (HB-AASIMAR-PATHS); an aasimar with none (saved before paths, or the flag
+// off) -> all three aasimar lists; otherwise the species id with '-' -> '_'.
 function creatorNextAncestryListInfo(race, subrace) {
   const r = String(race || '').trim().toLowerCase();
   const s = String(subrace || '').trim().toLowerCase();
   if (r === 'elf' && (s.includes('drow') || s.includes('dark elf'))) return { lists: ['drow'], noList: false };
   if (r === 'drow') return { lists: ['drow'], noList: false };
-  if (r === 'aasimar') return { lists: ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen'], noList: false };
+  if (r === 'aasimar') {
+    const listId = resolveSpecies(r, s || null)?.variant?.path?.listId;
+    if (listId) return { lists: [listId], noList: false };
+    return { lists: ['aasimar_protector', 'aasimar_scourge', 'aasimar_fallen'], noList: false };
+  }
   return { lists: [r.replace(/-/g, '_')], noList: false };
 }
 
@@ -2541,7 +2545,10 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
         if (subrace && !speciesResolved.variant) {
           errors.push(`subrace: '${subrace}' is not a variant of ${speciesResolved.entry?.name || race}`);
         }
-        if (!speciesResolved.variant && speciesResolved.entry.variantRequired) {
+        // An Aasimar saved before paths existed keeps the book's Aasimar: no path is asked of a
+        // finished character, and nothing about them is taken away (HB-AASIMAR-PATHS).
+        const grandfatheredAasimar = speciesResolved.entry.id === 'aasimar' && !subrace && isFinishedCharacter(row);
+        if (!speciesResolved.variant && speciesResolved.entry.variantRequired && !grandfatheredAasimar) {
           errors.push(`subrace: ${speciesResolved.entry.name} chooses ${speciesResolved.entry.variantLabel} at Review`);
         }
         if (!isPcCreatable(race, subrace || null)) {

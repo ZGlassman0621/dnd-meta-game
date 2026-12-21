@@ -18,7 +18,7 @@ import { hasMixedVersatileTrait, isMixedAncestry, validateMixedAncestryClient, v
  * make that species unplayable. Species with a list still require
  * the feat before Review.
  */
-export function validateStage1(state, { featListAvailable = true, mixedTables = null, speciesEntries = null, speciesEntry = null } = {}) {
+export function validateStage1(state, { featListAvailable = true, mixedTables = null, speciesEntries = null, speciesEntry = null, editing = false } = {}) {
   const blocking = []
   const needed = []
 
@@ -72,7 +72,9 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
   if (!state.origin_region?.trim()) needed.push('Origin region')
   if (!state.first_name?.trim()) needed.push('First name')
   if (!state.gender) needed.push('Gender')
-  if (!mixed && speciesEntry?.variantRequired && !state.subrace) needed.push(speciesEntry.variantLabel || 'Variant')
+  // An Aasimar saved before paths existed is not asked for one: they keep what they have.
+  const keepsPathless = editing && speciesEntry?.id === 'aasimar'
+  if (!mixed && speciesEntry?.variantRequired && !state.subrace && !keepsPathless) needed.push(speciesEntry.variantLabel || 'Variant')
   if (featListAvailable && !state.ancestry_feat_id) needed.push('Ancestry feat')
   // A granted feat is not left unpicked (creator-polish-round-2).
   if (mixed) {

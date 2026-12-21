@@ -137,6 +137,16 @@ export const FEATURE_FLAGS = {
   },
 
   /**
+   * HOMEBREW Aasimar paths (HB-AASIMAR-PATHS, Zach 2026-12-21): Fallen, Scourge and
+   * Protector as a creation pick that fixes the Celestial Revelation form and scopes
+   * the ancestry feat list. ON. Off, the 2024 book is back: no variant, the form chosen
+   * at each transformation, all three feat lists offered. Read when species are looked up.
+   */
+  get HOMEBREW_AASIMAR_PATHS() {
+    return flag('FF_HOMEBREW_AASIMAR_PATHS', true);
+  },
+
+  /**
    * Reconciles canon-fact deaths into NPC lifecycle state at session start.
    * ON: this is a consistency reconciler, not simulation. Disabling it lets an
    * NPC the chronicle records as dead walk back into the DM prompt alive.

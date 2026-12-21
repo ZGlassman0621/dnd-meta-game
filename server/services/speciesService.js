@@ -29,6 +29,7 @@ import { WILDEMOUNTSPECIES2 } from '../data/species/wildemountSpecies2.js';
 import { RAVNICASPECIES } from '../data/species/ravnicaSpecies.js';
 import { EBERRONSPECIES2 } from '../data/species/eberronSpecies2.js';
 import { EBERRONMARKS } from '../data/species/eberronMarks.js';
+import { FEATURE_FLAGS } from '../config/featureFlags.js';
 
 const BOOK_FILES = [PHBSPECIES, PHBSPECIES2, VOLOSPECIES, EBERRONSPECIES, WILDEMOUNTSPECIES, WILDEMOUNTSPECIES2, RAVNICASPECIES, EBERRONSPECIES2, EBERRONMARKS];
 
@@ -50,6 +51,10 @@ function mergeEntries(files) {
 }
 
 export const SPECIES = mergeEntries(BOOK_FILES);
+
+// HOMEBREW HB-AASIMAR-PATHS: with the flag off the Aasimar is the book's, with no path.
+const SPECIES_WITHOUT_AASIMAR_PATHS = SPECIES.map((e) => (e.id === 'aasimar' ? { ...e, variants: [], variantRequired: false, variantLabel: null } : e));
+const liveSpecies = () => (FEATURE_FLAGS.HOMEBREW_AASIMAR_PATHS ? SPECIES : SPECIES_WITHOUT_AASIMAR_PATHS);
 
 export function normKey(value) {
   return String(value || '').trim().toLowerCase().replace(/[_]+/g, '-').replace(/\s+/g, '-');
@@ -73,9 +78,9 @@ const VARIANT_NAME_ALIASES = {
   'high-elf-descent': ['half-elf', 'High Elf Descent'],
   'wood-elf-descent': ['half-elf', 'Wood Elf Descent'],
   'drow-descent': ['half-elf', 'Drow Descent'],
-  'protector-aasimar': ['aasimar', null],
-  'scourge-aasimar': ['aasimar', null],
-  'fallen-aasimar': ['aasimar', null],
+  'protector-aasimar': ['aasimar', 'Protector'],
+  'scourge-aasimar': ['aasimar', 'Scourge'],
+  'fallen-aasimar': ['aasimar', 'Fallen'],
   'abyssal-tiefling': ['tiefling', 'Abyssal Tiefling'],
   'chthonic-tiefling': ['tiefling', 'Chthonic Tiefling'],
   'infernal-tiefling': ['tiefling', 'Infernal Tiefling'],
@@ -112,7 +117,7 @@ for (const color of ['black', 'blue', 'brass', 'bronze', 'copper', 'gold', 'gree
 
 function findSpecies(key) {
   const k = normKey(key);
-  return SPECIES.find(e => normKey(e.id) === k || normKey(e.name) === k) || null;
+  return liveSpecies().find(e => normKey(e.id) === k || normKey(e.name) === k) || null;
 }
 
 function findVariant(entry, variantName) {
@@ -146,7 +151,7 @@ export function resolveSpecies(race, subrace) {
 }
 
 export function listSpecies() {
-  return SPECIES;
+  return liveSpecies();
 }
 
 // MVP player-species scope (Zach, 2026-11-05): player characters are
@@ -332,6 +337,7 @@ export function toClientShape(entry) {
       speed: v.speeds?.walk ?? null,
       resolvedASI: v.resolvedASI || null,
       replaces: v.replaces || [],
+      ancestryListId: v.path?.listId || null,
       innateSpells: v.innateSpells || [],
       markSpells: v.markSpells || [],
     })),

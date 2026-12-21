@@ -132,7 +132,7 @@ group('B.1 / B.4 — variants list what they add');
   check(shape('half-orc').variants.length === 1, 'Half-Orc still has one variant (a dragonmark)');
   const base = { ...blankStage1State(), race: 'elf' };
   check(validateStage1(base, { speciesEntry: shape('elf') }).needed.includes('Elven Lineage'), 'elf: the lineage is required');
-  check(shape('aasimar').variants.length === 0, 'aasimar has no variants to require');
+  check(shape('aasimar').variants.length === 3 && shape('aasimar').variantRequired, 'aasimar requires its path (homebrew HB-AASIMAR-PATHS)');
   const halfOrc = { ...blankStage1State(), race: 'half-orc' };
   check(!validateStage1(halfOrc, { speciesEntry: shape('half-orc') }).needed.includes('Variant'), 'half-orc: the single variant is not demanded');
 }

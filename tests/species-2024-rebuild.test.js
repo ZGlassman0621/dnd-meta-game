@@ -69,8 +69,9 @@ check(names('elf').join('|') === 'Darkvision (60 ft)|Elven Lineage|Fey Ancestry|
 check(names('gnome').join('|') === 'Darkvision (60 ft)|Gnomish Cunning|Gnomish Lineage', 'gnome traits');
 check(names('halfling').join('|') === 'Brave|Halfling Nimbleness|Luck|Naturally Stealthy', 'halfling traits');
 check(names('tiefling').join('|') === 'Darkvision (60 ft)|Fiendish Legacy|Otherworldly Presence', 'tiefling traits');
-check(['aasimar', 'dragonborn', 'dwarf'].every((id) => (entryOf(id).variants || []).every((v) => /Mark of|Draconblood|Ravenite/.test(v.name))),
-  'no 2014 subrace is left on aasimar, dragonborn or dwarf');
+// Aasimar's Protector / Scourge / Fallen are the homebrew paths (HB-AASIMAR-PATHS, tests/aasimar-paths.test.js).
+check(['aasimar', 'dragonborn', 'dwarf'].every((id) => (entryOf(id).variants || []).every((v) => /Mark of|Draconblood|Ravenite/.test(v.name) || (id === 'aasimar' && v.source === 'homebrew'))),
+  'no 2014 subrace is left on aasimar, dragonborn or dwarf (the Aasimar paths are tagged homebrew)');
 check(entryOf('halfling').variants.map((v) => v.name).sort().join('|') === 'Lotusden Halfling|Mark of Healing|Mark of Hospitality', 'halfling variants are only the non-PHB ones');
 
 group('non-PHB variants add to the 2024 base');

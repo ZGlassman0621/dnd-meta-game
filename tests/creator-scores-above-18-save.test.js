@@ -83,7 +83,7 @@ const FINAL = { str: 15, dex: 18, con: 16, int: 15, wis: 19, cha: 3 };
 function creatorState(overrides = {}) {
   return {
     ...blankStage1State(),
-    first_name: 'Cap', last_name: 'Tester', gender: 'Male', race: 'aasimar', size: 'Medium',
+    first_name: 'Cap', last_name: 'Tester', gender: 'Male', race: 'aasimar', subrace: 'Scourge', size: 'Medium',
     origin_setting: 'Forgotten Realms', origin_region: 'Great Glacier', ancestry_feat_id: feat.id,
     classId: 'cleric', knownCantrips: ['light', 'sacred flame', 'word of radiance', 'spare the dying'],
     themeId: 'city_watch', themePathChoice: 'Luskan', originFeat: 'alert',

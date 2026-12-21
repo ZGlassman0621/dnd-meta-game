@@ -67,12 +67,16 @@ function prettify(id) {
 
 // Mirrors V2 Step 2's helper (same ancestry-feat list mapping, same
 // two special cases): drow lives at top level rather than under elf, and
-// 'aasimar' reads the three aasimar lists together (the 2024 aasimar has no
-// path at creation).
+// An aasimar's path picks its own list; an aasimar with no path ('aasimar'
+// on its own) reads the three together.
 function computeAncestryListId(race, subrace) {
   if (!race) return ''
   const lowerSub = (subrace || '').toLowerCase()
   if (race === 'elf' && (lowerSub.includes('drow') || lowerSub.includes('dark elf'))) return 'drow'
+  if (race === 'aasimar') {
+    const path = ['protector', 'scourge', 'fallen'].find(p => lowerSub.includes(p))
+    if (path) return `aasimar_${path}`
+  }
   return race.replace(/-/g, '_')
 }
 
@@ -298,7 +302,8 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     featListAvailable,
     mixedTables: mixedTableList,
     speciesEntries: species,
-    speciesEntry: currentEntry
+    speciesEntry: currentEntry,
+    editing: mode === 'edit'
   })
 
   const [avatarError, setAvatarError] = useState(null)

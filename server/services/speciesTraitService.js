@@ -63,6 +63,18 @@ export function speciesTraitNames(row) {
 
 export const hasSpeciesTrait = (row, name) => speciesTraitNames(row).has(lower(name));
 
+/**
+ * HOMEBREW HB-AASIMAR-PATHS: the Celestial Revelation form an Aasimar path fixes
+ * ('wings' | 'radiance' | 'shroud'), or null for an Aasimar with no path (a character saved
+ * before paths, or the flag off) and for Mixed Ancestry, which keep the book's choice at each use.
+ * The mapping lives on the variant (server/data/species/aasimarPaths.js).
+ */
+export function revelationPathForm(row) {
+  if (mixedRecord(row)) return null;
+  const resolved = resolveSpecies(row?.race, row?.subrace || null);
+  return resolved?.variant?.path?.form || null;
+}
+
 /** Warforged Integrated Protection: +1 Armor Class. */
 export const speciesAcBonus = (row) => (hasSpeciesTrait(row, 'Integrated Protection') ? 1 : 0);
 
@@ -836,7 +848,9 @@ async function useRevelation(sessionId, characterId, actor, opts) {
   const T = 'Celestial Revelation';
   const refusal = poolRefusal(actor, 'celestial_revelation');
   if (refusal) return refuse(T, refusal);
-  const form = FORMS.find((f) => f.re.test(opts.form || ''));
+  // A path fixes the form (HB-AASIMAR-PATHS); otherwise the player names it at each use, as the book has it.
+  const pathForm = revelationPathForm(actor);
+  const form = pathForm ? FORMS.find((f) => f.key === pathForm) : FORMS.find((f) => f.re.test(opts.form || ''));
   if (!form) return refuse(T, 'choose the form: Form="Heavenly Wings", "Inner Radiance" or "Necrotic Shroud"');
   // A feat's second use is for its own form: every other form shares the one
   // base use.
@@ -1365,7 +1379,12 @@ export function formatSpeciesTraitLine(row, { user = null } = {}) {
     breath_fury: () => `add Fury="true" to a Breath Weapon (double damage and area, saves at disadvantage)`,
     elder_breath: () => `add Elder="true" to a Breath Weapon (Elder's Form: triple damage and area, a failed save Stuns for 1 round)`,
     dragon_aspect: () => `[SPECIES_TRAIT: Trait="Dragon Aspect"${who} Aspect="Warder|Hunter|Scourge"] (Bonus Action, 1 minute)`,
-    celestial_revelation: () => `[SPECIES_TRAIT: Trait="Celestial Revelation"${who} Form="Heavenly Wings|Inner Radiance|Necrotic Shroud"] (Bonus Action)`,
+    celestial_revelation: () => {
+      const fixed = FORMS.find((f) => f.key === revelationPathForm(row));
+      return fixed
+        ? `[SPECIES_TRAIT: Trait="Celestial Revelation"${who} Form="${fixed.name}"] (Bonus Action; ${fixed.name} is the only form their path takes)`
+        : `[SPECIES_TRAIT: Trait="Celestial Revelation"${who} Form="Heavenly Wings|Inner Radiance|Necrotic Shroud"] (Bonus Action)`;
+    },
     draconic_flight: () => `[SPECIES_TRAIT: Trait="Draconic Flight"${who}] (Bonus Action; add End="true" to retract)`,
     stonecunning: () => `[SPECIES_TRAIT: Trait="Stonecunning"${who}] (Bonus Action, only while on or touching stone)`,
     forceful_presence: () => `[SPECIES_TRAIT: Trait="Forceful Presence"${who}]`,

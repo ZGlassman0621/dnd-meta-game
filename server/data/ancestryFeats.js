@@ -14,9 +14,11 @@
  * extend it (Borrowed Glamour, Wary Mind). Who is offered which feat (and
  * which are parked) is decided in services/ancestryFeatRulesService.js.
  *
- * The 2024 aasimar has no paths: the three aasimar lists are all offered to
- * every aasimar. Where a feat names a Celestial Revelation form, it applies
- * to that form.
+ * HOMEBREW HB-AASIMAR-PATHS (Zach, 2026-12-21): an aasimar's creation path
+ * (Protector / Scourge / Fallen, server/data/species/aasimarPaths.js) offers
+ * that path's list. An aasimar with no path (saved before paths, or the flag
+ * off) is offered all three, and a feat already held is never taken away.
+ * Where a feat names a Celestial Revelation form, it applies to that form.
  *
  * Tiers: 1, 3, 7, 13, 18. Each tier offers 3 feat choices; player picks 1.
  *

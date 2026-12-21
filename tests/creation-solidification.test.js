@@ -214,7 +214,7 @@ group('(3) extra language forced at Review and at commit');
   const vd = validateStage1({ race: 'dwarf', ancestry_feat_id: 1, languageChoices: [] }, { featListAvailable: true, speciesEntry: dwarf });
   check(!vd.needed.includes('Extra language'), 'a species with no extra-language promise is never asked');
   const review = readRepo('client/src/components/creator-next/Stage6ReviewCommit.jsx');
-  check(review.includes('validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry })'),
+  check(review.includes('validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true })'),
     'Review reuses validateStage1 (so the needed line blocks the commit)');
   check(review.includes('/extra language/.test(m)) return 0'), 'a server extra-language refusal jumps to Stage 1');
 

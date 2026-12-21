@@ -41,7 +41,7 @@ console.log('\n=== Other review changes ===\n');
 const review = read('client/src/components/creator-next/Stage6ReviewCommit.jsx');
 ok(!review.includes('A language already known can never be re-picked'), 'the internal languages note is gone');
 ok(!review.includes('JSON.stringify(v)') && !review.includes('The server resolves these picks'), 'package picks are not dumped as JSON and no server-internals note remains');
-ok(review.includes("standard_array: 'Standard Array'") && !review.includes('{state.generation_method || \'point_buy\'}.'), 'the generation method shows a readable name, not standard_array');
+ok(!review.includes('Manual entry') && !review.includes('Method:'), 'the review carries no generation-method note at all (creator-review-fixes)');
 ok(review.includes("['Your pick']") && review.includes('breakdown.rows.some(r => r.choice)'), 'the ability table shows the pick column only when a species choice exists');
 ok(review.includes('themeLocationOptions(theme, state).options.length > 0 && !state.themePathChoice'), 'Review requires the location pick whenever Stage 3 offers one (Folk Hero, Hermit)');
 ok(!review.includes('Origin feats grant no ability increase in 2024'), 'the review no longer talks about a ruleset');
