@@ -101,4 +101,4 @@ Not measurable from inside this session. Unverified.
 - Browser, `:5173`, new character: pick Aasimar. (1) A "Celestial Path" pick appears with three described options and Review will not finish without one. (2) Pick Fallen: the trait list names Necrotic Shroud only, and the ancestry feat list shows only Fallen feats (for example Burning Presence belongs to Scourge and must not appear). (3) Change to Scourge: the feat pick clears and the list changes. (4) Finish and play to level 3: using Celestial Revelation gives Necrotic Shroud for a Fallen. (5) An older Aasimar with no path opens and saves in edit mode with no path prompt.
 
 ## Commit
-Branch `phase-4-hybrid-combat`, commit hash recorded below after the push.
+Branch `phase-4-hybrid-combat`, commit `787b070` (code, tests, brief and this report), pushed to origin.
