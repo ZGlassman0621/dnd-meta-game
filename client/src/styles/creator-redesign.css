@@ -25,6 +25,7 @@
   --shadow: none;
   --shadow-card: none;
   --tip-bg: #2c383e;
+  --tip-ink: #ece7dc;
   color-scheme: dark;
   --cr-danger: #ff9d90;
   --cr-line: #2b353a;
@@ -68,6 +69,7 @@
   --chosen: #f3e3bd;
   --selection: #f3e3bd;
   --tip-bg: #fffdf8;
+  --tip-ink: #1a2023;
   color-scheme: light;
   --cr-danger: #9c2f27;
   --cr-line: #c9c2b3;

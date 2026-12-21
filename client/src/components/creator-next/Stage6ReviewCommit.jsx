@@ -12,11 +12,15 @@ import {
   ABILITIES, abilityModifier, finalForAbility,
   resolveSpeciesASI, resolveThemeASI, scoresComplete
 } from './Stage4AbilitiesSkillsSpells.jsx'
-import { computedGold, deriveLevel1Stats, goldOptionBaseline, normalizePackageData } from './Stage5GearStory.jsx'
+import { armorEntryFor, computedGold, deriveLevel1Stats, goldOptionBaseline, isShieldItem, normalizePackageData, selectedFixedItems } from './Stage5GearStory.jsx'
 import { themeLocationOptions } from './themeLocation.js'
 import { pathChoicesOnGear } from './ThemePathChoices.jsx'
 
 import { packageItemLines } from './reviewText.js'
+import spellsData from '../../data/spells.json' with { type: 'json' }
+import featsData from '../../data/feats.json' with { type: 'json' }
+import generatedCatalog from '../../data/spellCatalog.generated.json' with { type: 'json' }
+import { reviewSpellRow, spellDescriptionText, spellFactsLine } from './spellBlurb.js'
 import { chosenGrants, choiceSlotsFor, dragonTypeByKey, slotPicks } from '../../data/speciesChoices.js'
 import { dragonTraitText, innateFor, mixedTraitSpells, mixedTraitText, traitSpells } from '../../data/traitDetails.js'
 import TraitNotes from './TraitNotes.jsx'
@@ -646,6 +650,28 @@ function fmtMod(mod) {
   return mod >= 0 ? `+${mod}` : `${mod}`
 }
 
+const descStyle = { fontSize: 14, lineHeight: 1.45, color: 'var(--ink-2)', margin: '2px 0 6px' }
+
+/** One spell or cantrip under its list: the name, then its text and facts when the catalog has them. */
+function SpellEntry({ name, note }) {
+  const row = reviewSpellRow(spellsData, generatedCatalog.spells, name)
+  const desc = spellDescriptionText(row.description)
+  const facts = spellFactsLine(row)
+  return (
+    <div style={{ margin: '6px 0 0' }}>
+      <strong>{'castTime' in row ? row.name : prettify(name)}</strong>{note ? ` (${note})` : ''}{row.school ? <span style={{ opacity: 0.75 }}> · {row.school}</span> : null}
+      {desc ? <div style={descStyle}>{desc}</div> : null}
+      {facts ? <div style={{ ...descStyle, fontSize: 13, color: 'var(--ink-3)', marginTop: -4 }}>{facts}</div> : null}
+    </div>
+  )
+}
+
+/** The book text of an origin feat, whole, from the feat catalog. */
+function originFeatText(featKey) {
+  const f = featsData?.[featKey]
+  return Array.isArray(f?.benefits) ? f.benefits : []
+}
+
 export default function Stage6ReviewCommit({
   state, characterId = null, onCharacterId,
   speciesEntry = null, speciesEntries = null, mixedTables = null,
@@ -684,6 +710,7 @@ export default function Stage6ReviewCommit({
   const [commitError, setCommitError] = useState(null)
   const [commitErrorStage, setCommitErrorStage] = useState(null)
   const [ancestryFeatName, setAncestryFeatName] = useState(null)
+  const [ancestryFeatText, setAncestryFeatText] = useState('')
   const [packageData, setPackageData] = useState(null)
 
   // Ancestry feat name: the draft stores only the seeded row id — the
@@ -692,7 +719,7 @@ export default function Stage6ReviewCommit({
   // lookup fails, never a guessed name.
   useEffect(() => {
     const featId = state.ancestry_feat_id
-    if (!featId) { setAncestryFeatName(null); return }
+    if (!featId) { setAncestryFeatName(null); setAncestryFeatText(''); return }
     let live = true
     const listIds = mixed
       ? (mixedAncestrySaveRecord(state.mixedAncestry)?.parents || [])
@@ -705,7 +732,7 @@ export default function Stage6ReviewCommit({
       if (!live) return
       for (const feats of results) {
         const match = (Array.isArray(feats) ? feats : []).find(f => f?.id === featId)
-        if (match?.feat_name) { setAncestryFeatName(match.feat_name); return }
+        if (match?.feat_name) { setAncestryFeatName(match.feat_name); setAncestryFeatText(match.description || ''); return }
       }
     })
     return () => { live = false }
@@ -754,10 +781,7 @@ export default function Stage6ReviewCommit({
 
   const speciesLabel = mixed ? mixedLabel(state) : (speciesEntry?.name || prettify(state.race) || '—')
   const variantLabel = !mixed && state.subrace ? ` (${state.subrace})` : ''
-  const subclassLevel = cls?.subclassLevel ?? null
-  const subclassLine = state.subclassName
-    ? state.subclassName
-    : (subclassLevel != null ? `picks subclass at level ${subclassLevel}` : 'subclass not picked yet')
+  const subclassLine = state.subclassName || ''
   const walkSpeed = state.mixedAncestry?.speed
     ?? speciesEntry?.speeds?.walk
     ?? speciesEntry?.speed
@@ -769,12 +793,21 @@ export default function Stage6ReviewCommit({
     const row = breakdown.rows.find(r => r.ab === ab)
     return row?.placed ? row.final : null
   }
+  // The package's armor and shield are worn from the first moment (the server
+  // writes them to the equipment slots at creation), so the number shown counts them.
+  const packageOption = state.gear_choice === 'packages'
+    ? (packageData?.options || []).find(o => o.id === state.package_id) || null
+    : null
+  const packageNames = packageOption
+    ? selectedFixedItems(packageOption, (state.package_picks || {})[state.package_id] || {}).map(i => i.name)
+    : []
+  const wornArmor = packageNames.map(armorEntryFor).find(Boolean)?.name || null
   const derived = deriveLevel1Stats({
     hitDie: cls?.hitDie ?? null,
     conScore: placedScore('con'),
     dexScore: placedScore('dex'),
-    armorName: null,
-    hasShield: false,
+    armorName: wornArmor,
+    hasShield: packageNames.some(isShieldItem),
     walkSpeed
   })
   const goldBaseline = goldOptionBaseline(packageData?.goldOption ?? null)
@@ -796,6 +829,12 @@ export default function Stage6ReviewCommit({
       const shown = renderTrait(typeof raw === 'string' ? dragonTraitText(raw, dragonKey, { noResistance: dragonSlot?.noResistance }) : raw)
       return shown && { ...shown, spells: traitSpells(typeof raw === 'string' ? raw : `${shown.name} ${shown.note || ''}`, innateFor(speciesEntry, selectedVariant)) }
     }).filter(Boolean)
+  // Same extras the server adds to the stored armor class: the Defense style
+  // (while armored) and Integrated Protection.
+  const startingAc = derived.ac == null ? null
+    : derived.ac
+      + (wornArmor && String(state.fightingStyle || '').trim().toLowerCase() === 'defense' ? 1 : 0)
+      + (traitList.some(t => /integrated protection/i.test(t.name || '')) ? 1 : 0)
   // The picks made inside those traits (data/speciesChoices.js).
   const choiceLines = choiceSlotsFor({ entry: speciesEntry, subrace: state.subrace, mixed: mixed ? state.mixedAncestry : null })
     .map(slot => {
@@ -881,7 +920,7 @@ export default function Stage6ReviewCommit({
           <div>Size: {(mixed ? state.mixedAncestry?.size : state.size || (speciesEntry?.sizes?.length > 1 ? null : speciesEntry?.size)) || '— set by your height'}</div>
           <div>{formatOriginLine(state)}</div>
           <div>Theme: {theme?.name || prettify(state.themeId) || '—'}</div>
-          <div>Class: {cls?.name || prettify(state.classId) || '—'} · {subclassLine}</div>
+          <div>Class: {cls?.name || prettify(state.classId) || '—'}{subclassLine ? ` · ${subclassLine}` : ''}</div>
         </div>
       </Section>
 
@@ -892,7 +931,7 @@ export default function Stage6ReviewCommit({
         {breakdown.complete ? (
           <>
             <table style={{ borderCollapse: 'collapse', fontFamily: 'var(--serif)', fontSize: 15 }}>
-              <thead><tr>{['Ability', 'Base', 'Species', ...(breakdown.rows.some(r => r.choice) ? ['Your pick'] : []), 'Theme', 'Final', 'Mod'].map(h => (
+              <thead><tr>{['Ability', 'Base', ...(breakdown.rows.some(r => r.species) ? ['Species'] : []), ...(breakdown.rows.some(r => r.choice) ? ['Your pick'] : []), 'Theme', 'Final', 'Mod'].map(h => (
                 <th key={h} style={{ textAlign: 'left', padding: '4px 12px 4px 0', borderBottom: '1px solid var(--rule)' }}>{h}</th>
               ))}</tr></thead>
               <tbody>
@@ -900,7 +939,7 @@ export default function Stage6ReviewCommit({
                   <tr key={r.ab}>
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.name}</td>
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.base ?? '—'}</td>
-                    <td style={{ padding: '4px 12px 4px 0' }}>{r.species ? `+${r.species}` : '—'}</td>
+                    {breakdown.rows.some(x => x.species) && <td style={{ padding: '4px 12px 4px 0' }}>{r.species ? `+${r.species}` : '—'}</td>}
                     {breakdown.rows.some(x => x.choice) && <td style={{ padding: '4px 12px 4px 0' }}>{r.choice ? `+${r.choice}` : '—'}</td>}
                     <td style={{ padding: '4px 12px 4px 0' }}>{r.theme ? `+${r.theme}` : '—'}</td>
                     <td style={{ padding: '4px 12px 4px 0' }}><strong>{r.final ?? '—'}</strong></td>
@@ -909,9 +948,6 @@ export default function Stage6ReviewCommit({
                 ))}
               </tbody>
             </table>
-            <div className="help" style={{ fontStyle: 'normal', marginTop: 8 }}>
-              Method: {({ point_buy: 'Point Buy', standard_array: 'Standard Array', manual: 'Manual entry' })[state.generation_method || 'point_buy'] || 'Custom'}.
-            </div>
           </>
         ) : (
           <div className="help" style={{ fontStyle: 'normal' }}>
@@ -926,11 +962,8 @@ export default function Stage6ReviewCommit({
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           <div>Hit points: {derived.hp == null ? '—' : `${derived.hp} HP`} {derived.hpNote ? `(${derived.hpNote})` : ''}</div>
-          <div>Base armor class: {derived.ac == null ? '—' : `${derived.ac}`} {derived.acNote ? `(${derived.acNote})` : ''}</div>
+          <div>Armor class: {startingAc == null ? '—' : `${startingAc}`} {derived.acNote ? `(${derived.acNote})` : ''}</div>
           <div>Walk speed: {derived.speed == null ? '—' : `${derived.speed} ft`}{otherSpeeds.length ? ` · ${otherSpeeds.map(([k, v]) => `${prettify(k)} ${v} ft`).join(' · ')}` : ''}</div>
-          <div className="help" style={{ fontStyle: 'normal', marginTop: 6 }}>
-            Armor and a shield from your package add to armor class. The number above is without them.
-          </div>
         </div>
       </Section>
 
@@ -976,31 +1009,34 @@ export default function Stage6ReviewCommit({
         onJump={onJump} stageIndex={3} view="spells"
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
-          <div>
-            Cantrips (granted): {granted.cantrips.length
-              ? granted.cantrips.map(c => `${c.spell} (${c.source})`).join(', ')
-              : 'none granted'}
-          </div>
-          <div>
+          <div style={{ fontWeight: 700 }}>Cantrips (granted)</div>
+          {granted.cantrips.length
+            ? granted.cantrips.map(c => <SpellEntry key={`gc-${c.spell}`} name={c.spell} note={c.source} />)
+            : <div>none granted</div>}
+          <div style={{ fontWeight: 700, marginTop: 10 }}>
             Class cantrips known at level 1: {cls?.spellcasting?.cantripsKnown?.[0] ?? '—'}
-            {cls?.spellcasting ? ` — picked on the Class screen: ${knownCantripPicks.length ? knownCantripPicks.map(prettify).join(', ') : 'not picked yet'}` : ''}
+            {cls?.spellcasting && !knownCantripPicks.length ? ' — not picked yet' : ''}
           </div>
+          {cls?.spellcasting && knownCantripPicks.map(k => <SpellEntry key={`kc-${k}`} name={k} />)}
           {state.classId === 'wizard' ? (
             <>
-              <div>Spellbook ({(state.known_spells || []).length} of {SPELLBOOK_START_SIZE} spells): {(state.known_spells || []).length ? state.known_spells.map(prettify).join(', ') : '— not picked yet'}</div>
-              <div>Spells prepared ({(state.prepared_spells || []).length} — from the book above): {(state.prepared_spells || []).length ? state.prepared_spells.map(prettify).join(', ') : '—'}</div>
+              <div style={{ fontWeight: 700, marginTop: 10 }}>Spellbook ({(state.known_spells || []).length} of {SPELLBOOK_START_SIZE} spells){(state.known_spells || []).length ? '' : ' — not picked yet'}</div>
+              {(state.known_spells || []).map(k => <SpellEntry key={`ks-${k}`} name={k} />)}
+              <div style={{ fontWeight: 700, marginTop: 10 }}>Spells prepared ({(state.prepared_spells || []).length}, from the book above)</div>
+              {(state.prepared_spells || []).map(k => <SpellEntry key={`ps-${k}`} name={k} />)}
             </>
           ) : (
             <>
-              <div>Spells known: {(state.known_spells || []).length ? state.known_spells.map(prettify).join(', ') : '—'}</div>
-              <div>Spells prepared: {(state.prepared_spells || []).length ? state.prepared_spells.map(prettify).join(', ') : '—'}</div>
+              <div style={{ fontWeight: 700, marginTop: 10 }}>Spells known{(state.known_spells || []).length ? '' : ': —'}</div>
+              {(state.known_spells || []).map(k => <SpellEntry key={`ks-${k}`} name={k} />)}
+              <div style={{ fontWeight: 700, marginTop: 10 }}>Spells prepared{(state.prepared_spells || []).length ? '' : ': —'}</div>
+              {(state.prepared_spells || []).map(k => <SpellEntry key={`ps-${k}`} name={k} />)}
             </>
           )}
-          <div>
-            Granted spells: {granted.spells.length
-              ? granted.spells.map(s => `${s.name} (level ${s.level}, ${s.source})`).join(', ')
-              : 'none granted'}
-          </div>
+          <div style={{ fontWeight: 700, marginTop: 10 }}>Granted spells</div>
+          {granted.spells.length
+            ? granted.spells.map(sp => <SpellEntry key={`gs-${sp.name}`} name={sp.name} note={`level ${sp.level}, ${sp.source}`} />)
+            : <div>none granted</div>}
         </div>
       </Section>
 
@@ -1010,10 +1046,11 @@ export default function Stage6ReviewCommit({
       >
         <div style={{ fontFamily: 'var(--serif)', fontSize: 15, lineHeight: 1.6 }}>
           <div>
-            Ancestry feat: {ancestryFeatName || (state.ancestry_feat_id ? `#${state.ancestry_feat_id}` : '—')}
+            Ancestry feat: {ancestryFeatName || '—'}
             {state.ancestry_feat_choices && Object.keys(state.ancestry_feat_choices).length
               ? ` — choices: ${Object.entries(state.ancestry_feat_choices).map(([k, v]) => `${prettify(k)}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ')}`
               : ''}
+            {ancestryFeatText ? <div style={descStyle}>{ancestryFeatText}</div> : null}
           </div>
           <div>
             Level-1 theme ability: {l1Ability ? (<><strong>{l1Ability.name}</strong>{l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}<Tip text={glossaryFor(l1Ability.mechanics)} label="What these terms mean" /></>) : '—'}
@@ -1023,6 +1060,7 @@ export default function Stage6ReviewCommit({
             {state.originFeatChoices && Object.keys(state.originFeatChoices).length && !forgo
               ? ` — choices: ${Object.entries(state.originFeatChoices).map(([k, v]) => `${prettify(k)}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ')}`
               : ''}
+            {!forgo && originFeatName && originFeatText(featKeyOf(theme)).map((b, i) => <div key={i} style={descStyle}>{b}</div>)}
           </div>
           <div>Fighting style: {state.fightingStyle || '—'}</div>
           <div>

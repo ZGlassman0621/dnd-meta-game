@@ -1188,8 +1188,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
         <>
           <div style={{ fontWeight: 700, marginTop: 14 }}>
             {effectiveClassPicks.length} of {skillChoices} chosen
-            <Tip text="A skill you already know does not count toward your class’s total. Choose another in its place." />
-            <Tip text="Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
+            <Tip text="A skill you already know does not count toward your class’s total. Should the same proficiency come to you twice, choose another of the same kind in its place. A repeat never grants expertise." />
           </div>
           <div role="group" aria-label="Class skills" className="cr-skills">
             {classSkillOptions.map(skillCard)}

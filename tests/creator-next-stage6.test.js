@@ -675,7 +675,9 @@ group('(d) Component static guards');
     check(src.includes(section), `Review renders the "${section}" section`);
   }
   check(src.includes('formatOriginLine(state)'), 'head line uses the Origin: setting — region — explanation line');
-  check(src.includes('picks subclass at level'), 'head line says "picks subclass at level X" when no subclass is picked');
+  check(!src.includes('picks subclass at level') && !src.includes('subclass not picked yet'), 'head line carries no internal subclass note (creator-review-fixes item 3)');
+  check(!/Method:/.test(src) && !src.includes('Manual entry'), 'ability scores carry no "Method:" note (creator-review-fixes item 3)');
+  check(/rows\.some\(r => r\.species\) \? \['Species'\]/.test(src), 'the Species column shows only when some species grants a bonus (creator-review-fixes item 5)');
   check(src.includes('Level 1'), 'head line shows level 1');
   check(src.includes('onJump={onJump}'), 'sections carry an Edit jump (onJump)');
   check(src.includes('Go to {l.label}') && src.includes('onJump(l.stageIndex, l.view)'), 'the banner carries a link for each screen with something left');
@@ -702,11 +704,15 @@ group('(d) Component static guards');
   check(!/distinguishing_features/i.test(code), 'no distinguishing-features field in code (not collected yet — the column exists, migration 060)');
   check(!code.includes('Not built yet'), 'no "Not built yet" stub text in the component');
   check(src.includes('deriveLevel1Stats({'), 'derived numbers come from the shared Stage 5 helper (HP = hit die + CON min 1, base AC = 10 + DEX)');
-  check(src.includes('Base armor class:') && src.includes('Hit points:'),
-    'derived numbers render base AC (before armor) and HP');
+  check(src.includes('Armor class: {startingAc') && src.includes('Hit points:') && !src.includes('Base armor class:'),
+    'derived numbers render the starting AC and HP');
+  check(src.includes('armorName: wornArmor') && src.includes('hasShield: packageNames.some(isShieldItem)') && !src.includes('The number above is without them'),
+    'starting AC counts the package armor and shield (creator-review-fixes item 4)');
+  check(src.includes('reviewSpellRow(') && src.includes('<SpellEntry') && src.includes('ancestryFeatText') && src.includes('originFeatText(featKeyOf(theme))'),
+    'spells, cantrips, ancestry feat and origin feat carry their descriptions (creator-review-fixes item 6)');
   // 2026-11-07 follow-up: the cantrip picks are shown, not deferred
   // to play — and the 404 → PUT fallback is gone (route exists live).
-  check(src.includes('picked on the Class screen:'), 'Spells section shows the real cantrip picks (picked on Stage 2)');
+  check(src.includes('knownCantripPicks.map(k => <SpellEntry'), 'Spells section shows the real cantrip picks (picked on the Class screen), each with its text');
   check(!src.includes('picked in play, not in the creator'),
     'no "picked in play, not in the creator" line remains');
   check(!src.includes("method: 'PUT'") && !src.includes('post.status === 404'),

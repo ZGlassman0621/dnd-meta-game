@@ -35,14 +35,15 @@ export function spellFactsLine(spell) {
  * catalog has no entry (nothing invented). creator-round-3 item 9.
  */
 export function catalogSpellRow(spellsData, name) {
-  const want = String(name || '').trim().toLowerCase()
+  const flat = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const want = flat(name)
   if (!want) return { name: '' }
   const pools = [
     ...Object.values((spellsData && spellsData.cantrips) || {}),
     ...Object.values((spellsData && spellsData.spells) || {}),
   ]
   for (const list of pools) {
-    const hit = (Array.isArray(list) ? list : []).find(s => s && String(s.name).toLowerCase() === want)
+    const hit = (Array.isArray(list) ? list : []).find(s => s && flat(s.name) === want)
     if (hit) {
       return {
         name: hit.name, school: hit.school || null, description: hit.description || '',
@@ -69,4 +70,24 @@ export function groupSpellsBySchool(spells) {
   return [...groups.entries()]
     .sort(([a], [b]) => (a === 'Other') - (b === 'Other') || a.localeCompare(b))
     .map(([school, list]) => ({ school, spells: list }))
+}
+
+/**
+ * The review screen's lookup: the picker catalog first (the text the pickers show),
+ * then the bundled generated catalog for spells the pickers do not list (species and
+ * subclass grants). Returns { name } alone when neither has the spell — the review
+ * then shows the name only, never a written-in description.
+ */
+export function reviewSpellRow(spellsData, generatedSpells, name) {
+  const row = catalogSpellRow(spellsData, name)
+  if ('castTime' in row) return row
+  const flat = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const want = flat(name)
+  const hit = (Array.isArray(generatedSpells) ? generatedSpells : []).find(s => s && flat(s.name) === want)
+  if (!hit || !hit.description) return row
+  return {
+    name: hit.name, school: hit.school || null, description: hit.description,
+    castTime: hit.castTime || null, range: hit.range || null, duration: hit.duration || null,
+    save: hit.save || null, ritual: !!hit.ritual,
+  }
 }

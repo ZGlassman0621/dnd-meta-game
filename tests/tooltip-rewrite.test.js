@@ -54,7 +54,7 @@ group('Inventory — every tooltip is accounted for');
     'Stage1OriginIdentity.jsx': { tip: 3, glossary: 5, section: 0, title: 4 }, // + the coming-later species buttons
     'Stage2ClassCalling.jsx': { tip: 2, glossary: 3, section: 0, title: 0 },
     'Stage3PastPath.jsx': { tip: 4, glossary: 3, section: 0, title: 0 },
-    'Stage4AbilitiesSkillsSpells.jsx': { tip: 10, glossary: 0, section: 0, title: 1 }, // skill cards: hover shows what the skill does
+    'Stage4AbilitiesSkillsSpells.jsx': { tip: 9, glossary: 0, section: 0, title: 1 }, // skill cards: hover shows what the skill does
     'Stage5GearStory.jsx': { tip: 3, glossary: 0, section: 0, title: 1 },
     'Stage6ReviewCommit.jsx': { tip: 1, glossary: 2, section: 2, title: 0 }, // tip: the Section component itself
     'SpellPickRow.jsx': { tip: 0, glossary: 0, section: 0, title: 0 },
