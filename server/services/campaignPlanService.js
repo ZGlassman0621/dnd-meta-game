@@ -11,6 +11,7 @@ import { randomUUID } from 'crypto';
 import { createMerchantsFromPlan } from './merchantService.js';
 import { extractLLMJson } from '../utils/llmJson.js';
 import { loggedChat } from './aiCallLogger.js';
+import { parseBackstory } from './backstoryParserService.js';
 
 /**
  * Generate a comprehensive campaign plan using the model
@@ -60,10 +61,20 @@ async function writeCampaignPlan(campaign, campaignId, characterId) {
     throw new Error('Character not found');
   }
 
-  // Get parsed backstory elements if available
-  const parsedBackstory = character.parsed_backstory
-    ? JSON.parse(character.parsed_backstory)
-    : null;
+  // The plan reads the parsed backstory, so it is parsed here, on the server
+  // (campaign-start-flow, 2026-12-21; the browser used to run this step and
+  // lose it to a dropped connection). Optional: a failed parse is logged for
+  // us and the plan is written without it. The player never sees it.
+  let parsedBackstory = null;
+  if (character.parsed_backstory) {
+    try { parsedBackstory = JSON.parse(character.parsed_backstory); } catch { parsedBackstory = null; }
+  } else if (character.backstory && character.backstory.trim()) {
+    try {
+      parsedBackstory = await parseBackstory(characterId);
+    } catch (e) {
+      console.warn(`[campaign-plan] backstory parse failed for character ${characterId}; writing the plan without it: ${e.message}`);
+    }
+  }
 
   // Get any existing companions
   const companions = await dbAll(

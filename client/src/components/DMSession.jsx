@@ -29,7 +29,7 @@ import { useMerchantShop } from '../hooks/useMerchantShop';
 // Stored values ('light_rain') in plain words, for hover texts.
 const words = (s) => String(s).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-export default function DMSession({ character, onBack, onCharacterUpdated }) {
+export default function DMSession({ character, onBack, onCharacterUpdated, onOpenCampaigns }) {
   const [llmStatus, setLlmStatus] = useState(null);
 
   // Campaign module selection
@@ -170,6 +170,16 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
     fetchCompanions();
     fetchAwayCompanions();
   }, [character.id]);
+
+  // campaign-start-flow: while the campaign is still being prepared, the
+  // pre-session meeting re-reads its state (a database read, no model call)
+  // so Begin Adventure opens by itself when it is ready.
+  const campaignBuilding = campaignContext?.campaignPlan?.buildState === 'building';
+  useEffect(() => {
+    if (!campaignBuilding || activeSession) return undefined;
+    const id = setInterval(fetchCampaignContext, 5000);
+    return () => clearInterval(id);
+  }, [campaignBuilding, activeSession, character.id]);
 
   const fetchCompanions = async () => {
     try {
@@ -3138,6 +3148,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated }) {
       onSelectedNpcIdsChange={setSelectedNpcIds}
       onStartSession={startSession}
       onOpenCampaignNotes={openCampaignNotes}
+      onOpenCampaigns={onOpenCampaigns}
       isLoading={isLoading}
       error={error}
     />

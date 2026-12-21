@@ -35,10 +35,9 @@ import { SKILLS, skillKey } from '../../data/references.js'
  * with an Edit jump per section; validation grouped by stage with a jump
  * button each, in plain words; one server-validated commit that flips
  * creation_phase to 'active'. Submit does NOT start play — on success
- * the shell's onCommitted fires and HomeFlow reloads the roster and
- * routes home (coordinator decision 2026-11-07: App's
- * handleCharacterCreated auto-select + campaign-setup landing is NOT
- * called on this path).
+ * the shell's onCommitted fires; for a new character HomeFlow hands it
+ * to App's handleCharacterCreated, which opens campaign setup
+ * (campaign-start-flow 2026-12-21); an edit returns to the roster.
  *
  * What this page does NOT do:
  * - Heirloom: deferred, no picker, no design (Stage 5 header). No

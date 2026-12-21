@@ -805,11 +805,16 @@ group('(f) HomeFlow wiring');
   check(flow.includes('onCommitted={handleCommitted}'), 'HomeFlow passes onCommitted to the shell');
   check(flow.includes('mode={creatorMode}'), 'HomeFlow passes mode to the shell');
   check(flow.includes('const handleCommitted'), 'HomeFlow implements handleCommitted');
-  const committedBody = flow.split('const handleCommitted')[1]?.split('}, [loadCharacters])')[0] || '';
+  const committedBody = flow.split('const handleCommitted')[1]?.split('}, [loadCharacters')[0] || '';
   check(committedBody.includes('loadCharacters()') && committedBody.includes("setRoute('home')"),
-    'handleCommitted reloads the roster and routes home');
-  check(!committedBody.includes('onCharacterCreated'),
-    'handleCommitted does NOT call onCharacterCreated (submit does not start play)');
+    'handleCommitted reloads the roster and routes home after an edit');
+  // campaign-start-flow (2026-12-21): a NEW character goes on to campaign
+  // setup through App's onCharacterCreated; an edit does not.
+  check(committedBody.includes('onCharacterCreated(row)') && /wasEdit\s*=\s*creatorMode === 'edit'/.test(committedBody)
+    && /!wasEdit && row\?\.id && onCharacterCreated/.test(committedBody),
+    'handleCommitted hands a new character to onCharacterCreated (campaign setup), never an edit');
+  check(!/startSession|showDMSession/.test(committedBody),
+    'handleCommitted does not start play itself');
   check(!flow.includes('Server-row fields do not rehydrate'),
     'the stale "Server-row fields do not rehydrate" comment is fixed');
   check(flow.includes('handleEditCharacter') && flow.includes("setCreatorMode('edit')"),

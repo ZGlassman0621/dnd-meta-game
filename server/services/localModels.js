@@ -112,7 +112,7 @@ export function thinkingEnabled() {
 //                              planner/extractor send Ollama's `format` schema.
 //   MOONSHOT_API_KEY           the key; environment only, never stored or logged
 //   MOONSHOT_BASE_URL          default https://api.moonshot.ai/v1
-//   KIMI_TIMEOUT_MS            per attempt (default 120000)
+//   KIMI_TIMEOUT_MS            per attempt, silence before giving up (default 120000)
 //   VOICE_MONTHLY_CEILING_USD  monthly spend ceiling; unset = no cap (default)
 //   KIMI_PRICE_INPUT / _CACHED_INPUT / _OUTPUT   USD per million tokens
 

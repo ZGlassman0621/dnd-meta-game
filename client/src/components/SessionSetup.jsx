@@ -46,10 +46,17 @@ export default function SessionSetup({
   // Actions
   onStartSession,
   onOpenCampaignNotes,
+  onOpenCampaigns,
   // Loading/error
   isLoading,
   error
 }) {
+  // campaign-start-flow: a NEW campaign with neither a written plan nor a
+  // built chapter (its setup was cut short) is not played improvised; the
+  // player is sent to prepare it. A campaign that already has sessions on
+  // that footing (older, improvised play) can still continue.
+  const unprepared = campaignContext?.campaignPlan?.buildState === 'none'
+    && !campaignContext?.hasPreviousSessions;
   // No model or provider name is shown to the player (kimi-integration:
   // the creator immersion rule applies game-wide).
   return (
@@ -264,9 +271,9 @@ export default function SessionSetup({
             <div className="callout">
               <h4>{{
                 ready: campaignContext.campaignPlan.buildKind === 'rows' ? 'Campaign Ready' : 'Campaign Plan Loaded',
-                failed: 'Campaign Build Failed',
-                building: 'Campaign Still Being Built',
-              }[campaignContext.campaignPlan.buildState] || 'No Campaign Plan Yet'}</h4>
+                failed: 'This Adventure Could Not Be Prepared',
+                building: 'Your Adventure Is Being Prepared',
+              }[campaignContext.campaignPlan.buildState] || (unprepared ? 'Your Adventure Is Not Prepared Yet' : 'Improvised Campaign')}</h4>
               <p className="sub">
                 {campaignContext.campaignPlan.questTitle || campaignContext.campaignPlan.campaignName}
               </p>
@@ -280,10 +287,17 @@ export default function SessionSetup({
               <p className="foot">
                 {{
                   ready: 'The story will be played from your campaign.',
-                  failed: 'It cannot be played until it is built again from the Campaigns page.',
-                  building: 'Play opens when the build is done.',
-                }[campaignContext.campaignPlan.buildState] || 'This campaign has no written plan; the DM will improvise.'}
+                  failed: 'Open Campaigns, choose this campaign, and press Prepare this adventure.',
+                  building: 'Begin Adventure opens when it is ready. This can take a few minutes.',
+                }[campaignContext.campaignPlan.buildState] || (unprepared
+                  ? 'Open Campaigns, choose this campaign, and press Prepare this adventure.'
+                  : 'This campaign has no written plan; the DM will improvise.')}
               </p>
+              {onOpenCampaigns && (unprepared || campaignContext.campaignPlan.buildState === 'failed') && (
+                <button type="button" className="btn wide" onClick={onOpenCampaigns}>
+                  Go to Campaigns
+                </button>
+              )}
             </div>
           )}
 
@@ -454,7 +468,7 @@ export default function SessionSetup({
             <button
               className="btn primary lg wide"
               onClick={onStartSession}
-              disabled={isLoading || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
+              disabled={isLoading || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
             >
               {isLoading ? 'Starting Adventure...' : 'Begin Adventure'}
             </button>

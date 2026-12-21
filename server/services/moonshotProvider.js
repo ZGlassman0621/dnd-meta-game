@@ -13,7 +13,8 @@
  *     history that holds one (bake-off round two); such entries are dropped.
  *   - The reply is streamed (SSE). `onDelta(textSoFar)` sees the reply text
  *     as it is written, for display only — nothing mechanical reads it.
- *   - Each attempt has a timeout (KIMI_TIMEOUT_MS).
+ *   - Each attempt has a silence timeout (KIMI_TIMEOUT_MS): it is abandoned
+ *     only when nothing has arrived for that long, never while it streams.
  *   - Usage comes back as reported by the provider, with the cost priced from
  *     those tokens (localModels.kimiPrice()).
  *
@@ -74,7 +75,7 @@ function redact(text) {
 }
 
 /** Read an SSE body: accumulate content, reasoning and the usage block. */
-async function readStream(response, onDelta) {
+async function readStream(response, onDelta, onBytes = null) {
   let content = '';
   let reasoning = '';
   let usage = null;
@@ -105,6 +106,7 @@ async function readStream(response, onDelta) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (onBytes) onBytes(); // any bytes at all keep the call alive (thinking included)
       buffer += decoder.decode(value, { stream: true });
       let nl;
       while ((nl = buffer.indexOf('\n')) >= 0) {
@@ -139,8 +141,17 @@ export async function kimiChat({ systemPrompt, messages, maxTokens = 4000, effor
     stream: true,
     stream_options: { include_usage: true },
   };
+  // The timeout is a SILENCE timeout (campaign-start-flow, 2026-12-21): it
+  // fires only when nothing at all has arrived for `timeoutMs` — no headers,
+  // no thinking, no text. A reply that is still being written, however
+  // long, is never cut off and paid for twice; a stalled connection still is.
   const controller = new globalThis.AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timer = null;
+  const quiet = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  };
+  quiet();
   const t0 = Date.now();
   let response;
   try {
@@ -150,20 +161,21 @@ export async function kimiChat({ systemPrompt, messages, maxTokens = 4000, effor
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+    quiet();
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       throw fail('http', `HTTP ${response.status}: ${redact(text)}`, { status: response.status });
     }
-    const { content, usage, finish } = await readStream(response, onDelta);
+    const { content, usage, finish } = await readStream(response, onDelta, quiet);
     const latencyMs = Date.now() - t0;
     if (!content.trim()) throw fail('empty', `empty reply (finish ${finish || 'none'})`, { usage, latencyMs });
     return { text: content, usage, costUsd: usage ? costOf(usage) : 0, latencyMs, finish, effort: reasoning_effort, model: KIMI_MODEL };
   } catch (err) {
     if (err?.kind) throw err;
-    if (controller.signal.aborted || err?.name === 'AbortError') throw fail('timeout', `no reply within ${timeoutMs} ms`);
+    if (controller.signal.aborted || err?.name === 'AbortError') throw fail('timeout', `nothing received for ${timeoutMs} ms`);
     throw fail('network', redact(err?.message || String(err)));
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }
 

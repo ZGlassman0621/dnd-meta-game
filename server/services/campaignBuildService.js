@@ -529,9 +529,10 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
   building.add(Number(campaignId));
   try {
     // One year source: the campaign record. With no year given it takes the
-    // date the world clock already shows.
+    // adventure's own designed year when its outline names one
+    // (campaign-start-flow), else the date the world clock already shows.
     const world = await getClock(null);
-    const theYear = Number.isInteger(year) ? year : (campaign.year ?? world.year);
+    const theYear = Number.isInteger(year) ? year : (campaign.year ?? (Number.isInteger(plan.year) ? plan.year : world.year));
     const theRegion = region || campaign.region || campaign.starting_location || campaign.setting;
     const theSeed = String(seed ?? campaign.build_seed ?? `${campaignId}-${Date.now()}`);
     await dbRun("UPDATE campaigns SET build_kind = 'rows', build_state = 'building', build_error = NULL, build_seed = ?, year = ?, region = ? WHERE id = ?",

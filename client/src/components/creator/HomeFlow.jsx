@@ -47,12 +47,10 @@ const AIBehaviorDebugPage = lazy(() => import('../AIBehaviorDebugPage.jsx'))
  *   - 'prelude' card → resume PreludeSession on the existing character
  */
 // onCharacterCreated is App's handler (auto-select + campaign-setup
-// landing). Stage 6 commit does NOT call it — the plan says submit
-// does NOT start play, so HomeFlow's handleCommitted reloads the
-// roster and routes home instead (coordinator decision 2026-11-07,
-// reversible: call onCharacterCreated?.(character) in handleCommitted
-// to restore the auto-select + campaign-setup landing). App still
-// passes it; nothing here calls it on the commit path.
+// landing). Stage 6 commit of a NEW character calls it, so a finished
+// character goes on to its campaign (campaign-start-flow 2026-12-21,
+// reversing the coordinator decision of 2026-11-07 that routed the
+// commit back to the roster). An edit commit still routes home.
 export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   const [route, setRoute] = useState('home')
   const [characters, setCharacters] = useState([])
@@ -158,17 +156,23 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
     setRoute('wizard.next')
   }, [])
 
-  // Commit — the character is active on the roster now. Refresh the
-  // roster so the new/edited card shows up, then return home. This
-  // deliberately does NOT call onCharacterCreated: the plan says
-  // submit does NOT start play — the player picks the character and
-  // starts an adventure from home.
-  const handleCommitted = useCallback(async () => {
+  // Commit — the character is active now. A newly finished character
+  // goes straight on to its campaign (campaign-start-flow, 2026-12-21:
+  // App's onCharacterCreated selects it and opens the New Campaign form
+  // with the MVP adventure chosen). Submit still does not start play by
+  // itself: the player sets up the campaign, then presses Play. An edit
+  // of an existing character returns to the roster as before.
+  const handleCommitted = useCallback(async (row) => {
+    const wasEdit = creatorMode === 'edit'
     setResumeCharacterId(null)
     setCreatorMode('manual')
+    if (!wasEdit && row?.id && onCharacterCreated) {
+      onCharacterCreated(row)
+      return
+    }
     await loadCharacters()
     setRoute('home')
-  }, [loadCharacters])
+  }, [loadCharacters, creatorMode, onCharacterCreated])
 
   const handlePreludeArcBegin = useCallback(() => {
     setRoute('prelude.session')

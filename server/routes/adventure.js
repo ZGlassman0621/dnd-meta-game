@@ -19,6 +19,9 @@ import { handleServerError } from '../utils/errorHandler.js';
 
 const router = express.Router();
 
+// Adventures whose completion (narrative + rewards) is running right now.
+const completing = new Set();
+
 // Get adventure options for a character
 router.post('/options', async (req, res) => {
   try {
@@ -212,9 +215,21 @@ router.get('/status/:character_id', async (req, res) => {
       });
     }
 
-    // Adventure is complete - process results
-    const character = await dbGet('SELECT * FROM characters WHERE id = ?', [character_id]);
-    const results = await processAdventureCompletion(adventure, character);
+    // Adventure is complete - process results. The client polls this every
+    // 30 seconds and the narrative is a model call that can take longer:
+    // a poll that arrives while it is being written waits rather than
+    // starting a second call for the same adventure (campaign-start-flow).
+    if (completing.has(adventure.id)) {
+      return res.json({ status: 'active', adventure, remaining_minutes: 0, progress: 100 });
+    }
+    completing.add(adventure.id);
+    let results;
+    try {
+      const character = await dbGet('SELECT * FROM characters WHERE id = ?', [character_id]);
+      results = await processAdventureCompletion(adventure, character);
+    } finally {
+      completing.delete(adventure.id);
+    }
 
     res.json({
       status: 'completed',

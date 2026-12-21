@@ -24,6 +24,11 @@ export const BREWERY = {
   title: 'A Most Potent Brew',
   description: 'A brewer pays for rats to be cleared from a beer cellar.',
   levelRange: { min: 1, max: 2 },
+  // The adventure's designed year (DR). GAP: no source in this repo states
+  // it (campaign-start-flow, 2026-12-21: asked of Zach in the report). While
+  // null, a build takes the world clock's year, as before. Set a whole
+  // number here and every new brewery campaign starts in that year.
+  year: null,
   startPlace: "Wizard's Tower Brewing Co.",
   outline: {
     chapters: {

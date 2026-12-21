@@ -107,6 +107,9 @@ function App() {
   const [showLevelUp, setShowLevelUp] = useState(false)
   const [llmStatus, setLlmStatus] = useState(null)
   const [campaignPlanReady, setCampaignPlanReady] = useState(false)
+  // campaign-start-flow: what the home screen tells the player to do next
+  // when Play is not ready — 'building' | 'failed' | 'unbuilt' | null.
+  const [campaignNotReady, setCampaignNotReady] = useState(null)
   const [hasStartedAdventure, setHasStartedAdventure] = useState(false)
 
   // (Lean Prompt UI toggle was removed in v1.0.100 per the "Retire Lean
@@ -167,20 +170,29 @@ function App() {
       fetch(`/api/campaign/${selectedCharacter.campaign_id}/plan`)
         .then(res => res.json())
         .then(async data => {
-          if (data?.main_quest) return setCampaignPlanReady(true)
+          if (data?.main_quest) { setCampaignNotReady(null); return setCampaignPlanReady(true) }
           const view = await fetch(`/api/campaign/${selectedCharacter.campaign_id}/chapter`).then(r => (r.ok ? r.json() : null))
-          setCampaignPlanReady(view?.buildKind === 'rows' && view.buildState === 'ready')
+          const ready = view?.buildKind === 'rows' && view.buildState === 'ready'
+          setCampaignPlanReady(ready)
+          setCampaignNotReady(ready ? null : (['building', 'failed'].includes(view?.buildState) ? view.buildState : 'unbuilt'))
         })
-        .catch(() => setCampaignPlanReady(false))
+        .catch(() => { setCampaignPlanReady(false); setCampaignNotReady(null) })
       fetch(`/api/dm-session/history/${selectedCharacter.id}`)
         .then(res => res.json())
         .then(data => setHasStartedAdventure((data?.sessions?.length || 0) > 0))
         .catch(() => setHasStartedAdventure(false))
     } else {
       setCampaignPlanReady(false)
+      setCampaignNotReady(null)
       setHasStartedAdventure(false)
     }
   }, [selectedCharacter])
+
+  // Opens the Campaigns page straight into its New Campaign form.
+  const openCampaignSetup = () => {
+    navigateTo('showCampaigns')
+    setPendingCampaignSetup(true)
+  }
 
   const loadCharacters = async () => {
     try {
@@ -221,7 +233,8 @@ function App() {
   }
 
   const handleCharacterCreated = (character) => {
-    setCharacters([character, ...characters])
+    // A finished draft may already be in the list: replace it, never duplicate.
+    setCharacters(prev => [character, ...prev.filter(c => c.id !== character.id)])
     setSelectedCharacter(character)
     // A brand-new character has no campaign, and play requires one (S1,
     // 2026-11-17; CLAUDE.md "Play requires a campaign"). Campaign setup is the
@@ -427,13 +440,14 @@ function App() {
             {selectedCharacter.name} isn&apos;t in a campaign yet. A campaign is what remembers your sessions,
             stocks the shops and keeps the world&apos;s calendar, so play opens once this character joins one.
           </p>
-          <button type="button" onClick={() => navigateTo('showCampaigns')}>Go to Campaign</button>
+          <button type="button" onClick={openCampaignSetup}>Begin a campaign</button>
         </div>
       ) : activeView === 'showDMSession' && selectedCharacter ? (
         <DMSession
           character={selectedCharacter}
           onBack={goHome}
           onCharacterUpdated={handleCharacterUpdated}
+          onOpenCampaigns={() => navigateTo('showCampaigns')}
         />
       ) : activeView === 'showAIBehavior' ? (
         <AIBehaviorDebugPage
@@ -574,6 +588,35 @@ function App() {
         />
       ) : (
         <>
+          {/* campaign-start-flow: when Play is not ready, the home screen
+              says what to do next instead of showing nothing. */}
+          {selectedCharacter && !campaignPlanReady && (playLocked || campaignNotReady) && (
+            <div
+              data-testid="next-step"
+              onClick={campaignNotReady === 'building' ? undefined : (playLocked ? openCampaignSetup : () => navigateTo('showCampaigns'))}
+              style={{
+                marginBottom: '1.5rem',
+                padding: '1.25rem 2rem',
+                background: 'rgba(155, 89, 182, 0.18)',
+                border: '1px solid rgba(155, 89, 182, 0.45)',
+                borderRadius: '10px',
+                cursor: campaignNotReady === 'building' ? 'default' : 'pointer',
+                textAlign: 'center'
+              }}
+            >
+              <div style={{ fontSize: '1.4rem', fontWeight: '600', color: '#f5f5f5', marginBottom: '0.25rem' }}>
+                {playLocked ? 'Begin your first adventure'
+                  : campaignNotReady === 'building' ? 'Your campaign is being prepared'
+                  : 'Finish setting up your campaign'}
+              </div>
+              <div style={{ fontSize: '0.85rem', color: '#d7bde2' }}>
+                {playLocked ? `Choose an adventure for ${selectedCharacter.name}. Play opens as soon as it is ready.`
+                  : campaignNotReady === 'building' ? 'Play opens here when it is ready. This can take a few minutes.'
+                  : campaignNotReady === 'failed' ? 'It could not be prepared. Open Campaigns, choose it, and press Prepare this adventure.'
+                  : 'Its story has not been prepared yet. Open Campaigns, choose it, and press Prepare this adventure.'}
+              </div>
+            </div>
+          )}
           {selectedCharacter && campaignPlanReady && (
             <div
               onClick={() => navigateTo('showDMSession')}

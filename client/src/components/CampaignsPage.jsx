@@ -9,13 +9,19 @@ import AdventureLibrary, { adventureLabel } from './AdventureLibrary';
 
 const toneOptions = ['heroic fantasy', 'dark fantasy', 'comedic', 'mysterious', 'epic', 'gritty', 'whimsical', 'survival'];
 
+// campaign-start-flow: the browser no longer runs a backstory step. The
+// written-plan path parses the backstory itself, on the server, and a
+// failed parse is logged there and never shown (campaignPlanService.js).
 const PIPELINE_STEPS = [
   { key: 'creating', label: 'Creating campaign' },
-  { key: 'assigning', label: 'Assigning character' },
-  { key: 'parsing', label: 'Analyzing backstory' },
-  { key: 'generating', label: 'Generating campaign world' },
+  { key: 'assigning', label: 'Bringing your character in' },
+  { key: 'generating', label: 'Preparing your adventure' },
   { key: 'done', label: 'Your world is ready!' }
 ];
+
+// The MVP starting adventure (A Most Potent Brew; Zach 2026-11-29). The New
+// Campaign form opens with it chosen; the other adventures stay selectable.
+const MVP_OUTLINE = 'brewery';
 
 const IMPORT_STEPS = [
   { key: 'validating', label: 'Validating JSON' },
@@ -104,8 +110,11 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
   const loadOutlines = () => fetch('/api/campaign/outlines').then(r => (r.ok ? r.json() : [])).then(list => {
     setOutlines(list);
-    // An adventure that has been removed cannot stay chosen.
-    setOutline(chosen => (list.some(o => o.key === chosen) ? chosen : ''));
+    // An adventure that has been removed cannot stay chosen. With nothing
+    // chosen yet, the MVP adventure is (campaign-start-flow).
+    const mvp = list.find(o => o.key === MVP_OUTLINE);
+    setOutline(chosen => (list.some(o => o.key === chosen) ? chosen : (mvp ? mvp.key : '')));
+    if (mvp) setNewCampaign(prev => (prev.name ? prev : { ...prev, name: mvp.title }));
   }).catch(() => {});
 
   const chooseOutline = (chosen) => {
@@ -212,22 +221,12 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
           body: JSON.stringify({ character_id: character.id })
         });
         if (!assignResponse.ok) throw new Error('Failed to assign character');
-        onCharacterUpdated?.();
       }
 
-      // Step 3: Parse backstory (skip if no backstory or already parsed)
-      if (character?.backstory && !character?.parsed_backstory) {
-        setPipelineStep('parsing');
-        try {
-          await fetch(`/api/character/${character.id}/parsed-backstory/parse`, {
-            method: 'POST'
-          });
-        } catch (parseError) {
-          console.warn('Backstory parsing failed, continuing:', parseError);
-        }
-      }
-
-      // Step 4: Generate campaign plan
+      // Step 3: Build the world. (No backstory step here any more: the
+      // written-plan path parses on the server; the built-in adventures
+      // never read it.) The character list is refreshed once the world is
+      // built, so Play does not open on a campaign still being prepared.
       if (character) {
         setPipelineStep('generating');
         await buildWorld(campaign);
@@ -240,6 +239,37 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     } catch (error) {
       console.error('Pipeline error:', error);
       setPipelineError(error.message);
+      onCharacterUpdated?.();
+    }
+  };
+
+  // A campaign that has no world yet (its setup was cut short) or whose
+  // build failed: prepare it again from its details panel.
+  const [preparing, setPreparing] = useState(false);
+  const [prepareError, setPrepareError] = useState(null);
+  const needsPreparing = (c) => !!c && c.status === 'active'
+    && (c.build_state === 'failed' || (!c.build_state && !c.campaign_plan));
+  const prepareSelected = async () => {
+    if (!selectedCampaign || preparing) return;
+    setPreparing(true);
+    setPrepareError(null);
+    try {
+      if (character && character.campaign_id !== selectedCampaign.id) {
+        const assign = await fetch(`/api/campaign/${selectedCampaign.id}/assign-character`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ character_id: character.id })
+        });
+        if (!assign.ok) throw new Error('Failed to assign character');
+      }
+      await buildWorld(selectedCampaign);
+      await loadCampaigns();
+      setSelectedCampaign(prev => prev && { ...prev, build_state: 'ready' });
+      onCharacterUpdated?.();
+    } catch (error) {
+      setPrepareError(error.message);
+    } finally {
+      setPreparing(false);
     }
   };
 
@@ -507,6 +537,9 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
               </div>
 
               <div className="field-row">
+                {/* A built-in or library adventure sets its own starting place;
+                    the written plan and "your own adventure" ('vision') use this. */}
+                {(!outline || outline === 'vision') && (
                 <div className="field">
                   <label className="label">
                     Starting Location
@@ -545,6 +578,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                     />
                   )}
                 </div>
+                )}
 
                 <div className="field">
                   <label className="label">Time Ratio</label>
@@ -618,6 +652,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                         buildWorld(createdCampaign).then(() => {
                           setPipelineStep('done');
                           setSelectedCampaign(createdCampaign);
+                          onCharacterUpdated?.();
                         }).catch(err => setPipelineError(err.message));
                       }
                     }}
@@ -940,6 +975,22 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                   </div>
                 )}
               </div>
+
+              {character && needsPreparing(selectedCampaign) && (
+                <div className="section" data-testid="prepare-campaign">
+                  <div className="section-title">
+                    {selectedCampaign.build_state === 'failed' ? 'This adventure could not be prepared' : 'This adventure is not prepared yet'}
+                  </div>
+                  <p className="help">
+                    Prepare it for {character.name} and Play opens when it is ready
+                    {outlines.find(o => o.key === outline) ? ` (${outlines.find(o => o.key === outline).title})` : ''}.
+                  </p>
+                  {prepareError && <div className="alert">{prepareError}</div>}
+                  <button type="button" className="btn primary" onClick={prepareSelected} disabled={preparing}>
+                    {preparing ? 'Preparing your adventure…' : 'Prepare this adventure'}
+                  </button>
+                </div>
+              )}
 
               <div className="actions">
                 {selectedCampaign.status === 'active' && (

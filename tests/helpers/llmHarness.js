@@ -216,6 +216,7 @@ export function installLlmStub(opts = {}) {
    *   { empty: true }                     → 200 with no content (billed usage)
    *   { status, error }                   → that HTTP status
    *   { hang: true }                      → never answers; aborts on the caller's timeout
+   *   { text, gapMs }                     → streamed one frame per gapMs (slow but live)
    *   { network: true }                   → the connection fails
    */
   async function kimiResponse(url, init) {
@@ -247,6 +248,24 @@ export function installLlmStub(opts = {}) {
       `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: spec.finish || 'stop' }], usage })}\n\n`,
       'data: [DONE]\n\n',
     ]
+    // { gapMs }: the frames arrive one at a time, gapMs apart (a slow but live
+    // reply); the caller's abort errors the stream, as a real fetch body does.
+    if (spec.gapMs) {
+      const sig = init?.signal
+      const enc = new TextEncoder()
+      const stream = new ReadableStream({
+        async start(controller) {
+          const abortErr = () => Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })
+          for (const f of frames) {
+            await new Promise((r) => setTimeout(r, spec.gapMs))
+            if (sig?.aborted) { controller.error(abortErr()); return }
+            controller.enqueue(enc.encode(f))
+          }
+          controller.close()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
     return new Response(frames.join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
   }
 
