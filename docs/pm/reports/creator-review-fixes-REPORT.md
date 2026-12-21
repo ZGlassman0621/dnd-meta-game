@@ -83,3 +83,6 @@ Not measurable from inside this session. Unverified.
 - Gate: `npm test` on the PC.
 - Item 4: at creation the server already writes the package armor to `equipment.armor` and the shield to `equipment.offHand` (`stage5MergeEquipment`, `deriveCreatorNextStage5`) and stores the matching `armor_class`. The existing `creator-next-stage5-validation` check confirms the equipment-source AC of 17 for the medium-armor case. Only the review display was wrong.
 - Browser, `:5173`, new character: (1) Skill screen, light mode: hover the "?" beside "N of M chosen" and read it; switch to dark and read it again. (2) Choose a Fighter with Chain Mail and a shield: the review should show Armor class with the armor and shield counted (for example 16 with Dex +0 and no shield: Chain Mail 16, plus 2 for a shield). Switch to gold instead of equipment: the number falls to 10 + Dex. (3) Review: no "Method:", no "picks subclass", and no Species column on a PHB species. (4) Review: spells and cantrips each show a description and a cast/range/duration line, and the ancestry feat and origin feat show their text.
+
+## Commit
+Branch `phase-4-hybrid-combat`, commit `bc62c37` (code, tests and this report), pushed to origin. PC repo `D:\DnD Meta Game\dnd-meta-game`.
