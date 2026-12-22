@@ -21,7 +21,7 @@ Zach's points from 2026-12-21, in summary:
 **Zach's rulings on this report (2026-12-22)**
 
 1. **"Forgiving" ends sharply at level 4.** Levels 1–3 are the tutorial section, and level 4 is where it ends.
-2. **The DM may add a place at the moment it is needed, but it can't be jarring.**
+2. **The DM may add a place at the moment it is needed, but it can't be jarring.** Jarring means adding something that would have been obvious, or part of the worldbuilding, before. Zach's examples: a small village can't suddenly have a major temple, because that landmark would have defined the village from the start; a roadside inn can't suddenly house a renowned alchemist because the players need one.
 3. **Zach is not playing until this is figured out.** This job therefore blocks play testing.
 
 ## How it came up
@@ -90,7 +90,13 @@ This shows what the engine does with a DM's invention. It does **not** show how 
 
 **1. The DM decides that a place exists. The engine decides what it can offer.** The DM may say there is a small town down the road. It may not say the town has a priest who raises the dead for free. What is available comes from the size of the place, the book and a dice roll. This is the main protection against a world that solves every problem.
 
-**2. The place comes before the need.** A place the story has already mentioned counts fully. One that first appears at the moment it is needed is allowed (Zach, 2026-12-22), but it must not be jarring. I suggest that means: it fits the region and what has been said, somebody there could plausibly have known of it, and it does not solve the problem on the spot. The brewery's town passes, because the adventure mentions it from the start.
+**2. The place comes before the need.** A place the story has already mentioned counts fully. One that first appears at the moment it is needed is allowed (Zach, 2026-12-22), but it must not be jarring. The test, from Zach's definition: **if this had always been here, would we have heard of it already?** If yes, it is too late to add it. A village can turn out to have a woman who knows herbs. It cannot turn out to have a major temple.
+
+How the engine can help with that test (my suggestion):
+
+- **What defines a place is settled once,** when the place is first described in any detail: its size, its landmarks and anybody famous there. After that, only ordinary things can be added.
+- **Size sets a ceiling.** A village or an inn never gets a major temple or a renowned expert, whenever it is described.
+- **A place only mentioned in passing is still open.** The brewery's "small town" has no details yet, so the DM may still decide what it is known for, within what a small town can have. The brewery's town passes, because the adventure mentions it from the start.
 
 ### Forgiving at low levels, less so later
 
@@ -98,7 +104,6 @@ The sharp change at level 4 is Zach's ruling. The numbers are my starting propos
 
 | | Levels 1–3 | Level 4 and up |
 |---|---|---|
-| New places | Up to 2 per chapter | 1 per chapter |
 | How far | Usually within a day | Often days away |
 | Basic help (healer, inn, simple shop) | Expected in any town | Depends on the size of the place |
 | Rare help (raising the dead, strong magic) | Possible in a town, on a good roll | Rarer, and mainly in cities |
@@ -124,7 +129,9 @@ The sharp change at level 4 is Zach's ruling. The numbers are my starting propos
 | **3. People** | Somebody met on the way is kept from that moment, belongs to a place and can be found again. | Medium |
 | **4. Small jobs** | A new person can offer a minor job. It never replaces the main one. | Large |
 
-I would build step 1 alone and have Zach play it before the rest. Since Zach is not playing until this is figured out, Muse should say how much has to be in place before play resumes: step 1 alone, or steps 1 to 3.
+**How serious is this?** Zach asked. I agree that it is major, and I would put it ahead of any new feature. The brewery's own job can be played as written. But the moment the player does something the chapter did not plan for, the DM either has to hold them back or describe a world the game forgets. Doing the unplanned is the point of having a DM. The other side of the picture is that the limits kept the AI from contradicting the record, so they need replacing with better ones, not just removing.
+
+**Before play resumes, I recommend steps 1 to 3.** Places alone would give towns with nobody lasting in them, and a test of that would not tell Zach much. Small jobs can wait. Muse has the final word on the order.
 
 **A cheap check first.** Before step 1, play about 20 scripted scenes with the real DM model, once with today's rule and once with a looser one. That shows whether the model holds back because of the rule or by habit, and whether it invents too much once allowed. With the paid voice this costs money, so it needs an agreed limit.
 
@@ -139,20 +146,19 @@ I would build step 1 alone and have Zach play it before the rest. Since Zach is 
 ## Risks
 
 - **Too generous.** The AI may offer help whenever asked. The limits and the engine's control over services are the answer. The numbers will need play to get right.
-- **Clutter.** Many shallow places could pile up. The limit per chapter helps.
+- **Clutter.** Many shallow places could pile up. Only nearby or relevant ones should be shown to the DM, and a count per chapter can be added if play shows it is needed.
 - **Conflict with later chapters.** An added town could clash with one a later chapter brings in. The chapter builder would have to read what play has added.
 - **Longer instructions.** More places mean more for the DM to read each turn. Only nearby or relevant ones should be included.
 
 ## Questions for Muse
 
 1. Is "DM proposes, engine records" the right shape, or do you see a simpler one?
-2. Should places come first and alone, or should places and people ship together? A town with nobody in it may feel empty.
+2. Do you agree that places and people should both be in before Zach plays again?
 3. Are the limits in the level table sensible starting points?
 4. Should the DM ever be *prompted* to add something, or only do so on its own? Zach wants to see whether it does so unasked. Prompting would hide the answer.
 5. Is the live check worth its cost before the build, or should it be part of the gate? With play stopped, it is the only way to see the real DM before the build.
-6. How should "not jarring" be judged? The engine can check region, distance and conflicts with the record. Whether it *feels* natural is a matter of taste, so it needs example scenes that Zach has approved.
-7. Zach allowed places added at the moment of need, without saying how often. Is a limit needed, or is "not jarring" enough?
-8. What has to be built before Zach plays again?
+6. Is the "would we have heard of it already?" test clear enough to build from? The engine can check size and what is already settled. The rest is the DM model's judgment, and should be tested with scenes like Zach's two examples.
+7. Is a count needed, meaning how many times per chapter the DM may add something at the moment of need? I suggest none to begin with: Zach's test and the engine's control over services should do the work. Record each one, and add a count only if play shows too many.
 
 ## Needs Zach's decision
 
