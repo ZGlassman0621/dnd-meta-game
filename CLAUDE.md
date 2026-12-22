@@ -73,6 +73,8 @@ Never destructure a flag into a module-level constant.
 ### 5. One version bump per job
 Bump `package.json` and `client/package.json` together, once per job that changes the app, not per edit. The job's report in `docs/pm/reports/` is the record of what changed. `CHANGELOG.md` was retired to `archive/` on 2026-11-13 (its last entry is 1.0.0.194); don't revive it.
 
+**The lockfile goes with it.** Commit `package-lock.json` whenever `package.json` changes, version bumps included: run `npm install --package-lock-only` and commit both together. This applies to the root pair and the `client/` pair. If a lockfile is already modified when a job starts, say so in the report.
+
 ### 6. Don't
 - No TypeScript, no CSS framework.
 - Don't split `DMSession.jsx` or `CharacterSheet.jsx` unless asked. (The creator is `client/src/components/creator-next/`, six stage components plus `CreatorNextShell.jsx`; the old `CharacterCreationWizard.jsx` is gone.)
