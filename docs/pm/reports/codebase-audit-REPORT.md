@@ -1,7 +1,9 @@
 # Report — codebase-audit: the brewery's year, what breaks in play, and the UI map
 
 Builder: Claude Code (Opus 5.6). Brief: `docs/pm/codebase-audit/BRIEF.md` (placed by this job).
-Branch `phase-4-hybrid-combat`. Repo path on this PC: `D:\DnD Meta Game\dnd-meta-game`. Version 1.0.282 (not bumped; see Decisions).
+Branch `phase-4-hybrid-combat`. Repo path on this PC: `D:\DnD Meta Game\dnd-meta-game`. Version 1.0.282 → **1.0.283**.
+
+**Updated 2026-12-21** with Zach's answers to the three questions, and the brewery's setting.
 
 ## Understanding
 
@@ -12,14 +14,14 @@ This job has three parts: move that adventure to −360 DR (the only code change
 **Where the brief, the design file and the live build disagree:**
 
 1. **The design file has a different name.** The brief names `DnD_Meta_Game_UI.html`. I read `C:\Users\Zachd\Downloads\DnD Meta Game UI.html` (6,885,022 bytes, dated 2026-12-21 09:47, SHA-256 `1d40f2fad63181d70132c45fafb9e944fd164d0ab86d06f229e2bc7aaad45900`). I took it to be the same file.
-2. **The design has no board numbered 2.** Boards run 1, 3, 4, 5, 5b, 5c, 6, 7, and States. The creator's place in the sequence suggests board 2 was the creator, but the file does not say so. The creator comparison is owed.
-3. **The design's own date conflicts with the ruling.** Its header reads "Year of the Ageless One, 1492 DR", and its story uses Waterdeep and the Yawning Portal. See Needs Zach's decision.
-4. **The design has "Roll d20" buttons.** The build follows Zach's 2026-11-23 rule that the engine never rolls for the player. See Needs Zach's decision.
-5. **`CLAUDE.md` line 249 is now out of date.** It says the brewery's year is unknown. CLAUDE.md asks for stale docs to be fixed in the same change; this brief's fence allows only the year and its test pin. I kept to the fence. A one-line fix is owed.
+2. **The design has no board numbered 2.** Boards run 1, 3, 4, 5, 5b, 5c, 6, 7, and States. Zach has since confirmed that board 2 was the character creator, dropped because the creator had already been overhauled.
+3. **The design's own date conflicts with the ruling.** Its header reads "Year of the Ageless One, 1492 DR", and its story uses Waterdeep and the Yawning Portal. Settled: see Zach's rulings.
+4. **The design has "Roll d20" buttons.** The build follows Zach's 2026-11-23 rule that the engine never rolls for the player. Settled: see Zach's rulings.
+5. **`CLAUDE.md` said the brewery's year was unknown.** Corrected in the 1.0.283 follow-up.
 
 ## Verdict
 
-**PARTIAL.** The year change is built and its suite is green (37/37). The audit and UI map are delivered, except the creator comparison (no board in the file) and the areas listed under Not done. The full gate was not run, per the brief.
+**BUILT + GREEN on the suites I ran.** The year and setting are built, and the audit and UI map are delivered. Areas not covered are listed under Not done. The full gate has not been run; it is Zach's.
 
 ## Files changed
 
@@ -27,8 +29,12 @@ No migrations.
 
 | File | Bytes | Change | SHA-256 |
 |---|---|---|---|
-| server/data/campaignOutlines/brewery.js | 5540 | edited: `year: -360` | 0e81d7538b559f4bfe9c1a20aed0294c74ed087c87b956f83c99adb8ec244f8f |
-| tests/campaign-start-flow.test.js | 14808 | edited: year pin, one added assertion | 8386f98980da3ea81fa1ca1610ec45ea65642ff200b7a4d7e663c7b2272875e1 |
+| server/data/campaignOutlines/brewery.js | 5916 | edited: `year: -360`, `region`, the town in the brewery's description | 7bb1fdf482500ec901f7bd701b836bc849036994a34bc283b2be24c2e243e9ad |
+| server/services/campaignBuildService.js | 35520 | edited: a build uses the outline's region when it names one | 3f18e0be0af025f39c276e62d35d715c9f0f69b0fb22e32397dd7df0985cd585 |
+| tests/campaign-start-flow.test.js | 15857 | edited: year pin, three added assertions | e60dc7ee41034a1d67fbca248f5744c5763452be79e80b04a64efc8bb926f331 |
+| CLAUDE.md | 61993 | edited: brewery year and region rule | c9e51bd6467fe4055f7c520d6af14d4b35918c70347acbbdb048f0c6142cc9e5 |
+| package.json | 1888 | edited: 1.0.283 | 3bbee206343d6caa7d44cf4e03155fee79e439405a4b14ed179140adce7c81e8 |
+| client/package.json | 427 | edited: 1.0.283 | c1a9f50b0fe397a5390e957ab3464e2ce7a4316f089462cf0a8799949a8fe097 |
 | docs/pm/codebase-audit/BRIEF.md | 4693 | new: the brief as given | 61402370a9cbac8286edc2fd39b0ca003380dd4fc476faf4571570f3cdc1c777 |
 | docs/pm/reports/codebase-audit-REPORT.md | — | new: this report | — |
 
@@ -36,7 +42,9 @@ No migrations.
 
 A new brewery campaign now starts in −360 DR. The campaign, its world clock and the character all take that year, and the play screen opens on "1 Hammer, -360 DR" (seen in a browser).
 
-Campaigns that already exist keep the year they were built with.
+It is set on **the Sword Coast, a mile or two outside a small town with no name**. The DM is told this in every scene. Before, the DM was only told "Forgotten Realms". A region given to the build still wins.
+
+Campaigns that already exist keep the year and region they were built with.
 
 ## Audit findings
 
@@ -71,7 +79,7 @@ Campaigns that already exist keep the year they were built with.
 | W4 | **The hour used for weather and time of day drifts from the real clock** (17:00 against 13:00–14:00). Midnight is read as 8 in the morning. | Ran. `scheduleService.js:104-118` compares day and year, not hour; `dmSession.js:1045`. | Tests compare days only. |
 | W5 | **Death has no ending.** The DM is told the character is dead, but the player can keep typing and can start a new session with the same character. No screen mentions it. | Ran. Nothing in the client reads `is_dead`. | Tests stop at the death itself. |
 | W6 | **A second character who joins a −360 campaign stays in 1492** until their first session ends. This is new: the year change exposed it. | Ran. The clock only ever moves characters forward (`scheduleService.js:104-118`). | Until now every date was 1492. |
-| W7 | **Haggling rolls the player's d20 for them,** against Zach's 2026-11-23 rule. | Read. `merchant.js:300-302`; the shop never asks for a number. | No suite holds this screen to the rule. |
+| W7 | **Haggling rolls the player's d20 for them,** against Zach's rule (2026-11-23, confirmed 2026-12-21). | Read. `merchant.js:300-302`; the shop never asks for a number. | No suite holds this screen to the rule. |
 | W8 | **Two "End" requests at once both run in full** (for example, a reload during the wait). They made 12 model calls between them. XP was not doubled. | Ran. `/end` has no lock, unlike turns. | Not tested. |
 | W9 | **"Written for your character" plans are told the year is 1350 DR** whatever the campaign's year. | Read. `campaignPlanService.js:292, 335, 377`. Does not affect the brewery. | Not tested. |
 | W10 | **Some year readers drop the minus sign,** turning −360 into 360. | Read. `dmSession.js:1313`, `dmPromptBuilder.js:1527, 2528`. The brewery does not use these paths. | Negative years are new. |
@@ -115,7 +123,7 @@ Campaigns that already exist keep the year they were built with.
 | Surface | Generation | How the player reaches it | Tertiary coverage |
 |---|---|---|---|
 | Roster (`HomeScreenV2`) | Secondary | App opens here | Covered: board 1 |
-| Creator, six stages (`CreatorNextShell`) | Secondary | Create New Character; Edit | **Gap**: no board in the file (stage 1 opened; 2–6 †) |
+| Creator, six stages (`CreatorNextShell`) | Secondary | Create New Character; Edit | **Keep as it is**: already overhauled, no new design needed (Zach, 2026-12-21). Stage 1 opened; 2–6 † |
 | App header and nav | Secondary | Every screen after picking a character | Covered: nav on board 3 |
 | Character home: Play banner and 11 tiles (`App.jsx`) | Original | Pick a character | Covered differently: board 1 goes straight to Continue. **Dead** once replaced |
 | Campaigns list, details, New Campaign form (`CampaignsPage`) | Secondary | Nav: Campaign; after creation | **Gap** |
@@ -125,7 +133,7 @@ Campaigns that already exist keep the year they were built with.
 | Play, exploring (`DMSession`) | Original | Begin Adventure | Covered: board 5 |
 | Chapter and quest strip (`ChapterPanel`) | Original | Play | Covered: board 5 (Quests) |
 | Persuade / Intimidate / Search (`PressControls`) | Original | Play | Covered differently: board 5 shows who and what is here, not these controls |
-| Attack and Damage boxes | Original | Play | Covered differently: board 5 uses a Roll d20 button |
+| Attack and Damage boxes | Original | Play | Keep: the player types their own dice. The Roll d20 button on boards 5 and 5c is not to be built (Zach, 2026-12-21) |
 | Combat tracker, choice buttons, roll math † | Original | Play, in a fight | Covered: board 5b. Roll math: **gap** |
 | Reaction prompt † | Original (text only) | Play, in a fight | Covered: board 5b |
 | Death saves | Original (text only) | Play, at 0 HP | Covered: board 5c. Death itself: **gap** |
@@ -197,11 +205,21 @@ All original. The code still loads them if a menu line is added back.
 
 ## Test results
 
-`npm test campaign-start-flow`: **1/1 files green, 37 passed, 0 failed.** It was 36 assertions; one was added.
+| Suite | Result |
+|---|---|
+| campaign-start-flow | 39/39 (was 36) |
+| campaign-play-slice | 161/161 |
+| campaign-seed-ingestion | 146/146 |
+| campaign-secrets | 167/167 |
+| campaign-rolling | 164/164 |
+| campaign-fill | 204/204 |
+| campaign-builder (3 files) | 1500/1500 |
 
-One earlier run of this suite hit the known native libSQL crash on Windows and passed on retry.
+Four of these first failed with 0 assertions because I started several test runners at once, and each runner clears the same scratch folder. Run one at a time, all four passed.
 
-**The full gate was not run.** Other suites also build the brewery. I searched them and found none that pins a year for a default build, but only the gate proves it.
+One earlier run of campaign-start-flow hit the known native libSQL crash on Windows and passed on retry.
+
+**The full gate was not run.** Other suites also build the brewery; I found none that pins a year for a default build, but only the gate proves it.
 
 ## Cost and usage
 
@@ -210,32 +228,36 @@ No game-model spending: no live calls were made. This session's own cost cannot 
 ## Not done / still open
 
 - **No finding is fixed.** The brief makes each its own job.
-- **The creator comparison is owed** until its board is supplied.
 - **Not walked in play:** casters other than the cleric, multiclassing, merchant purchases, recruiting a companion, a session long enough to be summarised, and Prelude.
 - **Creator stages 2–6** were not opened in the browser.
-- **`CLAUDE.md` line 249** needs its one-line correction. `CLAUDE.md` and the handoff also say `E:\`; the repo is on `D:\`.
+- `CLAUDE.md` and the handoff still say `E:\`; the repo is on `D:\`.
 
 ## Decisions made (for veto)
 
 | Decision | Cost to reverse |
 |---|---|
-| Version left at 1.0.282. CLAUDE.md asks for a bump on every app change; the brief's fence forbids other edits. | One line in two files |
-| `CLAUDE.md` left alone, for the same reason. | One line |
+| Set the brewery on the Sword Coast, outside an unnamed small town (Zach left the choice to me). The one-shot leaves the town unnamed, and in −360 DR the coast's great cities do not exist yet. | One line, plus one sentence of description |
 | Added one assertion that a real brewery build lands in −360. The old "no year" case now uses a copy of the outline with its year removed. | Delete a few lines |
 | Ran the audit on a throwaway database with a scripted stand-in model, outside the repo. | Nothing to reverse |
 | Park, gap and dead flags are my judgement. | Edit the table |
 
+## Zach's rulings (2026-12-21)
+
+1. **Setting.** After the MVP, the setting is established in Session 0. For the MVP, the builder picks where *A Most Potent Brew* takes place, as long as it is in the Forgotten Realms. Done: see What was built.
+2. **Dice.** No Roll d20 button. The player rolls their own dice, even though the design shows a button. This also makes haggling (W7) a fault to fix.
+3. **Board 2** was the character creator. It is not needed, because the creator has already been overhauled.
+
+**For the tertiary-UI briefs:** my reading of ruling 1 is that the design's "1492 DR", Waterdeep and Yawning Portal text is sample text, and the screens should show the campaign's own date and place.
+
 ## Needs Zach's decision
 
-1. **What date and setting should the new design show?** Play now starts in −360 DR, but the design's header says "Year of the Ageless One, 1492 DR" and its story is set in Waterdeep at the Yawning Portal. The game's own calendar also puts the Ageless One in 1479, not 1492. Should the design be redrawn for −360, or is its text only placeholder?
-2. **Should a button be allowed to roll the player's dice?** The design has "Roll d20" buttons. On 2026-11-23 you ruled that the engine never rolls for the player, and the build asks you to type your own numbers. Does the button replace that rule, sit beside it as a choice, or come out of the design? The answer also settles haggling (W7).
-3. **Is there a missing design board?** The boards skip number 2, and there is none for the character creator. If one exists, please add it. If not, the creator needs a design or a decision to keep its current look.
+Nothing further from this job, apart from running the gate.
 
 ## Verification evidence
 
-- **Commit:** the year change, test and brief are in `4f26fb2`; this report follows in the next commit. Branch `phase-4-hybrid-combat`, repo `D:\DnD Meta Game\dnd-meta-game`.
+- **Commit:** the year change, test and brief are in `4f26fb2`; the setting, version and CLAUDE.md are in `2c3094d`. The report is committed separately. Branch `phase-4-hybrid-combat`, repo `D:\DnD Meta Game\dnd-meta-game`.
 - **Hashes:** in Files changed.
-- **Suite:** `campaign-start-flow.test.js`, 37/37.
+- **Suite:** see Test results.
 
 **To check the year on :5173**
 1. Create a character, or pick one with no campaign.
