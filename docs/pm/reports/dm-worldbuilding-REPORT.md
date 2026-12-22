@@ -18,6 +18,12 @@ Zach's points from 2026-12-21, in summary:
 - More forgiving at levels 1–3, less forgiving from there on.
 - It goes through Muse before anything is built.
 
+**Zach's rulings on this report (2026-12-22)**
+
+1. **"Forgiving" ends sharply at level 4.** Levels 1–3 are the tutorial section, and level 4 is where it ends.
+2. **The DM may add a place at the moment it is needed, but it can't be jarring.**
+3. **Zach is not playing until this is figured out.** This job therefore blocks play testing.
+
 ## How it came up
 
 The slower-revival job lets companions carry a dead hero to help, but only to a place on record. I reported that the brewery chapter has no temple or town. Zach pointed out that the adventure text does mention a town, and wanted to see whether the AI would create what low-level adventurers need. I checked whether it could. It cannot.
@@ -84,11 +90,11 @@ This shows what the engine does with a DM's invention. It does **not** show how 
 
 **1. The DM decides that a place exists. The engine decides what it can offer.** The DM may say there is a small town down the road. It may not say the town has a priest who raises the dead for free. What is available comes from the size of the place, the book and a dice roll. This is the main protection against a world that solves every problem.
 
-**2. The place comes before the need.** A place the story has already mentioned counts fully. One that first appears at the moment it is needed is held to a stricter test, or refused. The brewery's town passes, because the adventure mentions it from the start.
+**2. The place comes before the need.** A place the story has already mentioned counts fully. One that first appears at the moment it is needed is allowed (Zach, 2026-12-22), but it must not be jarring. I suggest that means: it fits the region and what has been said, somebody there could plausibly have known of it, and it does not solve the problem on the spot. The brewery's town passes, because the adventure mentions it from the start.
 
 ### Forgiving at low levels, less so later
 
-These numbers are my starting proposals, not book rules. They are for Muse and Zach to change.
+The sharp change at level 4 is Zach's ruling. The numbers are my starting proposals, not book rules, for Muse and Zach to change.
 
 | | Levels 1–3 | Level 4 and up |
 |---|---|---|
@@ -97,7 +103,7 @@ These numbers are my starting proposals, not book rules. They are for Muse and Z
 | Basic help (healer, inn, simple shop) | Expected in any town | Depends on the size of the place |
 | Rare help (raising the dead, strong magic) | Possible in a town, on a good roll | Rarer, and mainly in cities |
 | Price | Often a favor or a debt instead of gold | Full price is normal |
-| A place first mentioned when it is needed | Allowed once per chapter | Refused |
+| A place first mentioned when it is needed | Allowed if it is not jarring | Allowed if it is not jarring, but rarer and with less to offer |
 
 "Forgiving" here means **the world has more to offer**. It should not mean softer dice or canceled deaths. Help can still refuse, cost something or be too far away.
 
@@ -118,7 +124,7 @@ These numbers are my starting proposals, not book rules. They are for Muse and Z
 | **3. People** | Somebody met on the way is kept from that moment, belongs to a place and can be found again. | Medium |
 | **4. Small jobs** | A new person can offer a minor job. It never replaces the main one. | Large |
 
-I would build step 1 alone and have Zach play it before the rest.
+I would build step 1 alone and have Zach play it before the rest. Since Zach is not playing until this is figured out, Muse should say how much has to be in place before play resumes: step 1 alone, or steps 1 to 3.
 
 **A cheap check first.** Before step 1, play about 20 scripted scenes with the real DM model, once with today's rule and once with a looser one. That shows whether the model holds back because of the rule or by habit, and whether it invents too much once allowed. With the paid voice this costs money, so it needs an agreed limit.
 
@@ -143,13 +149,16 @@ I would build step 1 alone and have Zach play it before the rest.
 2. Should places come first and alone, or should places and people ship together? A town with nobody in it may feel empty.
 3. Are the limits in the level table sensible starting points?
 4. Should the DM ever be *prompted* to add something, or only do so on its own? Zach wants to see whether it does so unasked. Prompting would hide the answer.
-5. Is the live check worth its cost before the build, or should it be part of the gate?
+5. Is the live check worth its cost before the build, or should it be part of the gate? With play stopped, it is the only way to see the real DM before the build.
+6. How should "not jarring" be judged? The engine can check region, distance and conflicts with the record. Whether it *feels* natural is a matter of taste, so it needs example scenes that Zach has approved.
+7. Zach allowed places added at the moment of need, without saying how often. Is a limit needed, or is "not jarring" enough?
+8. What has to be built before Zach plays again?
 
 ## Needs Zach's decision
 
-1. **Where exactly does "forgiving" end?** Zach said levels 1–3. I read that as a clear change at level 4. The alternative is a gradual one over a few levels.
-2. **May the DM add a place at the very moment it is needed?** I suggest once per chapter at levels 1–3, and never after. A stricter answer is never at any level.
-3. **Until this is built, should slower revival stay as it is?** A hero who dies in the brewery chapter will normally stay dead, whatever the DM would have done. **It should not be used to judge the DM's worldbuilding until then.**
+Nothing is open right now. The three questions first asked here are answered under "Zach's direction".
+
+Slower revival stays as it is for now, since nobody is playing. Until this job is built, a hero who dies in the brewery chapter will normally stay dead, whatever the DM would have done.
 
 ## Not checked
 
