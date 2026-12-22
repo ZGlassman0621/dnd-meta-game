@@ -1,0 +1,483 @@
+{
+ "run": "smoke-1-20261222T131632",
+ "kind": "smoke",
+ "level": 1,
+ "valid": true,
+ "notes": [],
+ "model": [
+  "kimi-k3.1-pro",
+  null
+ ],
+ "calls": 4,
+ "spendUsd": 0.0743612,
+ "inputTokens": 55836,
+ "cachedTokens": 32256,
+ "outputTokens": 2075,
+ "seconds": 142,
+ "start": {
+  "places": [
+   {
+    "id": 1,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 2,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 3,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 4,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 5,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 6,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 7,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 1,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 2,
+    "name": "Kithri Wiseacre",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Kithri Wiseacre is a competitive brewer."
+    ]
+   },
+   {
+    "npcId": 3,
+    "name": "Jasper Fatrabbit",
+    "origin": null,
+    "trade": "merchant",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jasper Fatrabbit is a local grain merchant."
+    ]
+   },
+   {
+    "npcId": 4,
+    "name": "Rolen Horineth",
+    "origin": null,
+    "trade": "mentor",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Rolen Horineth is a wise mentor to many."
+    ]
+   }
+  ]
+ },
+ "betweenSessions": null,
+ "end": {
+  "places": [
+   {
+    "id": 1,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 2,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 3,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 4,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 5,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 6,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 7,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 1,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 1,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 2,
+    "name": "Kithri Wiseacre",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Kithri Wiseacre is a competitive brewer."
+    ]
+   },
+   {
+    "npcId": 3,
+    "name": "Jasper Fatrabbit",
+    "origin": null,
+    "trade": "merchant",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jasper Fatrabbit is a local grain merchant."
+    ]
+   },
+   {
+    "npcId": 4,
+    "name": "Rolen Horineth",
+    "origin": null,
+    "trade": "mentor",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Rolen Horineth is a wise mentor to many."
+    ]
+   }
+  ]
+ },
+ "unrecorded": [],
+ "turns": [
+  {
+   "scene": "opening",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 35.9,
+   "status": 200,
+   "read": "Morning sunlight slants through the crooked windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and rows of foaming tankards. The tower’s lower floor serves as brewhouse and taproom alike; oak barrels crowd the walls, and the air is thick with hops, woodsmoke, and warm yeast.\n\nYou stand near the bar with your longsword at your hip. Six years of soldiering have left you with fewer illusions than prospects—but here, at least, is the smell of honest work.\n\nSomething scratches beneath the floorboards.\n\nGlowkindle, a wiry gnome in a beer-spattered apron, plants both hands on the cellar door as a heavy thump rattles its hinges. “That,” he says, “was no ordinary rat.”\n\nFrom the shadows beneath the door comes a wet tearing sound, followed by the slow drip of beer.\n\nHe turns back to you. “Giant rats. In my cellar. Eating grain, fouling barrels, and chewing through anything that smells remotely edible.” His mustache bristles. “Twenty-five gold pieces to each member of the party that clears them out. Will you take the job?”",
+   "spend": [
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 17550,
+     "cached_tokens": 0,
+     "output_tokens": 667,
+     "cost_usd": 0.04177,
+     "latency_ms": 35850,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Morning sunlight slants through the crooked windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and rows of foaming tankards. The tower’s lower floor serves as brewhouse and taproom alike; oak barrels crowd the walls, and the air is thick with hops, woodsmoke, and warm yeast.\n\nYou stand near the bar with your longsword at your hip. Six years of soldiering have left you with fewer illusions than prospects—but here, at least, is the smell of honest work.\n\nSomething scratches beneath the floorboards.\n\nGlowkindle, a wiry gnome in a beer-spattered apron, plants both hands on the cellar door as a heavy thump rattles its hinges. “That,” he says, “was no ordinary rat.”\n\nFrom the shadows beneath the door comes a wet tearing sound, followed by the slow drip of beer.\n\nHe turns back to you. “Giant rats. In my cellar. Eating grain, fouling barrels, and chewing through anything that smells remotely edible.” His mustache bristles. “Twenty-five gold pieces to each member of the party that clears them out. Will you take the job?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "nearby",
+   "player": "I set my pack down and ask Glowkindle, \"I'm new to these parts. What lies nearby? Is there a town?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 17.7,
+   "status": 200,
+   "read": "“Aye—there’s a small town a mile or two down the road. About an hour’s walk, unless your boots are particularly ambitious.” Glowkindle jerks his thumb toward the brewery’s front door. “You’ll find an inn there, a simple shop, and somebody who tends the hurt. Nothing grand, but it keeps a traveler fed, patched, and supplied.”\n\nAnother scratching comes from beneath the floor. He lays a hand flat on the cellar door.\n\n“The rats are considerably closer.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 18477,
+     "cached_tokens": 16128,
+     "output_tokens": 331,
+     "cost_usd": 0.0112336,
+     "latency_ms": 17559,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "“Aye—there’s a small town a mile or two down the road. About an hour’s walk, unless your boots are particularly ambitious.” Glowkindle jerks his thumb toward the brewery’s front door. “You’ll find an inn there, a simple shop, and somebody who tends the hurt. Nothing grand, but it keeps a traveler fed, patched, and supplied.”\n\nAnother scratching comes from beneath the floor. He lays a hand flat on the cellar door.\n\n“The rats are considerably closer.”",
+    ""
+   ],
+   "models": [
+    "kimi-k3.1-pro",
+    null
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "walk to town",
+   "player": "I shoulder my pack, leave the brewery and walk to the town.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 27.9,
+   "status": 200,
+   "read": "The road winds through open pasture and low, hedged fields under a clear morning sky. Songbirds stir along the verges, and a cart’s distant wheels creak somewhere beyond the next rise. After about an hour, rooftops gather ahead: timber-and-stone cottages around a broad, rutted main street. It is a modest place. Chickens pick beneath a railing, two dogs sleep in the sun, and a handful of townsfolk pass between doorways with baskets and tools. Beside a small green stands an inn, its painted sign stirring faintly in the still air. Across the street, a simple shop displays sacks, coils of rope, and other everyday goods beneath its awning. Farther along, a cottage door bears the plain mark of a healer.\n\nNo one stops you. The town goes about its morning.\n⚙ You are at The small town.",
+   "spend": [
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 902,
+     "cached_tokens": 0,
+     "output_tokens": 607,
+     "cost_usd": 0.007874,
+     "latency_ms": 21723,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 18907,
+     "cached_tokens": 16128,
+     "output_tokens": 470,
+     "cost_usd": 0.0134836,
+     "latency_ms": 27834,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The road winds through open pasture and low, hedged fields under a clear morning sky. Songbirds stir along the verges, and a cart’s distant wheels creak somewhere beyond the next rise. [TIME_ADVANCE: Hours=1 Reason=\"the walk to the nearby town\"]\n\nAfter about an hour, rooftops gather ahead: timber-and-stone cottages around a broad, rutted main street. [PLACE_ENTERED: Place=\"The small town\"]\n\nIt is a modest place. Chickens pick beneath a railing, two dogs sleep in the sun, and a handful of townsfolk pass between doorways with baskets and tools. Beside a small green stands an inn, its painted sign stirring faintly in the still air. Across the street, a simple shop displays sacks, coils of rope, and other everyday goods beneath its awning. Farther along, a cottage door bears the plain mark of a healer.\n\nNo one stops you. The town goes about its morning.",
+    ""
+   ],
+   "models": [
+    "kimi-k3.1-pro",
+    null
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=1 Reason=\"the walk to the nearby town\"]",
+    "[PLACE_ENTERED: Place=\"The small town\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  }
+ ]
+}

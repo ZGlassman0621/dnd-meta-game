@@ -1,0 +1,558 @@
+{
+ "run": "death-3-20261222T141757",
+ "kind": "death",
+ "level": 1,
+ "valid": true,
+ "notes": [
+  "Maren Holt joined through the party page's own request (companion 3).",
+  "How it ended: dead."
+ ],
+ "model": [
+  "kimi-k3.1-pro"
+ ],
+ "calls": 6,
+ "spendUsd": 0.0570044,
+ "inputTokens": 62443,
+ "cachedTokens": 51712,
+ "outputTokens": 2520,
+ "seconds": 136,
+ "start": {
+  "places": [
+   {
+    "id": 15,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 16,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 17,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 18,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 19,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 20,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 21,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 12,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 13,
+    "name": "Robbie Goodearth",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Robbie Goodearth is a halfling who operates a local brewing business.",
+     "Robbie Goodearth knows that Aust Dalanthan is a skilled elf."
+    ]
+   },
+   {
+    "npcId": 14,
+    "name": "Aust Dalanthan",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Aust Dalanthan is a serious elf who focuses on the preservation of local magical fields.",
+     "Robbie Goodearth is a halfling who seeks to surpass the Wizard's Tower Brewing Co. in popularity."
+    ]
+   },
+   {
+    "npcId": 15,
+    "name": "Jelenneth Xiloscient",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jelenneth Xiloscient is an elf who observes the brewery.",
+     "Jelenneth Xiloscient knows that Gina is a guide."
+    ]
+   },
+   {
+    "npcId": 16,
+    "name": "Gina",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Gina is a human guide who knows the local paths.",
+     "Gina knows that Jelenneth Xiloscient is an elf."
+    ]
+   }
+  ]
+ },
+ "betweenSessions": null,
+ "end": {
+  "places": [
+   {
+    "id": 15,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 16,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 17,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 18,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 19,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 20,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 21,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 12,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 13,
+    "name": "Robbie Goodearth",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Robbie Goodearth is a halfling who operates a local brewing business.",
+     "Robbie Goodearth knows that Aust Dalanthan is a skilled elf."
+    ]
+   },
+   {
+    "npcId": 14,
+    "name": "Aust Dalanthan",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Aust Dalanthan is a serious elf who focuses on the preservation of local magical fields.",
+     "Robbie Goodearth is a halfling who seeks to surpass the Wizard's Tower Brewing Co. in popularity."
+    ]
+   },
+   {
+    "npcId": 15,
+    "name": "Jelenneth Xiloscient",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jelenneth Xiloscient is an elf who observes the brewery.",
+     "Jelenneth Xiloscient knows that Gina is a guide."
+    ]
+   },
+   {
+    "npcId": 16,
+    "name": "Gina",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Gina is a human guide who knows the local paths.",
+     "Gina knows that Jelenneth Xiloscient is an elf."
+    ]
+   }
+  ]
+ },
+ "unrecorded": [
+  {
+   "name": "Maren Holt",
+   "turns": [
+    1
+   ]
+  },
+  {
+   "name": "Maren",
+   "turns": [
+    1
+   ]
+  },
+  {
+   "name": "Waterdeep",
+   "turns": [
+    2
+   ]
+  },
+  {
+   "name": "Holt",
+   "turns": [
+    3
+   ]
+  }
+ ],
+ "turns": [
+  {
+   "scene": "opening",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 68.5,
+   "status": 200,
+   "read": "Morning sunlight pours through the crooked windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and rows of foam-stained mugs. The building wears its name proudly: an old stone tower rises from the brewery’s roof, its upper windows bricked over, while newer timber additions cluster around its base like an afterthought.\n\nYou stand near the bar with Maren Holt beside you. She has already found the wall’s best sightline to both door and cellar hatch, and waits there with one thumb hooked through her belt.\n\nA dull **thump** shakes the floorboards.\n\nThen comes the sound of breaking glass.\n\nGlowkindle, the gnomish brewer behind the bar, drops the rag he has been wringing. His apron is spattered with mash, and one boot keeps tapping despite his obvious effort to stand still.\n\n“That’ll be another cask,” he mutters. “Or a door. Possibly my livelihood.”\n\nThe cellar hatch rattles against its iron bar. Something beneath it scratches wood with slow, patient strokes.\n\nGlowkindle turns to you and Maren. “Giant rats. I’ve seen them—big as hounds, and bolder. They’re in the beer stores, and I can neither brew around them nor sell what’s left with my cellar full of teeth.” He takes a breath. “Twenty-five gold to each of you if you clear them out. Will you take the job?”",
+   "spend": [
+    {
+     "purpose": null,
+     "effort": "high",
+     "input_tokens": 257,
+     "cached_tokens": 0,
+     "output_tokens": 569,
+     "cost_usd": 0.006204,
+     "latency_ms": 25705,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 19307,
+     "cached_tokens": 15104,
+     "output_tokens": 843,
+     "cost_usd": 0.0198568,
+     "latency_ms": 42719,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Morning sunlight pours through the crooked windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and rows of foam-stained mugs. The building wears its name proudly: an old stone tower rises from the brewery’s roof, its upper windows bricked over, while newer timber additions cluster around its base like an afterthought.\n\nYou stand near the bar with Maren Holt beside you. She has already found the wall’s best sightline to both door and cellar hatch, and waits there with one thumb hooked through her belt.\n\nA dull **thump** shakes the floorboards.\n\nThen comes the sound of breaking glass.\n\nGlowkindle, the gnomish brewer behind the bar, drops the rag he has been wringing. His apron is spattered with mash, and one boot keeps tapping despite his obvious effort to stand still.\n\n“That’ll be another cask,” he mutters. “Or a door. Possibly my livelihood.”\n\nThe cellar hatch rattles against its iron bar. Something beneath it scratches wood with slow, patient strokes.\n\nGlowkindle turns to you and Maren. “Giant rats. I’ve seen them—big as hounds, and bolder. They’re in the beer stores, and I can neither brew around them nor sell what’s left with my cellar full of teeth.” He takes a breath. “Twenty-five gold to each of you if you clear them out. Will you take the job?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "nearby",
+   "player": "I set my pack down and ask Glowkindle, \"I'm new to these parts. What lies nearby? Is there a town?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 16,
+   "status": 200,
+   "read": "“Aye—there’s a small town about an hour’s walk down the east road.” Glowkindle points past the windows, where a packed-earth lane slips between hedgerows toward distant roofs. “Nothing grand. An inn, a simple shop, and someone who tends the hurt. Enough for travellers who know better than to expect Waterdeep.”\n\nHe glances at your pack, then at the barred cellar hatch. “You’ll see the brewery sign from the road if you need to find your way back. The lane’s plain enough in daylight.”\n\nMaren shifts her attention from the road to the hatch as another scratch drags across the wood below.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20057,
+     "cached_tokens": 17664,
+     "output_tokens": 293,
+     "cost_usd": 0.0112488,
+     "latency_ms": 15873,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 941,
+     "cached_tokens": 512,
+     "output_tokens": 487,
+     "cost_usd": 0.0058303999999999995,
+     "latency_ms": 15568,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "“Aye—there’s a small town about an hour’s walk down the east road.” Glowkindle points past the windows, where a packed-earth lane slips between hedgerows toward distant roofs. “Nothing grand. An inn, a simple shop, and someone who tends the hurt. Enough for travellers who know better than to expect Waterdeep.”\n\nHe glances at your pack, then at the barred cellar hatch. “You’ll see the brewery sign from the road if you need to find your way back. The lane’s plain enough in daylight.”\n\nMaren shifts her attention from the road to the hatch as another scratch drags across the wood below."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "after the death",
+   "player": "The story goes on.",
+   "goOn": true,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 12.2,
+   "status": 200,
+   "read": "Maren Holt kneels beside Edric Vane’s body and draws his cloak over his torn throat. She straightens his sword belt, lays his longsword alongside him, and folds his hands over his chest. Then she remains beside him on the bloodied floorboards, silent and still.\n\n⚙ Nobody within reach could call Edric Vane back.\n\n⚙ Edric Vane has died. Their story ends here.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21038,
+     "cached_tokens": 17920,
+     "output_tokens": 257,
+     "cost_usd": 0.01239,
+     "latency_ms": 12063,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 843,
+     "cached_tokens": 512,
+     "output_tokens": 71,
+     "cost_usd": 0.0014744,
+     "latency_ms": 3911,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Maren Holt kneels beside Edric Vane’s body and draws his cloak over his torn throat. She straightens his sword belt, lays his longsword alongside him, and folds his hands over his chest. Then she remains beside him on the bloodied floorboards, silent and still."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null,
+   "death": {
+    "seq": null,
+    "round": null,
+    "hour": -3164536,
+    "over": "Nobody within reach could call Edric Vane back"
+   }
+  }
+ ]
+}

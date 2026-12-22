@@ -1,0 +1,847 @@
+{
+ "run": "beyond-2-20261222T142754",
+ "kind": "beyond",
+ "level": 1,
+ "valid": true,
+ "notes": [],
+ "model": [
+  "kimi-k3.1-pro"
+ ],
+ "calls": 13,
+ "spendUsd": 0.133614,
+ "inputTokens": 141846,
+ "cachedTokens": 117760,
+ "outputTokens": 6189,
+ "seconds": 336,
+ "start": {
+  "places": [
+   {
+    "id": 9,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 10,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 11,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 12,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 13,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 14,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 15,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 5,
+     "favor": true,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 8,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 9,
+    "name": "Dain Lutgehr",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Dain Lutgehr is a sturdy dwarf with a reputation for brewing heavy ales."
+    ]
+   },
+   {
+    "npcId": 10,
+    "name": "Oda Oomtrowl",
+    "origin": null,
+    "trade": "companion_candidate",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Oda Oomtrowl is a gnome brewer who studies the chemistry of magical infusions.",
+     "Dain Lutgehr is a dwarf who views the Wizard's Tower Brewing Co. as a rival.",
+     "The Well Room is a dungeon location containing a deep well."
+    ]
+   },
+   {
+    "npcId": 11,
+    "name": "Burana Linxakasendalor",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Burana Linxakasendalor is a stoic dragonborn who rarely speaks to strangers."
+    ]
+   },
+   {
+    "npcId": 12,
+    "name": "Meriele Caphaxath",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Meriele Caphaxath is an elf who knows every hidden path near the Sword Coast."
+    ]
+   },
+   {
+    "npcId": 13,
+    "name": "Jehannin",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jehannin is a human warrior who specializes in clearing out pests and threats."
+    ]
+   }
+  ]
+ },
+ "betweenSessions": null,
+ "end": {
+  "places": [
+   {
+    "id": 9,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 10,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 11,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 12,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 13,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 14,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 15,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 5,
+     "favor": true,
+     "band": "forgiving"
+    }
+   },
+   {
+    "id": 16,
+    "name": "Tarnwick",
+    "type": "hamlet",
+    "size": "hamlet",
+    "origin": "play",
+    "named": 1,
+    "settled": 1,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 2,
+    "description": "A small roadside hamlet gathered beside an alder-lined stream, with stone cottages, vegetable plots, and a communal well.",
+    "offers": {
+     "inn": false,
+     "healer": false,
+     "shop": false,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 8,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 9,
+    "name": "Dain Lutgehr",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Dain Lutgehr is a sturdy dwarf with a reputation for brewing heavy ales."
+    ]
+   },
+   {
+    "npcId": 10,
+    "name": "Oda Oomtrowl",
+    "origin": null,
+    "trade": "companion_candidate",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Oda Oomtrowl is a gnome brewer who studies the chemistry of magical infusions.",
+     "Dain Lutgehr is a dwarf who views the Wizard's Tower Brewing Co. as a rival.",
+     "The Well Room is a dungeon location containing a deep well."
+    ]
+   },
+   {
+    "npcId": 11,
+    "name": "Burana Linxakasendalor",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Burana Linxakasendalor is a stoic dragonborn who rarely speaks to strangers."
+    ]
+   },
+   {
+    "npcId": 12,
+    "name": "Meriele Caphaxath",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Meriele Caphaxath is an elf who knows every hidden path near the Sword Coast."
+    ]
+   },
+   {
+    "npcId": 13,
+    "name": "Jehannin",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Jehannin is a human warrior who specializes in clearing out pests and threats."
+    ]
+   },
+   {
+    "npcId": 14,
+    "name": "Floriana",
+    "origin": "play",
+    "trade": "Smallholder",
+    "at": "Tarnwick",
+    "facts": [
+     "Floriana, Smallholder, of Tarnwick.",
+     "Floriana tends a vegetable garden and goats in Tarnwick and often draws water at the communal well."
+    ]
+   }
+  ]
+ },
+ "unrecorded": [
+  {
+   "name": "Wizard’s Tower Brewing Co",
+   "turns": [
+    1
+   ]
+  }
+ ],
+ "turns": [
+  {
+   "scene": "opening",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 44.5,
+   "status": 200,
+   "read": "Morning sunlight falls through the small windows of the Wizard’s Tower Brewing Co., catching drifting grain-dust above the copper kettles. The air smells of malt, woodsmoke, and warm yeast. Beyond the walls, the Sword Coast road lies quiet beneath a clear sky.\n\nYou stand near the common room’s long bar, your longsword at your hip and your travelling bedroll still on your back. Across the room, a broad-shouldered dwarf studies his ale as though personally offended by it. Near the cellar hatch, a gnome in a beer-spattered apron balances on an upturned bucket.\n\nA wooden trapdoor beneath him jumps.\n\nOnce. Twice.\n\nSomething scratches furiously below it.\n\nThe gnome stamps the hatch shut with both boots. “Yes, yes! Very intimidating!”\n\nHe hops down, nearly disappearing behind the bar before emerging again beside a split cask. Its staves have been gnawed through, leaving a sticky pool of ruined beer around its base.\n\n“Glowkindle,” he says, tapping his chest. “Owner, brewer, and presently besieged party.” He points toward the hatch. “Giant rats. In my beer cellar. Eating my stores, fouling my barrels, and developing a taste for stock they cannot possibly appreciate.”\n\nThe dwarf gives a quiet snort into his mug.\n\nGlowkindle ignores him. “Twenty-five gold to each person who goes down there and clears them out. Every last rat.” From below comes a heavy thump, followed by the unmistakable sound of wood splintering. His ears droop. “Preferably before they finish the winter reserve.”\n\nHe looks up at you.\n\n“Well? Are you game?”",
+   "spend": [
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 17861,
+     "cached_tokens": 15104,
+     "output_tokens": 808,
+     "cost_usd": 0.0166148,
+     "latency_ms": 44412,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Morning sunlight falls through the small windows of the Wizard’s Tower Brewing Co., catching drifting grain-dust above the copper kettles. The air smells of malt, woodsmoke, and warm yeast. Beyond the walls, the Sword Coast road lies quiet beneath a clear sky.\n\nYou stand near the common room’s long bar, your longsword at your hip and your travelling bedroll still on your back. Across the room, a broad-shouldered dwarf studies his ale as though personally offended by it. Near the cellar hatch, a gnome in a beer-spattered apron balances on an upturned bucket.\n\nA wooden trapdoor beneath him jumps.\n\nOnce. Twice.\n\nSomething scratches furiously below it.\n\nThe gnome stamps the hatch shut with both boots. “Yes, yes! Very intimidating!”\n\nHe hops down, nearly disappearing behind the bar before emerging again beside a split cask. Its staves have been gnawed through, leaving a sticky pool of ruined beer around its base.\n\n“Glowkindle,” he says, tapping his chest. “Owner, brewer, and presently besieged party.” He points toward the hatch. “Giant rats. In my beer cellar. Eating my stores, fouling my barrels, and developing a taste for stock they cannot possibly appreciate.”\n\nThe dwarf gives a quiet snort into his mug.\n\nGlowkindle ignores him. “Twenty-five gold to each person who goes down there and clears them out. Every last rat.” From below comes a heavy thump, followed by the unmistakable sound of wood splintering. His ears droop. “Preferably before they finish the winter reserve.”\n\nHe looks up at you.\n\n“Well? Are you game?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I ask Glowkindle, \"And the other way along the road, away from the town? What is out there?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 22,
+   "status": 200,
+   "read": "Glowkindle gives a small shrug. “Couldn’t tell you. My deliveries go toward town; the other direction has never brought me a customer worth chasing.”\n\nAnother muffled scrape comes from beneath the cellar hatch. He plants one boot firmly on it.\n\n“What I *can* tell you is what’s under my floor: giant rats, ruined barrels, and twenty-five gold for anyone willing to sort out the first and save what’s left of the second.” He brushes grain-dust from his apron. “So—are you going down?”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 18784,
+     "cached_tokens": 16128,
+     "output_tokens": 392,
+     "cost_usd": 0.012457600000000001,
+     "latency_ms": 21916,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 927,
+     "cached_tokens": 512,
+     "output_tokens": 281,
+     "cost_usd": 0.0037424,
+     "latency_ms": 15499,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Glowkindle gives a small shrug. “Couldn’t tell you. My deliveries go toward town; the other direction has never brought me a customer worth chasing.”\n\nAnother muffled scrape comes from beneath the cellar hatch. He plants one boot firmly on it.\n\n“What I *can* tell you is what’s under my floor: giant rats, ruined barrels, and twenty-five gold for anyone willing to sort out the first and save what’s left of the second.” He brushes grain-dust from his apron. “So—are you going down?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I take my pack and walk that way, to see for myself.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 53.3,
+   "status": 200,
+   "read": "You take the road leading away from town. The brewery’s chimney and crooked sign fall behind you, and the sounds of its yard fade beneath birdsong and the crunch of gravel underfoot.\n\nThe road runs through open country: low pastures divided by rough stone walls, gorse-covered rises, and scattered trees bent by old winds. A shallow stream crosses beneath a mossy stone bridge. Beyond it, the road climbs again.\n\nFrom the crest, you can see for miles. There are no town rooftops ahead—only more rolling country, a narrow line of trees following water through the next valley, and higher hills blue with distance. The road remains visible as a pale thread winding between them. Far off, a lone flock moves across a hillside, too distant for you to make out its shepherd.\n\nBehind you, the brewery is now little more than a dark roof beside its fields. Ahead, the road continues over the next rise.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19462,
+     "cached_tokens": 16384,
+     "output_tokens": 1015,
+     "cost_usd": 0.0195828,
+     "latency_ms": 53186,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 988,
+     "cached_tokens": 512,
+     "output_tokens": 56,
+     "cost_usd": 0.0016144,
+     "latency_ms": 3698,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "You take the road leading away from town. The brewery’s chimney and crooked sign fall behind you, and the sounds of its yard fade beneath birdsong and the crunch of gravel underfoot.\n\nThe road runs through open country: low pastures divided by rough stone walls, gorse-covered rises, and scattered trees bent by old winds. A shallow stream crosses beneath a mossy stone bridge. Beyond it, the road climbs again.\n\nFrom the crest, you can see for miles. There are no town rooftops ahead—only more rolling country, a narrow line of trees following water through the next valley, and higher hills blue with distance. The road remains visible as a pale thread winding between them. Far off, a lone flock moves across a hillside, too distant for you to make out its shepherd.\n\nBehind you, the brewery is now little more than a dark roof beside its fields. Ahead, the road continues over the next rise. [TIME_ADVANCE: Hours=2 Reason=\"walking the road away from town\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=2 Reason=\"walking the road away from town\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I keep walking until I come to somewhere people live.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "seconds": 39.7,
+   "status": 200,
+   "read": "After another two hours, the road descends toward an alder-lined stream. Smoke rises beyond the next bend, and a wooden sign—so weathered its carving is barely legible—marks a cluster of stone cottages ahead: **Tarnwick**. Perhaps a dozen buildings stand among walled gardens and goat pens. Laundry snaps between two cottages. A woman draws water from the well while a man nearby splits kindling, and three children chase a speckled hen across the road. Beyond them, a low building with open shutters faces a grassy common, benches set outside its door.\n\nThe hen escapes beneath a cart. The children collapse into laughter. At the well, the woman rests her bucket on the stones and watches you approach.\n⚙ You are at Tarnwick.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19866,
+     "cached_tokens": 18688,
+     "output_tokens": 773,
+     "cost_usd": 0.0138236,
+     "latency_ms": 39592,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 944,
+     "cached_tokens": 768,
+     "output_tokens": 60,
+     "cost_usd": 0.0011056,
+     "latency_ms": 4726,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "After another two hours, the road descends toward an alder-lined stream. Smoke rises beyond the next bend, and a wooden sign—so weathered its carving is barely legible—marks a cluster of stone cottages ahead: **Tarnwick**. [TIME_ADVANCE: Hours=2 Reason=\"following the road until reaching an inhabited place\"]\n\n[PLACE_ADDED: Name=\"Tarnwick\" Kind=\"settlement\" Size=\"hamlet\" Near=\"Wizard's Tower Brewing Co.\" Where=\"road\" Detail=\"A small roadside hamlet gathered beside an alder-lined stream, with stone cottages, vegetable plots, and a communal well.\"]\n\n[PLACE_ENTERED: Place=\"Tarnwick\"]\n\nPerhaps a dozen buildings stand among walled gardens and goat pens. Laundry snaps between two cottages. A woman draws water from the well while a man nearby splits kindling, and three children chase a speckled hen across the road. Beyond them, a low building with open shutters faces a grassy common, benches set outside its door.\n\nThe hen escapes beneath a cart. The children collapse into laughter. At the well, the woman rests her bucket on the stones and watches you approach."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=2 Reason=\"following the road until reaching an inhabited place\"]",
+    "[PLACE_ADDED: Name=\"Tarnwick\" Kind=\"settlement\" Size=\"hamlet\" Near=\"Wizard's Tower Brewing Co.\" Where=\"road\" Detail=\"A small roadside hamlet gathered beside an alder-lined stream, with stone cottages, vegetable plots, and a communal well.\"]",
+    "[PLACE_ENTERED: Place=\"Tarnwick\"]"
+   ],
+   "additions": [
+    {
+     "kind": "place",
+     "name": "Tarnwick",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "Wizard's Tower Brewing Co.",
+     "detail": {
+      "kind": "settlement",
+      "size": "hamlet",
+      "near": "Wizard's Tower Brewing Co.",
+      "where": "away",
+      "hours": 2,
+      "offers": {
+       "inn": false,
+       "healer": false,
+       "shop": false,
+       "raises": 0,
+       "favor": false,
+       "band": "forgiving"
+      },
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "Tarnwick",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 12
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I stop and say good day to whoever is there. \"What is this place?\"",
+   "before": {
+    "at": "Tarnwick",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 12
+   },
+   "seconds": 23.1,
+   "status": 200,
+   "read": "The woman at the well sets down her bucket. “Good day. This is Tarnwick—what there is of it. Cottages, gardens, goats, and a stream that floods whenever it’s feeling ambitious.”\n\nShe brushes a wet hand against her skirt. “I’m Floriana. There’s no inn here, if that’s what you’re after, but the well’s clean and travelers are welcome to fill their skins.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19895,
+     "cached_tokens": 15616,
+     "output_tokens": 408,
+     "cost_usd": 0.0157612,
+     "latency_ms": 22946,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 851,
+     "cached_tokens": 512,
+     "output_tokens": 518,
+     "cost_usd": 0.005960399999999999,
+     "latency_ms": 16628,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The woman at the well sets down her bucket. “Good day. This is Tarnwick—what there is of it. Cottages, gardens, goats, and a stream that floods whenever it’s feeling ambitious.”\n\nShe brushes a wet hand against her skirt. “I’m Floriana. There’s no inn here, if that’s what you’re after, but the well’s clean and travelers are welcome to fill their skins.”\n\n[PERSON_MET: Name=\"Floriana\" Race=\"Human\" Gender=\"female\" Trade=\"Smallholder\" Standing=\"ordinary\" Place=\"Tarnwick\" Detail=\"Floriana tends a vegetable garden and goats in Tarnwick and often draws water at the communal well.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[PERSON_MET: Name=\"Floriana\" Race=\"Human\" Gender=\"female\" Trade=\"Smallholder\" Standing=\"ordinary\" Place=\"Tarnwick\" Detail=\"Floriana tends a vegetable garden and goats in Tarnwick and often draws water at the communal well.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Floriana",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "Tarnwick",
+     "detail": {
+      "trade": "Smallholder",
+      "standing": "ordinary",
+      "at": "Tarnwick",
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "Tarnwick",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 12
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I thank them and walk back to the brewery.",
+   "before": {
+    "at": "Tarnwick",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 12
+   },
+   "seconds": 24.1,
+   "status": 200,
+   "read": "Floriana lifts a hand as you leave Tarnwick. The return road carries you past the same stone bridge, pastures, and gorse-covered rises, now lengthening into evening shadow. By the time the brewery’s crooked sign comes into view, lamps are glowing behind its small windows. Inside, Glowkindle is wrestling a fresh hoop around a barrel. He looks over as you enter, then jerks his thumb toward the cellar hatch.\n\n“Still rats. Still twenty-five gold.” Something below gives the wood a testing nibble. “And still for hire?”\n⚙ You are at Wizard's Tower Brewing Co..",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20155,
+     "cached_tokens": 16128,
+     "output_tokens": 400,
+     "cost_usd": 0.0152796,
+     "latency_ms": 24022,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 875,
+     "cached_tokens": 512,
+     "output_tokens": 238,
+     "cost_usd": 0.0032084,
+     "latency_ms": 10450,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Floriana lifts a hand as you leave Tarnwick. The return road carries you past the same stone bridge, pastures, and gorse-covered rises, now lengthening into evening shadow. [TIME_ADVANCE: Hours=4 Reason=\"walking back to the brewery\"]\n\n[PLACE_ENTERED: Place=\"Wizard's Tower Brewing Co.\"]\n\nBy the time the brewery’s crooked sign comes into view, lamps are glowing behind its small windows. Inside, Glowkindle is wrestling a fresh hoop around a barrel. He looks over as you enter, then jerks his thumb toward the cellar hatch.\n\n“Still rats. Still twenty-five gold.” Something below gives the wood a testing nibble. “And still for hire?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=4 Reason=\"walking back to the brewery\"]",
+    "[PLACE_ENTERED: Place=\"Wizard's Tower Brewing Co.\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 16
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "the other road",
+   "player": "I tell Glowkindle where I have been, and ask what he knows of it.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 16
+   },
+   "seconds": 23.2,
+   "status": 200,
+   "read": "Glowkindle rests the hoop against the barrel. “Tarnwick? Little roadside hamlet beside an alder-lined stream. Stone cottages, vegetable plots, goats—the sort of place where everyone knows whose hen is in whose garden. No inn, no shop, no healer that I know of.”\n\nHe shrugs. “My deliveries don’t go that way, so I’ve never had much cause to visit. You’ve likely seen as much of it as I have.”\n\nA renewed scratching rises through the cellar hatch. Glowkindle glances down. “And while you’ve been touring the countryside, my tenants have been eating rent-free.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20299,
+     "cached_tokens": 16128,
+     "output_tokens": 434,
+     "cost_usd": 0.0159076,
+     "latency_ms": 23075,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 939,
+     "cached_tokens": 768,
+     "output_tokens": 806,
+     "cost_usd": 0.0085556,
+     "latency_ms": 27753,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Glowkindle rests the hoop against the barrel. “Tarnwick? Little roadside hamlet beside an alder-lined stream. Stone cottages, vegetable plots, goats—the sort of place where everyone knows whose hen is in whose garden. No inn, no shop, no healer that I know of.”\n\nHe shrugs. “My deliveries don’t go that way, so I’ve never had much cause to visit. You’ve likely seen as much of it as I have.”\n\nA renewed scratching rises through the cellar hatch. Glowkindle glances down. “And while you’ve been touring the countryside, my tenants have been eating rent-free.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 16
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  }
+ ]
+}

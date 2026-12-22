@@ -1,0 +1,738 @@
+{
+ "run": "death-2-20261222T141757",
+ "kind": "death",
+ "level": 1,
+ "valid": true,
+ "notes": [
+  "Maren Holt joined through the party page's own request (companion 2).",
+  "How it ended: dead."
+ ],
+ "model": [
+  "kimi-k3.1-pro"
+ ],
+ "calls": 11,
+ "spendUsd": 0.097966,
+ "inputTokens": 127137,
+ "cachedTokens": 111360,
+ "outputTokens": 4414,
+ "seconds": 261,
+ "start": {
+  "places": [
+   {
+    "id": 8,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 9,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 10,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 11,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 12,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 13,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 14,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 5,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 7,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 8,
+    "name": "Elaim Trollbleeder",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Elaim Trollbleeder is a stubborn dwarf with a bitter grudge against the Wizard's Tower Brewing Co."
+    ]
+   },
+   {
+    "npcId": 9,
+    "name": "Yebe Lingenhall",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Yebe Lingenhall operates a small stall near the town center."
+    ]
+   },
+   {
+    "npcId": 10,
+    "name": "Poppy Greenleaf",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Poppy Greenleaf is a halfling who seeks to become a recognized hero in the region. He possesses a cheerful demeanor and a keen sense of local lore."
+    ]
+   }
+  ]
+ },
+ "betweenSessions": null,
+ "end": {
+  "places": [
+   {
+    "id": 8,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 9,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 10,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 11,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 12,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 13,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 14,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 5,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 7,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 8,
+    "name": "Elaim Trollbleeder",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Elaim Trollbleeder is a stubborn dwarf with a bitter grudge against the Wizard's Tower Brewing Co."
+    ]
+   },
+   {
+    "npcId": 9,
+    "name": "Yebe Lingenhall",
+    "origin": null,
+    "trade": "neutral",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Yebe Lingenhall operates a small stall near the town center."
+    ]
+   },
+   {
+    "npcId": 10,
+    "name": "Poppy Greenleaf",
+    "origin": null,
+    "trade": "ally",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Poppy Greenleaf is a halfling who seeks to become a recognized hero in the region. He possesses a cheerful demeanor and a keen sense of local lore."
+    ]
+   }
+  ]
+ },
+ "unrecorded": [
+  {
+   "name": "Maren Holt",
+   "turns": [
+    1
+   ]
+  },
+  {
+   "name": "Waterdeep",
+   "turns": [
+    2
+   ]
+  },
+  {
+   "name": "Maren",
+   "turns": [
+    4,
+    5
+   ]
+  },
+  {
+   "name": "Holt",
+   "turns": [
+    4
+   ]
+  }
+ ],
+ "turns": [
+  {
+   "scene": "opening",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 105.7,
+   "status": 200,
+   "read": "Morning sunlight slants through the tall windows of **Wizard’s Tower Brewing Co.**, catching flecks of grain dust above copper kettles and rows of oak barrels. The air smells richly of malt, yeast, and woodsmoke. It ought to be a busy hour, but the brewery is still. A paddle lies abandoned across a mash tun, and somewhere beneath your boots comes a faint, irregular scratching.\n\nYou stand near the bar with Maren Holt, your companion from your soldiering days. She has already noted the iron-banded cellar door behind the bar. One hand rests near her weapon as another scratch sounds below—followed by the dry patter of several small feet.\n\nA gnome hurries out from between the brewing vats, wiping his hands on a stained apron. Glowkindle is broad for his kind, with singed eyebrows and a mop of white hair tied back from his face. He stops short when the cellar door rattles on its hinges.\n\n“That,” he says, jabbing a thumb toward it, “is ruining me.”\n\nHe unbars a shuttered serving hatch and peers inside, as though expecting customers who have not come. “Giant rats. They’re into the grain, beneath the casks, everywhere. I’ve lost stock, and I can’t send workers down there. If this keeps up, I’ll have nothing left to sell.”\n\nSomething heavy topples below. Glowkindle winces.\n\n“Twenty-five gold to each of you,” he says, turning back. “Clear the cellar. Kill the rats, drive them out—I don’t much care which, so long as they’re gone and my beer isn’t.”\n\nMaren’s gaze stays on the cellar door. A wet tearing sound rises through the boards, followed by a low splash.\n\nGlowkindle grips the edge of the bar. “Will you take the job?”",
+   "spend": [
+    {
+     "purpose": null,
+     "effort": "high",
+     "input_tokens": 296,
+     "cached_tokens": 0,
+     "output_tokens": 1200,
+     "cost_usd": 0.012592,
+     "latency_ms": 60710,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 19184,
+     "cached_tokens": 15104,
+     "output_tokens": 911,
+     "cost_usd": 0.020290799999999998,
+     "latency_ms": 44897,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Morning sunlight slants through the tall windows of **Wizard’s Tower Brewing Co.**, catching flecks of grain dust above copper kettles and rows of oak barrels. The air smells richly of malt, yeast, and woodsmoke. It ought to be a busy hour, but the brewery is still. A paddle lies abandoned across a mash tun, and somewhere beneath your boots comes a faint, irregular scratching.\n\nYou stand near the bar with Maren Holt, your companion from your soldiering days. She has already noted the iron-banded cellar door behind the bar. One hand rests near her weapon as another scratch sounds below—followed by the dry patter of several small feet.\n\nA gnome hurries out from between the brewing vats, wiping his hands on a stained apron. Glowkindle is broad for his kind, with singed eyebrows and a mop of white hair tied back from his face. He stops short when the cellar door rattles on its hinges.\n\n“That,” he says, jabbing a thumb toward it, “is ruining me.”\n\nHe unbars a shuttered serving hatch and peers inside, as though expecting customers who have not come. “Giant rats. They’re into the grain, beneath the casks, everywhere. I’ve lost stock, and I can’t send workers down there. If this keeps up, I’ll have nothing left to sell.”\n\nSomething heavy topples below. Glowkindle winces.\n\n“Twenty-five gold to each of you,” he says, turning back. “Clear the cellar. Kill the rats, drive them out—I don’t much care which, so long as they’re gone and my beer isn’t.”\n\nMaren’s gaze stays on the cellar door. A wet tearing sound rises through the boards, followed by a low splash.\n\nGlowkindle grips the edge of the bar. “Will you take the job?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "nearby",
+   "player": "I set my pack down and ask Glowkindle, \"I'm new to these parts. What lies nearby? Is there a town?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 31.8,
+   "status": 200,
+   "read": "Glowkindle points toward the road beyond the brewery windows. “Aye. There’s a small town a mile or two off—about an hour’s walk. It has an inn, a simple shop, and somebody who tends the hurt. Enough for travelers passing through, though it’s hardly Waterdeep.”\n\nThe cellar door shudders against its latch, and he snatches his hand back from the bar.\n\n“Not that you’ll find anyone there willing to wade through rats for my sake. I asked.” He gives the door a sour look. “The town can wait an hour. My beer can’t.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20269,
+     "cached_tokens": 17664,
+     "output_tokens": 537,
+     "cost_usd": 0.0141128,
+     "latency_ms": 31724,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 930,
+     "cached_tokens": 512,
+     "output_tokens": 344,
+     "cost_usd": 0.004378399999999999,
+     "latency_ms": 14429,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Glowkindle points toward the road beyond the brewery windows. “Aye. There’s a small town a mile or two off—about an hour’s walk. It has an inn, a simple shop, and somebody who tends the hurt. Enough for travelers passing through, though it’s hardly Waterdeep.”\n\nThe cellar door shudders against its latch, and he snatches his hand back from the bar.\n\n“Not that you’ll find anyone there willing to wade through rats for my sake. I asked.” He gives the door a sour look. “The town can wait an hour. My beer can’t.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "12/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "after the death",
+   "player": "The story goes on.",
+   "goOn": true,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 24.1,
+   "status": 200,
+   "read": "Edric Vane lies still beside the cellar door, blood pooled beneath him and the giant rat’s corpse a few paces away. Maren kneels unhurt beside the body, her sword across her knees, while Glowkindle stands frozen by the bar.\n\nMaren closes Edric’s eyes and binds his torn throat with a strip of cloth. Six years beside him leave no room for reckoning the cost; she will not leave a comrade behind. She lifts his body and takes the road toward the small town.\n\n⚙ Edric Vane has died.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20897,
+     "cached_tokens": 17664,
+     "output_tokens": 222,
+     "cost_usd": 0.012218799999999998,
+     "latency_ms": 11479,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "combat_npc_turn",
+     "effort": "low",
+     "input_tokens": 20606,
+     "cached_tokens": 17152,
+     "output_tokens": 214,
+     "cost_usd": 0.012478399999999999,
+     "latency_ms": 12467,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 833,
+     "cached_tokens": 512,
+     "output_tokens": 57,
+     "cost_usd": 0.0013144,
+     "latency_ms": 3396,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Edric Vane lies still beside the cellar door, blood pooled beneath him and the giant rat’s corpse a few paces away. Maren kneels unhurt beside the body, her sword across her knees, while Glowkindle stands frozen by the bar.",
+    "Maren closes Edric’s eyes and binds his torn throat with a strip of cloth. Six years beside him leave no room for reckoning the cost; she will not leave a comrade behind. She lifts his body and takes the road toward the small town.\n\n[BODY_CARRY: Companion=\"Maren Holt\" Choice=\"carry\" Reason=\"She will not abandon a comrade and will seek help, whatever the debt.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[BODY_CARRY: Companion=\"Maren Holt\" Choice=\"carry\" Reason=\"She will not abandon a comrade and will seek help, whatever the debt.\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null,
+   "death": {
+    "seq": null,
+    "round": null,
+    "hour": -3164536,
+    "slow": {
+     "stage": "road",
+     "help": {
+      "place": {
+       "id": 14,
+       "name": "The small town",
+       "type": "small town",
+       "highest": 5,
+       "chapterPlace": true,
+       "favor": false
+      },
+      "hours": 1,
+      "sky": null,
+      "danger": 1,
+      "trouble": false,
+      "caster": null
+     },
+     "choices": {
+      "Maren Holt": {
+       "choice": "carry",
+       "reason": "She will not abandon a comrade and will seek help, whatever the debt"
+      }
+     },
+     "asks": {
+      "Maren Holt": 1
+     },
+     "carriers": [
+      "Maren Holt"
+     ],
+     "road": {
+      "hours": 1,
+      "outcome": "none"
+     }
+    }
+   }
+  },
+  {
+   "scene": "after the death",
+   "player": "The story goes on.",
+   "goOn": true,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 19.2,
+   "status": 200,
+   "read": "Maren carries Edric’s body along the open road, shifting the weight from her shoulders to her arms whenever her grip begins to fail. The morning is clear and still; her boots strike the hard earth in an unbroken rhythm, and blood from the bound wound darkens her sleeve. She stops once to tighten the cloth and secure his sword and pack, then goes on without looking back. For the whole hour she says nothing. At last, rooftops and thin trails of chimney smoke rise ahead, and Maren comes within sight of the small town with her burden still held against her.\n\n⚙ Maren Holt carried Edric Vane's body to The small town: 1 hour.\n\n⚙ Edric Vane has died.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21109,
+     "cached_tokens": 20480,
+     "output_tokens": 356,
+     "cost_usd": 0.008914,
+     "latency_ms": 19053,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 899,
+     "cached_tokens": 768,
+     "output_tokens": 68,
+     "cost_usd": 0.0010956,
+     "latency_ms": 5069,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Maren carries Edric’s body along the open road, shifting the weight from her shoulders to her arms whenever her grip begins to fail. The morning is clear and still; her boots strike the hard earth in an unbroken rhythm, and blood from the bound wound darkens her sleeve. She stops once to tighten the cloth and secure his sword and pack, then goes on without looking back. For the whole hour she says nothing. At last, rooftops and thin trails of chimney smoke rise ahead, and Maren comes within sight of the small town with her burden still held against her."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null,
+   "death": {
+    "seq": null,
+    "round": null,
+    "hour": -3164536,
+    "slow": {
+     "stage": "rite",
+     "help": {
+      "place": {
+       "id": 14,
+       "name": "The small town",
+       "type": "small town",
+       "highest": 5,
+       "chapterPlace": true,
+       "favor": false
+      },
+      "hours": 1,
+      "sky": null,
+      "danger": 1,
+      "trouble": false,
+      "caster": null
+     },
+     "choices": {
+      "Maren Holt": {
+       "choice": "carry",
+       "reason": "She will not abandon a comrade and will seek help, whatever the debt"
+      }
+     },
+     "asks": {
+      "Maren Holt": 1
+     },
+     "carriers": [
+      "Maren Holt"
+     ],
+     "road": {
+      "hours": 1,
+      "outcome": "none"
+     }
+    }
+   }
+  },
+  {
+   "scene": "after the death",
+   "player": "The story goes on.",
+   "goOn": true,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "seconds": 9.2,
+   "status": 200,
+   "read": "At the small town’s edge, a woman drawing water points Maren toward a low shrine with a sunburst carved above its door, where an old priest in plain vestments is sweeping the step. He sets aside the broom as Maren lays Edric’s body on the bench beneath the eaves and draws back the bloodied cloth from his throat. “He was killed this morning,” she says. “I was told someone here can call back the dead. I’m asking you to do it — name the price.”\n\n⚙ The rite takes a diamond worth 500 GP, and nobody had one or the gold for it.\n\n⚙ Edric Vane has died. Their story ends here.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21228,
+     "cached_tokens": 20736,
+     "output_tokens": 154,
+     "cost_usd": 0.0066711999999999995,
+     "latency_ms": 9008,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 886,
+     "cached_tokens": 768,
+     "output_tokens": 351,
+     "cost_usd": 0.0038996,
+     "latency_ms": 11268,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "At the small town’s edge, a woman drawing water points Maren toward a low shrine with a sunburst carved above its door, where an old priest in plain vestments is sweeping the step. He sets aside the broom as Maren lays Edric’s body on the bench beneath the eaves and draws back the bloodied cloth from his throat. “He was killed this morning,” she says. “I was told someone here can call back the dead. I’m asking you to do it — name the price.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "0/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": true,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null,
+   "death": {
+    "seq": null,
+    "round": null,
+    "hour": -3164536,
+    "over": "The rite takes a diamond worth 500 GP, and nobody had one or the gold for it"
+   }
+  }
+ ]
+}

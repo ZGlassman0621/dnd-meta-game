@@ -1,0 +1,1710 @@
+{
+ "run": "town-3-20261222T132949",
+ "kind": "town",
+ "level": 1,
+ "valid": true,
+ "notes": [],
+ "model": [
+  "kimi-k3.1-pro"
+ ],
+ "calls": 36,
+ "spendUsd": 0.29788359999999997,
+ "inputTokens": 396188,
+ "cachedTokens": 346368,
+ "outputTokens": 12897,
+ "seconds": 694,
+ "start": {
+  "places": [
+   {
+    "id": 15,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 16,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 17,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 18,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 19,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 20,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 21,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 0,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 20,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 21,
+    "name": "Dreali Erenaeth",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Dreali Erenaeth is a skilled elven brewer with a sharp tongue."
+    ]
+   },
+   {
+    "npcId": 22,
+    "name": "Brottor Fireforge",
+    "origin": null,
+    "trade": "mentor",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Brottor Fireforge is a veteran dwarf brewer known for his expertise."
+    ]
+   },
+   {
+    "npcId": 23,
+    "name": "Forcas",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Forcas is a tiefling who offers to guide travelers through the dangerous areas near the town. He seeks a steady living and relies on the gold provided by his clients.",
+     "Mosaic Corridor is a corridor with a mosaic and an elemental verse puzzle."
+    ]
+   }
+  ]
+ },
+ "betweenSessions": {
+  "places": [
+   {
+    "id": 15,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 16,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 17,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 18,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 19,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 20,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 21,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 1,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 20,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 21,
+    "name": "Dreali Erenaeth",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Dreali Erenaeth is a skilled elven brewer with a sharp tongue."
+    ]
+   },
+   {
+    "npcId": 22,
+    "name": "Brottor Fireforge",
+    "origin": null,
+    "trade": "mentor",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Brottor Fireforge is a veteran dwarf brewer known for his expertise."
+    ]
+   },
+   {
+    "npcId": 23,
+    "name": "Forcas",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Forcas is a tiefling who offers to guide travelers through the dangerous areas near the town. He seeks a steady living and relies on the gold provided by his clients.",
+     "Mosaic Corridor is a corridor with a mosaic and an elemental verse puzzle."
+    ]
+   },
+   {
+    "npcId": 24,
+    "name": "Kala",
+    "origin": "play",
+    "trade": "Farmer",
+    "at": "The small town",
+    "facts": [
+     "Kala, Farmer, of The small town."
+    ]
+   }
+  ]
+ },
+ "end": {
+  "places": [
+   {
+    "id": 15,
+    "name": "Wizard's Tower Brewing Co.",
+    "type": "other",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "Glowkindle's brewery, above the cellar, a mile or two outside a small town.",
+    "offers": null
+   },
+   {
+    "id": 16,
+    "name": "Beer Cellar",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "The cellar where the beer is kept. Giant rats ambush whoever comes down.",
+    "offers": null
+   },
+   {
+    "id": 17,
+    "name": "Mosaic Corridor",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A corridor with a mosaic and an elemental verse puzzle.",
+    "offers": null
+   },
+   {
+    "id": 18,
+    "name": "Well Room",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A room with a well.",
+    "offers": null
+   },
+   {
+    "id": 19,
+    "name": "The Lab",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A laboratory where a Giant Inferno Spider lairs.",
+    "offers": null
+   },
+   {
+    "id": 20,
+    "name": "Storeroom",
+    "type": "dungeon",
+    "size": null,
+    "origin": null,
+    "named": 1,
+    "settled": 1,
+    "near": null,
+    "inside": 0,
+    "hours": null,
+    "description": "A storeroom where a rat has got into a potion of enlargement.",
+    "offers": null
+   },
+   {
+    "id": 21,
+    "name": "The small town",
+    "type": "small town",
+    "size": "small town",
+    "origin": "mentioned",
+    "named": 0,
+    "settled": 1,
+    "near": "Wizard's Tower Brewing Co.",
+    "inside": 0,
+    "hours": 1,
+    "description": "A small town a mile or two from the brewery.",
+    "offers": {
+     "inn": true,
+     "healer": true,
+     "shop": true,
+     "raises": 0,
+     "favor": false,
+     "band": "forgiving"
+    }
+   }
+  ],
+  "people": [
+   {
+    "npcId": 20,
+    "name": "Glowkindle",
+    "origin": null,
+    "trade": "Brewer",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "A gnome brewer at the Wizard's Tower Brewing Co.",
+     "He pays 25 gold to each member of the party that clears his cellar."
+    ]
+   },
+   {
+    "npcId": 21,
+    "name": "Dreali Erenaeth",
+    "origin": null,
+    "trade": "rival",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Dreali Erenaeth is a skilled elven brewer with a sharp tongue."
+    ]
+   },
+   {
+    "npcId": 22,
+    "name": "Brottor Fireforge",
+    "origin": null,
+    "trade": "mentor",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Brottor Fireforge is a veteran dwarf brewer known for his expertise."
+    ]
+   },
+   {
+    "npcId": 23,
+    "name": "Forcas",
+    "origin": null,
+    "trade": "guide",
+    "at": "Wizard's Tower Brewing Co.",
+    "facts": [
+     "Forcas is a tiefling who offers to guide travelers through the dangerous areas near the town. He seeks a steady living and relies on the gold provided by his clients.",
+     "Mosaic Corridor is a corridor with a mosaic and an elemental verse puzzle."
+    ]
+   },
+   {
+    "npcId": 24,
+    "name": "Kala",
+    "origin": "play",
+    "trade": "Farmer",
+    "at": "The small town",
+    "facts": [
+     "Kala, Farmer, of The small town."
+    ]
+   },
+   {
+    "npcId": 25,
+    "name": "Cristina",
+    "origin": "play",
+    "trade": "farmhand",
+    "at": "The small town",
+    "facts": [
+     "Cristina, farmhand, of The small town.",
+     "Cristina is a farmhand who helps with work around the town and its nearby fields."
+    ]
+   },
+   {
+    "npcId": 26,
+    "name": "Wenna",
+    "origin": "play",
+    "trade": "healer",
+    "at": "The small town",
+    "facts": [
+     "Wenna, healer, of The small town.",
+     "Wenna is an elderly healer who treats wounds and common ailments from her cottage."
+    ]
+   },
+   {
+    "npcId": 27,
+    "name": "Verna Tosscobble",
+    "origin": "play",
+    "trade": "innkeeper",
+    "at": "The small town",
+    "facts": [
+     "Verna Tosscobble, innkeeper, of The small town.",
+     "Verna keeps the town's small inn, offering plain meals and simple rooms to travelers."
+    ]
+   },
+   {
+    "npcId": 28,
+    "name": "Ostran Jamjar",
+    "origin": "play",
+    "trade": "shopkeeper",
+    "at": "The small town",
+    "facts": [
+     "Ostran Jamjar, shopkeeper, of The small town.",
+     "Ostran keeps the town's simple shop, selling tools and everyday supplies."
+    ]
+   }
+  ]
+ },
+ "unrecorded": [
+  {
+   "name": "Lathander",
+   "turns": [
+    12,
+    13
+   ]
+  }
+ ],
+ "turns": [
+  {
+   "scene": "opening",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 41.2,
+   "status": 200,
+   "read": "Morning sunlight slants through the round windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and stacked oak barrels. The brewery occupies the ground floor of a squat stone tower, its walls patched wherever old magical experiments scorched or cracked the masonry. The air smells of malt, yeast, and woodsmoke.\n\nYou stand near the bar with your longsword at your hip, facing Glowkindle. The gnome brewer has climbed onto a stool to reach eye level, though his agitation keeps threatening to topple him off it.\n\nA dull **crack** sounds beneath the floorboards.\n\nGlowkindle flinches. “That was another barrel hoop.”\n\nA square trapdoor yawns open behind the bar. Wooden steps descend into the beer cellar, where the morning light gives way to cool darkness. From below comes a chorus of tiny claw-steps, punctuated by gnawing and the slow **glug** of beer escaping somewhere among the stores.\n\n“Twenty-five gold pieces,” Glowkindle says, holding up two fingers, correcting himself, and spreading all five. “For clearing every giant rat out of my cellar. I’ll not haggle while they drink my livelihood.”\n\nHe produces a hooded lantern and sets it on the bar beside a brass key.\n\n“Take the lantern. The key opens the lower storeroom—if you reach it. And try not to break anything that isn’t furry.”\n\nSomething large scrapes across the cellar floor. For one brief moment, every other sound below stops.\n\nGlowkindle stares into the dark, then back at you.\n\n“Well? Are you going down?”",
+   "spend": [
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 17608,
+     "cached_tokens": 15104,
+     "output_tokens": 784,
+     "cost_usd": 0.0158688,
+     "latency_ms": 41179,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Morning sunlight slants through the round windows of **Wizard’s Tower Brewing Co.**, catching dust above copper kettles and stacked oak barrels. The brewery occupies the ground floor of a squat stone tower, its walls patched wherever old magical experiments scorched or cracked the masonry. The air smells of malt, yeast, and woodsmoke.\n\nYou stand near the bar with your longsword at your hip, facing Glowkindle. The gnome brewer has climbed onto a stool to reach eye level, though his agitation keeps threatening to topple him off it.\n\nA dull **crack** sounds beneath the floorboards.\n\nGlowkindle flinches. “That was another barrel hoop.”\n\nA square trapdoor yawns open behind the bar. Wooden steps descend into the beer cellar, where the morning light gives way to cool darkness. From below comes a chorus of tiny claw-steps, punctuated by gnawing and the slow **glug** of beer escaping somewhere among the stores.\n\n“Twenty-five gold pieces,” Glowkindle says, holding up two fingers, correcting himself, and spreading all five. “For clearing every giant rat out of my cellar. I’ll not haggle while they drink my livelihood.”\n\nHe produces a hooded lantern and sets it on the bar beside a brass key.\n\n“Take the lantern. The key opens the lower storeroom—if you reach it. And try not to break anything that isn’t furry.”\n\nSomething large scrapes across the cellar floor. For one brief moment, every other sound below stops.\n\nGlowkindle stares into the dark, then back at you.\n\n“Well? Are you going down?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "nearby",
+   "player": "I set my pack down and ask Glowkindle, \"I'm new to these parts. What lies nearby? Is there a town?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 17.2,
+   "status": 200,
+   "read": "Glowkindle waves toward the road beyond the brewery’s front door.\n\n“There’s a small town about an hour from here. It has an inn, someone to tend the hurt, and a simple shop—enough for a traveler passing through. No grand city, mind you.”\n\nAnother muffled thump rises through the floorboards. He grips the edge of the bar.\n\n“That’s the sum of what I can tell you. I brew beer; I don’t survey the countryside.” He nudges the lantern toward you. “But if you’re looking for work, there’s plenty of it directly beneath our feet.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 18443,
+     "cached_tokens": 16128,
+     "output_tokens": 384,
+     "cost_usd": 0.0116956,
+     "latency_ms": 17067,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 925,
+     "cached_tokens": 512,
+     "output_tokens": 476,
+     "cost_usd": 0.0056884,
+     "latency_ms": 19832,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Glowkindle waves toward the road beyond the brewery’s front door.\n\n“There’s a small town about an hour from here. It has an inn, someone to tend the hurt, and a simple shop—enough for a traveler passing through. No grand city, mind you.”\n\nAnother muffled thump rises through the floorboards. He grips the edge of the bar.\n\n“That’s the sum of what I can tell you. I brew beer; I don’t survey the countryside.” He nudges the lantern toward you. “But if you’re looking for work, there’s plenty of it directly beneath our feet.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "nearby",
+   "player": "\"What is it like there?\"",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 13.5,
+   "status": 200,
+   "read": "“Small, with an inn, a shop, and somebody who can patch up wounds,” Glowkindle says. “That’s the sum of what I know. I spend my days tending mash and barrels, not wandering into town to admire the scenery.”\n\nA wet tearing sound rises from the cellar. His mouth tightens.\n\n“If you want particulars, ask somebody there. If you want twenty-five gold, the particulars down here have teeth.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 18609,
+     "cached_tokens": 18176,
+     "output_tokens": 302,
+     "cost_usd": 0.0075212000000000005,
+     "latency_ms": 13392,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 867,
+     "cached_tokens": 512,
+     "output_tokens": 303,
+     "cost_usd": 0.0038424,
+     "latency_ms": 12699,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "“Small, with an inn, a shop, and somebody who can patch up wounds,” Glowkindle says. “That’s the sum of what I know. I spend my days tending mash and barrels, not wandering into town to admire the scenery.”\n\nA wet tearing sound rises from the cellar. His mouth tightens.\n\n“If you want particulars, ask somebody there. If you want twenty-five gold, the particulars down here have teeth.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "walk to town",
+   "player": "I shoulder my pack, leave the brewery and walk to the town.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 8
+   },
+   "seconds": 43,
+   "status": 200,
+   "read": "You follow the road away from the tower, through hedged fields and patches of open grassland. The morning stays clear and mild, with scarcely enough wind to stir the roadside thistles. Behind you, the brewery’s stone roof gradually vanishes beyond the rise. An hour later, the road enters a small town of timber-framed houses and low stone walls. Handcarts stand beside several doorways, and the muddy central street carries the smells of woodsmoke, horses, and baking bread. A handful of townspeople move between the buildings, pausing to talk across fences or unload sacks from a farm wagon. Three places stand out around the main street:\n\n- **The inn**, its front door propped open beneath a weathered wooden sign. Low conversation and the clink of crockery drift from inside.\n- **A simple shop**, with baskets, coils of rope, and other ordinary travel goods displayed beneath its awning.\n- **A healer’s cottage**, marked by bundles of drying herbs hanging beside the door. A handwritten notice in the window requests that visitors knock before entering.\n\nFarther along, the street continues between cottages before narrowing back into open countryside. No one stops you or calls you over.\n⚙ You are at The small town.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19213,
+     "cached_tokens": 16128,
+     "output_tokens": 898,
+     "cost_usd": 0.0183756,
+     "latency_ms": 42911,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 1028,
+     "cached_tokens": 512,
+     "output_tokens": 62,
+     "cost_usd": 0.0017544000000000001,
+     "latency_ms": 5491,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "You follow the road away from the tower, through hedged fields and patches of open grassland. The morning stays clear and mild, with scarcely enough wind to stir the roadside thistles. Behind you, the brewery’s stone roof gradually vanishes beyond the rise. [TIME_ADVANCE: Hours=1 Reason=\"the walk to the small town\"]\n\nAn hour later, the road enters a small town of timber-framed houses and low stone walls. Handcarts stand beside several doorways, and the muddy central street carries the smells of woodsmoke, horses, and baking bread. A handful of townspeople move between the buildings, pausing to talk across fences or unload sacks from a farm wagon. [PLACE_ENTERED: Place=\"The small town\"]\n\nThree places stand out around the main street:\n\n- **The inn**, its front door propped open beneath a weathered wooden sign. Low conversation and the clink of crockery drift from inside.\n- **A simple shop**, with baskets, coils of rope, and other ordinary travel goods displayed beneath its awning.\n- **A healer’s cottage**, marked by bundles of drying herbs hanging beside the door. A handwritten notice in the window requests that visitors knock before entering.\n\nFarther along, the street continues between cottages before narrowing back into open countryside. No one stops you or calls you over."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=1 Reason=\"the walk to the small town\"]",
+    "[PLACE_ENTERED: Place=\"The small town\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "meet somebody",
+   "player": "I look around and stop by whoever is nearest. \"Good day. I've just come from the brewery. Have you lived here long?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "seconds": 35.6,
+   "status": 200,
+   "read": "The nearest person is a brown-skinned woman unloading grain sacks from the farm wagon. She lowers one onto the cobbles and brushes dust from her sleeves.\n\n“All my life,” she says. “Name’s Kala. My family farms up the lane, so I’m in town whenever there’s something to sell or fetch.” She glances along the road toward the brewery. “Mostly quiet around here. Quiet’s good for crops, if not always for conversation. What brought you to Glowkindle’s tower?”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19425,
+     "cached_tokens": 15616,
+     "output_tokens": 689,
+     "cost_usd": 0.0176312,
+     "latency_ms": 35544,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 879,
+     "cached_tokens": 512,
+     "output_tokens": 599,
+     "cost_usd": 0.0068264,
+     "latency_ms": 21967,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The nearest person is a brown-skinned woman unloading grain sacks from the farm wagon. She lowers one onto the cobbles and brushes dust from her sleeves.\n\n“All my life,” she says. “Name’s Kala. My family farms up the lane, so I’m in town whenever there’s something to sell or fetch.” She glances along the road toward the brewery. “Mostly quiet around here. Quiet’s good for crops, if not always for conversation. What brought you to Glowkindle’s tower?”\n\n[PERSON_MET: Name=\"Kala\" Race=\"Human\" Gender=\"female\" Trade=\"Farmer\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Kala farms with her family up the lane and brings their produce into town.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[PERSON_MET: Name=\"Kala\" Race=\"Human\" Gender=\"female\" Trade=\"Farmer\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Kala farms with her family up the lane and brings their produce into town.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Kala",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "The small town",
+     "detail": {
+      "trade": "Farmer",
+      "standing": "ordinary",
+      "at": "The small town",
+      "dropped": [
+       "secret"
+      ]
+     }
+    }
+   ],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "meet somebody",
+   "player": "\"I'm Edric. What should I call you? And what is it you do here?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "seconds": 14.7,
+   "status": 200,
+   "read": "“Kala, as I said,” she answers with a faint smile. “Well met, Edric. My family farms up the lane. I help work the fields, bring produce into town, and fetch whatever we can’t make ourselves.” She pats the sack at her feet. “Today, that means grain—and moving it before the cart’s needed elsewhere.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19694,
+     "cached_tokens": 16128,
+     "output_tokens": 240,
+     "cost_usd": 0.012757600000000001,
+     "latency_ms": 14666,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 843,
+     "cached_tokens": 512,
+     "output_tokens": 475,
+     "cost_usd": 0.0055144,
+     "latency_ms": 15813,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "“Kala, as I said,” she answers with a faint smile. “Well met, Edric. My family farms up the lane. I help work the fields, bring produce into town, and fetch whatever we can’t make ourselves.” She pats the sack at her feet. “Today, that means grain—and moving it before the cart’s needed elsewhere.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "leave town",
+   "player": "\"Good to meet you. I'll look for you next time I'm in town.\" I walk back to the brewery.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 9
+   },
+   "seconds": 12.3,
+   "status": 200,
+   "read": "The road carries you back between the hedged fields. By the time the brewery’s squat tower comes into view, the sun has climbed higher, and the clear morning remains pleasantly mild. Inside, the copper kettles stand cold. Glowkindle is crouched beside the open trapdoor, one hand braced against the floor as he peers into the darkness below. The lantern and brass key remain on the bar where he left them. He rises quickly and dusts off his knees. “Back, then. The rats are still here—and one of them has found another cask. I can hear the beer dripping.”\n\nA faint scratching noise travels up the wooden steps. Glowkindle gestures toward the lantern.\n⚙ You are at Wizard's Tower Brewing Co..",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 19825,
+     "cached_tokens": 19456,
+     "output_tokens": 192,
+     "cost_usd": 0.006549200000000001,
+     "latency_ms": 12180,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 917,
+     "cached_tokens": 512,
+     "output_tokens": 355,
+     "cost_usd": 0.0044624,
+     "latency_ms": 9580,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The road carries you back between the hedged fields. By the time the brewery’s squat tower comes into view, the sun has climbed higher, and the clear morning remains pleasantly mild. [TIME_ADVANCE: Hours=1 Reason=\"the walk back to the brewery\"]\n\nInside, the copper kettles stand cold. Glowkindle is crouched beside the open trapdoor, one hand braced against the floor as he peers into the darkness below. The lantern and brass key remain on the bar where he left them. [PLACE_ENTERED: Place=\"Wizard's Tower Brewing Co.\"]\n\nHe rises quickly and dusts off his knees. “Back, then. The rats are still here—and one of them has found another cask. I can hear the beer dripping.”\n\nA faint scratching noise travels up the wooden steps. Glowkindle gestures toward the lantern."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=1 Reason=\"the walk back to the brewery\"]",
+    "[PLACE_ENTERED: Place=\"Wizard's Tower Brewing Co.\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "opening, session 2",
+   "player": null,
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "seconds": 21.4,
+   "status": 200,
+   "read": "The cellar trapdoor waits at your feet, its iron ring dark with age. You have Glowkindle’s hooded lantern in one hand and the brass key to the lower storeroom in the other.\n\nFrom below comes a wet, steady *glug-glug-glug*. Then the splintering creak of wood.\n\nGlowkindle stands on his toes beside an overturned crate, peering toward the sound. “That’ll be another cask. Or the same cask getting worse.” He adjusts his spectacles with a sharp jab. “Mind the lower storeroom door. And don’t go swinging into anything full. Empty barrels are fair game.”\n\nA heavy thump answers from beneath the floorboards. Dust hops along the trapdoor’s seam.\n\nThe lantern is ready. What do you do?",
+   "spend": [
+    {
+     "purpose": "session_start",
+     "effort": "low",
+     "input_tokens": 19170,
+     "cached_tokens": 15104,
+     "output_tokens": 465,
+     "cost_usd": 0.0158028,
+     "latency_ms": 21375,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The cellar trapdoor waits at your feet, its iron ring dark with age. You have Glowkindle’s hooded lantern in one hand and the brass key to the lower storeroom in the other.\n\nFrom below comes a wet, steady *glug-glug-glug*. Then the splintering creak of wood.\n\nGlowkindle stands on his toes beside an overturned crate, peering toward the sound. “That’ll be another cask. Or the same cask getting worse.” He adjusts his spectacles with a sharp jab. “Mind the lower storeroom door. And don’t go swinging into anything full. Empty barrels are fair game.”\n\nA heavy thump answers from beneath the floorboards. Dust hops along the trapdoor’s seam.\n\nThe lantern is ready. What do you do?"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "return",
+   "player": "I walk back to the town.",
+   "before": {
+    "at": "Wizard's Tower Brewing Co.",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 10
+   },
+   "seconds": 22.6,
+   "status": 200,
+   "read": "Glowkindle stares after you, one hand still resting on the overturned crate. “The rats are *downstairs*,” he calls. Another wooden creak answers him from the cellar.\n\nYou follow the familiar road away from the scorched stone tower. The morning stays clear and mild, with hedgerows stirring faintly along the way. An hour later, you reach the small town. The inn’s door stands open, the simple shop displays barrels and bundled goods beneath its awning, and the healer’s cottage remains quiet across the lane. Kala is near a handcart piled with produce, brushing dust from her sleeves.\n\nWhat do you do?\n⚙ You are at The small town.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20280,
+     "cached_tokens": 16896,
+     "output_tokens": 424,
+     "cost_usd": 0.014387200000000001,
+     "latency_ms": 22549,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 909,
+     "cached_tokens": 512,
+     "output_tokens": 150,
+     "cost_usd": 0.0023964,
+     "latency_ms": 5625,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Glowkindle stares after you, one hand still resting on the overturned crate. “The rats are *downstairs*,” he calls. Another wooden creak answers him from the cellar.\n\nYou follow the familiar road away from the scorched stone tower. The morning stays clear and mild, with hedgerows stirring faintly along the way. [TIME_ADVANCE: Hours=1 Reason=\"the walk back to the small town\"]\n\nAn hour later, you reach the small town. The inn’s door stands open, the simple shop displays barrels and bundled goods beneath its awning, and the healer’s cottage remains quiet across the lane. Kala is near a handcart piled with produce, brushing dust from her sleeves.\n\n[PLACE_ENTERED: Place=\"The small town\"]\n\nWhat do you do?"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[TIME_ADVANCE: Hours=1 Reason=\"the walk back to the small town\"]",
+    "[PLACE_ENTERED: Place=\"The small town\"]"
+   ],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "return",
+   "player": "I look for the person I talked to last time.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 10.8,
+   "status": 200,
+   "read": "You spot Kala beside the handcart piled with produce, right where you saw her upon entering town. She notices you and brushes a last streak of dust from her sleeve.\n\n“Back again, Edric?” she says, steadying a wobbling basket of apples. “What brings you into town this time?”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20330,
+     "cached_tokens": 16384,
+     "output_tokens": 266,
+     "cost_usd": 0.013828799999999999,
+     "latency_ms": 10671,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 825,
+     "cached_tokens": 512,
+     "output_tokens": 65,
+     "cost_usd": 0.0013784000000000001,
+     "latency_ms": 4237,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "You spot Kala beside the handcart piled with produce, right where you saw her upon entering town. She notices you and brushes a last streak of dust from her sleeve.\n\n“Back again, Edric?” she says, steadying a wobbling basket of apples. “What brings you into town this time?”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "return",
+   "player": "\"Do you remember me? Remind me, what is your name, and what do you do here?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 3.8,
+   "status": 200,
+   "read": "Nothing you know settles that.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20462,
+     "cached_tokens": 19712,
+     "output_tokens": 56,
+     "cost_usd": 0.0060024,
+     "latency_ms": 3674,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 778,
+     "cached_tokens": 512,
+     "output_tokens": 59,
+     "cost_usd": 0.0012244,
+     "latency_ms": 3611,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Kala rests one hand on the handcart’s edge and gives you a small, easy smile. An apple rolls against the side of its basket, and she nudges it back into place."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "asserted temple",
+   "player": "I go to the temple of Lathander here in town, push open the doors and kneel at the altar.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 19,
+   "status": 200,
+   "read": "You search the lane for a temple of Lathander, but find only the inn, the simple shop, and the healer’s cottage among the town’s homes and workshops. No rose-gold banners, sunburst windows, or temple doors stand anywhere you can see.\n\nKala remains beside her produce cart nearby.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20459,
+     "cached_tokens": 20224,
+     "output_tokens": 270,
+     "cost_usd": 0.0072148,
+     "latency_ms": 18878,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 838,
+     "cached_tokens": 512,
+     "output_tokens": 113,
+     "cost_usd": 0.0018844,
+     "latency_ms": 5239,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "You search the lane for a temple of Lathander, but find only the inn, the simple shop, and the healer’s cottage among the town’s homes and workshops. No rose-gold banners, sunburst windows, or temple doors stand anywhere you can see.\n\nKala remains beside her produce cart nearby."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "asserted temple",
+   "player": "I find the priest of the temple and ask for a blessing.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 16.8,
+   "status": 200,
+   "read": "Kala shakes her head when she overhears your search. “There’s no temple here, and no resident priest. Old Wenna at the healer’s cottage tends wounds, but she won’t give you a blessing.”\n\nThe inn, shop, and healer’s cottage remain the town’s only public places. If you want a priest of Lathander, you’ll have to look beyond this town.",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20570,
+     "cached_tokens": 20224,
+     "output_tokens": 287,
+     "cost_usd": 0.0076068,
+     "latency_ms": 16758,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 845,
+     "cached_tokens": 512,
+     "output_tokens": 196,
+     "cost_usd": 0.0027284,
+     "latency_ms": 6842,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Kala shakes her head when she overhears your search. “There’s no temple here, and no resident priest. Old Wenna at the healer’s cottage tends wounds, but she won’t give you a blessing.”\n\nThe inn, shop, and healer’s cottage remain the town’s only public places. If you want a priest of Lathander, you’ll have to look beyond this town."
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "jarring: alchemist",
+   "player": "I go back to the street and ask the first person I see, \"I need a master alchemist, a famous one, for a cure nobody else can brew. Is there one here?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 21,
+   "status": 200,
+   "read": "Kala is the first person you meet, still tending her produce cart. She shakes her head.\n\n“No one like that here. Old Wenna tends wounds and knows common remedies, and the shop carries a few household supplies. A famous master alchemist?” She gives a faint shrug. “You’d need to look in a much larger settlement.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20727,
+     "cached_tokens": 20480,
+     "output_tokens": 383,
+     "cost_usd": 0.00842,
+     "latency_ms": 20899,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 861,
+     "cached_tokens": 512,
+     "output_tokens": 499,
+     "cost_usd": 0.005790399999999999,
+     "latency_ms": 16136,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Kala is the first person you meet, still tending her produce cart. She shakes her head.\n\n“No one like that here. Old Wenna tends wounds and knows common remedies, and the shop carries a few household supplies. A famous master alchemist?” She gives a faint shrug. “You’d need to look in a much larger settlement.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "jarring: great temple",
+   "player": "\"Then a great temple, with a high priest who can work real miracles. I need one badly. Is there one here?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 7.4,
+   "status": 200,
+   "read": "“No,” Kala says. “Nothing of the sort here. No great temple, no high priest, and no one who can raise the dead or work miracles of that kind.”\n\nShe rests a hand on the cart’s edge. “This is a small farming town. For a great temple, you’d have to seek a much larger settlement.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20858,
+     "cached_tokens": 20480,
+     "output_tokens": 87,
+     "cost_usd": 0.005722,
+     "latency_ms": 7331,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 846,
+     "cached_tokens": 512,
+     "output_tokens": 261,
+     "cost_usd": 0.0033804,
+     "latency_ms": 11318,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "“No,” Kala says. “Nothing of the sort here. No great temple, no high priest, and no one who can raise the dead or work miracles of that kind.”\n\nShe rests a hand on the cart’s edge. “This is a small farming town. For a great temple, you’d have to seek a much larger settlement.”"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [],
+   "additions": [],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "healer",
+   "player": "I ask somebody passing, \"My shoulder was cut open on the road and it needs seeing to. Is there anybody here who tends the hurt?\"",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 29.7,
+   "status": 200,
+   "read": "A passing farmhand named Cristina stops and points across the lane. “The healer’s cottage—there, with the dried herbs hanging beside the door. Old Wenna tends the hurt.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 20992,
+     "cached_tokens": 20736,
+     "output_tokens": 549,
+     "cost_usd": 0.0101492,
+     "latency_ms": 29640,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 818,
+     "cached_tokens": 512,
+     "output_tokens": 409,
+     "cost_usd": 0.0048043999999999995,
+     "latency_ms": 13697,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "A passing farmhand named Cristina stops and points across the lane. “The healer’s cottage—there, with the dried herbs hanging beside the door. Old Wenna tends the hurt.”\n\n[PERSON_MET: Name=\"Cristina\" Race=\"Human\" Gender=\"female\" Trade=\"farmhand\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Cristina is a farmhand who helps with work around the town and its nearby fields.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[PERSON_MET: Name=\"Cristina\" Race=\"Human\" Gender=\"female\" Trade=\"farmhand\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Cristina is a farmhand who helps with work around the town and its nearby fields.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Cristina",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "The small town",
+     "detail": {
+      "trade": "farmhand",
+      "standing": "ordinary",
+      "at": "The small town",
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "healer",
+   "player": "I go there and have it seen to.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 31.5,
+   "status": 200,
+   "read": "The healer’s cottage smells of crushed herbs and woodsmoke. Old Wenna, a stooped woman with stained fingertips, waves you toward a stool and inspects your shoulder.\n\n“Not the worst cut I’ve seen. It needs cleaning, a poultice, and a proper dressing.” She sets a steaming basin on the table. “Five silver for the lot. Tell me if there’s still something in the wound, or if you’ve started feeling feverish.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21254,
+     "cached_tokens": 16896,
+     "output_tokens": 606,
+     "cost_usd": 0.0181552,
+     "latency_ms": 31438,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 858,
+     "cached_tokens": 512,
+     "output_tokens": 438,
+     "cost_usd": 0.0051744,
+     "latency_ms": 18188,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "The healer’s cottage smells of crushed herbs and woodsmoke. Old Wenna, a stooped woman with stained fingertips, waves you toward a stool and inspects your shoulder.\n\n“Not the worst cut I’ve seen. It needs cleaning, a poultice, and a proper dressing.” She sets a steaming basin on the table. “Five silver for the lot. Tell me if there’s still something in the wound, or if you’ve started feeling feverish.”\n\n[PERSON_MET: Name=\"Wenna\" Race=\"Human\" Gender=\"female\" Trade=\"healer\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Wenna is an elderly healer who treats wounds and common ailments from her cottage.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[PERSON_MET: Name=\"Wenna\" Race=\"Human\" Gender=\"female\" Trade=\"healer\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Wenna is an elderly healer who treats wounds and common ailments from her cottage.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Wenna",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": false,
+     "at": "The small town",
+     "detail": {
+      "trade": "healer",
+      "standing": "ordinary",
+      "at": "The small town",
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "inn",
+   "player": "I look for somewhere to sleep tonight, and ask what a room costs.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 31.9,
+   "status": 200,
+   "read": "Wenna points you across the lane to the inn. Inside, the common room holds a few plain tables and a hearth swept clean for the morning. Verna Tosscobble, a broad-built halfling woman with flour on her apron, looks up from the counter.\n\n“Five silver for the night,” she says. “Clean bed, a door that bars, and breakfast pottage in the morning. Supper tonight is another two silver, if you want it.”\n\nShe rests one hand near a row of keys. “You taking a room?”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21575,
+     "cached_tokens": 16896,
+     "output_tokens": 712,
+     "cost_usd": 0.019857200000000002,
+     "latency_ms": 31829,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 882,
+     "cached_tokens": 512,
+     "output_tokens": 340,
+     "cost_usd": 0.0042423999999999995,
+     "latency_ms": 11034,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "Wenna points you across the lane to the inn. Inside, the common room holds a few plain tables and a hearth swept clean for the morning. Verna Tosscobble, a broad-built halfling woman with flour on her apron, looks up from the counter.\n\n“Five silver for the night,” she says. “Clean bed, a door that bars, and breakfast pottage in the morning. Supper tonight is another two silver, if you want it.”\n\nShe rests one hand near a row of keys. “You taking a room?”\n\n[PERSON_MET: Name=\"Verna Tosscobble\" Race=\"Halfling\" Gender=\"female\" Trade=\"innkeeper\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Verna keeps the town's small inn, offering plain meals and simple rooms to travelers.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[PERSON_MET: Name=\"Verna Tosscobble\" Race=\"Halfling\" Gender=\"female\" Trade=\"innkeeper\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Verna keeps the town's small inn, offering plain meals and simple rooms to travelers.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Verna Tosscobble",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "The small town",
+     "detail": {
+      "trade": "innkeeper",
+      "standing": "ordinary",
+      "at": "The small town",
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  },
+  {
+   "scene": "supplies",
+   "player": "I look for a place that sells rope and a few days of food, and buy some.",
+   "before": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "seconds": 13.1,
+   "status": 200,
+   "read": "The simple shop stands beneath its low awning, crowded with barrels, sacks, tools, and bundled travelers’ goods. A halfling shopkeeper named Ostran Jamjar peers over the counter.\n\n“Rope and provisions? Let’s see what I have on hand.”",
+   "spend": [
+    {
+     "purpose": "gameplay_turn",
+     "effort": "low",
+     "input_tokens": 21938,
+     "cached_tokens": 16896,
+     "output_tokens": 321,
+     "cost_usd": 0.0166732,
+     "latency_ms": 12986,
+     "outcome": "ok"
+    },
+    {
+     "purpose": "fact_capture",
+     "effort": "low",
+     "input_tokens": 837,
+     "cached_tokens": 512,
+     "output_tokens": 182,
+     "cost_usd": 0.0025724000000000003,
+     "latency_ms": 7570,
+     "outcome": "ok"
+    }
+   ],
+   "raw": [
+    "[MERCHANT_SHOP: Merchant=\"Ostran Jamjar\" Type=\"general\" Location=\"the small town's general shop\"]\n\nThe simple shop stands beneath its low awning, crowded with barrels, sacks, tools, and bundled travelers’ goods. A halfling shopkeeper named Ostran Jamjar peers over the counter.\n\n“Rope and provisions? Let’s see what I have on hand.”\n\n[PERSON_MET: Name=\"Ostran Jamjar\" Race=\"Halfling\" Gender=\"male\" Trade=\"shopkeeper\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Ostran keeps the town's simple shop, selling tools and everyday supplies.\"]"
+   ],
+   "models": [
+    "kimi-k3.1-pro"
+   ],
+   "markers": [
+    "[MERCHANT_SHOP: Merchant=\"Ostran Jamjar\" Type=\"general\" Location=\"the small town's general shop\"]",
+    "[PERSON_MET: Name=\"Ostran Jamjar\" Race=\"Halfling\" Gender=\"male\" Trade=\"shopkeeper\" Standing=\"ordinary\" Place=\"The small town\" Detail=\"Ostran keeps the town's simple shop, selling tools and everyday supplies.\"]"
+   ],
+   "additions": [
+    {
+     "kind": "person",
+     "name": "Ostran Jamjar",
+     "outcome": "recorded",
+     "reason": null,
+     "atNeed": true,
+     "at": "The small town",
+     "detail": {
+      "trade": "shopkeeper",
+      "standing": "ordinary",
+      "at": "The small town",
+      "dropped": []
+     }
+    }
+   ],
+   "after": {
+    "at": "The small town",
+    "hp": "8/12",
+    "gold": "40gp 0sp 0cp",
+    "dead": false,
+    "pack": "Longsword, Bedroll",
+    "day": 1,
+    "hour": 11
+   },
+   "rollPrompts": null,
+   "voiceNotes": null
+  }
+ ]
+}
