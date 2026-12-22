@@ -150,6 +150,14 @@ Claude Code use against the monthly cap cannot be measured from inside the sessi
 
 ## Needs Zach's decision
 
+**Answered by Zach, 2026-12-22:**
+
+- **Question 1: yes.** Characters are free to bring up ordinary facts about themselves. Nothing changes in the code, and the flagged reply does not count as a leak.
+- **Question 2: open.** Muse will review the starting proposals.
+- **Question 3:** Zach is running the full gate. Its result is not recorded here yet.
+
+The questions as asked:
+
 1. **May a character bring up an ordinary fact about themselves that the DM was told to hold until asked?** You ruled that mentioning their own profession is fine. Tessa's contest is the same kind of thing but not a profession. If yes, nothing changes. If no, it needs a small separate job in the code that hands the DM those facts.
 2. **Are the starting proposals above right?** They work as they are; name any number you want changed.
 3. **The gate.** Please run the full `npm test`.
