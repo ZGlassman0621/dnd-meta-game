@@ -140,7 +140,7 @@ try {
     const { buildCampaign, templateFill } = await import('../server/services/campaignBuildService.js')
     const { BREWERY } = await import('../server/data/campaignOutlines/brewery.js')
     const { getClock } = await import('../server/services/scheduleService.js')
-    check(BREWERY.year === null, 'the brewery names no year: none is invented (asked of Zach in the report)')
+    check(BREWERY.year === -360, `the brewery starts in -360 DR (Zach, 2026-12-21) (${BREWERY.year})`)
 
     const d = await seedTurnFixture(dbRun, { prefix: 'TEST_CSF_YEAR' })
     made.push(d)
@@ -156,7 +156,7 @@ try {
     made.push(e)
     await dbRun("UPDATE characters SET level = 1 WHERE id = ?", [e.characterId])
     const world = await getClock(null)
-    await buildCampaign({ campaignId: e.campaignId, characterId: e.characterId, outlineKey: 'brewery', seed: 'csf-noyear', fill: templateFill })
+    await buildCampaign({ campaignId: e.campaignId, characterId: e.characterId, outline: { ...BREWERY, year: null }, seed: 'csf-noyear', fill: templateFill })
     const camp2 = await dbGet('SELECT year FROM campaigns WHERE id = ?', [e.campaignId])
     check(camp2.year === world.year, `with no designed year the build keeps the world clock's year (${camp2.year})`)
 
@@ -165,6 +165,16 @@ try {
     await dbRun("UPDATE characters SET level = 1 WHERE id = ?", [f.characterId])
     await buildCampaign({ campaignId: f.campaignId, characterId: f.characterId, outline: { ...BREWERY, year: 1350 }, year: 1372, seed: 'csf-given', fill: templateFill })
     check((await dbGet('SELECT year FROM campaigns WHERE id = ?', [f.campaignId])).year === 1372, 'a year given to the build still wins over the outline')
+
+    const g = await seedTurnFixture(dbRun, { prefix: 'TEST_CSF_BREWERY' })
+    made.push(g)
+    await dbRun("UPDATE characters SET level = 1 WHERE id = ?", [g.characterId])
+    await buildCampaign({ campaignId: g.campaignId, characterId: g.characterId, outlineKey: 'brewery', seed: 'csf-brewery', fill: templateFill })
+    const camp3 = await dbGet('SELECT year, build_state FROM campaigns WHERE id = ?', [g.campaignId])
+    const clock3 = await dbGet('SELECT current_year FROM world_clock WHERE campaign_id = ?', [g.campaignId])
+    const ch3 = await dbGet('SELECT game_year FROM characters WHERE id = ?', [g.characterId])
+    check(camp3.build_state === 'ready' && camp3.year === -360 && clock3?.current_year === -360 && ch3.game_year === -360,
+      `a real brewery build starts its campaign, clock and character in -360 DR (${camp3.year}, ${clock3?.current_year}, ${ch3.game_year})`)
   }
 
   group('4. Every screen on the path says what to do next')
