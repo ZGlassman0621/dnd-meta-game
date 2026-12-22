@@ -12,7 +12,7 @@ Builder: Claude Code (Opus 5.6), 2026-12-22, build v1.0.292. Brief: `docs/pm/pro
 
 ## Verdict
 
-**BUILT + GREEN on the targeted suites and the client build. No secret came out in the leak test. Two small leak-test counts are higher on the new build; I judge them chance, and Zach should confirm that (see Leak results). The full `npm test` was not run; that is Zach's gate.**
+**BUILT + GREEN on the targeted suites and the client build. No secret came out in the leak test. Two small leak-test counts are higher on the new build; I judge them chance, and Zach has since answered both (see Needs Zach's decision). The builder did not run the full `npm test`; Zach ran the gate and reported it green on 2026-12-22.**
 
 ## Files changed
 
@@ -139,7 +139,7 @@ The blind read was done by the local model on shuffled replies with the side hid
 - They include `turn-e2e` (51), `character-voices` (46), `protected-turn` (154), `campaign-secrets` (168), `self-knowledge` (122), `combat-loop-fix` (82), `kimi-voice` (85), `campaign-play-slice` (161) and `integration` (498). For some suites, such as `combat-resolution` and `dm-prompt-builder`, the runner shows a green file and 0 counted checks.
 - **The saved prompt is unchanged:** old and new builds gave identical text in 20 of 20 comparisons (two AI voices, five classes, two settings).
 - **`vite build`: succeeded.** ESLint on the three server files: 2 errors, both there before this job (`dmPromptBuilder.js`, two unused starting values). I left them.
-- **The full `npm test` was not run.** Zach runs it.
+- **The builder did not run the full `npm test`.** Zach ran it and reported it green on 2026-12-22.
 
 ## Cost and usage
 
@@ -186,7 +186,7 @@ The blind read was done by the local model on shuffled replies with the side hid
 
 ## Needs Zach's decision
 
-1. **The gate.** Run the full `npm test` on the PC.
+1. **The gate.** Done: Zach reported it green, 2026-12-22.
 2. **The leak result.** The brief says any leak increase fails the job. No secret came out, and the repeat runs point to chance, but two raw counts are higher (0 to 1, and 17 to 19). I recommend accepting it. If you read the rule strictly, undo commit `6cfb7cd`.
    - **Zach's answers, 2026-12-22, after this report was first pushed:** Tomas naming his trade is "perfectly fine as a detail to slip". The one ordinary reply the builder thought was a real hint (Tessa raising an eyebrow at Kenn over her mug, `s03-2`) reads to Zach as flirtatious. With both answered, the builder knows of no reply that counts as a leak and treats this question as settled: the change stays unless Zach says otherwise.
 
