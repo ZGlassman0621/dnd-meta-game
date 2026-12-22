@@ -650,7 +650,7 @@ If no named NPCs appeared, respond with: NO_NPCS`;
  * Uses fill-not-overwrite strategy: personality fields are only written
  * if the NPC's current value is NULL. Each enrichment increments enrichment_level.
  */
-export async function saveExtractedNpcs(npcResponse, sessionTitle) {
+export async function saveExtractedNpcs(npcResponse, sessionTitle, characterId = null) {
   const extractedNpcs = [];
 
   if (!npcResponse || npcResponse.includes('NO_NPCS')) return extractedNpcs;
@@ -682,9 +682,11 @@ export async function saveExtractedNpcs(npcResponse, sessionTitle) {
 
     const validVal = (v) => v && v !== 'unknown' && v.trim() !== '';
 
+    // Somebody on this campaign's record first: another campaign may hold a person of the same name.
     const existing = await dbGet(
-      'SELECT id, voice, personality_trait_1, mannerism, motivation, distinguishing_features, enrichment_level FROM npcs WHERE name = ?',
-      [name]
+      `SELECT id, voice, personality_trait_1, mannerism, motivation, distinguishing_features, enrichment_level FROM npcs WHERE name = ?
+        ORDER BY id IN (SELECT npc_id FROM chapter_people WHERE campaign_id = (SELECT campaign_id FROM characters WHERE id = ?)) DESC, id LIMIT 1`,
+      [name, characterId ?? -1]
     );
 
     if (existing) {

@@ -36,6 +36,7 @@ import { EXIT_KINDS } from './campaignBuilder/slotFormats.js';
 import { dealReveals, maskFor, templateMask } from './campaignBuilder/masks.js';
 import { createRoller } from './campaignBuilder/seededRoller.js';
 import { seedFact } from './campaignKnowledgeService.js';
+import { seedMentioned } from './worldAdditionService.js';
 import { lootItem, monsterByKey } from './campaignBuilder/catalogs.js';
 import { insertLocationRow, insertNpcRow, insertQuestRow } from './campaignImportService.js';
 import { CAMPAIGN_OUTLINES } from '../data/campaignOutlines/brewery.js';
@@ -278,7 +279,7 @@ export async function prepareChapter({ skeleton, number, outline, year, region, 
   if (outline.exits?.[number]) pieces.chapter.exit = outline.exits[number];
   const exit = compileExit(pieces.chapter.exit, chapter, pieces.quests);
   const start = startSlot(chapter, number === 1 ? outline.startPlace : null);
-  const prepared = { skeleton, chapter, pieces, extras, exit, filled: null, startId: start.id };
+  const prepared = { skeleton, chapter, pieces, extras, exit, filled: null, startId: start.id, mentioned: outline.mentioned?.[number] || [] };
   if (fill) {
     const began = outline.premise || outline.description || outline.title;
     const style = number === 1
@@ -497,6 +498,12 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
     args: [JSON.stringify({ ...exit, ref }), startId, chapterId],
   });
   await exec({ sql: 'UPDATE chapter_places SET entered = 1 WHERE id = ?', args: [startId] });
+  // Places the adventure only speaks of come last: the chapter's own are counted and pointed at before them.
+  for (const place of prepared.mentioned || []) {
+    const near = chapter.places.find((p) => nameOf(p) === place.near) || chapter.places.find((p) => p.id === prepared.startId);
+    const nearLocationId = Number((await exec({ sql: 'SELECT location_id FROM chapter_places WHERE id = ?', args: [placeIds[near.id]] })).rows[0].location_id);
+    await seedMentioned(exec, { campaignId, chapterId, characterId, region, place, nearRowId: placeIds[near.id], nearLocationId });
+  }
   return { chapterId, startName: nameOf(chapter.places.find((p) => p.id === prepared.startId)) };
 }
 

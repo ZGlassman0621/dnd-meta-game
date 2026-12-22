@@ -117,10 +117,39 @@ export const MARKER_SCHEMAS = {
   // Campaign play slice: the party arrives at a place of the current
   // chapter. Declared before COMBAT_START (dispatch runs in declaration
   // order), so a fight in the same reply starts in the place just entered.
+  // dm-worldbuilding (2026-12-22): the DM adds a place, and the engine checks and
+  // records it (worldAdditionService). Declared before PLACE_ENTERED, and a person
+  // after it: a reply that brings the party to a new town finds the town on record,
+  // and whoever they meet there is met there.
+  PLACE_ADDED: {
+    position: 'inline',
+    fields: {
+      Name: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['settlement', 'inn', 'shop', 'shrine', 'temple', 'farm', 'landmark', 'wild'], required: true },
+      Size: { type: 'enum', enum: ['hamlet', 'village', 'small town', 'town', 'city', 'small', 'ordinary', 'major'], required: false },
+      Near: { type: 'string', required: false },
+      Where: { type: 'enum', enum: ['in', 'beside', 'road', 'away'], required: false },
+      Detail: { type: 'string', required: false }
+    }
+  },
+
   PLACE_ENTERED: {
     position: 'inline',
     fields: {
       Place: { type: 'string', required: true }
+    }
+  },
+
+  PERSON_MET: {
+    position: 'inline',
+    fields: {
+      Name: { type: 'string', required: true },
+      Race: { type: 'string', required: false },
+      Gender: { type: 'enum', enum: ['male', 'female'], required: false },
+      Trade: { type: 'string', required: false },
+      Standing: { type: 'enum', enum: ['ordinary', 'notable', 'renowned'], required: false },
+      Place: { type: 'string', required: false },
+      Detail: { type: 'string', required: false }
     }
   },
 

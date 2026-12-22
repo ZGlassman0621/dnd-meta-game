@@ -146,6 +146,8 @@ import { pendingRollPrompts, liveTurnState, signedNum } from '../services/rollPr
 import { deadCharacter, deadCharacterBody, deathNotice, fallenNotice } from '../services/characterDeathService.js';
 import { afterDeathDirective, noteAsked, noteDeath, possibleRevivers, revivalResultText, reviverCue, withRevivifyMarker } from '../services/revivalService.js';
 import { openStage, playStage, slowStage, storyGoesOn } from '../services/slowRevivalService.js';
+// dm-worldbuilding: registers PLACE_ADDED and PERSON_MET.
+import { worldMarkersIn } from '../services/worldAdditionService.js';
 import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
 import { deleteSession } from '../services/sessionDeletionService.js';
 import { withLiveBuildState } from '../services/buildsInProgress.js';
@@ -2866,8 +2868,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Hit Dice is no in-fiction action, and the rest already moved the
       // clock — a TIME_ADVANCE or REST the DM writes in reply would count
       // the rest's hour twice (live probe, 2026-11-23), so neither dispatches.
-      // After a death the engine has settled what this scene tells: nothing in it acts.
-      let dispatchText = afterDeath ? '' : combatDispatchText(result.narrative || '', { combatActive: true }).text;
+      // After a death the engine has settled what this scene tells: nothing in it acts. The world may still be added to.
+      let dispatchText = afterDeath ? worldMarkersIn(result.narrative) : combatDispatchText(result.narrative || '', { combatActive: true }).text;
       // The player's own choice already ended this fight: the DM's markers do not end it, or start one, again.
       if (fightEnding) dispatchText = dispatchText.replace(/\[(?:COMBAT_START|COMBAT_END|COMBAT_ESCAPE|COMBAT_SETTLE|ENEMY_FLEE|ENEMY_SURRENDER|ENEMY_ATTACK)\b[^\]]*\]/gi, '');
       // A Search settled on this message's die is not opened a second time.
@@ -2883,7 +2885,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         narrative: result.narrative || '',
         // The player's own words this turn: the Perception-bank guard
         // tells a declared search (rolls openly) from a hidden-layer ask.
-        playerAction: action
+        playerAction: action,
+        atNeed: !!afterDeath
       });
     } catch (err) {
       console.error('[markerPipeline] dispatch failed (non-fatal):', err.message);
@@ -3540,6 +3543,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const blocks = await playStage({
           sessionId: sidN, characterId: session.character_id, stage: afterDeath, hero: deadAlready.name,
           ask: (directive, speaker) => askNpc(directive, npcBase, { ...speaker, afterDeath: true }),
+          added: pipelineResult.handlerResults.filter((hr) => hr.ok && hr.schemaKey === 'PLACE_ADDED' && hr.result?.success).map((hr) => hr.result.placeId),
         });
         for (const b of blocks) {
           cleanNarrative += `\n\n${[b.shown, ...b.lines.map((l) => `⚙ ${l}`)].filter(Boolean).join('\n')}`;
@@ -3612,6 +3616,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try {
         const news = [];
         for (const hr of pipelineResult.handlerResults) {
+          // dm-worldbuilding: the DM learns what the engine made of an addition; the player, only when what they read is not so.
+          if (hr.ok && hr.result && ['PLACE_ADDED', 'PERSON_MET'].includes(hr.schemaKey)) {
+            result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.note}` });
+            if (hr.result.line) cleanNarrative += `\n⚙ ${hr.result.line}`;
+            continue;
+          }
           if (!hr.ok || hr.schemaKey !== 'PLACE_ENTERED' || !hr.result) continue;
           if (hr.result.success) news.push(`You are at ${hr.result.place}.`, ...(hr.result.lines || []));
           else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
@@ -4924,7 +4934,7 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
           3, 'extraction'
         );
 
-        extractedNpcs = await saveExtractedNpcs(npcResponse, session.title);
+        extractedNpcs = await saveExtractedNpcs(npcResponse, session.title, session.character_id);
       }
     } catch (e) {
       console.error('Could not extract NPCs:', e);

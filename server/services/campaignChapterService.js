@@ -24,13 +24,15 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
-import { getClock } from './scheduleService.js';
+import { advanceHours, getClock } from './scheduleService.js';
 import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignLedgerService.js';
 import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } from './campaignKnowledgeService.js';
 import { checkReveals } from './campaignRevealService.js';
 import { maskLine } from './campaignBuilder/masks.js';
 import { recall } from './campaignRecallService.js';
 import { withLiveBuildState } from './buildsInProgress.js';
+import { groundNow, hoursBetween, placeWords, seenFirst, shownPlaces } from './worldAdditionService.js';
+import { worldRule } from './campaignBuilder/worldRules.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -406,7 +408,7 @@ export async function takeClockNews(campaignId) {
 // ── Places ─────────────────────────────────────────────────────────────────
 
 /** The party is now at a place of this chapter. */
-export async function enterPlace(campaignId, name) {
+export async function enterPlace(campaignId, name, context = null) {
   const chapter = await currentChapter(campaignId);
   if (!chapter) return refuse('no chapter is in play');
   const pc = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [chapter.character_id]);
@@ -416,6 +418,8 @@ export async function enterPlace(campaignId, name) {
   const place = places.find((p) => clean(p.name) === clean(name));
   if (!place) return refuse(`"${name}" is not a place in this chapter (places: ${places.map((p) => p.name).join(', ')})`);
   await movePartyTo(chapter, place);
+  // The DM's own reply brought them in, and tells what is there: what defines it is said in it.
+  if (context) await seenFirst(context, place);
   const news = await evaluateChapter(campaignId);
   return { success: true, place: place.name, lines: news.lines };
 }
@@ -433,12 +437,17 @@ export async function goTo(campaignId, placeId) {
   const fighting = await dbGet(`SELECT 1 AS ok FROM combat_turn_state t JOIN dm_sessions s ON s.id = t.session_id
     WHERE s.character_id = ? AND s.status = 'active' LIMIT 1`, [chapter.character_id]);
   if (fighting) return refuse('not while a fight is running');
+  // The road takes as long as the engine said it is.
+  const places = await placesOf(chapter.id);
+  const hours = hoursBetween(places.find((p) => Number(p.id) === Number(chapter.current_place_id)), place, places);
+  if (hours) await advanceHours(hours, { campaignId, reason: 'travel' });
   return enterPlace(campaignId, place.name);
 }
 
 async function knownPlaces(chapter) {
   const jobs = new Set((await questsOf(chapter.id)).filter((q) => q.state === 'accepted').map((q) => Number(q.place_id)));
-  return (await placesOf(chapter.id)).filter((p) => p.entered || jobs.has(Number(p.id)));
+  // A place the DM told of in play is known as soon as it is told; one only mentioned, once somebody names it.
+  return (await placesOf(chapter.id)).filter((p) => p.entered || jobs.has(Number(p.id)) || (p.origin && p.named));
 }
 
 /** Out of danger: the safe place of this chapter the party has seen. */
@@ -464,7 +473,7 @@ registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
   if (!context?.characterId) return null;
   const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
   if (!pc?.campaign_id || !(await isRowBuilt(pc.campaign_id))) return null;
-  return { type: 'place_entered', ...(await enterPlace(pc.campaign_id, parsed?.Place)) };
+  return { type: 'place_entered', ...(await enterPlace(pc.campaign_id, parsed?.Place, context)) };
 });
 
 // ── Fights in a place (called by defeatOutcomeService) ─────────────────────
@@ -615,7 +624,10 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
     return [CHAPTER_OPEN, year, 'Every chapter of this campaign has ended. Play out the aftermath; start no new main story.', ...(past ? [past] : []), CHAPTER_CLOSE].join('\n');
   }
   const places = await placesOf(chapter.id);
+  // dm-worldbuilding: of what play added, only what is near is told in full; the rest by name.
+  const { shown, others } = shownPlaces(places, chapter.current_place_id);
   const people = await peopleInChapter(chapter.id);
+  const near = (p) => !p.origin || voices.includes(Number(p.npc_id)) || shown.some((x) => Number(x.id) === Number(p.place_id));
   const placeName = (id) => places.find((p) => Number(p.id) === Number(id))?.name || 'somewhere';
   const here = await presence(campaignId);
   const { usable, learned } = await promptFacts(campaignId, { voices, here });
@@ -658,7 +670,9 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   const history = await factsOf(campaignId, { history: true });
   const holders = cut ? voices : [PC];
   const gone = new Set(history.filter((f) => f.on === 'person' && f.supersededBy != null && f.text && !holders.every((v) => knows(f, v, history))).map((f) => `${f.subjectId}|${String(f.text).trim()}`));
-  for (const p of people) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).filter((f) => !gone.has(`${Number(p.npc_id)}|${String(f).trim()}`)).map((f) => ` ${f}`).join('')}${ownLife.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => ` ${f.text}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
+  for (const p of people.filter(near)) lines.push(`- ${p.name}, ${p.role}, usually at ${placeName(p.place_id)}${p.state === 'alive' ? '' : ` [${p.state}]`}${safeParse(p.public_facts_json, []).filter((f) => !gone.has(`${Number(p.npc_id)}|${String(f).trim()}`)).map((f) => ` ${f}`).join('')}${ownLife.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => ` ${f.text}`).join('')}${p.motivation && (!cut || may('motivation', 'person', p.npc_id).length) ? ` Wants: ${p.motivation}` : ''}`);
+  const farther = people.filter((p) => !near(p)).slice(-20);
+  if (farther.length) lines.push(`Also on record, elsewhere: ${farther.map((p) => `${p.name} (at ${placeName(p.place_id)})`).join(', ')}.`);
   const masks = await masksFor(campaignId, cut ? voices : [...people.filter((p) => p.state !== 'dead').map((p) => Number(p.npc_id)), ...here.company.map((c) => c.npcId)]);
   if (masks.length) lines.push(`WHAT THEY WILL NOT TALK ABOUT (${SHUT}):`, ...masks.map((m) => `- ${maskLine(m.name, { topic: m.mask_topic, behavior: m.mask_behavior }, Number(m.presses))}`));
   // life-fact-changes (Zach, 2026-12-20): lives may change through play, and never have to.
@@ -671,8 +685,8 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
     lines.push('WHAT THE PLAYER HAS LEARNED (nobody else knows it unless they were there):', ...learned.map((f) => `- ${f.subject}: ${f.text}`));
   }
   lines.push('PLACES:');
-  for (const p of places) {
-    if (cut && Number(p.id) !== Number(chapter.current_place_id)) {
+  for (const p of shown) {
+    if (cut && !p.origin && Number(p.id) !== Number(chapter.current_place_id)) {
       // Of somewhere else, only what those speaking know of it.
       lines.push(`- ${p.name} (${p.type})${may('fact', 'place', p.id).map((f) => ` ${f.text}`).join('')}`);
       continue;
@@ -681,8 +695,9 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
     const danger = p.cleared ? ' [cleared]' : wave
       ? ` Waiting here: ${wave.dangers.map((d) => `${d.count} ${dangerName(p, d.monster)}`).join(', ')}${wave.left > 1 ? `, with more to follow (${wave.left} waves left)` : ''}. Start that fight with COMBAT_START naming them; the engine sets the numbers.`
       : '';
-    lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${danger}`);
+    lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${placeWords(p, places)}${danger}`);
   }
+  if (others.length) lines.push(`Also on record, farther off: ${others.map((p) => `${p.name} (${p.type})`).join(', ')}.`);
   const checks = [
     ...places.filter((p) => Number(p.id) === Number(chapter.current_place_id)).flatMap((p) => checkLines(p.checks_json, `at ${p.name}`)),
     ...(await questsOf(chapter.id)).filter((q) => q.state === 'accepted').flatMap((q) => checkLines(q.checks_json, `for "${q.title}"`)),
@@ -695,7 +710,9 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
     ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')
     : `The chapter ends when ${await exitText(chapter)}, or when the clock runs out.`);
   if (past) lines.push(past);
-  lines.push('EVERY time the party moves to one of these places, back to one included (leaving the cellar, returning to the brewery, waking there after a rest), write [PLACE_ENTERED: Place="exact name"]. Use only these people, places and quests for the story.');
+  lines.push('EVERY time the party moves to one of these places, back to one included (leaving the cellar, returning to the brewery, waking there after a rest), write [PLACE_ENTERED: Place="exact name"]. The quests here are the only ones: start no other.');
+  // An opening tells where they are; what play adds comes in play.
+  if (!opening) lines.push(worldRule(await groundNow(chapter)));
   lines.push(CHAPTER_CLOSE);
   return lines.join('\n');
 }

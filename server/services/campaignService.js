@@ -112,7 +112,7 @@ export const CAMPAIGN_OWNED = [
   'merchant_inventories', 'narrative_queue', 'journeys', 'base_threats', 'party_bases',
   'fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons',
   'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags',
-  'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters',
+  'world_additions', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters',
   'world_events', 'factions', 'quests', 'locations',
 ];
 

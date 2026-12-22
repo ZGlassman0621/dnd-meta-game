@@ -15,7 +15,7 @@
  *
  * Who decides what. The DM decides what people do: each companion's choice, and
  * whether a priest casts and for what. The ENGINE decides what the world is: where
- * help is (recorded places only), how long the road takes, whether it goes wrong,
+ * help is (places on record, those the DM adds in play included: worldAdditionService), how long the road takes, whether it goes wrong,
  * what the book's spells can still reach, and what is paid. It works each of those
  * out before the DM tells of it, and writes it down, so a lost reply or a second
  * Continue never rolls twice.
@@ -47,6 +47,8 @@ const SLOW = REVIVALS.filter((r) => r.hours > 0);
  * lets one take; the DM may have them ask less, or for something other than gold.
  */
 const BOOK_FEE = { 5: 2000, 7: 20000, 9: 100000 };
+/** Where the engine rolled that help is paid in favors, the most gold a priest there asks, as a share of the book's price. Proposal (dm-worldbuilding), for play to tune. */
+const FAVOR_SHARE = 0.1;
 /** How often a reply that never said what was chosen is asked for again. */
 const ASKS = 2;
 
@@ -60,6 +62,8 @@ const reasonText = (text) => String(text || '').replace(/[[\]{}<>\n]/g, ' ').rep
 
 /** The highest spell level somebody at this place could cast for them; 0 for none. */
 function helpAt(place) {
+  // A place added in play or only mentioned offers what the engine rolled for it, whatever it is called.
+  if (place.origin) return place.inside ? 0 : place.offers?.raises || 0;
   const services = String(place.services || '');
   const people = String(place.population_size || '').toLowerCase();
   if (place.type === 'city' || (place.type === 'settlement' && people === 'huge')) return 9;
@@ -72,7 +76,7 @@ async function recordedPlaces(characterId) {
   const pc = await dbGet('SELECT campaign_id, current_location FROM characters WHERE id = ?', [characterId]);
   if (!pc?.campaign_id) return { here: null, places: [] };
   const chapter = await dbGet("SELECT id, current_place_id FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') ORDER BY number LIMIT 1", [pc.campaign_id]);
-  const rows = await dbAll(`SELECT l.*, p.id AS place_row, p.chapter_id, p.type AS place_type, p.dangers_json, p.cleared, p.destroyed, c.status AS chapter_status
+  const rows = await dbAll(`SELECT l.*, p.id AS place_row, p.chapter_id, p.type AS place_type, p.dangers_json, p.cleared, p.destroyed, p.origin, p.inside, p.near_place_id, p.offers_json, c.status AS chapter_status
       FROM locations l LEFT JOIN chapter_places p ON p.location_id = l.id AND p.campaign_id = l.campaign_id
       LEFT JOIN campaign_chapters c ON c.id = p.chapter_id
      WHERE l.campaign_id = ? ORDER BY l.id, (p.chapter_id = ?) DESC, p.id DESC`, [pc.campaign_id, chapter?.id ?? -1]);
@@ -81,6 +85,8 @@ async function recordedPlaces(characterId) {
     if (all.has(Number(r.id))) continue;
     all.set(Number(r.id), {
       ...r, id: Number(r.id), type: String(r.place_type || r.location_type || '').toLowerCase(),
+      // A built place that came along from an earlier chapter ('returned' with nothing rolled) is judged as it was then.
+      origin: r.offers_json ? r.origin : null, offers: safeParse(r.offers_json, null),
       roads: safeParse(r.connected_locations, []), inChapter: !!chapter && Number(r.chapter_id) === Number(chapter.id),
       // A place of a chapter that has not begun is not in the story yet.
       open: r.chapter_status !== 'upcoming' && !r.destroyed && (r.cleared || !safeParse(r.dangers_json, []).length)
@@ -116,7 +122,9 @@ function roadHours({ here, places }, to) {
   const byRoad = here ? hoursByRoad(places, here, to) : null;
   if (byRoad !== null) return byRoad;
   const reason = `road to ${to.name}`;
-  const near = here && ((here.inChapter && to.inChapter) || Number(here.parent_location_id) === to.id || Number(to.parent_location_id) === here.id);
+  // Carried on from an earlier chapter, with no road from here on record, it is not next door.
+  const cameAlong = (p) => p.origin && p.near_place_id == null;
+  const near = here && ((here.inChapter && to.inChapter && !cameAlong(here) && !cameAlong(to)) || Number(here.parent_location_id) === to.id || Number(to.parent_location_id) === here.id);
   if (near) return roll(8, 1, { reason }).total;
   if (here?.region && same(here.region, to.region)) return roll(6, 1, { reason }).total * 24;
   return roll(6, 3, { reason }).total * 24;
@@ -137,9 +145,9 @@ const inReach = (sinceDeath, highest) => SLOW.find((s) => s.level <= highest && 
  * The best help there is, worked out once: { place, hours, sky, trouble, caster }.
  * Null when nobody within reach could cast anything that still works.
  */
-async function findHelp(characterId, standing, sinceDeath) {
+async function findHelp(characterId, standing, sinceDeath, { only = null } = {}) {
   // Somebody at the body's side who has the spell and its diamond needs no road.
-  for (const spell of SLOW) {
+  for (const spell of only ? [] : SLOW) {
     if (sinceDeath + 9 > spell.hours || !(await checkSpellMaterial(characterId, spell.name)).ok) continue;
     const [caster] = [...await castersOf(spell, standing, characterId), ...await castersOf(spell, standing, characterId, { rested: true })];
     if (caster) return { place: null, hours: 0, sky: null, trouble: false, caster: caster.name };
@@ -147,7 +155,7 @@ async function findHelp(characterId, standing, sinceDeath) {
   const known = await recordedPlaces(characterId);
   const { campaign_id: campaignId } = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
   const options = [];
-  for (const place of known.places.filter((p) => p.open && helpAt(p))) {
+  for (const place of known.places.filter((p) => p.open && helpAt(p) && (!only || only.includes(Number(p.place_row))))) {
     const road = await weathered(campaignId, roadHours(known, place));
     const spell = inReach(sinceDeath + road.hours + 1, helpAt(place));
     if (spell) options.push({ place, ...road, spell });
@@ -156,7 +164,7 @@ async function findHelp(characterId, standing, sinceDeath) {
   if (!best) return null;
   const danger = Math.max(Number(known.here?.danger_level) || 1, Number(best.place.danger_level) || 1);
   return {
-    place: { id: best.place.id, name: best.place.name, type: best.place.type, highest: helpAt(best.place), chapterPlace: best.place.inChapter },
+    place: { id: best.place.id, name: best.place.name, type: best.place.type, highest: helpAt(best.place), chapterPlace: best.place.inChapter, favor: !!(best.place.origin && best.place.offers?.favor) },
     hours: best.hours, sky: best.sky, danger, trouble: best.hours > 0 && checkForEncounter(danger, best.hours).occurs, caster: null,
   };
 }
@@ -187,8 +195,8 @@ async function pay(list, gold) {
 }
 
 /** A diamond bought for the rite goes into the pack, and the rite takes it out again like any other. */
-async function buyDiamond(characterId, list, cost) {
-  await pay(list, cost);
+async function buyDiamond(characterId, list, cost, { lent = false } = {}) {
+  if (!lent) await pay(list, cost);
   const inventory = safeParse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [characterId]))?.inventory, []);
   await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify([...(Array.isArray(inventory) ? inventory : []), { name: 'Diamond', quantity: 1, value_gp: cost }]), characterId]);
 }
@@ -229,6 +237,9 @@ async function save(sessionId, change) {
 
 // ── What the DM is told ────────────────────────────────────────────────────
 
+/** Is there a chapter record the DM may add to? */
+const chapterRecord = async (characterId) => !!(await dbGet("SELECT 1 AS ok FROM campaigns g JOIN characters h ON h.campaign_id = g.id WHERE h.id = ? AND g.build_kind = 'rows'", [characterId]));
+
 const RULES = (hero) => `${hero} is DEAD: they do nothing, say nothing and are not addressed as if they hear. Write no markers.`;
 
 /**
@@ -246,8 +257,8 @@ export async function openStage(sessionId, characterId, stage, hero) {
       await save(sessionId, (d) => { d.slow = slow; });
     }
     if (!slow.help) {
-      return `[SYSTEM FACT: The minute in which Revivify could have worked is gone. ${names} ${people.length > 1 ? 'are' : 'is'} with the body, and there is no help: none of them can raise the dead, and no temple, town or healer they could reach in time is on record. ` +
-        `In two to five sentences play ${names} with the body: what each does, as themselves, and that they know of nobody to take ${hero} to. Invent no healer, temple or hope. ${RULES(hero)}]`;
+      return `[SYSTEM FACT: The minute in which Revivify could have worked is gone. ${names} ${people.length > 1 ? 'are' : 'is'} with the body, and there is no help: none of them can raise the dead, and nobody on record whom they could reach in time can either. ` +
+        `In two to five sentences play ${names} with the body: what each does, as themselves. ${await chapterRecord(characterId) ? RULES(hero).replace('Write no markers.', 'What the chapter record says of adding to the world holds here as anywhere, and the engine alone decides what a place can do for them: promise nothing. Write no other markers.') : `They know of nobody to take ${hero} to. ${RULES(hero)}`}]`;
     }
     return `[SYSTEM FACT: The minute in which Revivify could have worked is gone. ${names} ${people.length > 1 ? 'are' : 'is'} with the body. In one or two sentences describe the scene around it, then stop: what any companion decides is played next, one at a time. Decide nothing for them. ${RULES(hero)}]`;
   }
@@ -271,15 +282,15 @@ async function choiceDirective(c, hero, { help, choices }, characterId, others) 
   const way = help.caster
     ? `${help.caster === c.name ? `${c.name} could` : `${help.caster} could`} cast a spell over the body that may call ${hero} back; it takes an hour, and uses up the party's diamond. "carry" means standing by that.`
     : `The nearest help on record is at ${help.place.name} (${help.place.type})${help.hours ? `, about ${days(help.hours)} away with a body to carry` : ', where they are now'}${help.sky ? `, in ${help.sky}` : ''}. Whether anybody there will do it is not known. ` +
-      `It takes a diamond worth ${spellMaterial(SLOW[0].name).costGp} GP (${diamond ? 'the party has one' : 'the party has none, and would have to buy it'}), and a priest may ask gold, a debt or a service besides. The dead hero's purse and ${c.name}'s hold ${goldIn(list)} GP between them.`;
+      `It takes a diamond worth ${spellMaterial(SLOW[0].name).costGp} GP (${diamond ? 'the party has one' : 'the party has none, and would have to buy it'}), and a priest may ask gold, a debt or a service besides${help.place.favor ? '; thereabouts such help is more often paid in debts and favors than in gold, the diamond included' : ''}. The dead hero's purse and ${c.name}'s hold ${goldIn(list)} GP between them.`;
   return `[SYSTEM — AFTER THE DEATH: You control ${c.name}, and nobody else. ${hero} is dead and past the reach of Revivify. The dead can still be called back within ten days, and by rarer magic after that. ${way} ` +
     `What ${c.name} does is ${c.name}'s own choice: decide it from who they are, how they stand with ${hero}${loyalty == null ? '' : ` (loyalty ${loyalty} of 100)`}, what they believe about death and the gods, what they fear, what it would cost them and how far it is. Not doing it is as good an answer as doing it, if it is theirs.${said ? ` Already chosen: ${said}.` : ''}${others ? '' : ` ${c.name} is alone with the body.`} ` +
     `Write one to four sentences for ${c.name} that show the choice and why, then the marker [BODY_CARRY: Companion="${c.name}" Choice="carry" Reason="why, in a few words"], where Choice is carry (they take the body to help), refuse (they will not, but stay with the others) or leave (they go their own way, for good). Nothing is chosen without the marker. Do not say how it ends, and do not act or speak for ${hero}.]`;
 }
 
-function priestDirective(names, hero, { place, fee, ask, priest, gold }) {
-  return `[SYSTEM — AT ${place.name.toUpperCase()}: You control ${priest ? `${priest.name}` : `whoever at ${place.name} can raise the dead`}, and nobody else. ${names} ${names.includes(' and ') ? 'have' : 'has'} laid ${hero}'s body before them and asked. The spell is ${ask.name}: within its time, an hour's rite, and the diamond for it is at hand. If they cast it, it works. ` +
-    `Whether they do, and for what, is their own choice: decide it from who they are, their god, the place, and what they know of ${hero} and of those asking. They may ask gold (the usual price is ${fee} GP, and no more than that; those asking have ${gold} GP left once the diamond is paid for), or take a debt, or a service to be done later; less than the usual price is as fair as the whole of it. They may also refuse. ` +
+function priestDirective(names, hero, { place, fee, ask, priest, gold, lent }) {
+  return `[SYSTEM — AT ${place.name.toUpperCase()}: You control ${priest ? `${priest.name}` : `whoever at ${place.name} can raise the dead`}, and nobody else. ${names} ${names.includes(' and ') ? 'have' : 'has'} laid ${hero}'s body before them and asked. The spell is ${ask.name}: within its time, an hour's rite, and the diamond for it is at hand${lent ? ', their own, and would be owed for' : ''}. If they cast it, it works. ` +
+    `Whether they do, and for what, is their own choice: decide it from who they are, their god, the place, and what they know of ${hero} and of those asking. They may ask gold (${place.favor ? `here a favor or a debt is the custom, and gold no more than ${fee} GP` : `the usual price is ${fee} GP, and no more than that`}; those asking have ${gold} GP left once the diamond is paid for), or take a debt, or a service to be done later; less than the usual price is as fair as the whole of it. They may also refuse. ` +
     `Write two to five sentences: their answer, and if they cast, the rite and ${hero}'s first breath (no word or act of ${hero}'s beyond that). Then the marker [REVIVAL_RITE: Choice="cast" Payment="gold" Gold=200 Reason="why, in a few words"], where Choice is cast or refuse, and Payment is gold, debt or service. Nothing is cast without the marker.]`;
 }
 
@@ -289,10 +300,11 @@ const read = (reply, key) => parseAllMarkers(String(reply || ''), key).find((m) 
 
 /**
  * Play the moment that was open when this turn began, after the DM's scene for
- * it. `ask(directive, speaker)` is one DM reply for one person. Returns the
+ * it. `ask(directive, speaker)` is one DM reply for one person; `added` are the chapter
+ * places that scene put on record. Returns the
  * blocks to add to the story: [{ raw, lines, notes }], lines without their ⚙.
  */
-export async function playStage({ sessionId, characterId, stage, hero, ask }) {
+export async function playStage({ sessionId, characterId, stage, hero, ask, added = [] }) {
   const blocks = [];
   const say = (raw, lines = [], notes = []) => blocks.push({ raw, shown: stripMarkers(raw || '').trim(), lines, notes });
   /** The end: why, once, in the story. */
@@ -306,6 +318,11 @@ export async function playStage({ sessionId, characterId, stage, hero, ask }) {
   const people = await company(characterId, slow);
 
   if (stage === 'choice') {
+    // The scene may have told of a place nobody had spoken of. Only that one is looked at: the rest were worked out already.
+    if (!slow.help && added.length) {
+      slow.help = await findHelp(characterId, people, await sinceDeathNow(sessionId, characterId, death), { only: added.map(Number) });
+      if (slow.help) await save(sessionId, (d) => { d.slow.help = slow.help; });
+    }
     if (!slow.help) return end(`Nobody within reach could call ${hero} back`);
     for (const c of people.filter((x) => !slow.choices[x.name])) {
       const raw = await ask(await choiceDirective(c, hero, slow, characterId, people.length > 1), { name: c.name, type: 'companion' });
@@ -389,13 +406,16 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
   const list = await purses(characterId, people);
   const cost = spellMaterial(spell.name).costGp;
   const have = (await checkSpellMaterial(characterId, spell.name)).ok;
-  if (!have && goldIn(list) < cost) return end(`The rite takes a diamond worth ${cost.toLocaleString('en-US')} GP, and nobody had one or the gold for it`);
+  // Where help is paid in favors, those who serve there put up the stone themselves, and it is owed for.
+  const lent = !have && !own && goldIn(list) < cost && !!help.place?.favor;
+  if (!have && !lent && goldIn(list) < cost) return end(`The rite takes a diamond worth ${cost.toLocaleString('en-US')} GP, and nobody had one or the gold for it`);
   const place = help.place;
+  const fee = Math.round(BOOK_FEE[spell.level] * (place?.favor ? FAVOR_SHARE : 1));
   const priest = place && !own ? await priestAt(characterId, place) : null;
   let answer = null;
   let raw = '';
   if (!own) {
-    raw = await ask(priestDirective(names, hero, { place, fee: BOOK_FEE[spell.level], ask: spell, priest, gold: goldIn(list) - (have ? 0 : cost) }), { name: priest?.name || `The priests of ${place.name}`, type: 'npc' });
+    raw = await ask(priestDirective(names, hero, { place, fee, ask: spell, priest, gold: goldIn(list) - (have || lent ? 0 : cost), lent }), { name: priest?.name || `The priests of ${place.name}`, type: 'npc' });
     if (!String(raw || '').trim()) return blocks;
     answer = read(raw, 'REVIVAL_RITE');
     if (!answer) {
@@ -410,8 +430,8 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
     }
   }
 
-  if (!have) await buyDiamond(characterId, list, cost);
-  const paid = [`${have ? '' : `${cost.toLocaleString('en-US')} GP for `}the diamond`];
+  if (!have) await buyDiamond(characterId, list, cost, { lent });
+  const paid = [lent ? `a debt of ${cost.toLocaleString('en-US')} GP for the diamond` : `${have ? '' : `${cost.toLocaleString('en-US')} GP for `}the diamond`];
   let result = null;
   if (own) {
     if (own.rest) await applyRest({ sessionId, characterId, type: 'long', actor: own.name });
@@ -421,7 +441,7 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
     if (!result?.revived) return end(`${own.name} could not cast ${spell.name}${result?.reason ? `: ${result.reason}` : ''}`);
   } else {
     await spendSpellMaterial(characterId, await checkSpellMaterial(characterId, spell.name));
-    paid.push(...await settle({ characterId, hero, answer, list, spell, place, priest }));
+    paid.push(...await settle({ characterId, hero, answer, list, fee, place, priest, lent: lent ? cost : 0 }));
     await returnToLife(sessionId, characterId, spell, { kind: 'player', id: characterId });
   }
   await advanceClockForSession({ sessionId, characterId, hours: 1, reason: 'time_advance' });
@@ -442,21 +462,23 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
 
 /** Somebody on record at the place who could be the one asked, or null. */
 async function priestAt(characterId, place) {
-  const rows = await dbAll(`SELECT n.id, n.name, n.occupation, p.role, p.public_facts_json FROM chapter_people p JOIN npcs n ON n.id = p.npc_id
+  const rows = await dbAll(`SELECT n.id, n.name, n.occupation, p.role, p.origin, p.public_facts_json FROM chapter_people p JOIN npcs n ON n.id = p.npc_id
       JOIN chapter_places cp ON cp.id = p.place_id JOIN characters c ON c.campaign_id = p.campaign_id
-     WHERE c.id = ? AND cp.location_id = ? AND p.fled = 0 AND COALESCE(n.lifecycle_status, 'alive') = 'alive'
-       AND n.id NOT IN (SELECT npc_id FROM companions WHERE recruited_by_character_id = c.id) ORDER BY p.id`, [characterId, place.id]);
-  return rows.find((r) => /\b(priest(ess)?|cleric|abbot|abbess|bishop|high ?priest(ess)?|temple)\b/i.test(`${r.occupation || ''} ${r.public_facts_json || ''}`)) || null;
+     WHERE c.id = ? AND (cp.location_id = ? OR (cp.inside = 1 AND cp.near_place_id IN (SELECT id FROM chapter_places WHERE location_id = ?))) AND p.fled = 0 AND COALESCE(n.lifecycle_status, 'alive') = 'alive'
+       AND n.id NOT IN (SELECT npc_id FROM companions WHERE recruited_by_character_id = c.id) ORDER BY p.id`, [characterId, place.id, place.id]);
+  return rows.find((r) => /\b(priest(ess)?|cleric|abbot|abbess|bishop|high ?priest(ess)?|temple)\b/i.test(`${r.occupation || ''} ${r.origin ? '' : r.public_facts_json || ''}`)
+    || (r.origin && /\bshrine\b/i.test(r.occupation || ''))) || null;
 }
 
 /** What the priest is given. Gold beyond what they have becomes a debt; nothing is ever asked twice. */
-async function settle({ characterId, hero, answer, list, spell, place, priest }) {
+async function settle({ characterId, hero, answer, list, fee, place, priest, lent = 0 }) {
   const whom = priest?.name || `the priests of ${place.name}`;
   const owe = (kind, reason) => addLastingCost(characterId, { kind, owedTo: whom, npcId: priest?.id ?? null, reason });
   const why = `they called ${hero} back from the dead`;
+  if (lent) await owe('debt', `the ${lent.toLocaleString('en-US')} GP diamond that called ${hero} back was theirs`);
   if (answer.Payment === 'service') { await owe('obligation', why); return [`a service owed to ${whom}`]; }
   if (answer.Payment === 'debt') { await owe('debt', why); return [`a debt owed to ${whom}`]; }
-  const asked = Math.min(BOOK_FEE[spell.level], Math.max(0, answer.Gold ?? BOOK_FEE[spell.level]));
+  const asked = Math.min(fee, Math.max(0, answer.Gold ?? fee));
   const gold = Math.min(asked, goldIn(list));
   await pay(list, gold);
   const out = gold ? [`${gold.toLocaleString('en-US')} GP`] : [];

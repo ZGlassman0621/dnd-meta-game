@@ -97,9 +97,9 @@ try {
     const chapter = await C.currentChapter(a.campaignId);
     check(chapter?.number === 1 && chapter.status === 'current' && chapter.title === 'A Most Potent Brew', 'chapter 1 is in play');
     const names = (await dbAll('SELECT name FROM chapter_places WHERE chapter_id = ? ORDER BY id', [chapter.id])).map((p) => p.name);
-    check(JSON.stringify(names) === JSON.stringify(["Wizard's Tower Brewing Co.", 'Beer Cellar', 'Mosaic Corridor', 'Well Room', 'The Lab', 'Storeroom']), `the brewery and its five named areas (${names.join(', ')})`);
+    check(JSON.stringify(names) === JSON.stringify(["Wizard's Tower Brewing Co.", 'Beer Cellar', 'Mosaic Corridor', 'Well Room', 'The Lab', 'Storeroom', 'The small town']), `the brewery, its five named areas and the town the adventure speaks of (${names.join(', ')})`);
     const locs = await dbAll('SELECT name FROM locations WHERE campaign_id = ?', [a.campaignId]);
-    check(locs.length === 6, 'each place is a locations row');
+    check(locs.length === 7, 'each place is a locations row');
     const glow = await dbGet("SELECT p.*, n.race, n.occupation, n.secret, n.motivation AS npc_motivation FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND p.name = 'Glowkindle'", [a.campaignId]);
     check(glow.role === 'patron' && glow.race === 'Gnome' && glow.occupation === 'Brewer', 'Glowkindle is a gnome brewer and the patron');
     check(glow.secret === null && glow.npc_motivation === null, 'an NPC row carries no secret and no motive');

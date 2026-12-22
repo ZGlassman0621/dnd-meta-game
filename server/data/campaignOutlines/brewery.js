@@ -20,6 +20,9 @@
  *   - The brewery stands on the Sword Coast, a mile or two outside a small town
  *     (Zach left the place to the builder, 2026-12-21). The town has no name,
  *     as in the one-shot; in -360 DR the coast's great cities are not there yet.
+ *   - That town is on record as a place mentioned and no more (dm-worldbuilding,
+ *     2026-12-22): it may be walked to, and its name and what it is known for are the
+ *     DM's to say in play. "A mile or two" is counted as an hour on foot.
  *   - No side quests: the one-shot has one job, and a rolled one only repeats it.
  */
 export const BREWERY = {
@@ -49,6 +52,10 @@ export const BREWERY = {
         ],
       },
     },
+  },
+  // Places the adventure speaks of and says no more about, by chapter.
+  mentioned: {
+    1: [{ name: 'The small town', size: 'small town', near: "Wizard's Tower Brewing Co.", hours: 1, description: 'A small town a mile or two from the brewery.' }],
   },
   facts: {
     1: {

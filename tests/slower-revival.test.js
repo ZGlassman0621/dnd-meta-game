@@ -367,14 +367,15 @@ try {
     f.company = []
     await f.join('Bram Teller')
     await dbRun('UPDATE companions SET companion_current_hp = 30, companion_max_hp = 30, companion_level = 5 WHERE npc_id = ?', [f.npc['Bram Teller']])
-    // The first chapter records no temple and no town: a companion who would go has nowhere to go.
+    // The first chapter has no temple, and here nobody in its small town raises the dead (the engine rolls that): a companion who would go has nowhere to go.
+    await dbRun("UPDATE chapter_places SET offers_json = ? WHERE campaign_id = ? AND origin = 'mentioned'", [J({ inn: true, healer: true, shop: true, raises: 0, favor: false }), f.campaignId])
     const { openStage } = await import('../server/services/slowRevivalService.js')
     const dead = async () => {
       await dbRun('UPDATE characters SET is_dead = 1, current_hp = 0, gold_gp = 800 WHERE id = ?', [f.characterId])
       await dbRun('UPDATE dm_sessions SET session_config = ?, messages = ? WHERE id = ?', [J({ death: { seq: null, round: null, hour: absoluteHour(await clockFor(f.characterId)) - 1 } }), J([{ role: 'system', content: 'You are the DM.' }, { role: 'assistant', content: 'They fall.' }]), f.sessionId])
     }
     await dead()
-    check((await openStage(f.sessionId, f.characterId, 'choice', 'the hero')).includes('there is no help'), 'the first chapter as built has no temple or town in it')
+    check((await openStage(f.sessionId, f.characterId, 'choice', 'the hero')).includes('there is no help'), 'with no temple, and a town that raises nobody, there is no help')
     await dbRun("INSERT INTO locations (campaign_id, name, location_type, region, danger_level, connected_locations) VALUES (?, 'TEST_SLOWCH Abbey', 'temple', 'Test Vale', 1, '[]')", [f.campaignId])
     await dead()
     fix(0.99)
