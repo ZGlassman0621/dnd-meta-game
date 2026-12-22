@@ -48,6 +48,8 @@ Legacy code is removed, not hidden. Git history is the archive. A superseded pat
 ### 3. Tests are the gate, and `npm test` must stay green
 The suite runs against a throwaway SQLite file — **never** the live database. `server/scripts/run-tests.js` forces `TURSO_DATABASE_URL` to a temp file; dotenv does not override an already-set variable, which is what makes this safe. **Never remove that redirect.**
 
+**Standing rule (2026-12-22): throwaway databases only, proven before any suite runs.** Run suites with `npm test` or `node server/scripts/run-tests.js <name>`. **Never run `node tests/<file>.test.js` bare:** with no `TURSO_DATABASE_URL` set it opens the real `local.db`. Any other way of running a test or live check must first set `TURSO_DATABASE_URL` to a temp file and show that it is set, and `sha256sum local.db` must match before and after. Why: on 2026-12-22 about 30 suites run bare wrote test rows into the real database and lost spend records and backups for good (`docs/pm/reports/db-swap-REPORT.md`).
+
 - Add or update tests for any non-trivial change.
 - Run the full suite before finishing. Compare against the known-failing set below.
 - Build the client when you touch `client/`.
