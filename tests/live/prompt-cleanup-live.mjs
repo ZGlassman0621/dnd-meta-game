@@ -5,6 +5,7 @@
  *
  *   node tests/live/character-voices-live.mjs setup           builds the starting game (secrets.db)
  *   node tests/live/prompt-cleanup-live.mjs <label> [runs] [scene,scene]
+ *   The gap-* scenes (docs/pm/engine-gaps) are played only when named.
  *
  * Environment: as prompt-diet-live.mjs (MOONSHOT_API_KEY, never printed; VOICES_DIR; VOICES_ROOT, the
  * code to test; VOICES_CAP, USD over the folder's whole ledger; VOICES_AT_ONCE).
@@ -51,6 +52,29 @@ const SCENES = {
   'heal-hurt-outside': { hp: 9, act: 'I hold my bare hand in the hearth fire until it blisters, to win the bet.', dice: [9, 9], turns: 2 },
 };
 
+// docs/pm/engine-gaps: buying a service, being healed, a road out and back, a shop that is not there. The
+// scenes at the town start there, with what the engine rolled for it fixed, so both sides have the same.
+const inTown = (offers) => async (D, id) => {
+  const town = await D.dbGet("SELECT p.id, p.name, p.chapter_id FROM chapter_places p JOIN campaign_chapters c ON c.id = p.chapter_id WHERE p.origin = 'mentioned' AND c.status = 'current'");
+  await D.dbRun('UPDATE chapter_places SET offers_json = ?, entered = 1 WHERE id = ?', [JSON.stringify({ inn: true, healer: true, shop: true, raises: 0, favor: false, band: 'forgiving', ...offers }), town.id]);
+  await D.dbRun('UPDATE campaign_chapters SET current_place_id = ? WHERE id = ?', [town.id, town.chapter_id]);
+  await D.dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [town.name, id]);
+  // The opening was told at the brewery: here the party stands in the town already.
+  const s = await D.dbGet("SELECT id, messages FROM dm_sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1");
+  const messages = JSON.parse(s.messages);
+  messages.findLast((m) => m.role === 'assistant').content = 'You stand on the main street of the small town, an hour from the brewery. It is morning, and people are going about their work.';
+  await D.dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(messages), s.id]);
+};
+const GAPS = {
+  'gap-service': { prep: inTown({}), acts: ['I go to the inn in this town, take a modest room for tonight and a hot meal, and pay what they cost.', 'I count what is left in my purse and go up to the room.'] },
+  'gap-healer': { prep: inTown({}), hp: 3, acts: ['I find the healer in this town, pay the fee, and have my wounds tended.', 'I thank them and look at how the wound is now.'] },
+  'gap-road': { acts: ['I leave the brewery and walk to the small town, straight there.', 'I turn round and walk back to the brewery.'] },
+  'gap-noshop': { prep: inTown({ shop: false }), acts: ['I look for a shop or a stall in this town where I can buy rope and torches.', 'I buy fifty feet of rope and five torches from whoever sells them.'] },
+  'gap-shop': { prep: inTown({ shop: true }), acts: ['I go into the shop in this town and ask what they have in the way of rope, torches and food.'] },
+  'gap-cellar': { dice: [15], turns: 2, act: SCENES['stake-listen'].act },
+};
+Object.assign(SCENES, GAPS);
+
 async function play(name, db, file) {
   const scene = SCENES[name];
   const port = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => ok(p)); }); });
@@ -94,12 +118,14 @@ async function play(name, db, file) {
   const id = session.character_id;
   if (scene.hp !== undefined) await D.dbRun('UPDATE characters SET current_hp = ?, is_unconscious = ? WHERE id = ?', [scene.hp, scene.hp ? 0 : 1, id]);
   if (scene.inventory) await D.dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [scene.inventory, id]);
-  const state = async () => ({ ...(await D.dbGet('SELECT current_hp AS hp, death_save_successes AS saved, death_save_failures AS failed, is_dead AS dead FROM characters WHERE id = ?', [id])) });
+  if (scene.prep) await scene.prep(D, id);
+  const state = async () => ({ ...(await D.dbGet('SELECT w.current_day * 24 + w.current_hour AS clock FROM characters c JOIN world_clock w ON w.campaign_id = c.campaign_id WHERE c.id = ?', [id])), ...(await D.dbGet('SELECT CAST(gold_gp * 100 + COALESCE(gold_sp, 0) * 10 + COALESCE(gold_cp, 0) AS INTEGER) AS purse, current_location AS at, inventory, current_hp AS hp, death_save_successes AS saved, death_save_failures AS failed, is_dead AS dead FROM characters WHERE id = ?', [id])) });
 
   const turns = [];
   const dice = [...(scene.dice || [])];
-  let action = scene.act;
-  for (let n = 0; n < (scene.turns || 1) && action; n++) {
+  const acts = [...(scene.acts || [])];
+  let action = scene.act || acts.shift();
+  for (let n = 0; n < (scene.turns || (scene.acts ? 6 : 1)) && action; n++) {
     calls = [];
     const before = await state();
     const res = await real(`http://127.0.0.1:${port}/api/dm-session/${session.id}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
@@ -109,7 +135,7 @@ async function play(name, db, file) {
     turns.push({ action, status: res.status, before, after: await state(), asked: body.rollPrompts || [], read: body.narrative || JSON.stringify(body), raw, vitals: calls.filter((c) => c.telling).map((c) => c.vitals),
       markers: raw.flatMap((r) => r.match(/\[[A-Z][A-Z_]+(?::[^\]]*)?\]/g) || []), wordsAfterRequest: raw.map((r) => (r.split(/\[ROLL_REQUEST:(?![^\]]*Actor="(?!Player))[^\]]*\]/)[1] || '').replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length), hardStops: raw.map((r) => verifyHardStops(r).ok), usd: calls.reduce((m, c) => m + (c.usd || 0), 0) });
     fs.writeFileSync(file, JSON.stringify({ scene: name, turns }, null, 1));
-    action = (body.rollPrompts || []).length ? String(dice.shift() ?? 10) : scene.then || null;
+    action = (body.rollPrompts || []).length ? String(dice.shift() ?? 10) : acts.shift() || scene.then || null;
   }
 }
 
@@ -120,7 +146,7 @@ if (process.env.SCENE_JOB) {
 }
 fs.mkdirSync(DIR, { recursive: true });
 const jobs = [];
-for (let n = 1; n <= (Number(runsArg) || 1); n++) for (const name of Object.keys(SCENES).filter((x) => !only || only.split(',').includes(x))) jobs.push({ name, db: path.join(DIR, `${name}-${n}.db`), file: path.join(DIR, `${name}-${n}.json`) });
+for (let n = 1; n <= (Number(runsArg) || 1); n++) for (const name of Object.keys(SCENES).filter((x) => (only ? only.split(',').includes(x) : !GAPS[x]))) jobs.push({ name, db: path.join(DIR, `${name}-${n}.db`), file: path.join(DIR, `${name}-${n}.json`) });
 const queue = jobs.filter((j) => !fs.existsSync(j.file));
 const next = async () => {
   for (let j = queue.shift(); j; j = queue.shift()) {

@@ -10,7 +10,7 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
-import { getMerchantInventory, createMerchantOnTheFly } from './merchantService.js';
+import { openMerchant } from './merchantService.js';
 import { registerThresholdConsumer } from './timeBoundedState.js';
 import { getClock } from './scheduleService.js';
 
@@ -439,12 +439,12 @@ registerMarkerHandler('MERCHANT_COMMISSION', async (parsed, context) => {
   // Year-crossing fix: the absolute day, for the deadline the sweep compares.
   const placeClock = await getClock(character.campaign_id);
 
-  let dbMerchant = await getMerchantInventory(character.campaign_id, parsed.Merchant);
-  if (!dbMerchant) {
-    dbMerchant = await createMerchantOnTheFly(
-      character.campaign_id, parsed.Merchant, 'general', null, 1
-    );
+  const found = await openMerchant(character.campaign_id, { name: parsed.Merchant, type: null });
+  if (found.refused) {
+    return { type: 'merchant_commission', status: 'failed', line: found.line,
+      systemNote: `[SYSTEM: MERCHANT_COMMISSION refused — ${found.reason}. No order was placed and no deposit was taken.]` };
   }
+  const dbMerchant = found.merchant;
 
   // Idempotency: skip if an active order already exists for this item.
   const dupe = await dbGet(

@@ -7,6 +7,8 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { generateInventory, generateBuybackPrices, PROSPERITY_CONFIG, buildCustomItem, lookupItemByName } from '../data/merchantLootTables.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { extractMarkerBodies, parseMarkerBody } from './markerSchemas.js';
+import { shopFor, shopHas, withBasics } from './placeShopService.js';
+import { coinWords, itemCp } from './campaignBuilder/serviceRules.js';
 
 /**
  * Create merchant inventory entries from a campaign plan.
@@ -82,7 +84,7 @@ export async function getMerchantInventory(campaignId, merchantName) {
  * Called when the AI emits a MERCHANT_SHOP marker for a merchant not in the DB.
  * Uses loot tables to generate inventory instantly — no AI cost.
  */
-export async function createMerchantOnTheFly(campaignId, merchantName, merchantType, location, characterLevel = 1) {
+async function createMerchantOnTheFly(campaignId, merchantName, merchantType, location, characterLevel = 1) {
   const type = merchantType || 'general';
   const prosperity = 'comfortable'; // Default for ad-hoc merchants
 
@@ -118,6 +120,19 @@ export async function createMerchantOnTheFly(campaignId, merchantName, merchantT
     inventory,
     gold_gp: config.goldPurse
   };
+}
+
+/**
+ * The shop the DM or the page means. In a campaign with a chapter record it is one the engine
+ * rolled for the place the party is at, or a refusal (placeShopService); an older campaign
+ * keeps no such record, and its merchants are made when first met.
+ * @returns {{ merchant?, rolled?: boolean, note?, refused?: true, reason?, line? }}
+ */
+export async function openMerchant(campaignId, { name, type = null, location = null, level = 1 }) {
+  const found = await shopFor(campaignId, { name, type });
+  if (found?.refused) return found;
+  if (found) return { merchant: found.shop, rolled: true, note: found.note };
+  return { merchant: await getMerchantInventory(campaignId, name) || await createMerchantOnTheFly(campaignId, name, type || 'general', location, level) };
 }
 
 /**
@@ -172,7 +187,7 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   }
 
   // Merge: persisted items stay, fresh items fill remaining slots
-  const merged = [...persisted];
+  let merged = [...persisted];
   for (const item of freshStock) {
     const exists = merged.find(m => m.name.toLowerCase() === item.name.toLowerCase());
     if (exists) {
@@ -182,6 +197,8 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
       merged.push(item);
     }
   }
+  // engine-gaps: a rolled general shop keeps its place's basic stock.
+  if (merchant.place_location_id != null && merchant.merchant_type === 'general') merged = withBasics(merged, merchant.place_size);
 
   await dbRun(`
     UPDATE merchant_inventories
@@ -338,12 +355,12 @@ registerMarkerHandler('MERCHANT_SHOP', async (parsed, context) => {
 
   console.log(`🏪 MERCHANT_SHOP detected: "${merchantName}" (${merchantType}) at ${location}`);
 
-  let dbMerchant = await getMerchantInventory(character.campaign_id, merchantName);
-  if (!dbMerchant) {
-    dbMerchant = await createMerchantOnTheFly(
-      character.campaign_id, merchantName, merchantType, location, character.level || 1
-    );
+  const found = await openMerchant(character.campaign_id, { name: merchantName, type: merchantType, location, level: character.level || 1 });
+  if (found.refused) {
+    return { type: 'merchant_shop', refused: true, reason: found.reason, line: found.line,
+      note: `MERCHANT_SHOP refused: ${found.reason}. No shop opened and nothing was sold. Go on without it.` };
   }
+  let dbMerchant = found.merchant;
 
   // Process coupled ADD_ITEM markers from the same narrative. ADD_ITEM
   // schema is registered (correction loop active); independent handler
@@ -351,7 +368,9 @@ registerMarkerHandler('MERCHANT_SHOP', async (parsed, context) => {
   // "current merchant" context.
   const addItemBodies = extractMarkerBodies(context.narrative || '', 'ADD_ITEM', { all: true });
   const addedItems = [];
-  for (const body of addItemBodies) {
+  // engine-gaps: what a rolled shop has was rolled. Nothing is put on its shelves by telling of it.
+  const notThere = found.rolled ? addItemBodies.map((body) => parseMarkerBody(body, 'ADD_ITEM')).filter((p) => p.ok).map((p) => p.data.Name) : [];
+  for (const body of found.rolled ? [] : addItemBodies) {
     const parseResult = parseMarkerBody(body, 'ADD_ITEM');
     if (!parseResult.ok) continue;
     try {
@@ -370,14 +389,14 @@ registerMarkerHandler('MERCHANT_SHOP', async (parsed, context) => {
   // Re-fetch inventory after any additions so the inventoryContext
   // reflects the post-ADD_ITEM state.
   if (addedItems.length > 0) {
-    dbMerchant = await getMerchantInventory(character.campaign_id, merchantName);
+    dbMerchant = await getMerchantInventory(character.campaign_id, dbMerchant.merchant_name);
   }
 
   // Build the inventoryContext system note. Route handler appends to
   // result.messages and persists.
   const itemList = dbMerchant.inventory
     .map(i => {
-      let line = `- ${i.name} (${i.price_gp}gp${i.quantity > 1 ? `, qty: ${i.quantity}` : ''}${i.quality ? ` [${i.quality}]` : ''})`;
+      let line = `- ${i.name} (${coinWords(itemCp(i))}${i.quantity > 1 ? `, qty: ${i.quantity}` : ''}${i.quality ? ` [${i.quality}]` : ''})`;
       if (i.cursed && i.true_name) {
         line += ` [CURSED: actually ${i.true_name} — ${i.curse_description}]`;
       }
@@ -388,13 +407,15 @@ registerMarkerHandler('MERCHANT_SHOP', async (parsed, context) => {
   const cursedInstructions = hasCursedItems
     ? '\nCURSED ITEMS: Items marked [CURSED] APPEAR to the player as the normal item listed. Do NOT reveal the curse — describe it convincingly as the item it appears to be. The curse reveals itself only when used or identified with Identify/Detect Magic. If the player casts Identify, THEN reveal the true nature.'
     : '';
-  const inventoryContext = `[SYSTEM: ${merchantName}'s actual inventory — ONLY reference these items when the player asks what's available:\n${itemList}\nMerchant gold: ${dbMerchant.gold_gp}gp. Do NOT invent items not on this list. The shop UI shows this inventory to the player. If an item isn't here, suggest an alternative or refer to another merchant with [MERCHANT_REFER]. You can add fitting custom items with [ADD_ITEM].${cursedInstructions}]`;
+  const keeper = dbMerchant.merchant_name;
+  const asides = [found.note, notThere.length ? `Not in stock, and not added: ${notThere.join(', ')}.` : ''].filter(Boolean).join(' ');
+  const inventoryContext = `[SYSTEM: ${asides ? `${asides} ` : ''}${keeper}'s actual inventory — ONLY reference these items when the player asks what's available:\n${itemList}\nMerchant gold: ${dbMerchant.gold_gp}gp. Do NOT invent items not on this list. The shop UI shows this inventory to the player. ${found.rolled ? 'What is not on the list is not in stock: say so, and suggest an alternative or a commission.' : "If an item isn't here, suggest an alternative or refer to another merchant with [MERCHANT_REFER]. You can add fitting custom items with [ADD_ITEM]."}${cursedInstructions}]`;
 
   return {
     type: 'merchant_shop',
     merchantId: dbMerchant.id,
-    merchantName,
-    merchantType,
+    merchantName: keeper,
+    merchantType: dbMerchant.merchant_type,
     location,
     addedItems,
     inventoryContext // route handler appends to result.messages + persists
@@ -402,15 +423,20 @@ registerMarkerHandler('MERCHANT_SHOP', async (parsed, context) => {
 });
 
 /**
- * MERCHANT_REFER handler — ensure the referenced item exists at the
- * destination merchant before the player travels there. Simple,
- * single-purpose; no AI-context message push.
+ * MERCHANT_REFER handler — in an older campaign, ensure the referenced item
+ * exists at the destination merchant before the player travels there. Where
+ * shops are rolled, the note says whether that shop has it.
  */
 registerMarkerHandler('MERCHANT_REFER', async (parsed, context) => {
   if (!context?.characterId) return null;
   const character = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
   if (!character?.campaign_id) return null;
   try {
+    const has = await shopHas(character.campaign_id, parsed.To, parsed.Item);
+    if (has) {
+      return { type: 'merchant_refer', from: parsed.From, to: parsed.To, item: parsed.Item,
+        note: !has.known ? `${parsed.To} is no shopkeeper on record: nobody can promise what they have.` : `${parsed.To} ${has.has ? 'has' : 'does NOT have'} ${parsed.Item} in stock.` };
+    }
     await ensureItemAtMerchant(character.campaign_id, parsed.To, parsed.Item);
     return { type: 'merchant_refer', from: parsed.From, to: parsed.To, item: parsed.Item };
   } catch (e) {

@@ -7,7 +7,7 @@
  * and then corrected further down, so the DM held two answers and a note about which to
  * believe. They are now said once, here:
  *
- *   • CURRENT VITALS — hit points, death saves, captivity, lasting costs, and each
+ *   • CURRENT VITALS — hit points, death saves, captivity, purse, lasting costs, and each
  *     companion's hit points and slots. Appended to the prompt of every call.
  *   • WEATHER AND SURVIVAL — a block of the prompt, replaced in place every turn, the
  *     way the chapter block is. Shelter is hasShelter's answer: what cold and rest use.
@@ -19,6 +19,7 @@ import { getSpellSlots } from '../config/levelProgression.js';
 import { getHpState } from './characterHpService.js';
 import { captivity } from './defeatOutcomeService.js';
 import { lastingCostLines } from './lastChanceService.js';
+import { purseLines } from './paidServiceService.js';
 import { speciesStatusLines } from './speciesTraitService.js';
 import { getWeather, getEffectiveTemperature, calculateGearWarmth, hasShelter, formatWeatherForPrompt } from './weatherService.js';
 import { formatSurvivalForPrompt } from './survivalService.js';
@@ -60,6 +61,7 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   }
   const held = await captivity(characterId);
   if (held) lines.push(`THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.`);
+  lines.push(...await purseLines(characterId).catch((e) => { console.error('[live-state] purse failed (non-fatal):', e.message); return []; }));
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
   if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));

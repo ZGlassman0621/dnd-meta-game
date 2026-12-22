@@ -75,10 +75,12 @@ export function shownPlaces(places, currentId) {
   return { shown: places.filter((p) => !added(p) || kept.has(p.id)), others: extra.slice(MAX_SHOWN, MAX_SHOWN + MAX_NAMED) };
 }
 
+/** The place this one stands inside, or itself. */
+export const outerPlace = (p, places) => (p?.inside && places.find((x) => Number(x.id) === Number(p.near_place_id))) || p;
+
 /** Hours by road between two places of a chapter: only what play added or the adventure put at a distance has any. */
 export function hoursBetween(from, to, places) {
-  const outer = (p) => (p?.inside && places.find((x) => Number(x.id) === Number(p.near_place_id))) || p;
-  const [a, b] = [outer(from), outer(to)];
+  const [a, b] = [outerPlace(from, places), outerPlace(to, places)];
   if (!a || !b || Number(a.id) === Number(b.id)) return 0;
   const road = (p) => Number(p.road_hours) || 0;
   if (Number(a.near_place_id) === Number(b.id)) return road(a);
@@ -88,11 +90,37 @@ export function hoursBetween(from, to, places) {
 
 /** Where an added place lies and what the engine gave it, in the DM's block. */
 export function placeWords(place, places) {
-  if (!added(place)) return '';
+  const offers = place.offers ?? safeParse(place.offers_json, null);
+  if (!added(place)) return offers ? ` ${offerWords({ ...place, offers })}` : '';
   const near = places.find((p) => Number(p.id) === Number(place.near_place_id));
   const where = !near ? '' : place.inside ? ` It stands in ${near.name}.` : place.road_hours ? ` It lies ${farWords(place.road_hours)} from ${near.name}.` : '';
   const open = `${place.named ? '' : ' Nobody has said its name yet.'}${place.settled ? '' : ' Nothing more has been told of it: what it is known for is still open, within its size.'}`;
-  return `${where}${open} ${offerWords({ ...place, offers: place.offers ?? safeParse(place.offers_json, null) })}`.trimEnd();
+  return `${where}${open} ${offerWords({ ...place, offers })}`.trimEnd();
+}
+
+/**
+ * Where the party stands, for what may be bought there (engine-gaps, 2026-12-22): { chapter,
+ * places, here, holder, rank, offers }, `holder` the settlement or site they are in and
+ * `offers` what the engine rolled for it. Null in a campaign with no chapter record. A
+ * settlement the chapter was built with is rolled the first time anybody asks, and kept.
+ */
+export async function placeNow(campaignId) {
+  if (!campaignId || (await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [campaignId]))?.build_kind !== 'rows') return null;
+  const chapter = await chapterOf(campaignId);
+  if (!chapter) return null;
+  const level = Number((await dbGet('SELECT level FROM characters WHERE id = ?', [chapter.character_id]))?.level) || 1;
+  const places = await placesOf(chapter.id);
+  for (const p of places) {
+    if (p.offers || p.inside || rankOf(p) === 'site') continue;
+    p.offers = rollOffers({ kind: 'settlement', size: rankOf(p), level });
+    p.offers_json = JSON.stringify(p.offers);
+    await dbRun('UPDATE chapter_places SET offers_json = ? WHERE id = ? AND offers_json IS NULL', [p.offers_json, p.id]);
+  }
+  const here = places.find((p) => p.id === Number(chapter.current_place_id)) || null;
+  const holder = here && outerPlace(here, places);
+  const has = (what) => !!(holder?.offers?.[what] || here?.offers?.[what]);
+  return { chapter, places, level, here, holder, rank: holder ? rankOf(holder) : 'site',
+    offers: holder ? { rolled: !!holder.offers, shop: has('shop'), healer: has('healer'), raises: Number(holder.offers?.raises) || 0 } : { rolled: false } };
 }
 
 /** Every addition of a campaign, admitted or refused: how generous the world has been. */
@@ -251,7 +279,10 @@ export async function addPlace(parsed, context) {
 
   // New. Is it the DM's, and could it always have been there?
   const notSo = `There is no such place as ${name}.`;
-  if (await playersWord(s, 'place', { name, placeKind: kind })) return refuse(s, 'place', name, 'only the player said it was there', notSo);
+  // engine-gaps: an inn or a shop the engine rolled for this place is there, whoever speaks of it first.
+  const about = parsed.Near ? s.places.find((p) => same(p.name, parsed.Near)) : s.here;
+  const rolled = ['inn', 'shop'].includes(kind) && !!outerPlace(about, s.places)?.offers?.[kind];
+  if (await playersWord(s, 'place', { name, placeKind: rolled ? null : kind })) return refuse(s, 'place', name, 'only the player said it was there', notSo);
   if (isVillain(name)) return refuse(s, 'place', name, 'it would be a new main enemy\'s', notSo);
   const near = parsed.Near ? s.places.find((p) => same(p.name, parsed.Near)) : s.here;
   if (parsed.Near && !near) return refuse(s, 'place', name, `"${cleanName(parsed.Near)}", which it is said to be near, is not on record`);

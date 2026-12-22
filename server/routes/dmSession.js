@@ -25,7 +25,7 @@ import { assignWorldId } from '../services/worldIdService.js';
 import { ensureNpcProfession } from '../services/npcProfessionService.js';
 import { getDiscoveredLocations } from '../services/locationService.js';
 import { getEventsVisibleToCharacter } from '../services/worldEventService.js';
-import { getMerchantInventory, getMerchantsByCampaign, restockMerchant, updateMerchantAfterTransaction, generateBuybackPrices, createMerchantOnTheFly } from '../services/merchantService.js';
+import { getMerchantsByCampaign, restockMerchant, updateMerchantAfterTransaction, generateBuybackPrices, openMerchant } from '../services/merchantService.js';
 // SC-6.4b: merchantOrderService loaded for module-level
 // registerMarkerHandler('MERCHANT_COMMISSION', ...). Direct placeCommission
 // + addItemToMerchant + ensureItemAtMerchant imports no longer needed —
@@ -147,6 +147,7 @@ import { afterDeathDirective, noteAsked, noteDeath, possibleRevivers, revivalRes
 import { openStage, playStage, slowStage, storyGoesOn } from '../services/slowRevivalService.js';
 // dm-worldbuilding: registers PLACE_ADDED and PERSON_MET.
 import { worldMarkersIn } from '../services/worldAdditionService.js';
+import '../services/paidServiceService.js'; // engine-gaps: registers SERVICE_BOUGHT
 import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
 import { deleteSession } from '../services/sessionDeletionService.js';
 import { withLiveBuildState } from '../services/buildsInProgress.js';
@@ -1522,8 +1523,13 @@ function combatResultLines(handlerResults, playerName = null) {
       notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: LIGHT_SOURCE refused: ${hr.result.reason}. Nothing is lit.`);
       continue;
     }
-    if (hr.schemaKey === 'HP_CHANGE' && (hr.result.refusedSelfDamage || hr.result.refusedInCombat)) {
+    if (hr.schemaKey === 'HP_CHANGE' && (hr.result.refusedSelfDamage || hr.result.refusedInCombat || hr.result.refusedHealing)) {
       notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.reason}`);
+      if (hr.result.refusedHealing && !hr.result.quiet) lines.push('⚙ No hit points came back from that.');
+    } else if (hr.result.type === 'service' || hr.schemaKey === 'TIME_ADVANCE' || hr.schemaKey === 'MERCHANT_REFER') {
+      // engine-gaps: what was paid, owed or refused; a road counted once; what a shop has.
+      if (hr.result.line) lines.push(`⚙ ${hr.result.line}`);
+      if (hr.result.note) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.note}`);
     } else if (hr.schemaKey === 'ENEMY_ATTACK') {
       // A refusal carries no enemy name; the marker's Enemy= names it.
       const t = enemyAttackResultText({ enemyName: hr.parsed?.Enemy, ...hr.result }, playerName);
@@ -3254,7 +3260,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let merchantShop = null;
     for (const hr of pipelineResult.handlerResults) {
       if (!hr.ok || !hr.result) continue;
-      if (hr.schemaKey === 'MERCHANT_SHOP') {
+      if (hr.schemaKey === 'MERCHANT_SHOP' && hr.result.refused) {
+        result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.note}` });
+        if (hr.result.line) cleanNarrative += `\n\n⚙ ${hr.result.line}`;
+      } else if (hr.schemaKey === 'MERCHANT_SHOP') {
         result.messages.push({ role: 'user', content: hr.result.inventoryContext });
         // Reshape handler result → client-facing payload (DMSession.jsx
         // checks data.merchantShop?.detected to drive the shop UI).
@@ -3266,8 +3275,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         };
       } else if (hr.schemaKey === 'MERCHANT_COMMISSION') {
         result.messages.push({ role: 'user', content: hr.result.systemNote });
+        if (hr.result.line) cleanNarrative += `\n\n⚙ ${hr.result.line}`;
       }
-      // MERCHANT_REFER: no AI-context message push (silent side effect).
     }
 
     // SC-6.4d — BASE_DEFENSE_RESULT handler in baseThreatService.js
@@ -3596,7 +3605,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             continue;
           }
           if (!hr.ok || hr.schemaKey !== 'PLACE_ENTERED' || !hr.result) continue;
-          if (hr.result.success) news.push(`You are at ${hr.result.place}.`, ...(hr.result.lines || []));
+          if (hr.result.success) news.push(`You are at ${String(hr.result.place).replace(/\.$/, '')}.${hr.result.road ? ` ${hr.result.road}` : ''}`, ...(hr.result.lines || []));
           else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
         }
         news.push(...(await evaluateChapter(playCampaignId)).lines);
@@ -3958,19 +3967,11 @@ router.post('/:sessionId/generate-merchant-inventory', requireSessionCampaign, a
       return res.status(404).json({ error: 'No campaign found for this character' });
     }
 
-    let dbMerchant = await getMerchantInventory(character.campaign_id, merchantName);
-
-    // Auto-create merchant if not in DB (ad-hoc merchant discovered during gameplay)
-    if (!dbMerchant) {
-      const charData = await dbGet('SELECT level FROM characters WHERE id = ?', [session.character_id]);
-      dbMerchant = await createMerchantOnTheFly(
-        character.campaign_id,
-        merchantName,
-        merchantType || 'general',
-        location || null,
-        charData?.level || 1
-      );
-    }
+    // The shop the engine rolled here, or none (openMerchant); an older campaign's merchant is made when first met.
+    const charData = await dbGet('SELECT level FROM characters WHERE id = ?', [session.character_id]);
+    const found = await openMerchant(character.campaign_id, { name: merchantName, type: merchantType || null, location: location || null, level: charData?.level || 1 });
+    if (found.refused) return res.status(409).json({ error: found.line || found.reason });
+    const dbMerchant = found.merchant;
 
     const buybackItems = generateBuybackPrices(playerItems || []);
 

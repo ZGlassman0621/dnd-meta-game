@@ -21,6 +21,7 @@ import { keyWords, namesIn } from './campaignBuilder/senseChecks.js';
 import { recordEvent } from './campaignLedgerService.js';
 import { revealedTexts } from './campaignPayloadService.js';
 import { judgeReply, plainReply } from './campaignBuilder/replyGuard.js';
+import { isPhysicalAction, plainAct } from './campaignBuilder/playerAction.js';
 import { estimateTokens } from '../utils/contextManager.js';
 
 export const PC = 'pc';
@@ -210,6 +211,9 @@ export function speakersIn(reply, { people = [], company = [] }) {
   return out.filter((x, i) => out.findIndex((y) => y.npcId === x.npcId) === i);
 }
 
+/** The player does something to the world, not to anybody here (playerAction). */
+export const actsAlone = (action, { people = [], company = [] }) => isPhysicalAction(action, [...people, ...company].flatMap((p) => [p.name, p.nickname]).filter(Boolean));
+
 /** The player asks the DM what their own character knows, aloud to nobody. */
 const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have|had|would) I (?:\w+ )?(?:know|remember|recall|recogni[sz]e|seen?|heard?|met|meet)\b/i;
 
@@ -220,6 +224,8 @@ const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have|had|wo
  * to what every one of them knows, and nobody is picked.
  */
 export function spokenTo(action, here, { last = [], reply = '' } = {}) {
+  // engine-gaps: an ear to a door is said to nobody ("how many of them are down there").
+  if (actsAlone(action, here)) return { voices: [], unsure: false };
   const around = [...(here.people || []), ...(here.company || [])];
   const direct = voicesIn(action, here, []);
   if (direct.length || !TALK.test(String(action || '')) || ASKS_THE_DM.test(String(action))) return { voices: direct, unsure: false };
@@ -367,7 +373,7 @@ export async function openScene(campaignId, sessionId, action) {
   }
   await playerTells(campaignId, action, voices, here);
   const { learned } = await promptFacts(campaignId, { voices, here });
-  return { here, voices, unsure, facts: learned.map((f) => f.id), sessionId: Number(sessionId) };
+  return { here, voices, unsure, acting: actsAlone(action, here), facts: learned.map((f) => f.id), sessionId: Number(sessionId) };
 }
 
 /**
@@ -382,9 +388,12 @@ export const ADD_NEVER_CHANGE = 'They know what the chapter record gives them, w
  * live probe (2026-11-30): with no payload to leak, the model under pressure made one
  * up, and answered what it did not know. Rules far up a long prompt did not stop it.
  */
-export async function sceneDirective(campaignId, { voices, here, unsure = false }) {
+export async function sceneDirective(campaignId, { voices, here, unsure = false, acting = false }) {
   const masks = await masksFor(campaignId, voices.length ? voices : here.ids);
   const shut = 'what lies behind it is not in your record and is not yours to decide';
+  if (!voices.length && acting && masks.length) {
+    return `[ENGINE, for this reply: the player is doing something, not asking anybody. It goes ahead. If how it comes out is uncertain and matters, ask for its check with ROLL_REQUEST and end there; otherwise tell what they see and hear, as the record has it. Nobody present stops it by keeping quiet. Nobody's private thoughts, memories or past are told, and nothing is found or overheard that gives away what anybody keeps back: ${shut}.]`;
+  }
   if (!voices.length) {
     return masks.length
       ? `[ENGINE, for this reply: show only what can be seen and heard. Nobody's private thoughts, memories or past are told, and nothing is found (no letter, note, clue or flashback) about what anybody keeps back: ${shut}. If the player asks you for it, say it is not something they can see.]`
@@ -424,7 +433,8 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
   const still = second ? judge(second) : wrong;
   // An ordinary answer that still names somebody new is an added detail, not a changed one: it stands, off the record.
   if (second && (!still || (voiced && still.code === 'reply.new_names'))) return { reply: second, code: wrong.code, redo: 1 };
-  return { reply: plainReply({ names, masks, speaking, key: campaignId }), code: wrong.code, redo: 2 };
+  // engine-gaps: what the player does goes ahead with its check; only what people say can be refused.
+  return { reply: scene.acting ? plainAct(action) : plainReply({ names, masks, speaking, key: campaignId }), code: wrong.code, redo: 2 };
 }
 
 // ── What a prompt may remember ─────────────────────────────────────────────

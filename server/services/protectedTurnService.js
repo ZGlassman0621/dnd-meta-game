@@ -326,7 +326,8 @@ function eventsFor(ledger, voices) {
  * (what the voice check needs), diagnostics (keys only, never text of a record) }.
  */
 export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning, band = bandRead } = {}) {
-  if (!campaignId || !scene?.here || !isFactQuestion(action)) return null;
+  // engine-gaps: "I listen at the door. What do I hear?" is an act, and its check answers it.
+  if (!campaignId || !scene?.here || scene.acting || !isFactQuestion(action)) return null;
   const { voices, here } = scene;
   const q = asked(action);
   const cast = await castOf(campaignId, here.company);

@@ -35,6 +35,7 @@ import { dbGet, dbRun } from '../database.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 // (rollD20 no longer used: death saves take the player's reported d20 — combat-loop fix P4)
 import { d20Penalty, d20PenaltySource, getConditions } from './conditionService.js';
+import { potionCeiling } from './campaignBuilder/serviceRules.js';
 
 /**
  * Apply an HP delta to a character.
@@ -492,6 +493,21 @@ registerMarkerHandler('HP_CHANGE', async (parsed, context) => {
   // The schema permits 0; only the prelude detector filtered it. A zero delta
   // is a no-op, not an error.
   if (!Number.isFinite(delta) || delta === 0) return null;
+
+  // engine-gaps (2026-12-22): the DM names no amount of healing. A potion gives at most what
+  // the book's dice can; everything else that heals has its own marker, and the engine rolls it.
+  if (delta > 0) {
+    const most = potionCeiling(parsed?.reason);
+    if (most === null) {
+      return {
+        type: 'player_hp', success: false, applied: false, refusedHealing: true,
+        // Beside a healer the engine rolled, this is the same wound told twice: nothing to tell the player.
+        quiet: /\[SERVICE_BOUGHT:[^\]]*\bService="?(?:tending|spell)/i.test(context.narrative || ''),
+        reason: `HP_CHANGE refused: healing is never a number you choose ("${parsed?.reason || 'no reason given'}"), and no hit points came back. A healer's tending or a spell cast for pay is [SERVICE_BOUGHT: Service="tending" From="..."], a party member's spell is SPELL_CAST, a rest is REST. The engine rolls each.`,
+      };
+    }
+    return applyHpChange(context.characterId, Math.min(delta, most), parsed.reason);
+  }
 
   // F2 (combat-loop fix): damage the PLAYER deals is never player HP
   // loss. A model that writes [HP_CHANGE: delta=-8 reason="Kell's

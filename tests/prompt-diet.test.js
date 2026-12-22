@@ -22,7 +22,7 @@ function check(cond, msg) {
 const group = (t) => console.log(`\n=== ${t} ===`);
 
 await initDatabase();
-const { createDMSystemPrompt, applyLeanTransforms, GATED_RULES } = await import('../server/services/dmPromptBuilder.js');
+const { createDMSystemPrompt, applyLeanTransforms, GATED_RULES: ALL_RULES } = await import('../server/services/dmPromptBuilder.js');
 const { shapePrompt, readSituation, fightSigns, FULL_PROMPT } = await import('../server/services/promptShapeService.js');
 const C = await import('../server/services/campaignChapterService.js');
 const { initializeTurnOrder } = await import('../server/services/combatTurnService.js');
@@ -30,6 +30,11 @@ const { createEncounterEnemies } = await import('../server/services/enemyCombatS
 
 const hero = { name: 'TEST_PD Hero', first_name: 'TEST', class: 'Fighter', race: 'Human', level: 3, current_hp: 20, max_hp: 20, ability_scores: { str: 16, dex: 12, con: 14, int: 10, wis: 12, cha: 8 } };
 const whole = createDMSystemPrompt(hero, { companions: [] });
+// engine-gaps: what is said of a bare shelf is one of two rules, by whether the campaign's record rolls its shops.
+const inChapter = createDMSystemPrompt(hero, { companions: [], chapterBlock: '=== CURRENT CHAPTER (engine record) ===\n=== END CURRENT CHAPTER ===' });
+const times = (text, part) => text.split(part).length - 1;
+const ONE_OF_TWO = ALL_RULES.filter(({ text }) => times(whole, text) !== times(inChapter, text));
+const GATED_RULES = ALL_RULES.filter((r) => !ONE_OF_TWO.includes(r) || whole.includes(r.text));
 const PEACEFUL = { fightRules: false, peaceRules: true, classes: ['fighter'] };
 const FIGHTING = { fightRules: true, peaceRules: false, classes: ['fighter'] };
 /** Every marker taught with its fields. */
@@ -47,6 +52,7 @@ try {
   group('1. What is cut, and that nothing else moves');
   {
     check(GATED_RULES.length > 10 && GATED_RULES.every(({ text }) => whole.split(text).length === 2), 'every gated rule is in the whole prompt word for word, exactly once');
+    check(ONE_OF_TWO.length === 2 && ONE_OF_TWO.every(({ text }) => times(whole, text) + times(inChapter, text) === 1), 'only the shelf rule differs by campaign, and each campaign has exactly one of the two');
     check(shapePrompt(whole) === whole && shapePrompt(whole, FULL_PROMPT) === whole, 'no situation, or an unsure one: the whole prompt, unchanged');
     const calm = shapePrompt(whole, PEACEFUL);
     const cut = GATED_RULES.filter(({ text }) => !calm.includes(text)).reduce((n, { text }) => n + text.length, 0);
@@ -70,7 +76,7 @@ try {
     const fight = shapePrompt(whole, FIGHTING);
     check(FIGHT_ONLY.every((m) => fight.includes(m)), 'every rule for running a fight is there');
     const lost = [...taught(whole)].filter((m) => !taught(fight).has(m) && !m.startsWith('ARTIFICER_'));
-    check(lost.every((m) => ['RAGE', 'INSPIRATION', 'LAY_ON_HANDS', 'MERCHANT_SHOP', 'MERCHANT_REFER', 'MERCHANT_COMMISSION', 'ADD_ITEM', 'NPC_WANTS_TO_JOIN', 'OOC', 'SYSTEM'].includes(m)), `only shopping, recruiting and absent classes are gone (${lost.join(', ')})`);
+    check(lost.every((m) => ['RAGE', 'INSPIRATION', 'LAY_ON_HANDS', 'MERCHANT_SHOP', 'MERCHANT_REFER', 'MERCHANT_COMMISSION', 'ADD_ITEM', 'SERVICE_BOUGHT', 'NPC_WANTS_TO_JOIN', 'OOC', 'SYSTEM'].includes(m)), `only shopping, recruiting and absent classes are gone (${lost.join(', ')})`);
     const both = shapePrompt(whole, { fightRules: true, peaceRules: true, classes: ['fighter'] });
     check(FIGHT_ONLY.every((m) => both.includes(m)) && both.includes('[MERCHANT_SHOP:'), 'a fight that may be about to start: both kinds');
     check(!/LAIR_CREATE/.test(shapePrompt(applyLeanTransforms(whole), PEACEFUL)) && applyLeanTransforms(shapePrompt(whole, FIGHTING)).includes('LEAN') === applyLeanTransforms(whole).includes('LEAN'), 'the lean diagnostic still works beside it');

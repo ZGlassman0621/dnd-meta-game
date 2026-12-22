@@ -24,14 +24,16 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
-import { advanceHours, getClock } from './scheduleService.js';
+import { getClock } from './scheduleService.js';
+import { arrive, lengthWords, roadLines } from './journeyService.js';
+import { shopLines } from './placeShopService.js';
 import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignLedgerService.js';
 import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } from './campaignKnowledgeService.js';
 import { checkReveals } from './campaignRevealService.js';
 import { maskLine } from './campaignBuilder/masks.js';
 import { recall } from './campaignRecallService.js';
 import { withLiveBuildState } from './buildsInProgress.js';
-import { groundNow, hoursBetween, placeWords, seenFirst, shownPlaces } from './worldAdditionService.js';
+import { groundNow, placeWords, seenFirst, shownPlaces } from './worldAdditionService.js';
 import { worldRule } from './campaignBuilder/worldRules.js';
 
 export const MAX_FRESH_APPROACHES = 2;
@@ -437,11 +439,18 @@ export async function goTo(campaignId, placeId) {
   const fighting = await dbGet(`SELECT 1 AS ok FROM combat_turn_state t JOIN dm_sessions s ON s.id = t.session_id
     WHERE s.character_id = ? AND s.status = 'active' LIMIT 1`, [chapter.character_id]);
   if (fighting) return refuse('not while a fight is running');
-  // The road takes as long as the engine said it is.
+  const { from, places } = await leaving(chapter);
+  const went = await enterPlace(campaignId, place.name);
+  // Told to the open session, so the DM knows the time that passed.
+  const session = await dbGet("SELECT id FROM dm_sessions WHERE character_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [chapter.character_id]);
+  if (went.success) await arrive(campaignId, { chapter, from, to: place, places, characterId: chapter.character_id, sessionId: session ? Number(session.id) : null });
+  return went;
+}
+
+/** Where a journey starts, read before the party is moved. */
+async function leaving(chapter) {
   const places = await placesOf(chapter.id);
-  const hours = hoursBetween(places.find((p) => Number(p.id) === Number(chapter.current_place_id)), place, places);
-  if (hours) await advanceHours(hours, { campaignId, reason: 'travel' });
-  return enterPlace(campaignId, place.name);
+  return { places, from: places.find((p) => Number(p.id) === Number(chapter.current_place_id)) || null };
 }
 
 async function knownPlaces(chapter) {
@@ -473,7 +482,16 @@ registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
   if (!context?.characterId) return null;
   const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
   if (!pc?.campaign_id || !(await isRowBuilt(pc.campaign_id))) return null;
-  return { type: 'place_entered', ...(await enterPlace(pc.campaign_id, parsed?.Place, context)) };
+  const chapter = await currentChapter(pc.campaign_id);
+  const start = chapter && await leaving(chapter);
+  const went = await enterPlace(pc.campaign_id, parsed?.Place, context);
+  // engine-gaps: the road takes as long as the record says, there and back.
+  if (went.success && start) {
+    const to = start.places.find((p) => p.name === went.place);
+    const hours = await arrive(pc.campaign_id, { chapter, ...start, to, characterId: context.characterId, sessionId: context.sessionId ?? null, context });
+    if (hours) went.road = `The road took ${lengthWords(hours)}.`;
+  }
+  return { type: 'place_entered', ...went };
 });
 
 // ── Fights in a place (called by defeatOutcomeService) ─────────────────────
@@ -697,6 +715,9 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
       : '';
     lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${placeWords(p, places)}${danger}`);
   }
+  // engine-gaps: what is sold here and how long the roads are, known before the DM speaks.
+  if (!opening) lines.push(...await roadLines(campaignId, places.find((p) => Number(p.id) === Number(chapter.current_place_id)), places, shown));
+  lines.push(...await shopLines(campaignId, shown));
   if (others.length) lines.push(`Also on record, farther off: ${others.map((p) => `${p.name} (${p.type})`).join(', ')}.`);
   const checks = [
     ...places.filter((p) => Number(p.id) === Number(chapter.current_place_id)).flatMap((p) => checkLines(p.checks_json, `at ${p.name}`)),

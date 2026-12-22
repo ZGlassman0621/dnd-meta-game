@@ -42,8 +42,8 @@ group('(a) the strip is generated from MARKER_SCHEMAS');
   // 133 since healers-kit-stabilize (2026-11-27): HEALERS_KIT.
   // 134 since campaign-play-slice; 135 since species-trait-mechanics (2026-12-02): SPECIES_TRAIT.
   // 137 since light-and-components (2026-12-03): ROOM_LIGHT, LIGHT_SOURCE.
-  // 138 since self-knowledge-invention (2026-12-20): SELF_ANSWER. 139 since life-fact-changes: LIFE_EVENT. 141 since slower-revival: BODY_CARRY, REVIVAL_RITE. 143 since dm-worldbuilding: PLACE_ADDED, PERSON_MET.
-  check(KEYS.length === 143, `MARKER_SCHEMAS has 143 schemas (got ${KEYS.length})`);
+  // 138 since self-knowledge-invention (2026-12-20): SELF_ANSWER. 139 since life-fact-changes: LIFE_EVENT. 141 since slower-revival: BODY_CARRY, REVIVAL_RITE. 143 since dm-worldbuilding: PLACE_ADDED, PERSON_MET. 144 since engine-gaps: SERVICE_BOUGHT.
+  check(KEYS.length === 144, `MARKER_SCHEMAS has 144 schemas (got ${KEYS.length})`);
   check(JSON.stringify(STRIPPED_MARKER_NAMES) === JSON.stringify(KEYS), 'the stripped names ARE the schema keys, in order, nothing added or missing');
   const src = fs.readFileSync(new URL('../server/services/markerStrip.js', import.meta.url), 'utf8');
   check(src.includes('Object.keys(MARKER_SCHEMAS)'), 'markerStrip derives its names from MARKER_SCHEMAS');

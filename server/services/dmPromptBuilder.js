@@ -2181,11 +2181,13 @@ It only changes when you say so, using this marker:
 
 [HP_CHANGE: delta=-7 reason="ogre's club"] — INLINE, immediately after the blow lands.
 
-• delta is REQUIRED and is a whole number. Negative for damage, positive for healing.
-• Emit one for a hurt or a healing that no other marker carries: a potion drunk,
-  a healer outside the party tending them, a blow or harm outside a fight. For
-  a fall, a trap or a hazard give the cause instead of a delta (Fall=, Trap=,
-  Hazard=); the engine rolls the damage.
+• delta is REQUIRED and is a whole number. Negative for damage, positive for a potion.
+• Emit one for a hurt that no other marker carries: a blow or harm outside a
+  fight. A positive delta is ONLY for a potion drunk, within its dice. A healer's
+  tending is SERVICE_BOUGHT and a rest is REST: the engine rolls those, and
+  refuses any other healing you put a number on. For a fall, a trap or a hazard
+  give the cause instead of a delta (Fall=, Trap=, Hazard=); the engine rolls
+  the damage.
 • NEVER emit one for what the engine applies itself, or it counts twice: any
   blow or spell in a fight, and any spell a party member casts, healing included.
 • Do NOT emit it for damage the player deals to enemies — only for changes to
@@ -2306,7 +2308,29 @@ Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The eng
 Never roll for the player. Never roll for enemies — use [ENEMY_ATTACK]. Never judge a party attack — use [ATTACK].`],
 ];
 
+const SHELF_ROLLED = `The chapter record says which shops stand where the party is and all they have. A marker for a shop that is not there is refused, so open none, and let nobody sell from a stall or a cart. What is not on the shelf is not in stock: say so, suggest something that is, or take a commission.
+
+`;
+const SHELF_OPEN = `If the player wants something not on the shelf, pick one:
+• Suggest a similar item from current inventory (in-character)
+• [MERCHANT_REFER: From="Current" To="Other Merchant" Item="what they want"] — system guarantees the item exists at the referred shop
+• [ADD_ITEM: Name="x" Price_GP=N Quality="standard|fine|superior|masterwork" Category="cat"] — adds custom item to this merchant (must fit their specialty; never magic items at non-magic merchants)
+  Quality multipliers: standard 1×, fine 1.5×, superior 2×, masterwork 3×.
+
+`;
+
 const MERCHANT_RULES = [
+  [PEACE, `──────────── SERVICES (SERVICE_BOUGHT) ────────────
+When the player buys something done for them rather than goods, write in that same reply:
+[SERVICE_BOUGHT: Service="bed" Quality="modest" From="who is paid"] — INLINE, once, when it is bought
+The engine looks in the purse, takes the coin and records it. Say nothing changed hands or was done without it, and never take the same coin twice.
+• Service= bed | meal | ale | wine | stabling | coach | ship | toll | messenger | skilled work | unskilled work | tending | spell | other | debt. Count= nights, meals, mugs, days or miles (1 if left out). Quality= squalid | poor | modest | comfortable | wealthy | aristocratic, for a bed, a meal or wine.
+• The book sets the prices. Quote each thing by its own price and never add them up: the engine shows what was paid in all. Prices: bed 7 cp / 1 sp / 5 sp / 8 sp / 2 gp / 4 gp by quality; meal 1 cp / 2 cp / 1 sp / 2 sp / 3 sp / 6 sp; ale 4 cp; wine 2 sp, fine 10 gp; stabling 5 sp a day; coach 3 cp, ship 1 sp, messenger 2 cp a mile; toll 1 cp; skilled work 2 gp a day, unskilled 2 sp.
+• Service="tending" For="who is hurt": an ordinary healer's hour, 2 gp, once a day for each patient. Service="spell" Spell="Cure Wounds" For="...": cast for pay, 30 gp for a cantrip, 50 gp for level 1, 200 gp for 2, 300 gp for 3, 2,000 gp for 4 or 5. The engine rolls what is healed, and moves the clock by the healer's hour: write no TIME_ADVANCE for it. Tell the care, and never an amount.
+• Service="other" What="a few plain words" Price_SP=N, for what is not on this list. A price once settled with somebody stays (it is under CURRENT VITALS with the purse).
+• The purse is under CURRENT VITALS. When it is too light, the seller says so in play: they refuse, or trust the player for it (Pay="debt", which is written down as owed). Pay="gift" only when somebody freely gives it. Service="debt" pays back all that is owed to From.
+
+`],
   [PEACE, `──────────── MERCHANT SHOPPING ────────────
 When the player asks to BUY, SELL, BROWSE, TRADE, or see what a merchant HAS — emit FIRST:
 [MERCHANT_SHOP: Merchant="Exact Name" Type="general|blacksmith|alchemist|magic|jeweler|tanner|tailor" Location="shop description"]
@@ -2315,13 +2339,11 @@ Without this marker, the shop UI cannot open.
 
 After emit, the system injects the merchant's actual inventory as a [SYSTEM] message. Reference only items from that injected list — never invent.
 
-If the player wants something not on the shelf, pick one:
-• Suggest a similar item from current inventory (in-character)
-• [MERCHANT_REFER: From="Current" To="Other Merchant" Item="what they want"] — system guarantees the item exists at the referred shop
-• [ADD_ITEM: Name="x" Price_GP=N Quality="standard|fine|superior|masterwork" Category="cat"] — adds custom item to this merchant (must fit their specialty; never magic items at non-magic merchants)
-  Quality multipliers: standard 1×, fine 1.5×, superior 2×, masterwork 3×.
-
-Custom commissions (crafted to order):
+`],
+  // Where the chapter record says which shops there are, nothing is put on their shelves by telling of it.
+  [PEACE, SHELF_ROLLED],
+  [PEACE, SHELF_OPEN],
+  [PEACE, `Custom commissions (crafted to order):
 [MERCHANT_COMMISSION: Merchant="Name" Item="desc" Price_GP=N Deposit_GP=M Lead_Time_Days=D Quality="q" Hook="detail"]
 Deposit 30-50% of total. Lead 3d (fine leather) / 7d (masterwork weapon) / 14d+ (plate or enchanted).`],
 ];
@@ -2364,7 +2386,8 @@ function formatMechanicalMarkers(sessionContext, character) {
 
   // --- In every whole prompt. What one call leaves out of these is GATED_RULES' to
   //     say (promptShapeService.js), never a condition here ---
-  blocks.push(joinRules(MERCHANT_RULES));
+  const absent = sessionContext.chapterBlock ? SHELF_OPEN : SHELF_ROLLED;
+  blocks.push(joinRules(MERCHANT_RULES.filter(([, text]) => text !== absent)));
 
   blocks.push(joinRules(COMBAT_RULES));
 
@@ -2411,7 +2434,7 @@ While a bank is active, NEVER ask for a Perception roll for something hidden —
   blocks.push(`──────────── RESTS & TIME (REST / TIME_ADVANCE) ────────────
 Time does not pass unless the system moves the clock — and the clock moves only when you emit a marker. Narration alone advances nothing.
 
-[TIME_ADVANCE: Hours=6 Reason="the road north"] — INLINE whenever the fiction skips an uneventful span: travel, waiting, research, crafting, a watch rotation. Whole hours, or Days=2 for long journeys. If the party rides for two days, the clock moves two days.
+[TIME_ADVANCE: Hours=6 Reason="the road north"] — INLINE whenever the fiction skips an uneventful span: travel, waiting, research, crafting, a watch rotation. Whole hours, or Days=2 for long journeys. Where the chapter record gives a road's length, PLACE_ENTERED counts it and you write none. If the party rides for two days, the clock moves two days.
 
 [REST: Type=long] — the party sleeps / camps for the night. [REST: Type=short] — a breather of about an hour. No Actor= rests the whole party (player character + companions); Actor="Hadley" rests one person.
 • A long rest takes 8 hours: HP to full, spell slots restored, ALL spent hit dice regained. A short rest takes 1 hour and heals ONLY through hit dice; warlocks also regain their pact slots.

@@ -1164,11 +1164,17 @@ registerMarkerHandler('TIME_ADVANCE', async (parsed, context) => {
     if (!Number.isFinite(hours) || hours <= 0) {
       return { type: 'time_advance', success: false, reason: 'TIME_ADVANCE needs Hours= and/or Days= greater than zero' };
     }
+    // engine-gaps: a healer's hour, and a road, are counted once.
+    const { isHealersHour } = await import('./paidServiceService.js');
+    if (isHealersHour(context, parsed?.Reason)) return { type: 'time_advance', success: true, counted: true, note: null };
+    const { onRoadTime } = await import('./journeyService.js');
+    const road = await onRoadTime(context, { hours, reason: parsed?.Reason || null });
+    if (road && !(road.hours > 0)) return { type: 'time_advance', success: true, counted: true, note: road.note };
     const evt = await advanceTimeForSession({
       sessionId: context.sessionId ?? null, characterId: context.characterId,
-      hours, reason: parsed?.Reason || null
+      hours: road ? road.hours : hours, reason: parsed?.Reason || null
     });
-    return { type: 'time_advance', success: true, ...evt };
+    return { type: 'time_advance', success: true, ...evt, ...(road?.note ? { note: road.note } : {}) };
   } catch (e) {
     console.error('[restTimeService] TIME_ADVANCE handler failed:', e.message);
     return null;
