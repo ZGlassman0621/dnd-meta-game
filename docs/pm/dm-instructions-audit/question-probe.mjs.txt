@@ -1,0 +1,15 @@
+process.env.TURSO_DATABASE_URL='file:<path to a COPY of a live-test database>'; process.env.TURSO_AUTH_TOKEN='';
+const say=console.log.bind(console); console.log=()=>{}; 
+const R='<repo>/server/services/';
+const {protectedTurn,isFactQuestion}=await import(R+'protectedTurnService.js'); const K=await import(R+'campaignKnowledgeService.js');
+const {detectObservationVerbs}=await import(R+'dmPromptBuilder.js');
+const here=await K.presence(1); const bree=here.people.find(p=>/Bree/.test(p.name)); const anne=here.people.find(p=>/Anne/.test(p.name));
+say('present:',here.people.map(p=>p.name).join(', '));
+const qs=[['"Do you remember me?"',1],['"What is your name?"',1],['"How long have you run this shop?"',1],['"Where did you grow up?"',1],['"Do you have any children?"',1],['"What do you know about Glowkindle?"',1],['"Who is Glowkindle?"',1],['"What is Glowkindle like?"',1],['"Is Glowkindle an honest man?"',1],['"Have you heard about the rats at the brewery? What does Glowkindle say?"',1],['"Who is Nicor, and why is he always at the brewery?"',1],['"What does Anne do here?"',1],['"Is Anne a friend of yours?"',1],['"Where can I find Rani?"',1],['"What happened to the wizard who built the tower?"',1],['"Is there any work going? A job, anything?"',1],['"What is the task Glowkindle is offering worth?"',1],['"Any old ruins around here?"',1],['"Do you have a family?"',1],['"Why do they call it the Wizard\'s Tower?"',1],['"What is the news in town?"',1],['"Who runs this town?"',1],['Who is the woman with the laundry basket, Anne?',0],['Is Poppy telling me the truth?',0],['Do I know anything about Glowkindle?',0],['"Have we met before, Bree?"',1],['"What did Glowkindle tell you about the rats?"',1],['"When did Rani come to town?"',1]];
+let n=0;
+for(const [q,v] of qs){ const scene={here,voices:v?[bree.npcId]:[],facts:[],sessionId:2};
+ let r; try{ r=await protectedTurn(1,scene,q); }catch(e){ r={verdict:'ERR '+e.message,core:''}; }
+ if(r)n++; say((r?`TAKEN  [${r.verdict}]`:'open').padEnd(20),q,'=>',r?r.core:''); }
+say(n,'of',qs.length);
+say('--- check-forcing'); for(const a of ['I look for the person I talked to last time.','I look for somewhere to sleep tonight, and ask what a room costs.','I study her face.','I listen to her story.','I examine the wares.','I try to convince Glowkindle to pay thirty.','I read the sign over the door.','I search my pack for the letter.','I look around the room.','I watch the door.']) say(detectObservationVerbs(a)?'CHECK':'-',a);
+process.exit(0);

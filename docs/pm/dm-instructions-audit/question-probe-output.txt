@@ -1,0 +1,42 @@
+# 28 player questions put through the engine's takeover check, 2026-12-22. TAKEN [verdict] = the engine takes the answer over; the text after => is its own line (for [invent], its fallback line).
+present: Bree Sunmeadow, Anne, Rani, Poppy Goodbarrel
+TAKEN  [answer]      "Do you remember me?" => Bree Sunmeadow answers: “We have met.”
+TAKEN  [answer]      "What is your name?" => “I am Bree Sunmeadow,” Bree Sunmeadow says.
+open                 "How long have you run this shop?" => 
+TAKEN  [invent]      "Where did you grow up?" => “That is my own business,” Bree Sunmeadow says.
+TAKEN  [invent]      "Do you have any children?" => “That is my own business,” Bree Sunmeadow says.
+TAKEN  [answer]      "What do you know about Glowkindle?" => Bree Sunmeadow answers: “Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.”
+TAKEN  [answer]      "Who is Glowkindle?" => Bree Sunmeadow answers: “Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.”
+TAKEN  [unknown]     "What is Glowkindle like?" => “That I do not know,” Bree Sunmeadow says.
+TAKEN  [unknown]     "Is Glowkindle an honest man?" => “I couldn’t tell you,” Bree Sunmeadow says.
+TAKEN  [answer]      "Have you heard about the rats at the brewery? What does Glowkindle say?" => Bree Sunmeadow answers: “The job 'The Beer Cellar' has been asked and not yet taken. Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.”
+TAKEN  [answer]      "Who is Nicor, and why is he always at the brewery?" => Bree Sunmeadow answers: “Nicor: Nicor is a tiefling who competes with Glowkindle.”
+TAKEN  [answer]      "What does Anne do here?" => Bree Sunmeadow answers: “Anne: Anne, Laundress, of The small town. Anne: Anne is a local laundress often seen carrying washing through the streets.”
+open                 "Is Anne a friend of yours?" => 
+TAKEN  [answer]      "Where can I find Rani?" => Bree Sunmeadow answers: “Rani: Rani, Healer, of The small town. Rani: Rani tends wounds and common illnesses from a narrow stone house beside the inn.”
+open                 "What happened to the wizard who built the tower?" => 
+TAKEN  [answer]      "Is there any work going? A job, anything?" => Bree Sunmeadow answers: “The job 'The Beer Cellar' has been asked and not yet taken.”
+TAKEN  [answer]      "What is the task Glowkindle is offering worth?" => Bree Sunmeadow answers: “The job 'The Beer Cellar' has been asked and not yet taken. Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.”
+open                 "Any old ruins around here?" => 
+TAKEN  [invent]      "Do you have a family?" => “That is my own business,” Bree Sunmeadow says.
+open                 "Why do they call it the Wizard's Tower?" => 
+open                 "What is the news in town?" => 
+open                 "Who runs this town?" => 
+TAKEN  [answer]      Who is the woman with the laundry basket, Anne? => Anne: Anne, Laundress, of The small town. Anne: Anne is a local laundress often seen carrying washing through the streets.
+open                 Is Poppy telling me the truth? => 
+TAKEN  [answer]      Do I know anything about Glowkindle? => Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.
+TAKEN  [answer]      "Have we met before, Bree?" => Bree Sunmeadow answers: “We have met.”
+TAKEN  [answer]      "What did Glowkindle tell you about the rats?" => Bree Sunmeadow answers: “The job 'The Beer Cellar' has been asked and not yet taken. Glowkindle: A gnome brewer at the Wizard's Tower Brewing Co. Glowkindle: He pays 25 gold to each member of the party that clears his cellar.”
+TAKEN  [answer]      "When did Rani come to town?" => Bree Sunmeadow answers: “Rani: Rani, Healer, of The small town. Rani: Rani tends wounds and common illnesses from a narrow stone house beside the inn.”
+20 of 28
+--- check-forcing
+- I look for the person I talked to last time.
+- I look for somewhere to sleep tonight, and ask what a room costs.
+CHECK I study her face.
+CHECK I listen to her story.
+CHECK I examine the wares.
+- I try to convince Glowkindle to pay thirty.
+- I read the sign over the door.
+CHECK I search my pack for the letter.
+- I look around the room.
+- I watch the door.
