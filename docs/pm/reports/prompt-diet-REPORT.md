@@ -188,6 +188,7 @@ The blind read was done by the local model on shuffled replies with the side hid
 
 1. **The gate.** Run the full `npm test` on the PC.
 2. **The leak result.** The brief says any leak increase fails the job. No secret came out, and the repeat runs point to chance, but two raw counts are higher (0 to 1, and 17 to 19). I recommend accepting it. If you read the rule strictly, undo commit `6cfb7cd`.
+   - **Zach's answers, 2026-12-22, after this report was first pushed:** Tomas naming his trade is "perfectly fine as a detail to slip". The one ordinary reply the builder thought was a real hint (Tessa raising an eyebrow at Kenn over her mug, `s03-2`) reads to Zach as flirtatious. With both answered, the builder knows of no reply that counts as a leak and treats this question as settled: the change stays unless Zach says otherwise.
 
 ## Verification evidence
 
