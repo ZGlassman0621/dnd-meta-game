@@ -120,14 +120,14 @@ Each step is its own job. The order matters: step 5 would be buried if it came f
 **What changes**
 - For ordinary questions about recorded people, places, jobs and past meetings, the engine gives the DM the facts, and the DM voices them.
 - The engine learns who is being spoken to from the DM's last reply as well as from the player's words. If two or more people could be meant, it does not guess.
-- A speaker may add small, ordinary detail. Anything that matters still has to be written down through the world rules.
+- A speaker may add detail, but may not change anything already true about the world (Zach's ruling, 2026-12-22). New places and people still have to be written down through the world rules.
 
 **What stays locked:** secrets, deaths, debts, promises, and what a person could not know.
 
 **Acceptance**
 - A live before-and-after comparison on Kimi, with the same questions and at least 3 runs of each.
 - A set of questions that try to pull out secrets. Any increase in leaks fails the job.
-- No recorded fact is contradicted.
+- No recorded fact is changed or contradicted, in any run. Added detail is not a failure.
 - No answer reads like a database line.
 
 **This replaces proposal A in the live DM test report.** That proposal would fix only who is being spoken to. "Do you remember me?" would still get a stiff "We have met."
@@ -168,6 +168,8 @@ No paid calls. The question check ran on the PC, using the local model for one s
 | Put the characters' voices ahead of the prompt clean-up, because it affects play most | Swap steps 1 and 2; they do not depend on each other |
 
 ## Needs Zach's decision
+
+**Decided by Zach, 2026-12-22: yes.** In Zach's words: "Adding detail is fine. Changing details about the world isn't." Nothing else is waiting on Zach. The question as it was asked:
 
 1. **May the DM, rather than the engine, speak the answers to ordinary factual questions?** Today the engine speaks them, by an earlier decision made to stop invented facts. The change would make people sound like people. The risk is that the DM sometimes adds or bends a detail. Secrets, deaths, debts and promises would stay with the engine either way. I recommend yes, provided the live leak test passes.
 
