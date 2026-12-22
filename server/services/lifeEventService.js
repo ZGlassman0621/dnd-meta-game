@@ -28,7 +28,7 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { parseAllMarkers } from './markerSchemas.js';
 import { masksFor } from './campaignKnowledgeService.js';
-import { readLedger } from './campaignLedgerService.js';
+import { deadNpcIds, readLedger } from './campaignLedgerService.js';
 import { words } from './factIntakeService.js';
 import {
   BOXED, MAX_FACT_WORDS, NEG, QUANTITY, REPORTED, bandRead, clean, has, hearersOf, namesIn, secretBand, sentences,
@@ -341,8 +341,8 @@ export async function newsDirective(campaignId, scene) {
   const tellers = people.filter((p) => voices.includes(p.npcId));
   if (!tellers.length) return none;
   const here = new Set([...(scene.here?.ids || []).map(Number), ...voices]);
-  const ledger = await readLedger(campaignId, { engine: true, types: ['person_met', 'person_joined', 'person_departed', 'person_died'] });
-  const dead = new Set(ledger.filter((e) => e.type === 'person_died').map((e) => Number(e.npc_id)));
+  const ledger = await readLedger(campaignId, { engine: true, types: ['person_met', 'person_joined', 'person_departed'] });
+  const dead = new Set(await deadNpcIds(campaignId));
   for (const r of await dbAll("SELECT id FROM npcs WHERE lifecycle_status = 'deceased' AND id IN (SELECT npc_id FROM chapter_people WHERE campaign_id = ?)", [campaignId]).catch(() => [])) dead.add(Number(r.id));
   const away = people.filter((p) => !here.has(p.npcId) && !dead.has(p.npcId) && p.companion !== 'active');
   if (!away.length) return none;
@@ -356,7 +356,7 @@ export async function newsDirective(campaignId, scene) {
     for (const person of away) {
       const link = await channelOf(campaignId, teller, person);
       if (!link) continue;
-      if (!seenOf.has(person.npcId)) seenOf.set(person.npcId, await lastSeen(campaignId, person.npcId, { ledger: ledger.filter((e) => e.type !== 'person_died'), sessions }));
+      if (!seenOf.has(person.npcId)) seenOf.set(person.npcId, await lastSeen(campaignId, person.npcId, { ledger, sessions }));
       const seen = seenOf.get(person.npcId);
       if (seen == null || today - seen < TIER_DAYS.minor) continue;
       if (await overBudget(campaignId, person.npcId, today)) continue;
@@ -409,8 +409,7 @@ export async function settleLifeEvent(campaignId, data, narrative, { scene, acti
   const checked = checkLifeFact(data, { person, topicKey, people });
   if (!checked.ok) return { ...refuse(...checked.reasons), ...base };
   const fact = checked.fact;
-  const events = await readLedger(campaignId, { engine: true, types: ['person_died'] });
-  const dead = new Set(events.map((e) => Number(e.npc_id)));
+  const dead = new Set(await deadNpcIds(campaignId));
   if (dead.has(person.npcId)) return { ...refuse('they are dead'), ...base };
   // A death of somebody on record is the engine's, never a life event's.
   if (checked.counterpart && DIED.test(fact) && !dead.has(checked.counterpart.npcId)) return { ...refuse('a death on record is the engine\'s'), ...base };

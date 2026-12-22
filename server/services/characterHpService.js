@@ -34,7 +34,7 @@
 import { dbGet, dbRun } from '../database.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 // (rollD20 no longer used: death saves take the player's reported d20 — combat-loop fix P4)
-import { getConditions, exhaustionPenalty } from './conditionService.js';
+import { d20Penalty, d20PenaltySource, getConditions } from './conditionService.js';
 
 /**
  * Apply an HP delta to a character.
@@ -273,6 +273,7 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
       WHERE id = ?`,
     [nextHp, nextTemp, successes, failures, companionId]
   );
+  if (atZero?.dead) await (await import('./companionDeathService.js')).stampCompanionDeath(companionId);
   return {
     applied: hp - nextHp,
     previousHp: hp,
@@ -323,7 +324,9 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
 
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to the save
   // total vs DC 10. Nat 20 revive / nat 1 double-fail stay die-based.
-  const penalty = exhaustionPenalty(await getConditions('player', characterId));
+  const conditions = await getConditions('player', characterId);
+  const penalty = d20Penalty(conditions);
+  const penaltySource = d20PenaltySource(conditions);
 
   let successes = c.death_save_successes || 0;
   let failures = c.death_save_failures || 0;
@@ -339,7 +342,7 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
       [characterId]
     );
     return {
-      type: 'death_save', roll: d20, outcome: 'revived', penalty,
+      type: 'death_save', roll: d20, outcome: 'revived', penalty, penaltySource,
       successes: 0, failures: 0, currentHp: 1, characterId, name: c.name,
       // Same shape as other death-save returns; revive is its own
       // outcome, neither died nor stabilized (3 successes at 0 HP).
@@ -390,6 +393,7 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
     name: c.name,
     roll: d20,
     penalty,
+    penaltySource,
     outcome: died ? 'died' : saved ? 'saved' : stabilised ? 'stabilised' : outcome,
     ...(saved ? { savedFromDeath: saved } : {}),
     successes,

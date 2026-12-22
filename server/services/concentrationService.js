@@ -8,7 +8,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { rollD20 } from '../utils/rng.js';
 import { proficiencyBonusForLevel } from './combatStatsService.js';
 import { classSaveProficiencies } from './rollRequestService.js';
-import { getConditions, exhaustionPenalty, removeCondition } from './conditionService.js';
+import { getConditions, d20Penalty, d20PenaltySource, removeCondition } from './conditionService.js';
 import { combatFallbackId } from './worldIdService.js';
 
 export async function startConcentration(characterId, spellName) {
@@ -68,7 +68,8 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
   const conMod = Math.floor(((abilities.constitution || abilities.con || 10) - 10) / 2);
   const dc = Math.max(10, Math.floor(damageTaken / 2));
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
-  const penalty = exhaustionPenalty(await getConditions('player', characterId));
+  const conditions = await getConditions('player', characterId);
+  const penalty = d20Penalty(conditions);
   const die = Number(reportedD20);
   if (!Number.isInteger(die) || die < 1 || die > 20) {
     return { type: 'concentration_check', pending: true, characterId, spell: c.concentrating_on, damageTaken, dc, conMod, penalty };
@@ -88,6 +89,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
     roll,
     conMod,
     penalty,
+    penaltySource: d20PenaltySource(conditions),
     total,
     success,
     broken: !success,
@@ -140,7 +142,7 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   const dc = Math.max(10, Math.floor(damageTaken / 2));
   const roll = rollD20('companion concentration save');
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
-  const penalty = exhaustionPenalty(await getConditions('companion', companionId));
+  const penalty = d20Penalty(await getConditions('companion', companionId));
   const total = roll + saveBonus + penalty;
   const success = total >= dc;
   if (!success) {
@@ -237,7 +239,7 @@ export async function checkEnemyConcentration(sessionId, encounterSeq, combatEne
   if (!c?.concentrating_on) return null;
   const { enemySaveModifier } = await import('./spellCastService.js');
   const saveBonus = await enemySaveModifier(c, 'con');
-  const penalty = exhaustionPenalty(await getConditions('enemy', combatEnemyId));
+  const penalty = d20Penalty(await getConditions('enemy', combatEnemyId));
   const dc = Math.max(10, Math.floor(damageTaken / 2));
   const roll = rollD20('enemy concentration save');
   const total = roll + saveBonus + penalty;

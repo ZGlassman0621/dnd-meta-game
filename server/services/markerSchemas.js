@@ -1351,6 +1351,27 @@ PERCEPTION_PREROLL: {
     }
   },
 
+  // slower-revival (Zach, 2026-12-21): the two answers slowRevivalService asks
+  // for after the player character's death. It reads them from the reply it asked
+  // for; written anywhere else they do nothing, so neither has a handler.
+  BODY_CARRY: {
+    position: 'inline',
+    fields: {
+      Companion: { type: 'string', required: false },
+      Choice: { type: 'enum', enum: ['carry', 'refuse', 'leave'], required: true },
+      Reason: { type: 'string', required: false }
+    }
+  },
+  REVIVAL_RITE: {
+    position: 'inline',
+    fields: {
+      Choice: { type: 'enum', enum: ['cast', 'refuse'], required: true },
+      Payment: { type: 'enum', enum: ['gold', 'debt', 'service'], required: false },
+      Gold: { type: 'int', required: false, min: 0 },
+      Reason: { type: 'string', required: false }
+    }
+  },
+
   // Mechanics hooks, Family 8 — C-kind first slice (design §3.8, D1).
   // Handlers in subclassMarkerService.js, registered at module load.
   // BEND_LUCK: reaction, spend 1 Sorcery Point, roll 1d4 as a bonus or

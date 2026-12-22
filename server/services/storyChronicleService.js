@@ -20,7 +20,7 @@ import { tryExtractLLMJson } from '../utils/llmJson.js';
 import { safeParse } from '../utils/safeParse.js';
 import { saveNpcConversation, recordInteraction } from './npcRelationshipService.js';
 import { setMood } from './companionBackstoryService.js';
-import { propagateNpcDeath } from './npcLifecycleService.js';
+import { cameBack, propagateNpcDeath } from './npcLifecycleService.js';
 
 // ============================================================
 // CHRONICLE GENERATION (Session End)
@@ -258,6 +258,7 @@ Guidelines for npc_deaths:
     // Extract and store individual canon facts
     if (chronicle.canon_facts && Array.isArray(chronicle.canon_facts)) {
       for (const fact of chronicle.canon_facts) {
+        if (fact.category === 'death' && await cameBack(sessionId, session.character_id, fact.subject)) continue;
         await recordCanonFact(
           session.campaign_id,
           session.character_id,
@@ -342,7 +343,7 @@ Guidelines for npc_deaths:
         if (!death.npc_name) continue;
 
         const npc = await dbGet('SELECT id, lifecycle_status FROM npcs WHERE name = ?', [death.npc_name]);
-        if (!npc || npc.lifecycle_status === 'deceased') continue;
+        if (!npc || npc.lifecycle_status === 'deceased' || await cameBack(sessionId, session.character_id, death.npc_name)) continue;
 
         try {
           await propagateNpcDeath(npc.id, session.campaign_id, session.character_id, {

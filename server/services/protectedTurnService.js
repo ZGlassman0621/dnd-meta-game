@@ -445,8 +445,8 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
       if (state) put(`quest:${j.id}`, `The job “${clean(j.title)}” ${state}.`);
     }
     for (const p of others) {
-      const dead = events.find((e) => e.type === 'person_died' && Number(e.npc_id) === p.npcId);
-      if (dead && (DEATH.test(q) || !object)) put(`event:${dead.id}`, `${p.name} is dead${askedWhen && when(dead) ? `; it happened ${when(dead)}` : ''}.`);
+      const dead = events.filter((e) => ['person_died', 'person_returned'].includes(e.type) && Number(e.npc_id) === p.npcId).at(-1);
+      if (dead?.type === 'person_died' && (DEATH.test(q) || !object)) put(`event:${dead.id}`, `${p.name} is dead${askedWhen && when(dead) ? `; it happened ${when(dead)}` : ''}.`);
     }
     if (object) {
       const mine = items.filter((e) => object.group.some((w) => has(e.subject_name, w)) && (!object.owner || has(e.subject_name, object.owner.name.split(/\s+/)[0])));

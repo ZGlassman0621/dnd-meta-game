@@ -48,6 +48,7 @@ import { parseSpellbookState, wizardLevelFromClassLevels, SPELLBOOK_MATERIALS } 
 import { formatLoyaltyForPrompt } from './companionBackstoryService.js';
 import { formatFactionStandingFragment } from './factionService.js';
 import { safeParse } from '../utils/safeParse.js';
+import { conditionLabel } from './conditionService.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { renderFeatEffectsForPrompt } from '../data/featRegistry.js';
 import { parseInvocations, formatInvocationsForPrompt } from './warlockInvocationService.js';
@@ -736,9 +737,7 @@ export function formatCompanionActiveConditionsLine(activeConditions) {
     try { arr = JSON.parse(arr); } catch { return ''; }
   }
   if (!Array.isArray(arr) || arr.length === 0) return '';
-  const display = arr.map(k =>
-    String(k).replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
-  );
+  const display = arr.map(conditionLabel);
   const exKey = arr.find(k => /^exhaustion_[1-6]$/.test(String(k)));
   const speedNote = exKey ? ` — Speed reduced by ${5 * Number(String(exKey).split('_')[1])} ft` : '';
   return `  Active conditions: ${display.join(', ')}${speedNote}`;
@@ -2216,6 +2215,7 @@ A downed player can still be hit: keep emitting HP_CHANGE for every hit on them
 (an ordinary hit: [HP_CHANGE: delta=-5 reason="the goblin's scimitar"]).
 Each hit while at 0 HP is one failed death save (crit=true makes it two), and
 three failures kill. There is no instant death from a single big hit.
+To cast Revivify, Raise Dead, Resurrection or True Resurrection on a dead companion, write [SPELL_CAST: Spell="Revivify" Level=3 Target="Lyra"] (Caster= when a companion casts). The engine knows when they died and refuses it, unspent, when it is too late; only this brings a dead companion back. The spell calls them and they may refuse: if their spirit would not return, add Choice="unwilling".
 A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses — write [HEALERS_KIT: User="Lyra" Target="Player"] (User is whoever kneels with the kit; Target is the one who is down) and the engine resolves it.
 `;
 }

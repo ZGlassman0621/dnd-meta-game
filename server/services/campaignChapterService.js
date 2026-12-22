@@ -626,7 +626,9 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   const jobs = await questsOf(chapter.id);
   const settled = jobs.some((q) => q.kind === 'main' && q.state === 'resolved');
   const lines = [CHAPTER_OPEN, year, `CHAPTER ${chapter.number}: ${chapter.title}. ${settled ? 'Its main job is done, and that trouble is over.' : chapter.summary} (levels ${chapter.level_min}-${chapter.level_max}, ${build.region})`];
-  lines.push(`The party is at: ${placeName(chapter.current_place_id)}.`);
+  // Carried out of the chapter's own places (slower-revival), the party is where the character's record says.
+  const away = chapter.current_place_id === null ? (await dbGet('SELECT current_location FROM characters WHERE id = ?', [chapter.character_id]))?.current_location : null;
+  lines.push(away ? `The party is at: ${away}, away from every place of this chapter.` : `The party is at: ${placeName(chapter.current_place_id)}.`);
 
   lines.push('QUESTS (the player accepts and declines with their own buttons; the engine changes every state. Never treat a quest as taken or refused because of what was said):');
   for (const q of jobs) {

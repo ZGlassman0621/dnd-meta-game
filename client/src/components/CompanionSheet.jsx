@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import classesData from '../data/classes.json'
 import CompanionEditor from './CompanionEditor'
-import { CONDITIONS } from '../data/conditions.js'
+import { CONDITIONS, lingering } from '../data/conditions.js'
 import { normalizeGender } from '../data/genders.js'
 
 // XP thresholds for each level (same as character progression)
@@ -554,7 +554,7 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
           {activeConditions.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.5rem' }}>
               {activeConditions.map(key => {
-                const meta = CONDITIONS[key] || { name: key.replace(/_/g, ' '), color: '#6b7280', description: '' }
+                const meta = CONDITIONS[key] || lingering(key) || { name: key.replace(/_/g, ' '), color: '#6b7280', description: '' }
                 return (
                   <span
                     key={key}
@@ -566,14 +566,14 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                     }}
                   >
                     {meta.name}
-                    <button
+                    {!meta.fixed && <button
                       onClick={() => removeCondition(key)}
                       style={{
                         background: 'transparent', border: 'none', color: meta.color,
                         cursor: 'pointer', padding: 0, fontSize: '0.9rem', lineHeight: 1
                       }}
                       title="Lift this condition"
-                    >×</button>
+                    >×</button>}
                   </span>
                 )
               })}

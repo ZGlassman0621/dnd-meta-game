@@ -47,7 +47,7 @@ import { defaultBlackguardState, onLongRest as blackguardOnLongRest, onShortRest
 import { defaultBloodHunterState, onLongRest as bloodHunterOnLongRest, onShortRest as bloodHunterOnShortRest } from './bloodHunterService.js';
 import { defaultWarlordState, onLongRest as warlordOnLongRest, onShortRest as warlordOnShortRest } from './warlordService.js';
 import { roll } from '../utils/rng.js';
-import { getConditions, reduceExhaustion, removeCondition } from './conditionService.js';
+import { easeOnLongRest, getConditions, removeCondition } from './conditionService.js';
 import { resetMythicPower } from './mythicService.js'; // Rest consolidation 2026-11-07: long-rest mythic reset (was the deleted sheet route's)
 import {
   parseSpellbookState, serializeSpellbookState, pendingMemorizeSwap,
@@ -498,8 +498,7 @@ async function restPc(pc, type, diceCount) {
     } catch { /* concentration is best-effort */ }
     // Exhaustion (v1.0.190): a long rest steps it down one level.
     try {
-      const ex = await reduceExhaustion('player', pc.id);
-      if (ex.changed) detail.exhaustionAfter = ex.level;
+      Object.assign(detail, await easeOnLongRest('player', pc.id));
     } catch { /* best-effort */ }
   } else {
     // Memorize Spell (rest consolidation 2026-11-07): the player
@@ -728,19 +727,18 @@ async function restCompanion(comp, type, diceCount) {
     await applyNewClassRest('companions', comp.id, comp.companion_class, comp.companion_subclass ?? null, comp.companion_level, comp.companion_ability_scores, 'long');
     // Exhaustion (v1.0.190): a long rest steps it down one level.
     try {
-      const ex = await reduceExhaustion('companion', comp.id);
-      if (ex.changed) detail.exhaustionAfter = ex.level;
+      Object.assign(detail, await easeOnLongRest('companion', comp.id));
     } catch { /* best-effort */ }
     // Conditions (Job B, 2026-11-08): a long rest clears a
     // companion's conditions except petrified — the port of the
     // deleted companion rest route's C3, via removeCondition so the
     // condition_meta rows go with the condition (the old route
     // rewrote active_conditions only and left stale meta behind).
-    // Exhaustion is NOT cleared here: reduceExhaustion above already
+    // Exhaustion and the penalty for having been dead are NOT cleared here: easeOnLongRest above already
     // stepped it down once, and it must step exactly once.
     try {
       const before = await getConditions('companion', comp.id);
-      const toClear = before.filter(c => c !== 'petrified' && c !== 'hands_bound' && !c.startsWith('exhaustion_'));
+      const toClear = before.filter(c => c !== 'petrified' && c !== 'hands_bound' && !/^(exhaustion|ordeal)_/.test(c));
       for (const key of toClear) {
         await removeCondition('companion', comp.id, key);
       }
@@ -1023,15 +1021,12 @@ export async function applyDowntimeRest({ characterId, type }) {
       const { breakConcentration } = await import('./concentrationService.js');
       await breakConcentration(pc.id, 'long_rest');
     } catch { /* concentration is best-effort */ }
-    let exhaustionAfter;
-    try {
-      const ex = await reduceExhaustion('player', pc.id);
-      if (ex.changed) exhaustionAfter = ex.level;
-    } catch { /* best-effort */ }
+    let eased = {};
+    try { eased = await easeOnLongRest('player', pc.id); } catch { /* best-effort */ }
     return {
       success: true, slotsRestored: true, arcaneRecoveryReset,
       diceRegained: totalDice(used) - totalDice(newUsed), mythicPowerReset,
-      ...(exhaustionAfter !== undefined ? { exhaustionAfter } : {}),
+      ...eased,
     };
   }
 
@@ -1101,6 +1096,9 @@ export function formatTimeEventBlock(evt) {
         if (r.exhaustionAfter !== undefined) s += r.exhaustionAfter > 0
           ? ` Exhaustion reduced to level ${r.exhaustionAfter}.`
           : ' Exhaustion cleared.';
+        if (r.ordealAfter !== undefined) s += r.ordealAfter > 0
+          ? ` The penalty for having been dead eases to -${r.ordealAfter} on every d20 test.`
+          : ' The penalty for having been dead is over.';
         if (r.conditionsCleared?.length) s += ` Conditions cleared: ${r.conditionsCleared.join(', ')}.`;
         if (r.deathSavesReset) s += ' Death saves reset.';
       } else {

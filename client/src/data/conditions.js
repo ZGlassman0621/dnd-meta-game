@@ -160,6 +160,15 @@ export const CONDITIONS = {
   }
 };
 
+/**
+ * What is left of having been dead, on whoever carries it: the engine's, never
+ * given or lifted from a menu, so it is not in CONDITIONS, where every picker looks.
+ */
+export function lingering(key) {
+  const left = /^ordeal_([1-4])$/.exec(key)?.[1];
+  return left ? { name: `Lately dead: −${left}`, description: `−${left} to every d20 test. One less after each long rest.`, color: '#a855f7', fixed: true } : null;
+}
+
 export const CONDITION_CATEGORIES = {
   sensory: { label: 'Sensory', color: '#6b7280' },
   movement: { label: 'Movement', color: '#ef4444' },

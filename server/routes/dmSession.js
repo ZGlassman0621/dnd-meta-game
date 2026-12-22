@@ -144,7 +144,8 @@ import { formatLightBlock, lightActionDirective } from '../services/lightService
 import { settleOutOfCombatRoll, reportedNumberList } from '../services/playerRollService.js';
 import { pendingRollPrompts, liveTurnState, signedNum } from '../services/rollPromptService.js';
 import { deadCharacter, deadCharacterBody, deathNotice, fallenNotice } from '../services/characterDeathService.js';
-import { afterDeathDirective, noteAsked, noteDeath, possibleRevivers, reviverCue, revivifyResultText, withRevivifyMarker } from '../services/revivalService.js';
+import { afterDeathDirective, noteAsked, noteDeath, possibleRevivers, revivalResultText, reviverCue, withRevivifyMarker } from '../services/revivalService.js';
+import { openStage, playStage, slowStage, storyGoesOn } from '../services/slowRevivalService.js';
 import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
 import { deleteSession } from '../services/sessionDeletionService.js';
 import { withLiveBuildState } from '../services/buildsInProgress.js';
@@ -413,7 +414,7 @@ router.get('/active/:characterId', async (req, res) => {
       shown.turnState = await liveTurnState(session.id, cfg);
       shown.captive = (await captivity(session.character_id)) ? true : undefined;
       if (dead) {
-        shown.goesOn = (await possibleRevivers(session.id, req.params.characterId)).length > 0 || undefined;
+        shown.goesOn = await storyGoesOn(session.id, req.params.characterId) || undefined;
         shown.characterDead = shown.goesOn ? fallenNotice(dead) : deathNotice(dead);
       }
     }
@@ -1585,7 +1586,7 @@ function combatResultLines(handlerResults, playerName = null) {
       const m = partyAttackMath(hr.result);
       if (m) { lines.push(`⚙ ${m}`); math.push(m); }
     } else if (hr.schemaKey === 'SPELL_CAST' && 'revived' in hr.result) {
-      const t = revivifyResultText(hr.result, playerName);
+      const t = revivalResultText(hr.result, playerName);
       if (t) { lines.push(t.line); notes.push(t.note); }
     } else if (hr.schemaKey === 'HEALERS_KIT') {
       const t = healersKitResultText(hr.result, playerName);
@@ -1650,15 +1651,22 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     }
 
     // A dead character takes no more turns (audit W5); the session can still be
-    // ended. While a companion could yet cast Revivify the story goes on without
-    // them, a round at a time (`goOn`): the player acts for nobody in it.
+    // ended. While their companions are still in it the story goes on without
+    // them, a moment at a time (`goOn`): the player acts for nobody in it.
     const deadAlready = await deadCharacter(session.character_id);
+    let afterDeath = null; // the moment slower revival has reached, played after the DM's scene for it
     if (deadAlready) {
-      if (req.body.goOn !== true || !(await possibleRevivers(session.id, session.character_id)).length) {
+      if (req.body.goOn !== true || !(await storyGoesOn(session.id, session.character_id))) {
         return res.status(409).json(deadCharacterBody(deadAlready));
       }
       action = 'The story goes on without me.';
-      actionForLlm = `${action}\n\n[SYSTEM FACT: ${deadAlready.name} is DEAD, takes no action and says nothing. In one or two sentences describe the scene around the body, then stop. Act for nobody, resolve nothing and write no markers: every other combatant's turn is played next.]`;
+      afterDeath = await slowStage(session.id, session.character_id);
+      const scene = afterDeath
+        ? await openStage(session.id, session.character_id, afterDeath, deadAlready.name)
+        : `[SYSTEM FACT: ${deadAlready.name} is DEAD, takes no action and says nothing. In one or two sentences describe the scene around the body, then stop. Act for nobody, resolve nothing and write no markers: every other combatant's turn is played next.]`;
+      actionForLlm = `${action}\n\n${scene}`;
+      const kept = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+      if (kept) session.session_config = kept.session_config;
     }
 
     // The player's words and dice as they sent them, for the play log (audit B1).
@@ -1948,6 +1956,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         engineFacts.push('[COUNTERSPELL — system fact: the player failed the Constitution save. Their spell was COUNTERED: it has NO effect at all (no damage, no condition, nothing lands). Their action is wasted; their spell slot is not expended. Narrate the spell unravelling, never hitting.]');
       } else {
         engineLines.push('⚙ You resist the counterspell: your spell goes off.');
+        const back = revivalResultText(pendingEffectOutcome.completed, 'You');
+        if (back) { engineLines.push(back.line); engineFacts.push(back.note); actionForLlm = `${actionForLlm}\n\n${back.note}`; }
         engineFacts.push('[COUNTERSPELL — system fact: the player made the Constitution save. The counterspell failed and their spell takes effect as the engine resolved it.]');
       }
       // Facts reach the model only on the action text it reads this turn.
@@ -2082,7 +2092,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
               await takePendingDeathSave(sidN);
               deathSaveRes = await rollDeathSave(session.character_id, d[0], { sessionId: sidN });
               if (deathSaveRes) {
-                const pen = deathSaveRes.penalty ? ` ${signedNum(deathSaveRes.penalty)} (exhaustion)` : '';
+                const pen = deathSaveRes.penalty ? ` ${signedNum(deathSaveRes.penalty)} (${deathSaveRes.penaltySource})` : '';
                 const m = `Death save: d20 ${deathSaveRes.roll}${pen} vs DC 10 — ${String(deathSaveRes.outcome).replace(/_/g, ' ')} (successes ${deathSaveRes.successes}/3, failures ${deathSaveRes.failures}/3)`;
                 rollMath.push(m);
                 engineLines.push(`⚙ ${m}.${deathSaveRes.died ? ' You have died.' : deathSaveRes.savedFromDeath ? ` You should have died. ${deathSaveRes.savedFromDeath.savior.name} saves you, and it will cost you: ${deathSaveRes.savedFromDeath.cost}.` : deathSaveRes.stabilised ? ' You are stable.' : deathSaveRes.outcome === 'revived' ? ' You regain 1 HP and wake.' : ''}`);
@@ -2856,7 +2866,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Hit Dice is no in-fiction action, and the rest already moved the
       // clock — a TIME_ADVANCE or REST the DM writes in reply would count
       // the rest's hour twice (live probe, 2026-11-23), so neither dispatches.
-      let dispatchText = combatDispatchText(result.narrative || '', { combatActive: true }).text;
+      // After a death the engine has settled what this scene tells: nothing in it acts.
+      let dispatchText = afterDeath ? '' : combatDispatchText(result.narrative || '', { combatActive: true }).text;
       // The player's own choice already ended this fight: the DM's markers do not end it, or start one, again.
       if (fightEnding) dispatchText = dispatchText.replace(/\[(?:COMBAT_START|COMBAT_END|COMBAT_ESCAPE|COMBAT_SETTLE|ENEMY_FLEE|ENEMY_SURRENDER|ENEMY_ATTACK)\b[^\]]*\]/gi, '');
       // A Search settled on this message's die is not opened a second time.
@@ -3523,9 +3534,23 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           await dbRun('DELETE FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, loopSeq]).catch(() => {});
         }
       }
-      // A death with no fight going on (or the fight just won): each companion
-      // who could cast Revivify has the moment after it, and chooses once.
-      if (await deadCharacter(session.character_id)) {
+      if (afterDeath) {
+        // Revivify's minute is gone: what the companions do now (slowRevivalService).
+        const said = [...result.messages].reverse().find((m) => m.role === 'assistant');
+        const blocks = await playStage({
+          sessionId: sidN, characterId: session.character_id, stage: afterDeath, hero: deadAlready.name,
+          ask: (directive, speaker) => askNpc(directive, npcBase, { ...speaker, afterDeath: true }),
+        });
+        for (const b of blocks) {
+          cleanNarrative += `\n\n${[b.shown, ...b.lines.map((l) => `⚙ ${l}`)].filter(Boolean).join('\n')}`;
+          for (const note of b.notes) result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${note}` });
+          if (!b.raw) continue;
+          if (said) said.content = `${said.content || ''}\n\n${b.raw}`;
+          appendToTranscript(sidN, [{ role: 'assistant', content: b.raw }]).catch(() => {});
+        }
+      } else if (await deadCharacter(session.character_id)) {
+        // A death with no fight going on (or the fight just won): each companion
+        // who could cast Revivify has the moment after it, and chooses once.
         await noteDeath(sidN, session.character_id);
         const seqNow = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
         const fighting = !!(seqNow && await getTurnState(sidN, seqNow).catch(() => null));
@@ -3641,11 +3666,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         recharge: () => offerBreathRecharge(sidN, session.character_id),
       });
       // Nothing is asked of the dead (audit W5): the turn says so, and play
-      // stops unless a companion could yet cast Revivify.
+      // stops unless their companions are still in it.
       deadPlayer = await deadCharacter(session.character_id);
       if (deadPlayer) {
         await noteDeath(sidN, session.character_id);
-        goesOn = (await possibleRevivers(sidN, session.character_id)).length > 0;
+        goesOn = await storyGoesOn(sidN, session.character_id);
       }
       rollPrompts.splice(0, rollPrompts.length, ...(deadPlayer ? [] : waiting));
       if (deadPlayer) cleanNarrative += `\n\n⚙ ${goesOn ? fallenNotice(deadPlayer) : deathNotice(deadPlayer)}`;

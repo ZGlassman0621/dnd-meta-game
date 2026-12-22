@@ -43,6 +43,7 @@ import { damageAdjustmentFor } from './bestiaryLookupService.js';
 import { checkSpellMaterial, spendSpellMaterial } from './spellMaterialService.js';
 import { checkSpellComponents } from './spellComponentService.js';
 import { crScaledModifier } from './rollRequestService.js';
+import { isDeadCompanion } from './companionDeathService.js';
 // Family 5: Life pure math + Wild Magic trigger/table live in
 // subclassService / wildMagicService. NOTE (cached-mirror gap): the
 // task names featuresForActor / hasSubclassFeature / featureByKey /
@@ -339,8 +340,9 @@ export async function applyHealing(target, amount, spellName) {
     }
     return amount;
   }
-  const row = await dbGet('SELECT companion_current_hp, companion_max_hp FROM companions WHERE id = ?', [target.id]);
-  if (!row) return 0;
+  const row = await dbGet('SELECT companion_current_hp, companion_max_hp, status, death_save_failures FROM companions WHERE id = ?', [target.id]);
+  // Healing does nothing for the dead, as with the player character (applyHpChange).
+  if (!row || isDeadCompanion(row)) return 0;
   const next = Math.min(row.companion_max_hp, row.companion_current_hp + amount);
   await dbRun('UPDATE companions SET companion_current_hp = ? WHERE id = ?', [next, target.id]);
   return Math.max(0, next - row.companion_current_hp);
@@ -1630,21 +1632,45 @@ async function releaseReadiedSpell(context, parsed, spell, level) {
  * armed counter is only consumed by a cast that actually happens
  * (or is countered).
  */
-async function castPartySpell(context, parsed, spell, level) {
-  if (String(spell).toLowerCase() !== 'revivify') return castAnySpell(context, parsed, spell, level);
-  // Revivify on the player character: refused on the living or too late, before
-  // anything is spent; otherwise the cast that lands brings them back.
-  const pc = await dbGet('SELECT name, is_dead FROM characters WHERE id = ?', [context.characterId]);
-  const target = parsed?.Target || String(parsed?.Targets || '').split(',')[0].trim();
-  if (target ? !isPlayerRef(target, pc?.name) : !pc?.is_dead) return castAnySpell(context, parsed, spell, level);
+async function castPartySpell(context, parsed, spell, askedLevel) {
   const revival = await import('./revivalService.js');
+  const rite = revival.revivalSpell(spell);
+  if (!rite) return castAnySpell(context, parsed, spell, askedLevel);
+  // Raising the dead: refused on the living or too late, before anything is
+  // spent; otherwise the cast that lands brings them back.
+  const { characterId } = context;
+  const sessionId = context.sessionId || null;
+  const level = Math.max(askedLevel, rite.level);
+  const target = await revival.revivalTarget(sessionId, characterId, parsed?.Target || String(parsed?.Targets || '').split(',')[0].trim());
+  if (!target) return castAnySpell(context, parsed, spell, level);
   const isPc = !parsed?.Caster || /^(player|pc|character)$/i.test(String(parsed.Caster));
-  const refusal = await revival.revivifyRefusal(context.sessionId || null, context.characterId, { casterIsPlayer: isPc });
-  if (refusal) return { type: 'spell_cast', success: false, caster: parsed?.Caster, spell, level, slotConsumed: false, reason: refusal, revived: false };
+  const caster = isPc ? (await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]))?.name : parsed.Caster;
+  const about = { spell, caster, target: target.name, targetKind: target.kind, revived: false };
+  const refusal = await revival.revivalRefusal(rite, target, { sessionId, characterId, casterIsPlayer: isPc, casterName: caster });
+  if (refusal) return { type: 'spell_cast', success: false, level, slotConsumed: false, reason: refusal, ...about };
   const res = await castAnySpell(context, parsed, spell, level);
-  const revived = !!(res?.success && !res.countered);
-  if (revived) await revival.returnToLife(context.sessionId || null, context.characterId);
-  return { ...res, spell, caster: parsed.Caster, revived };
+  if (!res?.success || res.countered) return { ...res, ...about };
+  return { ...res, ...about, ...await landRevival(rite, target, { sessionId, characterId, choice: parsed?.Choice }) };
+}
+
+/** A revival spell that was cast: the dead return, unless their spirit will not (the DM plays a companion's). */
+async function landRevival(rite, target, { sessionId, characterId, choice }) {
+  const revival = await import('./revivalService.js');
+  if (target.kind === 'companion' && /unwilling|refuse/i.test(String(choice || ''))) {
+    await revival.noteUnwilling(target);
+    return { unwilling: true };
+  }
+  await revival.returnToLife(sessionId, characterId, rite, target);
+  return { revived: true };
+}
+
+/** The player's revival spell, held up by a Counterspell they then resisted: null for any other spell. */
+export async function finishCounteredRevival(sessionId, effect) {
+  const revival = await import('./revivalService.js');
+  const rite = revival.revivalSpell(effect.spell);
+  const target = rite && await revival.revivalTarget(sessionId, effect.casterId, effect.targets?.[0]);
+  if (!target?.dead) return null;
+  return { target: target.name, targetKind: target.kind, revived: false, ...await landRevival(rite, target, { sessionId, characterId: effect.casterId, choice: effect.choice }) };
 }
 
 async function castAnySpell(context, parsed, spell, level) {

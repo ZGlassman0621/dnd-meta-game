@@ -141,6 +141,35 @@ export function exhaustionPenalty(conditions) {
   return -2 * exhaustionLevel(conditions);
 }
 
+// Back from the dead by Raise Dead or Resurrection (2024 PHB): "The target takes a
+// -4 penalty to D20 Tests. Every time the target finishes a Long Rest, the penalty
+// is reduced by 1 until it becomes 0." Kept with the conditions so it rides every
+// roll they do, but it is not one: no marker or menu gives it or takes it away.
+const ORDEAL = /^ordeal_([1-4])$/;
+export const ORDEAL_START = 4;
+
+/** What is left of the -4 (0 = none). */
+export function ordealLevel(conditions) {
+  return Math.max(0, ...(conditions || []).map((c) => Number(ORDEAL.exec(c)?.[1]) || 0));
+}
+
+/** Everything standing against every d20 test: exhaustion, and the way back from death. */
+export function d20Penalty(conditions) {
+  return exhaustionPenalty(conditions) - ordealLevel(conditions) || 0;
+}
+
+/** What that penalty is from, in words for the math line. */
+export function d20PenaltySource(conditions) {
+  return [exhaustionLevel(conditions) && 'exhaustion', ordealLevel(conditions) && 'back from death'].filter(Boolean).join(', ');
+}
+
+/** A held condition's name for a prompt. */
+export function conditionLabel(key) {
+  const left = ordealLevel([key]);
+  if (left) return `Lately Dead (-${left} to every d20 test, one less after each long rest)`;
+  return String(key).replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+}
+
 /** 2024 exhaustion speed reduction in feet (display only - speed is not tracked). */
 export function exhaustionSpeedReduction(conditions) {
   return 5 * exhaustionLevel(conditions);
@@ -212,6 +241,7 @@ export async function addCondition(kind, id, rawKey, meta = null) {
         await dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, is_dead = 1 WHERE id = ?', [id]);
       } else if (kind === 'companion') {
         await dbRun('UPDATE companions SET companion_current_hp = 0, status = ? WHERE id = ?', ['dead', id]);
+        await (await import('./companionDeathService.js')).stampCompanionDeath(id);
       } else if (kind === 'enemy') {
         await dbRun('UPDATE combat_enemies SET current_hp = 0, status = ? WHERE id = ?', ['dead', id]);
       }
@@ -242,6 +272,26 @@ export async function reduceExhaustion(kind, id) {
   if (lvl > 1) next.push(`exhaustion_${lvl - 1}`);
   await writeConditions(kind, id, next);
   return { changed: true, level: lvl - 1 };
+}
+
+/** Set what is left of the penalty for having been dead; 0 ends it. */
+export async function setOrdeal(kind, id, level) {
+  const next = (await getConditions(kind, id)).filter((c) => !ORDEAL.test(c));
+  if (level > 0) next.push(`ordeal_${level}`);
+  await writeConditions(kind, id, next);
+}
+
+/** What one long rest eases: a level of exhaustion, and one of the penalty for having been dead. */
+export async function easeOnLongRest(kind, id) {
+  const out = {};
+  const ex = await reduceExhaustion(kind, id);
+  if (ex.changed) out.exhaustionAfter = ex.level;
+  const left = ordealLevel(await getConditions(kind, id));
+  if (left) {
+    await setOrdeal(kind, id, left - 1);
+    out.ordealAfter = left - 1;
+  }
+  return out;
 }
 
 /** Companion lookup by display name within a party (the resolver and
@@ -331,8 +381,9 @@ export function conditionRollEffects(conditions, kind, name) {
     if (set.has('restrained') && ability === 'dex') { disadvantage = true; reasons.push('restrained'); }
   }
   // 2024 exhaustion: -2 per level to every d20 test (no disadvantage).
-  const penalty = -2 * ex;
+  const penalty = d20Penalty(conditions);
   if (ex >= 1) reasons.push(`exhaustion_${ex}`);
+  if (ordealLevel(conditions)) reasons.push('back from death');
   return { autoFail, disadvantage, penalty, reasons: [...new Set(reasons)] };
 }
 
@@ -377,8 +428,9 @@ export function conditionAttackEffects(conditions) {
   }
   if (set.has('invisible')) { advantage = true; reasons.push('invisible'); }
   // 2024 exhaustion: -2 per level to attack rolls (no disadvantage).
-  const penalty = -2 * ex;
+  const penalty = d20Penalty(conditions);
   if (ex >= 1) reasons.push(`exhaustion_${ex}`);
+  if (ordealLevel(conditions)) reasons.push('back from death');
   return { advantage, disadvantage, penalty, reasons: [...new Set(reasons)] };
 }
 
@@ -752,6 +804,9 @@ async function applyConditionMarker(parsed, context, action) {
   if (action === 'add' && !key) {
     return { type: 'condition_change', success: false, reason: `unknown condition: ${rawCondition}` };
   }
+  if (/^ordeal\b|^ordeal_/i.test(String(rawCondition || '').trim())) {
+    return { type: 'condition_change', success: false, reason: 'the penalty for having been dead eases only with long rests' };
+  }
   const targetRaw = String(parsed?.Target || '').trim();
   if (!targetRaw) {
     return { type: 'condition_change', success: false, reason: 'CONDITION marker needs a Target' };
@@ -956,7 +1011,7 @@ export async function rollSystemEscape(kind, id, skill, dc) {
   let modifier = 0;
   try {
     if (kind === 'companion') {
-      const row = await dbGet('SELECT ability_scores FROM companions WHERE id = ?', [id]);
+      const row = await dbGet('SELECT companion_ability_scores AS ability_scores FROM companions WHERE id = ?', [id]);
       modifier = abilityMod(abilityOf(abilityScoresOf(row), ability));
     } else if (kind === 'enemy') {
       const row = await dbGet('SELECT stats_json FROM combat_enemies WHERE id = ?', [id]);
@@ -967,6 +1022,7 @@ export async function rollSystemEscape(kind, id, skill, dc) {
         : abilityMod(snap?.abilities?.[ability] ?? snap?.abilities?.[ability === 'str' ? 'strength' : 'dexterity']);
     }
   } catch { modifier = 0; }
+  modifier += d20Penalty(await getConditions(kind, id).catch(() => []));
   const { roll } = await import('../utils/rng.js');
   const die = roll(20, 1, { reason: 'grapple escape' }).total;
   const total = die + modifier;

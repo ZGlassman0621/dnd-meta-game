@@ -3,6 +3,7 @@
  */
 
 import { parseMarkerPairs } from '../services/dmSessionService.js';
+import { conditionLabel } from '../services/conditionService.js';
 
 export const CONDITION_NAMES = [
   'Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled',
@@ -63,14 +64,14 @@ export function formatConditionsForAI(playerConditions, companionConditions) {
   };
 
   if (playerConditions && playerConditions.length > 0) {
-    const condNames = playerConditions.map(c => c.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()));
+    const condNames = playerConditions.map(conditionLabel);
     parts.push(`Player is currently: ${condNames.join(', ')}${speedNote(playerConditions)}`);
   }
 
   if (companionConditions) {
     for (const [name, conditions] of Object.entries(companionConditions)) {
       if (conditions && conditions.length > 0) {
-        const condNames = conditions.map(c => c.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()));
+        const condNames = conditions.map(conditionLabel);
         parts.push(`${name} is currently: ${condNames.join(', ')}${speedNote(conditions)}`);
       }
     }

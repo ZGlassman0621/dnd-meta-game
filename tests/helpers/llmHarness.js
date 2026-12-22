@@ -342,12 +342,13 @@ export function restoreLlm() {
  *
  * The caller must have run `initDatabase()` first.
  */
-export async function startTurnServer() {
+export async function startTurnServer({ companions = false } = {}) {
   const { default: dmSessionRoutes } = await import('../../server/routes/dmSession.js')
 
   const app = express()
   app.use(express.json({ limit: '2mb' }))
   app.use('/api/dm-session', dmSessionRoutes)
+  if (companions) app.use('/api/companion', (await import('../../server/routes/companion.js')).default)
 
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')

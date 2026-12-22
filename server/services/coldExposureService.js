@@ -214,6 +214,7 @@ async function applyFrostDeath(kind, id) {
     await dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, is_dead = 1 WHERE id = ?', [id]);
   } else if (kind === 'companion') {
     await dbRun('UPDATE companions SET companion_current_hp = 0, status = ? WHERE id = ?', ['dead', id]);
+    await (await import('./companionDeathService.js')).stampCompanionDeath(id);
   }
 }
 

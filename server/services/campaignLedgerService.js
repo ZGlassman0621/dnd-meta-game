@@ -38,6 +38,8 @@ export const EVENT_TYPES = Object.freeze({
   quest_resolved: { audience: 'public', basis: 'fact' },
   quest_failed: { audience: 'public', basis: 'fact' },
   person_died: { audience: 'public', basis: 'fact' },
+  person_returned: { audience: 'public', basis: 'fact' }, // a spell brought them back from the dead
+  hero_returned: { audience: 'person', basis: 'fact' }, // the player's companions carried them to it: whoever carried them knows
   person_fled: { audience: 'public', basis: 'fact' },
   person_joined: { audience: 'public', basis: 'fact' },
   person_departed: { audience: 'public', basis: 'fact' },
@@ -123,9 +125,26 @@ export async function refusedLines(campaignId) {
   return [...new Set(events.map((e) => e.detail.tag).filter((t) => MORAL_TAGS.includes(t)))];
 }
 
-/** npc ids the ledger says are dead. */
+/** npc ids the ledger says are dead: those whose death nothing has undone since. */
 export async function deadNpcIds(campaignId) {
-  return (await readLedger(campaignId, { types: ['person_died'] })).map((e) => Number(e.npc_id));
+  const last = new Map();
+  for (const e of await readLedger(campaignId, { types: ['person_died', 'person_returned'] })) last.set(Number(e.npc_id), e.type);
+  return [...last].filter(([, type]) => type === 'person_died').map(([id]) => id);
+}
+
+/** The key a death is written under: a later one, after a return, is a new event. */
+const diedKey = (npcId, returns) => `npc:${npcId}:died${returns ? `:${returns + 1}` : ''}`;
+
+/** Somebody dead was brought back to life. The death goes on record first, if it is not there. */
+export async function recordReturn(campaignId, npc, { cause }) {
+  if (!campaignId || (await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [campaignId]))?.build_kind !== 'rows') return;
+  await syncLedger(campaignId);
+  const id = Number(npc.id);
+  const returns = (await readLedger(campaignId, { types: ['person_returned'] })).filter((e) => Number(e.npc_id) === id).length;
+  const chapter = (await dbGet("SELECT number FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') ORDER BY number LIMIT 1", [campaignId]))?.number ?? null;
+  const about = { chapter, subjectKind: 'person', subjectName: npc.name, npcId: id };
+  await recordEvent(campaignId, 'person_died', diedKey(id, returns), about);
+  await recordEvent(campaignId, 'person_returned', `npc:${id}:returned:${returns + 1}`, { ...about, detail: { by: cause } });
 }
 
 /** npc ids now travelling with the party. */
@@ -195,7 +214,7 @@ async function syncItems(campaignId, characterId, put) {
   for (const [key, name] of Object.entries(had)) if (!Object.hasOwn(held, key)) await change('item_lost', key, name);
 }
 
-async function syncCompany(campaignId, characterId, put) {
+async function syncCompany(campaignId, characterId, put, returnsOf) {
   const rows = await dbAll(`SELECT c.*, n.name, COALESCE(n.lifecycle_status, 'alive') AS life FROM companions c JOIN npcs n ON n.id = c.npc_id
     WHERE c.recruited_by_character_id = ? ORDER BY c.id`, [characterId]);
   const history = await readLedger(campaignId, { engine: true, types: ['campaign_began', 'person_joined', 'person_departed'] });
@@ -212,7 +231,7 @@ async function syncCompany(campaignId, characterId, put) {
     const isIn = !APART.includes(c.status) && !DEAD_COMPANION.includes(c.status);
     if (DEAD_COMPANION.includes(c.status) || c.life === 'deceased') {
       // Somebody who died before this campaign never was in it.
-      if (wasIn || past.length) await put('person_died', `npc:${c.npc_id}:died`, { subjectKind: 'person', subjectName: c.name, npcId: c.npc_id });
+      if (wasIn || past.length) await put('person_died', diedKey(c.npc_id, returnsOf(c.npc_id)), { subjectKind: 'person', subjectName: c.name, npcId: c.npc_id });
     } else if (isIn && !wasIn) await put('person_joined', `companion:${c.id}:${past.length + 1}`, about);
     else if (!isIn && wasIn) await put('person_departed', `companion:${c.id}:${past.length + 1}`, about);
   }
@@ -253,6 +272,7 @@ export async function syncLedger(campaignId) {
   const day = await worldDay(campaignId);
   const session = await sessionInPlay(campaignId);
   const written = new Set((await dbAll('SELECT event_key FROM campaign_events WHERE campaign_id = ?', [campaignId])).map((e) => e.event_key));
+  const returnsOf = (npcId) => [...written].filter((k) => k.startsWith(`npc:${npcId}:returned:`)).length;
   const fresh = [];
   const put = async (type, key, fields) => {
     if (written.has(key)) return;
@@ -291,7 +311,7 @@ export async function syncLedger(campaignId) {
     }
     for (const p of await dbAll(`SELECT p.*, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id WHERE p.chapter_id = ? ORDER BY p.id`, [chapter.id])) {
       const about = { subjectKind: 'person', subjectId: p.id, subjectName: p.name, npcId: p.npc_id, detail: { role: p.role } };
-      if (p.life === 'deceased') await put('person_died', `npc:${p.npc_id}:died`, about);
+      if (p.life === 'deceased') await put('person_died', diedKey(p.npc_id, returnsOf(p.npc_id)), about);
       else if (p.fled) await put('person_fled', `person:${p.id}:fled`, about);
     }
     const steps = safeParse(chapter.clock_steps_json, []);
@@ -319,7 +339,7 @@ export async function syncLedger(campaignId) {
     }
   }
   await syncItems(campaignId, characterId, put);
-  await syncCompany(campaignId, characterId, put);
+  await syncCompany(campaignId, characterId, put, returnsOf);
   for (const c of await dbAll("SELECT * FROM lasting_costs WHERE campaign_id = ? AND kind != 'scar' ORDER BY id", [campaignId])) {
     await put('debt_incurred', `cost:${c.id}`, { subjectKind: 'person', subjectName: c.owed_to, npcId: c.npc_id, knownTo: ['pc', ...(c.npc_id ? [Number(c.npc_id)] : [])], detail: { kind: c.kind, costId: c.id } });
   }
@@ -396,6 +416,10 @@ export async function keepPromise(campaignId, npcId, promise) {
 
 // ── What a build may be told ───────────────────────────────────────────────
 
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+/** The player's own death and return, in one sentence. */
+export const heroReturnWords = (d) => `The player died. ${listed(d.carriers)} ${d.place ? `carried the body to ${d.place}, and` : 'stayed with the body, and'} ${d.by} brought them back to life.`;
+
 const WHY = { giver_died: 'the one who asked for it died', objective_lost: 'what it was about was lost', ran_out_of_time: 'time ran out', left_unfinished: 'it was left unfinished' };
 const SAY = {
   quest_resolved: (e) => `The job "${e.subject_name}"${e.detail.giver ? `, given by ${e.detail.giver},` : ''} was done.`,
@@ -405,6 +429,8 @@ const SAY = {
   line_refused: (e) => (!MORAL_TAGS.includes(e.detail.tag) ? null : `The player will not be asked to ${e.detail.tag}: they refused "${e.subject_name}", which asked it.`),
   approach_refused: (e) => (e.detail.axis ? `The player refused to be drawn into "${e.subject_name}" by ${e.detail.axis}.` : null),
   person_died: (e) => `${e.subject_name} is dead.`,
+  person_returned: (e) => `${e.subject_name} died, and was brought back to life by ${e.detail.by}.`,
+  hero_returned: (e) => heroReturnWords(e.detail),
   person_fled: (e) => `${e.subject_name} fled and is still out there.`,
   person_joined: (e) => `${e.subject_name} joined the player's company.`,
   person_departed: (e) => `${e.subject_name} left the player's company.`,
@@ -417,7 +443,7 @@ const SAY = {
   promise_kept: (e) => `The player kept a promise to ${e.subject_name}.`,
   chapter_advanced: (e) => `Chapter ${e.chapter_number} ended ${e.detail.exit === 'consequence' ? 'because nobody acted in time' : 'when what it waited for was done'}.`,
 };
-const ALWAYS = ['person_died', 'place_destroyed', 'line_refused'];
+const ALWAYS = ['person_died', 'person_returned', 'hero_returned', 'place_destroyed', 'line_refused'];
 const LAST_CHAPTER = ['quest_resolved', 'quest_failed', 'quest_refused', 'quest_lapsed', 'person_fled', 'person_joined', 'person_departed', 'place_cleared', 'chapter_advanced'];
 export const MAX_RECORD_LINES = 30;
 const MAX_LINE = 240;
@@ -433,7 +459,8 @@ const wholeLine = (text) => oneLine(String(text).replace(/[<>[\]{}`]/g, ''));
  */
 export async function ledgerSlice(campaignId, { npcIds = [], placeRowIds = [], chapterNumber }) {
   const events = await readLedger(campaignId, { reader: 'pc' });
-  const wanted = events.filter((e) => Object.hasOwn(SAY, e.type) && (
+  const dead = await deadNpcIds(campaignId);
+  const wanted = events.filter((e) => Object.hasOwn(SAY, e.type) && !(e.type === 'person_died' && !dead.includes(Number(e.npc_id))) && (
     ALWAYS.includes(e.type)
     || (LAST_CHAPTER.includes(e.type) && e.chapter_number === chapterNumber - 1)
     || (e.npc_id !== null && npcIds.includes(Number(e.npc_id)))

@@ -92,13 +92,13 @@ try {
     const f = await party()
     const r = await f.die('Lyra closes your eyes. "Rest now," she says.')
     check((await f.hero()).is_dead === 1 && (await f.pack()).includes('Diamond') && !(await f.slots())?.includes('3'), 'the death stands and nothing is spent')
-    check(r.body.narrative.includes('Rest now') && r.body.characterDead?.includes(FINAL) && !r.body.goesOn, 'and the story is over')
+    check(r.body.narrative.includes('Rest now') && !r.body.characterDead?.includes(FINAL) && r.body.goesOn === true, 'the companion is still with the body, so the story is not told as over (slower-revival)')
     check(!/Revivify|diamond/i.test(r.body.narrative + r.body.characterDead), 'the player is not told what might have been')
     const calls = llm.callCount
-    for (const body of [{}, { goOn: true }, { revive: true }]) check((await f.say('Bring me back', body)).status === 409, `the player cannot ask for it (${J(body)})`)
+    for (const body of [{}, { revive: true }]) check((await f.say('Bring me back', body)).status === 409, `the player cannot ask for it (${J(body)})`)
     check(llm.callCount === calls && (await f.hero()).is_dead === 1, 'and no model is called')
     const back = (await server.get(`/api/dm-session/active/${f.characterId}`)).body.session
-    check(back.characterDead.includes(FINAL) && !back.goesOn, 'coming back to the session says the same')
+    check(back.characterDead === r.body.characterDead && back.goesOn === true, 'coming back to the session says the same')
   })
 
   await group('Without what the spell needs, nobody is asked', async () => {
@@ -109,13 +109,13 @@ try {
       ['a cleric too low in level', { companion: { companion_level: 4 } }],
       ['a class without the spell', { companion: { companion_class: 'Wizard' } }],
       ['a recorded spell list without it', { companion: { spells_known: J(['Cure Wounds', 'Bless']) } }],
-      ['the companion down', { companion: { companion_current_hp: 0 } }],
+      ['the companion down', { companion: { companion_current_hp: 0 } }, 'and the ending is told at once'],
       ['the companion silenced', { companion: { active_conditions: J(['silenced']) } }],
     ]
-    for (const [name, opts] of cases) {
+    for (const [name, opts, alone] of cases) {
       const f = await party(opts)
       const r = await f.die()
-      check(llm.callCount === 1 && r.body.characterDead?.includes(FINAL) && (await f.hero()).is_dead === 1, name)
+      check(llm.callCount === 1 && !!r.body.characterDead?.includes(FINAL) === !!alone && !/Revivify/i.test(r.body.narrative) && (await f.hero()).is_dead === 1, `${name}${alone ? `, ${alone}` : ''}`)
     }
     const life = await party({ companion: { companion_subclass: 'Life Domain', spells_known: J(['Cure Wounds']) } })
     await life.die(cast(life))
@@ -145,10 +145,11 @@ try {
     await dbRun('UPDATE combat_turn_state SET round_number = 11 WHERE session_id = ?', [late.sessionId])
     await dbRun('UPDATE characters SET is_dead = 1 WHERE id = ?', [late.characterId])
     const { absoluteHour, clockFor } = await import('../server/services/healersKitService.js')
+    const { possibleRevivers } = await import('../server/services/revivalService.js')
     const hour = absoluteHour(await clockFor(late.characterId))
     const at = async (death) => {
       await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [J({ death: { seq: 1, ...death } }), late.sessionId])
-      return !!(await server.get(`/api/dm-session/active/${late.characterId}`)).body.session.goesOn
+      return (await possibleRevivers(late.sessionId, late.characterId)).length > 0
     }
     check(await at({ round: 2, hour }) === true && await at({ round: 1, hour }) === false, 'ten rounds is the minute: the tenth still works, the eleventh does not')
     check(await at({ round: 2, hour: hour - 1 }) === false, 'nor does an hour that has moved on')

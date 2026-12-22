@@ -7,6 +7,7 @@
  * Provides:
  * - transitionNpcStatus() — single entry point for all status changes
  * - propagateNpcDeath() — cascade effects when an NPC dies
+ * - returnNpcFromDeath() — the one way back: a revival spell that worked
  * - syncDeathsFromCanonFacts() — bridge canon_facts death records to lifecycle state
  * - canRecruit() — guard for companion recruitment
  */
@@ -24,7 +25,7 @@ const VALID_TRANSITIONS = {
   missing: ['alive', 'deceased', 'imprisoned', 'unknown'],
   imprisoned: ['alive', 'deceased', 'missing', 'unknown'],
   unknown: ['alive', 'deceased', 'missing', 'imprisoned'],
-  deceased: [] // death is final
+  deceased: [] // death is final, but for a spell that raises the dead (returnNpcFromDeath)
 };
 
 // ============================================================
@@ -160,6 +161,7 @@ export async function propagateNpcDeath(npcId, campaignId, characterId, details 
       UPDATE companions SET status = 'deceased', dismissed_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [activeCompanion.id]);
+    await (await import('./companionDeathService.js')).stampCompanionDeath(activeCompanion.id);
   }
 
   // 3. Create canon fact
@@ -240,6 +242,46 @@ export async function propagateNpcDeath(npcId, campaignId, characterId, details 
   `, [npcId]);
 
   return { success: true, npcName: npc.name, companionMarked: !!activeCompanion };
+}
+
+/**
+ * Undo a death a revival spell undid, everywhere propagateNpcDeath (or a
+ * chronicle) wrote it: their status, the death on the canon record, the mark on
+ * what they were promised or owed. The return is recorded like the death was.
+ * What expired with them stays expired.
+ */
+export async function returnNpcFromDeath(npcId, characterId, { cause, sessionId = null }) {
+  const npc = await dbGet('SELECT id, name, lifecycle_status FROM npcs WHERE id = ?', [npcId]);
+  if (!npc) return;
+  const hero = await dbGet('SELECT campaign_id, game_day FROM characters WHERE id = ?', [characterId]);
+  const { recordReturn } = await import('./campaignLedgerService.js');
+  // The ledger first: it reads the death from the state undone below.
+  await recordReturn(hero?.campaign_id, npc, { cause });
+  await dbRun(`UPDATE npcs SET lifecycle_status = 'alive', status_changed_at = CURRENT_TIMESTAMP, death_cause = NULL, death_game_day = NULL,
+    death_location = NULL, death_killer = NULL, death_session_id = NULL WHERE id = ?`, [npcId]);
+  await dbRun(`INSERT INTO npc_lifecycle_history (npc_id, campaign_id, old_status, new_status, cause, game_day, session_id)
+    VALUES (?, ?, 'deceased', 'alive', ?, ?, ?)`, [npcId, hero?.campaign_id ?? null, cause, hero?.game_day ?? null, sessionId]);
+  await dbRun("UPDATE canon_facts SET is_active = 0 WHERE campaign_id = ? AND category = 'death' AND subject = ?", [hero?.campaign_id ?? null, npc.name]);
+  if (hero?.campaign_id) {
+    await dbRun(`INSERT INTO canon_facts (campaign_id, character_id, category, subject, fact, source_session_id, game_day, importance)
+      VALUES (?, ?, 'event', ?, ?, ?, ?, 'major')`, [hero.campaign_id, characterId, npc.name, `${npc.name} died, and was returned to life by ${cause}.`, sessionId, hero.game_day ?? null]);
+  }
+  await dbRun(`UPDATE npc_relationships SET promises_made = REPLACE(promises_made, ' [DECEASED]', ''), debts_owed = REPLACE(debts_owed, ' [DECEASED]', '')
+    WHERE character_id = ? AND npc_id = ?`, [characterId, npcId]);
+  await emit(GAME_EVENTS.NPC_STATUS_CHANGED, { npcId, npcName: npc.name, oldStatus: 'deceased', newStatus: 'alive', cause, campaignId: hero?.campaign_id ?? null, sessionId });
+}
+
+/**
+ * Did this one die in the session and get brought back, and live now? A chronicle
+ * written from the session tells of the death; it must not be taken as standing.
+ */
+export async function cameBack(sessionId, characterId, name) {
+  const hero = await dbGet('SELECT name, is_dead FROM characters WHERE id = ?', [characterId]);
+  if (hero && String(name || '').toLowerCase() === String(hero.name).toLowerCase()) return !hero.is_dead;
+  const npc = await dbGet(`SELECT 1 AS ok FROM npc_lifecycle_history h JOIN npcs n ON n.id = h.npc_id JOIN companions c ON c.npc_id = n.id
+    WHERE h.session_id = ? AND h.old_status = 'deceased' AND h.new_status = 'alive' AND LOWER(n.name) = LOWER(?)
+      AND n.lifecycle_status != 'deceased' AND c.recruited_by_character_id = ? AND COALESCE(c.companion_current_hp, 0) > 0`, [sessionId, String(name || ''), characterId]);
+  return !!npc;
 }
 
 // ============================================================

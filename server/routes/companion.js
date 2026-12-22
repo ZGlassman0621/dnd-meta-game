@@ -19,6 +19,7 @@ import * as companionBackstoryGenerator from '../services/companionBackstoryGene
 import * as companionBackstoryService from '../services/companionBackstoryService.js';
 import { handleServerError } from '../utils/errorHandler.js';
 import { propagateNpcDeath, canRecruit } from '../services/npcLifecycleService.js';
+import { isDeadCompanion, stampCompanionDeath } from '../services/companionDeathService.js';
 import { sendOnActivity, getAwayCompanions, getActivityById, recallCompanion } from '../services/companionActivityService.js';
 // Phase 0 (clock unification): activity start/resolution days come from the
 // unified world_clock (absolute scale — the one entity_schedule lives on),
@@ -1012,6 +1013,7 @@ router.post('/:id/conditions/remove', async (req, res) => {
       return res.status(400).json({ error: 'condition is required' });
     }
     const key = condition.toLowerCase().replace(/\s+/g, '_');
+    if (/^ordeal_/.test(key)) return res.status(400).json({ error: 'Only long rests ease what is left of having been dead.' });
 
     const companion = await dbGet('SELECT active_conditions FROM companions WHERE id = ?', [req.params.id]);
     if (!companion) return res.status(404).json({ error: 'Companion not found' });
@@ -1060,6 +1062,7 @@ router.post('/:id/death-save', async (req, res) => {
     if ((companion.companion_current_hp || 0) > 0) {
       return res.status(400).json({ error: 'Companion is not at 0 HP — no death save needed' });
     }
+    if (isDeadCompanion(companion)) return res.status(400).json({ error: 'Companion is dead — no death save can help' });
     // A stable companion — three successes at 0 HP, however it got there
     // (Healer's Kit, Medicine check, three successful saves;
     // stabilize-recovery-alignment) — makes no more death saves.
@@ -1134,6 +1137,7 @@ router.post('/:id/death-save', async (req, res) => {
        WHERE id = ?`,
       [successes, failures, hp, req.params.id]
     );
+    if (dead) await stampCompanionDeath(Number(req.params.id));
     // 2024 PHB: a stable creature regains 1 HP after 1d4 hours (engine's d4).
     const recovery = stabilized ? await startStableRecovery({ kind: 'companion', id: Number(req.params.id) }) : null;
 
@@ -1160,11 +1164,12 @@ router.post('/:id/death-save', async (req, res) => {
 // damage at 0 HP — and regains 1 HP after 1d4 hours (the engine's d4).
 router.post('/:id/stabilize', async (req, res) => {
   try {
-    const companion = await dbGet('SELECT companion_current_hp FROM companions WHERE id = ?', [req.params.id]);
+    const companion = await dbGet('SELECT companion_current_hp, death_save_failures, status FROM companions WHERE id = ?', [req.params.id]);
     if (!companion) return res.status(404).json({ error: 'Companion not found' });
     if ((companion.companion_current_hp || 0) > 0) {
       return res.status(400).json({ error: 'Companion is not at 0 HP — nothing to stabilize' });
     }
+    if (isDeadCompanion(companion)) return res.status(400).json({ error: 'Companion is dead — they cannot be stabilized' });
     await dbRun(
       `UPDATE companions
        SET death_save_successes = 3, death_save_failures = 0

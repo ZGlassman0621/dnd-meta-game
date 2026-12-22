@@ -28,7 +28,7 @@ import { initializeTurnOrder, advanceTurn, getTurnState, getPartyCover, setParty
 import { setPendingInitiative } from './combatLoopService.js'; // combat-loop fix P4: the player's own initiative d20
 import { hasReactionAvailable, useReaction } from './reactionService.js';
 import { getCoverAcBonus } from './enemyCombatService.js';
-import { attackBlockedByConditions, hasIncapacitatingCondition, findCompanionIdByName, charmerFor } from './conditionService.js'; // Combat item 8: action/refusal sweep
+import { attackBlockedByConditions, hasIncapacitatingCondition, findCompanionIdByName, charmerFor, d20Penalty, d20PenaltySource, getConditions } from './conditionService.js'; // Combat item 8: action/refusal sweep
 import { lookupBestiary } from './bestiaryService.js';
 import { loadSpeciesActor, luckyDie } from './speciesTraitService.js';
 import { lookupBestiaryFull, primaryActionFor, bestiaryDigestLine, abilityMod } from './bestiaryLookupService.js';
@@ -170,11 +170,14 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       const { initiativeFeatsFor } = await import('./featMechanicsService.js');
       initFeats = await initiativeFeatsFor(character.id);
     } catch { /* feats are best-effort; Dex always stands */ }
+    // Initiative is a Dexterity check, so what stands against every d20 test stands against it.
+    const heldBack = await getConditions('player', character.id);
     const pendingPlayer = {
       name: character.nickname || character.name || 'Player',
       type: 'player',
       key: playerKey,
-      modifier: playerDexMod + initFeats.flat,
+      modifier: playerDexMod + initFeats.flat + d20Penalty(heldBack),
+      penalty: d20Penalty(heldBack), penaltySource: d20PenaltySource(heldBack),
       dexModifier: playerDexMod,
       featBonus: initFeats.flat, featReasons: initFeats.flatReasons,
       extraDie: initFeats.extraDie, canSwap: initFeats.canSwap, swapSources: initFeats.swapSources,
@@ -196,7 +199,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       const compAbilities = typeof comp.companion_ability_scores === 'string'
         ? safeParse(comp.companion_ability_scores, {})
         : (comp.companion_ability_scores || {});
-      const compDexMod = abilityModifier(compAbilities.dex ?? compAbilities.dexterity ?? 10);
+      const compDexMod = abilityModifier(compAbilities.dex ?? compAbilities.dexterity ?? 10) + d20Penalty(await getConditions('companion', comp.companionId));
       // Halfling Luck: a companion's 1 is rerolled and the new die stands.
       const compRoll = luckyDie(await loadSpeciesActor('companion', comp.companionId), rollD20());
       let compKey = comp.npcWorldId || `companion:${comp.companionId}`;

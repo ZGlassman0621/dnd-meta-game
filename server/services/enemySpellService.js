@@ -1561,6 +1561,8 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     completed = await castCompanionSpell(effect.casterId, effect.casterName, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipSlotSpend: true });
   } else {
     completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipSlotSpend: true });
+    const { finishCounteredRevival } = await import('./spellCastService.js');
+    if (completed?.success) completed = { ...completed, caster: effect.casterName, ...await finishCounteredRevival(sessionId, effect) };
   }
   await clear();
   // The slot was spent at declaration; the completion must not

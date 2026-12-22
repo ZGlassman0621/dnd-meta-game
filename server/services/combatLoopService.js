@@ -130,7 +130,8 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   const dex = p.dexModifier ?? (p.modifier || 0);
   const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
   const featPart = (p.featReasons || []).length ? ` ${(p.featReasons || []).map((r) => r.replace(/\+(\d+)/, '+ $1')).join(' ')}` : '';
-  const math = `Initiative: d20 ${die}${p.extraDie ? ` + ${p.extraDie} ${extra} (Tactician)` : ''} ${signed(dex)} (Dex)${featPart} = ${total}` +
+  const penPart = p.penalty ? ` ${signed(p.penalty)} (${p.penaltySource})` : '';
+  const math = `Initiative: d20 ${die}${p.extraDie ? ` + ${p.extraDie} ${extra} (Tactician)` : ''} ${signed(dex)} (Dex)${featPart}${penPart} = ${total}` +
     (swap && !swap.error ? `; swapped with ${swap.with} (${swap.source}) → ${swap.playerNow}` : '');
   return { entry, state: fresh, encounterSeq: p.encounterSeq, math, swap };
 }
@@ -216,7 +217,7 @@ export async function resolvePendingConcentration(sessionId, d20) {
   await writeCfg(sessionId, cfg);
   if (!res) return null;
   const sign = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
-  const pen = res.penalty ? ` ${sign(res.penalty)} (exhaustion)` : '';
+  const pen = res.penalty ? ` ${sign(res.penalty)} (${res.penaltySource})` : '';
   // No DC: the engine hides a DC from the player (Zach, 2026-11-23). The
   // DM's fact block still carries it.
   res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;

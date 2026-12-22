@@ -155,8 +155,40 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   check(await on.until(() => on.$('.dm-input-form')) && !on.$('.dm-ending') && await on.sees('You breathe again.'), 'brought back in the story, the player can type again')
   check(on.sent('POST', '/message')[0]?.body?.goOn === true && await on.until(() => updated?.current_hp === 1), 'and the sheet shows 1 HP')
 
+  // After the fight and the minute: the companions choose, walk and ask, one
+  // Continue each (slower-revival). The page never says what they are trying.
+  const dead = 'Tamsin has died.'
+  const told = ['Lyra lifts the body onto the mule.', 'Two days of rain.', 'The doors of the temple stay shut.']
+  let step = 0
+  const slow = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play({ ...SESSION, characterDead: dead, goesOn: true }, (c) => (turn(c)
+    ? { narrative: told[step], ...(++step < 3 ? { characterDead: dead, goesOn: true } : { characterDead: words }) } : undefined)))
+  await slow.sees(dead)
+  const buttons = () => [...slow.$('.dm-ending').querySelectorAll('button')].map((b) => b.textContent.trim())
+  const before = buttons()
+  const hint = /reviv|raise|resurrect|rescue|bring (her|them|you) back|temple|carry/i
+  check(before.includes('Continue') && !hint.test(slow.$('.dm-ending').textContent), `the only way on is Continue, and it promises nothing (${before.join(', ')})`)
+  for (const [i, line] of told.entries()) {
+    await slow.until(() => slow.button('Continue') && !slow.button('Continue').disabled)
+    await slow.click('Continue')
+    await slow.sees(line)
+    check(!slow.$('.dm-input-form') && (i === 2 || (buttons().join() === before.join() && !hint.test(slow.$('.dm-ending').textContent))), `moment ${i + 1} is read, not steered`)
+  }
+  check(await slow.until(() => slow.$('.dm-ending')?.textContent.includes(words)) && !slow.button('Continue') && slow.sent('POST', '/message').length === 3, 'when they fail the story ends, and there is no trying again')
+
   const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
   check(await setup.sees(words) && (await setup.until(() => setup.button('Begin Adventure')))?.disabled, 'no new adventure can be begun')
+})
+
+await group('Slower revival. A companion back from the dead: the sheet shows what it cost, and nobody can lift it', async (mount) => {
+  const lyra = { id: 3, name: 'Lyra', npc_id: 9, recruited_by_character_id: 7, progression_type: 'class_based', companion_class: 'Cleric', companion_level: 5, companion_current_hp: 1, companion_max_hp: 30, companion_ability_scores: '{"str":10,"dex":10,"con":10,"int":10,"wis":16,"cha":10}', status: 'active' }
+  const app = await mount('components/CompanionSheet.jsx', { companion: lyra, onClose: () => {}, onUpdate: () => {} }, (c) => {
+    if (c.path.endsWith('/conditions')) return { conditions: ['ordeal_3', 'poisoned'] }
+    return {}
+  })
+  check(await app.sees('Lately dead: −3'), 'the penalty is on the sheet, in words')
+  const lifts = [...app.document.querySelectorAll('button[title="Lift this condition"]')]
+  check(lifts.length === 1 && lifts[0].parentElement.textContent.includes('Poisoned'), 'poison can be lifted by hand; this cannot')
+  check([...app.document.querySelectorAll('option')].every((o) => !/ordeal|lately dead/i.test(o.value + o.textContent)), 'and no menu gives it')
 })
 
 await group('W7. Haggling asks for the player\'s own d20', async (mount) => {
