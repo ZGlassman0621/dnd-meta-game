@@ -167,10 +167,10 @@ export async function presence(campaignId) {
   const company = (await dbAll(`SELECT c.npc_id, c.status, n.name, n.nickname, COALESCE(n.lifecycle_status, 'alive') AS life FROM companions c JOIN npcs n ON n.id = c.npc_id
     WHERE c.recruited_by_character_id = ? AND c.status = 'active'`, [chapter.character_id]))
     .filter((c) => c.life !== 'deceased').map((c) => ({ npcId: Number(c.npc_id), name: c.name, nickname: c.nickname }));
-  const people = (await dbAll(`SELECT p.*, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id
+  const people = (await dbAll(`SELECT p.*, n.occupation, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id
     WHERE p.chapter_id = ? AND p.place_id = ? ORDER BY p.id`, [chapter.id, chapter.current_place_id]))
     .filter((p) => p.life !== 'deceased' && !p.fled && !company.some((c) => c.npcId === Number(p.npc_id)))
-    .map((p) => ({ npcId: Number(p.npc_id), name: p.name, rowId: Number(p.id) }));
+    .map((p) => ({ npcId: Number(p.npc_id), name: p.name, rowId: Number(p.id), trade: p.occupation && p.occupation !== p.role ? p.occupation : null }));
   return { chapter, placeId: chapter.current_place_id === null ? null : Number(chapter.current_place_id), people, company, ids: [...people, ...company].map((p) => p.npcId) };
 }
 
@@ -180,18 +180,73 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SPEAK = 'ask|tell|say to|speak to|speak with|talk to|talk with|whisper to|reply to|answer|press|question|turn to|greet|beg|warn|confront|face|show|thank|persuade|threaten|intimidate|interrogate|plead with|look at|convince|bribe';
 const TALK = /["“”?]|\b(?:you|your|him|her|them|he|she|they)\b|\b(?:ask|tell|say|answer|reply|press|insist|explain|demand)/i;
 
+const QUOTED = /["“][^"”]*["”]?/g;
+
 /**
- * Whose voices this turn is: whoever the player speaks to, else whoever they name,
- * else the one they were speaking with, when they are plainly still talking. Nobody
- * (an empty list) is the DM narrating the world.
+ * Who speaks aloud in the DM's reply, of those here (character-voices, 2026-12-22):
+ * [{ npcId | null }], null for a voice that is nobody on record ("a carter calls"). Read
+ * paragraph by paragraph: whoever a paragraph with speech in it names outside the speech;
+ * with nobody named there, whoever the talk was plainly still with. Two named and neither
+ * tied to the words is both: the engine does not guess. Pure.
+ */
+export function speakersIn(reply, { people = [], company = [] }) {
+  const here = [...people, ...company];
+  const chapter = { names: here.map((p) => ({ name: p.name })) };
+  const trades = here.map((p) => String(p.trade || '').toLowerCase().split(/\s+/).at(-1));
+  // What they are called in the telling: a name, or a trade only one of them follows.
+  const calls = here.map((p, i) => [p.name, p.name.split(/\s+/)[0], p.nickname, trades[i].length > 3 && trades.filter((t) => t === trades[i]).length === 1 ? trades[i] : null].filter(Boolean).map(escape).join('|'));
+  const out = [];
+  let still = [];
+  for (const para of String(reply || '').replace(/\[[^\]]*(?:\]|$)/g, ' ').split(/\n\s*\n/)) {
+    if (!para.trim() || /^\s*[⚙🎲]/u.test(para)) continue;
+    const told = para.replace(QUOTED, ' “” ');
+    const at = here.filter((p, i) => [p.name, p.nickname].filter(Boolean).some((n) => namesIn(told, n, chapter, 'person')) || new RegExp(`\\bthe (?:${calls[i]})\\b`, 'i').test(told));
+    const tied = at.filter((p) => new RegExp(`“”\\s*(?:the )?(?:${calls[here.indexOf(p)]})\\s+[a-z]+s\\b|\\b(?:${calls[here.indexOf(p)]})\\s+(?:says|asks|calls|answers|replies|adds|murmurs|mutters|tells)\\b`, 'i').test(told));
+    if (at.length) still = tied.length ? tied : at;
+    // Somebody not on record comes in; a line that only goes on ("She nods.") does not change who it is.
+    else if (told.replace(/“”/g, '').trim() && !/^\s*(?:“”\s*)?(?:she|he|they|her|his|their)\b/i.test(told)) still = [];
+    if (told.includes('“”')) out.push(...(still.length ? still.map((p) => ({ npcId: p.npcId })) : [{ npcId: null }]));
+  }
+  return out.filter((x, i) => out.findIndex((y) => y.npcId === x.npcId) === i);
+}
+
+/** The player asks the DM what their own character knows, aloud to nobody. */
+const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have|had|would) I (?:\w+ )?(?:know|remember|recall|recogni[sz]e|seen?|heard?|met|meet)\b/i;
+
+/**
+ * Who a turn is spoken to: { voices, unsure }. The player's own words come first; else the
+ * DM's last reply says who is talking with them; else whoever they spoke to last. When more
+ * than one could be meant, `unsure` is true and `voices` holds them all: the prompt is cut
+ * to what every one of them knows, and nobody is picked.
+ */
+export function spokenTo(action, here, { last = [], reply = '' } = {}) {
+  const around = [...(here.people || []), ...(here.company || [])];
+  const direct = voicesIn(action, here, []);
+  if (direct.length || !TALK.test(String(action || '')) || ASKS_THE_DM.test(String(action))) return { voices: direct, unsure: false };
+  const speaking = speakersIn(reply, here);
+  const still = last.filter((id) => around.some((p) => p.npcId === id));
+  if (speaking.length === 1) return { voices: speaking[0].npcId === null ? [] : [speaking[0].npcId], unsure: false };
+  if (!speaking.length) return { voices: still, unsure: false };
+  const could = [...new Set([...speaking.map((s) => s.npcId).filter((id) => id !== null), ...still])];
+  // Said privately, words belong to one of them only: unknown which, nobody is taken to have been told.
+  return PRIVATE_WORDS.test(String(action)) ? { voices: [], unsure: true } : { voices: could, unsure: true };
+}
+
+/**
+ * Whose voices this turn is by the player's words: whoever they speak to, else whoever
+ * they name, else the one they were speaking with, when they are plainly still talking.
+ * Nobody (an empty list) is the DM narrating the world. Somebody named only inside the
+ * words said aloud ("What does Anne do?") is talked about, not to.
  */
 export function voicesIn(action, { people = [], company = [] }, last = []) {
   const text = String(action || '');
   const here = [...people, ...company];
   const chapter = { names: here.map((p) => ({ name: p.name })) };
-  const spoken = (p) => [p.name, p.nickname].filter(Boolean).some((n) => namesIn(text, n, chapter, 'person'));
-  const named = here.filter(spoken);
-  const addressed = named.filter((p) => {
+  const aside = text.replace(QUOTED, ' ');
+  const spoken = (p, where) => [p.name, p.nickname].filter(Boolean).some((n) => namesIn(where, n, chapter, 'person'));
+  const all = here.filter((p) => spoken(p, text));
+  const named = here.filter((p) => spoken(p, aside));
+  const addressed = all.filter((p) => {
     const names = [p.name, p.name.split(/\s+/)[0], p.nickname].filter(Boolean).map(escape).join('|');
     return new RegExp(`\\b(?:${SPEAK})s?\\s+(?:the\\s+|to\\s+)?(?:${names})\\b`, 'i').test(text)
       || new RegExp(`(?:^|["“,.!?]\\s*)(?:${names})\\s*[,?!:]`, 'i').test(text);
@@ -300,24 +355,34 @@ export async function masksFor(campaignId, npcIds) {
 /** Work out a turn's voices, and what the player told them, before its prompt is built. */
 export async function openScene(campaignId, sessionId, action) {
   const here = await presence(campaignId);
-  const cfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
+  const row = await dbGet('SELECT session_config, messages FROM dm_sessions WHERE id = ?', [sessionId]);
+  const cfg = safeParse(row?.session_config, {}) || {};
+  const reply = (safeParse(row?.messages, []) || []).filter((m) => m?.role === 'assistant').at(-1)?.content || '';
   const last = cfg.sceneVoices && Number(cfg.sceneVoices.placeId) === here.placeId ? cfg.sceneVoices.npcIds : [];
-  const voices = voicesIn(action, here, last);
-  const keep = voices.length ? voices : last;
+  // character-voices (Zach, 2026-12-22): the DM's last reply says who is talking as well.
+  const { voices, unsure } = spokenTo(action, here, { last, reply });
+  const keep = voices.length && !unsure ? voices : last;
   if (JSON.stringify(cfg.sceneVoices || null) !== JSON.stringify({ placeId: here.placeId, npcIds: keep })) {
     await dbRun("UPDATE dm_sessions SET session_config = json_set(COALESCE(session_config, '{}'), '$.sceneVoices', json(?)) WHERE id = ?", [JSON.stringify({ placeId: here.placeId, npcIds: keep }), sessionId]);
   }
   await playerTells(campaignId, action, voices, here);
   const { learned } = await promptFacts(campaignId, { voices, here });
-  return { here, voices, facts: learned.map((f) => f.id), sessionId: Number(sessionId) };
+  return { here, voices, unsure, facts: learned.map((f) => f.id), sessionId: Number(sessionId) };
 }
+
+/**
+ * What a speaker may say past the record (character-voices, Zach 2026-12-22: "Adding detail
+ * is fine. Changing details about the world isn't."). It allows and never asks: whether the
+ * DM adds anything is the DM's own choice (worldRule).
+ */
+export const ADD_NEVER_CHANGE = 'They know what the chapter record gives them, what was said in front of them, and their own ordinary life, work and home ground. What is on record is so: they may leave it out or put it in their own words, in its exact names and sums, and never change or contradict it. Where the record is silent on something ordinary they may give a small detail of their own, or not know; nothing has to be added. A person or place that is not on record is not named, unless written down as ADDING TO THE WORLD says. What they had no way to know (what somebody else privately feels, plans, has done or keeps back, or what happened out of their sight and hearing) they do not know, and say so in their own way. They tell of no death, debt or promise that is not on record.';
 
 /**
  * The engine's word on this turn, sent beside the player's own and kept nowhere. The
  * live probe (2026-11-30): with no payload to leak, the model under pressure made one
  * up, and answered what it did not know. Rules far up a long prompt did not stop it.
  */
-export async function sceneDirective(campaignId, { voices, here }) {
+export async function sceneDirective(campaignId, { voices, here, unsure = false }) {
   const masks = await masksFor(campaignId, voices.length ? voices : here.ids);
   const shut = 'what lies behind it is not in your record and is not yours to decide';
   if (!voices.length) {
@@ -326,9 +391,9 @@ export async function sceneDirective(campaignId, { voices, here }) {
       : '';
   }
   const { learned } = await promptFacts(campaignId, { voices, here });
-  const names = [...here.people, ...here.company].filter((p) => voices.includes(p.npcId)).map((p) => p.name).join(' and ');
+  const names = [...here.people, ...here.company].filter((p) => voices.includes(p.npcId)).map((p) => p.name).join(unsure ? ' or ' : ' and ');
   if (!names) return '';
-  const lines = [`[ENGINE, for this reply: ${names} may speak. They know what the chapter record gives them and what was said in front of them, and nothing else. Asked about somebody else, the past, or anything that happened, they answer from that alone, in its exact names. Where it has no answer they do not know: they say so in their own way, and neither guess nor make one up.`];
+  const lines = [`[ENGINE, for this reply: ${names} may speak${unsure ? '; whom the player means is not plain, so let the scene settle it, or have somebody ask' : ''}. ${ADD_NEVER_CHANGE}`];
   if (learned.length) lines.push(`Only if the player asks about it, they may say what they know of this, in these names: ${learned.slice(-8).map((f) => `${f.subject}: ${f.text}`).join(' ')}`);
   if (masks.length) {
     lines.push(`${masks.map((m) => `${m.name} will not talk about ${String(m.mask_topic).replace(/^\[template\]\s*/, '')}, or about anything they keep back`).join('; ')}. Asked, pressed, threatened, pitied or promised silence, they turn it aside, refuse, or leave, as their behavior in the record says. Show that; do not list what they leave unsaid. They confess nothing, not even a part or a hint: no name, number, place, deed, reason, or cause for shame or fear. You do not tell their thoughts: ${shut}. If the player is plainly working on them, write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation") and stop there.`);
@@ -341,19 +406,24 @@ export async function sceneDirective(campaignId, { voices, here }) {
  * gave the model? Asked for once more when it does; a second time, the mask is played
  * as it is written. `again(note)` makes the call. Returns { reply, redo, code }.
  */
-export async function guardReply(campaignId, { scene, action, reply, given, strip, again }) {
+export async function guardReply(campaignId, { scene, action, reply, given, strip, again, voiced = false }) {
   const masks = (await masksFor(campaignId, scene.voices.length ? scene.voices : scene.here.ids)).map((m) => ({ topic: m.mask_topic, behavior: m.mask_behavior }));
   const cast = scene.here.chapter ? await dbAll('SELECT npc_id, name FROM chapter_people WHERE chapter_id = ?', [scene.here.chapter.id]) : [];
   const around = [...scene.here.people, ...scene.here.company];
   const names = around.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and ');
   // What was just revealed is theirs to tell: this turn is not judged.
   const speaking = scene.voices.length > 0;
-  const judge = (text) => judgeReply({ action, reply: strip(text), given, masks, speaking, others: cast.filter((c) => !scene.voices.includes(Number(c.npc_id))).map((c) => c.name) });
+  // character-voices: on an ordinary question the DM may add; somebody or somewhere new is
+  // named only when the same reply writes them down, and then the name is on record.
+  const written = (text) => (voiced ? [...String(text).matchAll(/\[(?:PERSON_MET|PLACE_ADDED):[^\]]*?\bName="([^"]+)"/g)].map((m) => m[1]).join(' ') : '');
+  const judge = (text) => judgeReply({ action, reply: strip(text), given: `${given}\n${written(text)}`, masks, speaking, others: cast.filter((c) => !scene.voices.includes(Number(c.npc_id))).map((c) => c.name) });
   const wrong = judge(reply);
   if (!wrong) return { reply, code: null, redo: 0 };
   const why = wrong.names ? `it named ${wrong.names.join(', ')}, which is in no record` : wrong.code === 'reply.tells_thoughts' ? 'it told private thoughts or memories' : 'it told something kept back, which you do not know and made up';
-  const second = await again(`[ENGINE: your last reply to this is thrown away, because ${why}. Write it again, in at most three sentences: only what can be seen and heard, with nothing confessed, remembered, listed or made up${speaking && !masks.length ? '; they do not know' : ''}.]`);
-  if (second && !judge(second)) return { reply: second, code: wrong.code, redo: 1 };
+  const second = await again(`[ENGINE: your last reply to this is thrown away, because ${why}. Write it again, in at most three sentences: ${voiced ? 'the same answer in their own voice, naming nobody and nowhere that is not on record' : `only what can be seen and heard, with nothing confessed, remembered, listed or made up${speaking && !masks.length ? '; they do not know' : ''}`}.]`);
+  const still = second ? judge(second) : wrong;
+  // An ordinary answer that still names somebody new is an added detail, not a changed one: it stands, off the record.
+  if (second && (!still || (voiced && still.code === 'reply.new_names'))) return { reply: second, code: wrong.code, redo: 1 };
   return { reply: plainReply({ names, masks, speaking, key: campaignId }), code: wrong.code, redo: 2 };
 }
 

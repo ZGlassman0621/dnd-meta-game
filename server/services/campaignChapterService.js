@@ -679,7 +679,7 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   if (!opening) lines.push(LIFE_EVENT_RULE);
   if (cut) {
     const who = speaking.map((p) => p.name).join(' and ') || 'Those speaking';
-    lines.push(`SPEAKING NOW: ${who}. They know what is in this record and what they have seen and heard, and nothing else. Asked about anything else, they do not know, and say so in their own way.`);
+    lines.push(`SPEAKING NOW: ${who}. They know what is in this record, what they have seen and heard, and their own ordinary life and home ground. They may add a small ordinary detail of their own, and never change what is here. What they had no way to know, they do not know, and say so in their own way.`);
     if (learned.length) lines.push(`WHAT ${who.toUpperCase()} ALSO KNOW:`, ...learned.map((f) => `- ${f.subject}: ${f.text}`));
   } else if (learned.length && !opening) {
     lines.push('WHAT THE PLAYER HAS LEARNED (nobody else knows it unless they were there):', ...learned.map((f) => `- ${f.subject}: ${f.text}`));

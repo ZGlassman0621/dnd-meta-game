@@ -178,7 +178,7 @@ try {
     for (const [text, who, last] of [
       ['I ask Kenn about Glowkindle.', '2'], ['I look around the room.', ''], ['"Tomas, what did Kenn say?"', '3'], ['I turn to Glowkindle. "Well?"', '1'],
       ['I ask Glowkindle and Tomas what happened.', '1'], ['What is Kenn Marsh thinking?', '2'], ['Kenn and Tomas are watching me.', '2,3'], ['"And then?"', '1', [1]],
-      ['I search the shelves.', '', [1]], ['I tell them everything.', '1', [1]], ['"Hello?"', '', [77]], ['I whisper to Wren.', '9'], ['', ''], [null, ''],
+      ['I search the shelves.', '', [1]], ['"What does Kenn do here?"', '1', [1]], ['I tell them everything.', '1', [1]], ['"Hello?"', '', [77]], ['I whisper to Wren.', '9'], ['', ''], [null, ''],
     ]) check(says(text, last) === who, `${JSON.stringify(text)} -> [${says(text, last)}]`);
   }
 
@@ -189,7 +189,7 @@ try {
     const glow = await word('Glowkindle');
     check(glow.includes('Glowkindle will not talk about the cordial') && glow.includes('ROLL_REQUEST') && glow.includes(PRIVATE) && leaks(glow).length === 0, 'a holder speaks: what they know, what they will not talk about, and no payload');
     const tomas = await word('Tomas Reed');
-    check(tomas.includes('neither guess nor make one up') && !tomas.includes('will not talk about') && !tomas.includes('Brannoch') && !tomas.includes('cordial'), 'somebody else speaks: nothing of what others avoid');
+    check(/What is on record is so/.test(tomas) && /never change or contradict it/.test(tomas) && /nothing has to be added/.test(tomas) && !/neither guess nor make/.test(tomas) && !tomas.includes('will not talk about') && !tomas.includes('Brannoch') && !tomas.includes('cordial'), 'somebody else speaks: nothing of what others avoid');
     const dm = await word();
     check(/private thoughts/.test(dm) && !/cordial|keys|Brannoch/.test(dm), 'nobody speaks: no thoughts, letters or flashbacks about what anybody keeps back');
     check(await K.sceneDirective(f.campaignId, { voices: [], here: { ...here, ids: [f.npc['Old Pell']] } }) === '', 'and where nobody keeps anything back, nothing');

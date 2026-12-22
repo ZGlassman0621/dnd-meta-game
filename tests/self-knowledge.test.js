@@ -128,7 +128,8 @@ try {
     const before = (await rows(a)).length;
     llm.reply(`Jakob shrugs.\n${marker({ Fact: 'Jakob is not married.', Says: 'Never wed.' })}`);
     const r = await server.post(`/api/dm-session/${a.sessionId}/message`, { action: 'I ask Jakob, "Are you married?"' });
-    check(r.status === 200 && /Hilde/.test(r.body.narrative) && !/Never wed/.test(r.body.narrative) && (await rows(a)).length === before, `the model's other answer is discarded; nothing new is written (${r.body.narrative})`);
+    // character-voices: what is on record is the DM's to voice. It is given the record, and a second "answer" is neither shown nor written.
+    check(r.status === 200 && /Hilde/.test(llm.calls.filter((c) => !c.body.format).at(-1).lastUserMessage) && !/Never wed/.test(r.body.narrative) && (await rows(a)).length === before, `the DM is given the record; its other answer is not shown and nothing new is written (${r.body.narrative})`);
     check((await chapterBlock()).includes('Jakob is married to Hilde, a weaver.'), 'the chapter block carries it, so open talk agrees too');
     await a.newSession();
     const later = await ask(a, 'I ask Sister Elaine Corvus, "Is Jakob married?"', ['Sister Elaine Corvus']);

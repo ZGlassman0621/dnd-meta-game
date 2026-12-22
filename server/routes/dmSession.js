@@ -2590,22 +2590,26 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const fightOn = !!(await getCurrentEncounterSeq(sessionId).then((seq) => (seq ? getTurnState(sidN, seq) : null)).catch(() => null));
     // invention-fix: on a direct question of fact the engine decides the answer now,
     // before the model writes, and speaks it itself afterwards.
+    // character-voices (Zach, 2026-12-22): an ordinary question is voiced by the DM instead,
+    // from the facts and limits the engine gives it. What is locked stays fenced.
     let fence = null;
+    let voiced = null;
     if (scene && !revealedNow.length && !fightOn && !intentOutcome) {
       try { fence = await protectedTurn(playCampaignId, scene, action); }
       catch (err) { console.error('[protected] verdict failed; the turn is open:', err.message); }
+      if (fence?.voiced) { voiced = fence; fence = null; }
     }
     // self-knowledge-invention: on an open turn, the one person spoken to asked how they
     // feel or what they mean to do; what they say is theirs, and is recorded.
     let selfAsk = null;
-    if (scene && !fence && !revealedNow.length && !fightOn && !intentOutcome) {
+    if (scene && !fence && !voiced && !revealedNow.length && !fightOn && !intentOutcome) {
       try { selfAsk = await selfStateAsk(playCampaignId, scene, action); }
       catch (err) { console.warn('[self] feeling check failed (non-fatal):', err.message); }
     }
     // open-turn-news (Zach, 2026-12-20): on an open turn, a speaker the record links to
-    // somebody away may tell ordinary news of their life. A protected turn never gets it.
+    // somebody away may tell ordinary news of their life. A question of fact never gets it.
     let news = { text: '', offered: [] };
-    if (scene && !fence && !revealedNow.length && !fightOn && !intentOutcome) {
+    if (scene && !fence && !voiced && !revealedNow.length && !fightOn && !intentOutcome) {
       news = await newsDirective(playCampaignId, scene).catch((err) => { console.warn('[news] directive failed (non-fatal):', err.message); return news; });
     }
 
@@ -2664,6 +2668,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (scene) {
         const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
+        if (voiced) actionForLlm = `${actionForLlm}\n\n${voiced.directive}`;
         if (news.text) actionForLlm = `${actionForLlm}\n\n${news.text}`;
         if (selfAsk) actionForLlm = `${actionForLlm}\n\n${selfStateDirective(selfAsk)}`;
       }
@@ -2770,7 +2775,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try {
         const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
         const guarded = await guardReply(playCampaignId, {
-          scene, action, reply: result.narrative, strip: stripMarkers,
+          scene, action, reply: result.narrative, strip: stripMarkers, voiced: !!voiced,
           given: `${system}\n${messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')}\n${actionForLlm}`,
           again: async (note) => {
             const redo = await wrapLlmCallWithId(
@@ -2791,6 +2796,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         }
       } catch (err) { console.warn('[knowledge] reply guard failed (non-fatal):', err.message); }
     }
+
+    if (voiced && __aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.protected', json(?)) WHERE id = ?", [JSON.stringify(voiced.diagnostics), __aiLogId]).catch(() => {});
 
     // kimi-integration: a broken marker in the main voice's reply gets one cheap
     // marker-only re-ask before dispatch. A failed repair leaves the reply as it

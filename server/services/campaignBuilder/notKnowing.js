@@ -23,6 +23,12 @@ export const NARRATED = [
   'You know of nothing that answers that.',
 ];
 
+/** Spoken aloud, and the engine cannot tell to whom: it says so, in nobody's name (character-voices). */
+export const UNHEARD = [
+  'It is not plain whom you are asking.',
+  'It is not plain who that question is for.',
+];
+
 /** The reply guard's last word, when a reply told what nobody knows. `{n}`: who was asked. */
 export const GUARDED = [
   '{n} cannot tell you. It is not something they know.',
@@ -34,7 +40,7 @@ const last = new Map();
 
 /** The next line of a list for this key: never the one given last time for the same key. */
 export function rotate(list, key = 'all') {
-  const k = `${list === SPOKEN ? 's' : list === NARRATED ? 'n' : 'g'}:${key}`;
+  const k = `${list === SPOKEN ? 's' : list === NARRATED ? 'n' : list === UNHEARD ? 'u' : 'g'}:${key}`;
   const i = last.has(k) ? (last.get(k) + 1) % list.length : 0;
   last.set(k, i);
   return list[i];
@@ -51,7 +57,7 @@ export function isNotKnown(text) {
   return [...SPOKEN, ...GUARDED].some((l) => {
     const [a, b] = l.split('{n}');
     return s.includes(a) && s.includes(b);
-  }) || NARRATED.some((l) => s.includes(l));
+  }) || [...NARRATED, ...UNHEARD].some((l) => s.includes(l));
 }
 
 /** Forget the rotation (tests). */

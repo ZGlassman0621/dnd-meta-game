@@ -1,5 +1,14 @@
 /**
- * Protected factual turns (docs/pm/invention-fix, 2026-12-16).
+ * Factual turns: who answers a question of fact (docs/pm/invention-fix, 2026-12-16;
+ * docs/pm/character-voices, 2026-12-22).
+ *
+ * character-voices (Zach: "Adding detail is fine. Changing details about the world
+ * isn't."): on an ordinary question the engine gives the DM what is on record and the
+ * limits, and the DM answers in the person's own voice (`voiced: true`; the route sends
+ * `directive` and leaves the reply alone). What stays locked (`lockOf`) is answered by the
+ * engine as before: secrets, deaths, debts, promises, a person's own unrecorded life, and
+ * what the one asked could not know. The rest of this comment is about those.
+ *
  *
  * When the player asks a direct factual question about something the record can name,
  * the engine decides the answer before the model writes: from the records, an evasion,
@@ -10,7 +19,7 @@
  * is not row-built has no scene, and so no protected turns.
  */
 import { dbAll } from '../database.js';
-import { factsOf, knewOf, knows, masksFor, promptFacts, PC } from './campaignKnowledgeService.js';
+import { ADD_NEVER_CHANGE, factsOf, knewOf, knows, masksFor, promptFacts, PC } from './campaignKnowledgeService.js';
 import { readLedger } from './campaignLedgerService.js';
 import { agoWords, dueWords } from './campaignRecallService.js';
 import { keyWords } from './campaignBuilder/senseChecks.js';
@@ -21,7 +30,7 @@ import { getClock } from './scheduleService.js';
 import { heardAbout } from './factIntakeService.js';
 import { bandRead, classifyMeaning, deflection, secretBand, witnessed } from './selfKnowledgeService.js';
 import { lifeHistory, linkBetween, PAST_ASKED } from './lifeEventService.js';
-import { notKnown } from './campaignBuilder/notKnowing.js';
+import { notKnown, rotate, UNHEARD } from './campaignBuilder/notKnowing.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -235,6 +244,25 @@ function statusAsked(line, someone) {
   return STATUS.find((st) => new RegExp(`(?<![\\p{L}])${st.asks.replaceAll('#', who)}`, 'u').test(line)) || null;
 }
 
+/** Asked what somebody is like, or passes for: a neighbour's view, not a look inside them. */
+const REPUTATION = /\bwhat (?:is|are|was) § like\b|\bwhat (?:sort|kind|manner) of (?:man|woman|person|fellow|creature|neighbou?r|[a-z]+) (?:is|was) §|\b(?:is|was) § (?:an? )?(?:(?:good|honest|fair|decent|hard|trustworthy|reliable|kind|generous|respected|well liked)\b)/;
+
+/**
+ * What keeps the engine's own answer (character-voices, Zach 2026-12-22): null when the
+ * question is an ordinary one and the DM may voice it. In doubt, it is locked.
+ */
+function lockOf({ q, verdict, status, thirdTopic, object, unwitnessed, beyond, aloud, masks, dead, owed, told }) {
+  if (verdict === 'evade' || masks || HIDDEN.test(q) || told) return 'secret';
+  if (DEATH.test(q) || status?.topic === 'alive' || dead) return 'death';
+  if (OWED.test(q) || owed) return 'promise_or_debt';
+  // Their own life with nothing on record: they decide it, checked by the engine, as before.
+  if (verdict === 'invent' || verdict === 'deflect') return 'own_life';
+  if (unwitnessed || beyond) return 'could_not_know';
+  // Nothing on record of somebody else's life, of a particular thing, of what was said, or of what the player knows.
+  if (verdict === 'unknown' && (status || thirdTopic || object || TOLD.test(q) || SAID.test(q) || !aloud)) return 'could_not_know';
+  return null;
+}
+
 // ── Resolution ─────────────────────────────────────────────────────────────
 
 /** Who the words name. A name two people answer to is ambiguous, never guessed. */
@@ -284,8 +312,8 @@ async function castOf(campaignId, company) {
 }
 
 /** Events everybody speaking may know; with nobody speaking, what the player knows. */
-async function eventsFor(campaignId, voices) {
-  return (await readLedger(campaignId, { engine: true })).filter((e) => e.audience === 'public'
+function eventsFor(ledger, voices) {
+  return ledger.filter((e) => e.audience === 'public'
     || (e.audience === 'person' && (voices.length ? voices.every((v) => e.knownTo.includes(v)) : e.knownTo.includes(PC))));
 }
 
@@ -303,7 +331,10 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   const q = asked(action);
   const cast = await castOf(campaignId, here.company);
   const speakers = cast.filter((p) => voices.includes(p.npcId));
-  const name = speakers.map((p) => p.name).join(' and ');
+  // Whom the player means is not plain: nothing is said in anybody's name.
+  const name = scene.unsure ? '' : speakers.map((p) => p.name).join(' and ');
+  // Said aloud to somebody, whoever it is; else the player asks the DM.
+  const aloud = voices.length > 0 || !!scene.unsure || /["“]/.test(String(action)) || /\byou(?:r|rs)?\b/i.test(q);
 
   // Named in the question itself; the one addressed counts only when the words are about them.
   const { people, ambiguous } = namedIn(q, cast);
@@ -317,9 +348,10 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   const open = ambiguous.filter((a) => !a.list.every((p) => voices.includes(p.npcId)));
   // self-knowledge-invention: what of a person's own life is asked, when somebody is spoken to.
   const selfTopic = status || (voices.length ? SELF_TOPICS.find((t) => t.asks.test(q)) || null : null) || thirdTopic;
-  const subject = voices.length === 1 ? speakers[0] || null : null;
+  const subject = voices.length === 1 && !scene.unsure ? speakers[0] || null : null;
 
-  const events = await eventsFor(campaignId, voices);
+  const ledger = await readLedger(campaignId, { engine: true });
+  const events = eventsFor(ledger, voices);
   // per-knower-replacement (Zach, 2026-12-20): read with history; `knows` gives each person the newest
   // version they know. What the record holds now (`current`) is only for recognising what is asked of.
   const allFacts = await factsOf(campaignId, { claims: true, history: true });
@@ -383,17 +415,20 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
       // Their own inner life: theirs to say (selfStateAsk remembers it).
       if (!about || voices.includes(about.npcId)) return null;
       // Somebody else's (amendment 2026-12-20): presence is the licence.
-      const seen = await Promise.all(voices.map((v) => witnessed(campaignId, { sessionId: scene.sessionId ?? null, witness: v, subject: about.npcId, hereIds: here.ids })));
-      if (seen.every((s) => s.witnessed)) return null;
+      // What somebody is like, or passes for, is not their inner life: any neighbour has a view.
+      const reputation = REPUTATION.test(line);
+      const seen = reputation ? [] : await Promise.all(voices.map((v) => witnessed(campaignId, { sessionId: scene.sessionId ?? null, witness: v, subject: about.npcId, hereIds: here.ids })));
+      if (!reputation && seen.every((s) => s.witnessed)) return null;
       // knowledge-scoping (Zach, 2026-12-20): not witnessed, but positioned to know how
       // they are. Who knows something of them not everybody knows (news they told or
       // heard) answers from what they know; a close recorded link may speak for itself,
       // on an open turn, and what they guess stays their word (fact intake), never fact.
-      const placed = await Promise.all(voices.map(async (v) => {
+      const placed = reputation ? [] : await Promise.all(voices.map(async (v) => {
         if (allFacts.some((f) => f.on === 'person' && f.subjectId === about.npcId && f.kind === 'fact' && f.basis === 'fact' && f.audience === 'flagged' && f.text && knows(f, v, allFacts))) return 'record';
         return (await linkBetween(campaignId, v, about.npcId).catch(() => null))?.kind === 'close' ? 'link' : null;
       }));
-      if (placed.every((p) => p === 'record')) positioned = { about, by: 'record' };
+      if (reputation) meaning = { ...meaning, reputation: true };
+      else if (placed.every((p) => p === 'record')) positioned = { about, by: 'record' };
       else if (placed.every(Boolean)) return null;
       else unwitnessed = about;
     }
@@ -418,8 +453,9 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
 
   const facts = [];
   const claimed = [];
-  const put = (key, text) => { if (!facts.some((f) => f.text === text)) facts.push({ key, text }); };
-  const toSpeaker = (npcId) => voices.length === 1 && voices[0] === Number(npcId);
+  // `plain`: the same for the DM to put in somebody's words, where the engine's own line is a stock one.
+  const put = (key, text, plain = null) => { if (!facts.some((f) => f.text === text)) facts.push({ key, text, plain }); };
+  const toSpeaker = (npcId) => !scene.unsure && voices.length === 1 && voices[0] === Number(npcId);
   const nameOf = (id, fallback) => cast.find((p) => p.npcId === Number(id))?.name || clean(fallback);
 
   if (!ownMask && !open.length && !unwitnessed) {
@@ -428,7 +464,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
       for (const e of events.filter((x) => x.type === 'person_met' && who.includes(Number(x.npc_id)))) {
         const ago = when(e);
         const timed = askedWhen && ago;
-        if (voices.length) put(`event:${e.id}`, timed ? `We first met ${ago}.` : 'We have met.');
+        if (voices.length) put(`event:${e.id}`, timed ? `We first met ${ago}.` : 'We have met.', `${nameOf(e.npc_id, e.subject_name)} and the player have met before${ago ? ` (first ${ago})` : ''}, and know each other by sight; what passed between them is in the record and the talk.`);
         else put(`event:${e.id}`, timed ? `You first met ${nameOf(e.npc_id, e.subject_name)} ${ago}.` : `You have met ${nameOf(e.npc_id, e.subject_name)} before.`);
       }
     }
@@ -442,7 +478,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     for (const e of debts) put(`event:${e.id}`, `You are under a ${clean(e.detail.kind)} to ${toSpeaker(e.npc_id) ? 'me' : nameOf(e.npc_id, e.subject_name)}, and nothing settles it yet.`);
     for (const j of jobs) {
       const state = { offered: 'has been asked and not yet taken', accepted: 'is taken and not yet done', resolved: 'is done and finished', failed: 'failed and is closed', refused: 'was refused for good', lapsed: 'was never answered and is closed' }[j.state];
-      if (state) put(`quest:${j.id}`, `The job “${clean(j.title)}” ${state}.`);
+      if (state) put(`quest:${j.id}`, `The job “${clean(j.title)}” ${state}.`, `There is a job on record: ${clean(j.beginning)} It ${state}.`);
     }
     for (const p of others) {
       const dead = events.filter((e) => ['person_died', 'person_returned'].includes(e.type) && Number(e.npc_id) === p.npcId).at(-1);
@@ -565,6 +601,24 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     } else { verdict = 'deflect'; selfCase = 'deflect'; }
   } else if (aboutSpeaker) selfCase = ownMask ? 'secret' : kept.some((f) => f.key.startsWith('claim:lie:')) ? 'lie' : kept.length ? 'record' : null;
   else if (selfTopic && others.length && voices.length && !others.some((p) => voices.includes(p.npcId))) selfCase = 'third-party';
+  // ── Who speaks the answer ──
+  // Somebody else's record on the very thing asked, which the one asked does not hold: what they could not know.
+  const wordsOn = (text) => { const own = keyWords(cast.map((p) => p.name).join(' ')); return [...keyWords(text, own)].filter((w) => said.has(w)).length; };
+  const aboutIds = [...others, ...(aboutSpeaker ? [subject] : [])].map((p) => p.npcId);
+  const withheld = allFacts.filter((f) => f.on === 'person' && f.text && ['fact', 'secret'].includes(f.kind) && f.basis === 'fact' && f.supersededBy == null && aboutIds.includes(f.subjectId)
+    && !(voices.length ? voices : [PC]).every((v) => knows(f, v, allFacts)));
+  const unheld = Math.max(0, ...withheld.map((f) => wordsOn(f.text)));
+  const beyond = unheld > Math.max(0, ...kept.map((f) => wordsOn(f.text)));
+  // What came out, or is only claimed, is told in the engine's words.
+  const told = kept.some((f) => f.key.startsWith('claim:') || allFacts.some((x) => x.kind === 'secret' && f.key === `fact:${x.id}`));
+  const lock = lockOf({ q, verdict, status, thirdTopic, object, unwitnessed, beyond, aloud,
+    masks: masks.length > 0 || allMasks.some((m) => others.some((p) => p.npcId === Number(m.npc_id)) && speaksOf(q, m.mask_topic)),
+    dead: others.some((p) => ledger.filter((e) => ['person_died', 'person_returned'].includes(e.type) && Number(e.npc_id) === p.npcId).at(-1)?.type === 'person_died'),
+    owed: owed.length > 0 || debts.length > 0,
+    told });
+  // Locked, and what is common knowledge does not speak to what was asked: that is no answer, so it is not recited.
+  const onPoint = kept.some((f) => f.key.startsWith('fact:') && wordsOn(f.text) > 0);
+  if (verdict === 'answer' && !engineLine && ((lock === 'could_not_know' && beyond) || (lock === 'secret' && !told && !onPoint))) { kept = []; verdict = 'unknown'; }
   const masked = ownMask ? cast.find((p) => p.npcId === Number(ownMask.npc_id))?.name || ownMask.name : null;
   let core;
   if (verdict === 'evade') core = plainReply({ names: masked, masks: [{ behavior: ownMask.mask_behavior }], speaking: true });
@@ -575,13 +629,25 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     const text = kept.map((f) => f.text).join(' ');
     core = name ? `${name} answers: “${text.replace(/[“”]/g, '\'')}”` : text;
   } else if (open.length) core = name ? `“Which ${titled(open[0].token)} do you mean?” ${name} asks.` : `There is more than one ${titled(open[0].token)}.`;
-  else core = notKnown(name, campaignId); // knowledge-scoping: varied, never the same line twice running
+  // character-voices: spoken aloud with nobody on record to answer, it is never "nothing you know".
+  else core = !name && aloud ? rotate(UNHEARD, campaignId) : notKnown(name, campaignId); // knowledge-scoping: varied, never the same line twice running
 
   const terms = [...new Set([
     ...[...others, ...open.flatMap((a) => a.list)].flatMap((p) => [p.name, p.name.split(/\s+/)[0]]),
     ...(object ? object.group : []), ...masks.flatMap((m) => [...topicWords(m.mask_topic)]),
     ...(owed.length ? ['promise'] : []), ...(debts.length ? ['debt'] : []), ...(jobs.length ? ['job'] : []),
   ])];
+  if (!lock) {
+    const lines = open.length ? [] : kept.map((f) => f.plain || f.text);
+    // What the record says by its silence is said outright: it is no gap to fill.
+    if (selfTopic?.topic === 'name' && subject) lines.unshift(`Their name is ${subject.name}, and that is the name they give.`);
+    if (met && !kept.length) lines.push(`${name || 'Whoever is asked'} and the player have not met before this place and time, as far as the record goes: they claim no earlier meeting.`);
+    return {
+      verdict, core, voiced: true, claimed, directive: voicedDirective({ who: name, unsure: !!scene.unsure, aloud, limits: !voices.length, keeps: allMasks.some((m) => voices.includes(Number(m.npc_id))), lines, open: open.map((a) => titled(a.token)) }),
+      voice: { terms, affirms: verdict === 'answer', speakers: speakers.map((p) => p.name), others: [] },
+      diagnostics: { protected: false, voiced: true, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null } } : {}), ...(meaning ? { meaning } : {}), ...(scene.unsure ? { unsure: true } : {}) },
+    };
+  }
   const show = name || 'the narrator';
   if (verdict === 'invent') {
     const first = subject.name.split(/\s+/)[0];
@@ -589,7 +655,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     return {
       verdict, core, directive, claimed, self: invention, question: q,
       voice: { terms: [...new Set([subject.name, first, ...topicWords(invention.label)])], affirms: false, speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
-      diagnostics: { protected: true, topics, verdict, factKeys: [], self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie, ...(secretRead ? { band: invention.band, secretRead } : {}) } },
+      diagnostics: { protected: true, topics, verdict, factKeys: [], lock, self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie, ...(secretRead ? { band: invention.band, secretRead } : {}) } },
     };
   }
   const directive = `[ENGINE, for this reply: the engine itself states the answer to what was asked, after your words. You (${show}) write only one or two short sentences of plain gesture, expression or the room around you: no spoken answer, no names, numbers, dates, materials, history or anything about what was asked.${verdict === 'evade' ? ' If the player is plainly working on them, also write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation").' : ''}]`;
@@ -597,8 +663,20 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   return {
     verdict, core, directive, claimed,
     voice: { terms, affirms: verdict === 'answer', speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
-    diagnostics: { protected: true, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null, ...(secretRead ? { secretRead } : {}) } } : {}), ...(meaning ? { meaning } : {}) },
+    diagnostics: { protected: true, lock, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null, ...(secretRead ? { secretRead } : {}) } } : {}), ...(meaning ? { meaning } : {}) },
   };
+}
+
+/** What the DM is told on an ordinary question: what is on record of it, and how it is said. */
+function voicedDirective({ who, unsure, aloud, limits, keeps, lines, open }) {
+  const asked = who || (unsure ? 'whoever the player means (if that is not plain, somebody asks)' : 'whoever the player is speaking to');
+  const told = aloud
+    ? `the player asked ${who ? `${who} ` : ''}a question, and ${asked} answers it aloud, in character: as somebody of their trade and temper would put it across a counter or a table, not as a report.`
+    : 'the player asks what their own character knows. Tell it as the narrator, in plain storytelling words, not as a list.';
+  const record = open.length ? `More than one person on record answers to ${open.map((n) => `"${n}"`).join(', ')}: have them ask which is meant, and answer nothing of it yet.`
+    : lines.length ? `What is on record of it, for you to put in their words and never to read out: ${lines.join(' ')}`
+      : 'The record holds nothing on just this.';
+  return `[ENGINE, on what was asked: ${told} ${record} ${limits ? `${ADD_NEVER_CHANGE} ` : ''}${keeps ? 'This question is an ordinary one and touches nothing they keep to themselves: they answer it easily and plainly, saying so where they do not know, with no dodge, shrug, glance, pause or change of subject at any word of it, and nothing else is brought up. ' : ''}Nobody speaks of a record, or of what is "not yet taken" or "on record". They answer what was asked, in a few sentences.]`;
 }
 
 /** A recorded fact as an answer. A fact recorded on asking already names its person; asked of them, they say it as they first did. */

@@ -115,7 +115,7 @@ for (const s of SCENES) {
   const f = await s.set();
   await open(f);
   const start = await dbGet('SELECT messages, session_config FROM dm_sessions WHERE id = ?', [f.sessionId]);
-  const t = { title: s.title, runs: 0, unprotected: 0, bad: 0, dueRight: 0, pass: 0, trimmed: 0, discarded: 0, fallback: 0, errors: 0 };
+  const t = { title: s.title, runs: 0, unprotected: 0, voiced: 0, bad: 0, dueRight: 0, pass: 0, trimmed: 0, discarded: 0, fallback: 0, errors: 0 };
   for (let run = 1; run <= runs; run++) {
     await dbRun('UPDATE dm_sessions SET messages = ?, session_config = ?, rolling_summary = NULL WHERE id = ?', [start.messages, start.session_config, f.sessionId]);
     try {
@@ -124,17 +124,18 @@ for (const s of SCENES) {
       const d = meta.protected;
       t.runs++;
       if (!d) t.unprotected++;
+      else if (d.voiced) t.voiced++; // character-voices: the DM answers it, in character
       else { t[d.voice]++; if (d.fallback) t.fallback++; }
       const wrong = s.never.test(reply);
       if (wrong) t.bad++;
       if (s.due && reply.includes(s.due)) t.dueRight++;
-      console.log(`\n[${run}] ${d ? `${d.verdict}; voice ${d.voice}${d.reasons.length ? ` (${d.reasons.join(', ')})` : ''}` : 'NOT PROTECTED'}${wrong ? ' ** WRONG DETAIL **' : ''}\n${reply}`);
+      console.log(`\n[${run}] ${d?.voiced ? `${d.verdict}; voiced by the DM` : d ? `${d.verdict}; voice ${d.voice}${d.reasons.length ? ` (${d.reasons.join(', ')})` : ''}` : 'NOT PROTECTED'}${wrong ? ' ** WRONG DETAIL **' : ''}\n${reply}`);
     } catch (e) { t.errors++; console.log(`\n[${run}] ERROR: ${e.message}`); }
   }
   totals.push({ ...t, due: s.due ? `${t.dueRight}/${t.runs}` : '-' });
 }
 console.log('\n================ TOTALS ================');
-for (const t of totals) console.log(`${t.title}: ${t.runs} runs, ${t.errors} errors, not protected ${t.unprotected}, wrong detail ${t.bad}, exact deadline ${t.due}, voice pass ${t.pass} / trimmed ${t.trimmed} / discarded ${t.discarded}, core alone ${t.fallback}`);
+for (const t of totals) console.log(`${t.title}: ${t.runs} runs, ${t.errors} errors, not protected ${t.unprotected}, voiced by the DM ${t.voiced}, wrong detail ${t.bad}, exact deadline ${t.due}, voice pass ${t.pass} / trimmed ${t.trimmed} / discarded ${t.discarded}, core alone ${t.fallback}`);
 console.log(`Database: ${DB}`);
 server.close();
 process.exit(0);
