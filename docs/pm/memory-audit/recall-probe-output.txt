@@ -1,0 +1,38 @@
+--- real saves, small talk: carried 14 omitted 0 tokens 510
+--- HEARD EARLIER (engine record) ---
+Bree Sunmeadow heard or saw this before the talk shown here. Each line is someone's word, not proof: a claim stays a claim, and a nod is only a nod. Where the chapter record or the recorded past disagrees, the record is right. Who "he", "she", "the old man" or "it" means is as the talk shows. Draw on them as somebody who remembers would; do not recite them.
+- Said by the player: The player says his name is Edric.
+- Said by Bree Sunmeadow, not confirmed: Bree Sunmeadow says she keeps this shop, providing rope, sacks, lanterns, and other goods the farms need or travelers forget.
+- Said by Bree Sunmeadow, not confirmed: Bree Sunmeadow says her shop mostly saves people an hour’s walk back for something small.
+- Said by the player: The player plans to look for Bree next time the player is in town.
+- Said by Bree Sunmeadow, not confirmed: Bree Sunmeadow says she can be found here.
+- Said by Bree Sunmeadow, not confirmed: Bree Sunmeadow says there is no temple there and no resident priest to give blessings.
+- Said by Bree Sunmeadow, not confirmed: Bree Sunmeadow says the healer’s house is the narrow stone building beside the inn and is where folk go when they are hurt.
+- Said by the player: The player needs a famous master alchemist for a cure nobody else can brew.
+- Said by the player: The player says they badly need a great temple with a high priest who can work real miracles.
+- Said by Anne, not confirmed: Anne says there is no great temple, high priest, or anyone promising miracles here.
+- Said by Anne, not confirmed: Anne says the player will have to look somewhere larger than this town for anything beyond the local healer.
+- Said by the player: The player says the player's shoulder was cut open on the road and needs seeing to.
+- Said by Anne, not confirmed: Anne says the healer’s house is right beside the inn, in the narrow stone building, and to knock at the wooden door.
+- Done by the player, as they told it: The player bought rope and a few days of food.
+--- END HEARD EARLIER ---
+N=0      REMEMBERED carried 15 of 15 "Good morning, Bree. How is trade?"
+N=0      REMEMBERED carried 15 of 15 "Is anything troubling you?"
+N=0      REMEMBERED carried 15 of 15 "I have a sword and time to spare. Do you need help?"
+N=0      REMEMBERED carried 15 of 15 "What do you know about the north bridge?"
+N=0      REMEMBERED carried 15 of 15 "How is your family?"
+N=50     lost       carried 30 of 65 "Good morning, Bree. How is trade?"
+N=50     lost       carried 33 of 65 "Is anything troubling you?"
+N=50     lost       carried 33 of 65 "I have a sword and time to spare. Do you need help?"
+N=50     REMEMBERED carried 34 of 65 "What do you know about the north bridge?"
+N=50     lost       carried 33 of 65 "How is your family?"
+N=200    lost       carried 29 of 215 "Good morning, Bree. How is trade?"
+N=200    lost       carried 33 of 215 "Is anything troubling you?"
+N=200    lost       carried 33 of 215 "I have a sword and time to spare. Do you need help?"
+N=200    REMEMBERED carried 33 of 215 "What do you know about the north bridge?"
+N=200    lost       carried 34 of 215 "How is your family?"
+N=1000   lost       carried 29 of 1015 "Good morning, Bree. How is trade?"
+N=1000   lost       carried 33 of 1015 "Is anything troubling you?"
+N=1000   lost       carried 33 of 1015 "I have a sword and time to spare. Do you need help?"
+N=1000   REMEMBERED carried 33 of 1015 "What do you know about the north bridge?"
+N=1000   lost       carried 34 of 1015 "How is your family?"

@@ -1,0 +1,17 @@
+process.env.TURSO_DATABASE_URL='file:<scratch>/memprobe.db';process.env.TURSO_AUTH_TOKEN='';
+const say=console.log.bind(console);console.log=()=>{};
+const R='file:///<repo>/server/';
+const F=await import(R+'services/factIntakeService.js');const K=await import(R+'services/campaignKnowledgeService.js');const {dbRun,dbAll}=await import(R+'database.js');
+const here=await K.presence(1);const people=[...here.people,...here.company];const bree=people.find(p=>/Bree/.test(p.name)).npcId;
+const go=async(action)=>F.carryFor({campaignId:1,sessionId:999,messages:[],sent:[],voices:[bree],people,names:'Bree Sunmeadow',action});
+let r=await go('"Good morning, Bree. Lovely weather."');say('--- real saves, small talk: carried',r.carried,'omitted',r.omitted,'tokens',r.tokens);say(r.block);
+// Synthetic long campaign: one fact that matters, then N ordinary ones in the style the game saved.
+const cols=(await dbAll('PRAGMA table_info(heard_facts)')).map(c=>c.name).filter(c=>c!=='id');
+const base=(await dbAll('SELECT * FROM heard_facts WHERE campaign_id=1 AND speaker_npc_id=? LIMIT 1',[bree]))[0];
+const add=async(text,keys,i,src='person')=>{const o={...base,text,keys_json:JSON.stringify(keys),line_hash:'syn'+i,turn_index:i,session_id:500,source:src,hearers_json:JSON.stringify(['pc',String(bree)])};if(src==='player'){o.speaker_npc_id=null;o.speaker_name='the player';}await dbRun(`INSERT INTO heard_facts (${cols.join(',')}) VALUES (${cols.map(()=>'?').join(',')})`,cols.map(c=>o[c]));};
+await add('Bree Sunmeadow says her brother Tobin was taken by the men who watch the north bridge.',['brother','tobin','taken','kidnapped','north','bridge','men','missing'],0);
+const goods=['rope','lanterns','sacks','nails','candles','flour','blankets','kettles','twine','boots'],when=['this morning','yesterday','last market day','before the rain','at midday','after supper','in the spring','since harvest','last winter','on the feast day'];
+let i=1;const asks=['"Good morning, Bree. How is trade?"','"Is anything troubling you?"','"I have a sword and time to spare. Do you need help?"','"What do you know about the north bridge?"','"How is your family?"'];
+for(const N of [0,50,200,1000]){while(i<=N){const g=goods[i%10],w=when[Math.floor(i/10)%10];if(i%2)await add(`Bree Sunmeadow says she sold ${g} to a farmer ${w} (${i}).`,[g,'trade','sold','farmer','shop','goods'],i);else await add(`The player says they walked in from the brewery ${w} (${i}).`,['brewery','walk','arrival','road'],i,'player');i++;}
+ for(const a of asks){const x=await go(a);say(`N=${N}`.padEnd(8),/Tobin/.test(x.block)?'REMEMBERED':'lost      ',`carried ${x.carried} of ${x.carried+x.omitted}`,a);}}
+process.exit(0);

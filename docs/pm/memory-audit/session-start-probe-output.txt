@@ -1,0 +1,6 @@
+real game 1, after its session     budget 13000 tokens 283 lines 11 different 5 active 5 oldest marker: false | newest marker: false
+both Bree facts active: [{"fact":"Bree Sunmeadow is a halfling shopkeeper who has lived in town her whole life.","is_active":1},{"fact":"Bree Sunmeadow keeps the shop.","is_active":1},{"fact":"Bree Sunmeadow has sold the shop and left town.","is_active":1}]
++ synthetic, 10 sessions           budget 13000 tokens 5933 lines 235 different 107 active 107 oldest marker: true | newest marker: true
++ synthetic, 25 sessions           budget 13000 tokens 12994 lines 508 different 257 active 257 oldest marker: true | newest marker: true
++ synthetic, 50 sessions           budget 13000 tokens 12906 lines 501 different 457 active 507 oldest marker: false | newest marker: true
++ synthetic, 100 sessions          budget 13000 tokens 12904 lines 500 different 467 active 1007 oldest marker: false | newest marker: true

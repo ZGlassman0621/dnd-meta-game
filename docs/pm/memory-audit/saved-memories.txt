@@ -1,0 +1,149 @@
+throwaway-beyond-20261222T142754.db {"heard_facts":17,"heard_intake":18,"canon_facts":0,"campaign_facts":126,"campaign_events":91,"story_chronicles":0,"campaign_chronicle_rollups":0,"npc_conversations":0,"fact_knowers":241}
+H1|beyondc1s1|person/said|Glowkindle says Nija knows the local paths.
+H2|beyondc1s1|person/said|Glowkindle says the direction that pays twenty-five gold is down.
+H3|beyondc1s1|person/said|Knud says this place is Hollow Acre Farm.
+H4|beyondc1s1|person/said|Knud says his name is Knud and these are his fields and cattle.
+H5|beyondc1s1|person/said|Knud says there is no village here and the road goes on into the woods.
+H6|beyondc1s1|person/said|Glowkindle says he buys no barley from Knud.
+H7|beyondc1s1|person/said|Glowkindle says his morning delivery is a thing of the past.
+H8|beyondc1s1|person/said|Glowkindle says Nekure has raised his prices, calling it a supply shortage.
+H9|beyondc1s1|person/said|Glowkindle says his cellar is being eaten.
+H10|beyondc2s2|person/said|Glowkindle says there are giant rats and ruined barrels under his floor and offers twenty-five gold to anyone willing to deal with the rats and save the remaining barrels.
+H11|beyondc2s2|person/said|Glowkindle says Tarnwick is a little roadside hamlet beside an alder-lined stream, with stone cottages, vegetable plots and goats.
+H12|beyondc2s2|person/said|Glowkindle says he knows of no inn, shop or healer in Tarnwick.
+H13|beyondc2s2|person/said|Glowkindle says his tenants have been eating rent-free.
+H14|beyondc3s3|person/said|Glowkindle says the road away from town passes barley fields, sheep pasture, and mud, then rough country with birch woods, stony hills, and old boundary stones.
+H15|beyondc3s3|person/said|Glowkindle says that way has no grand cities, famous towers, or prospect of earning twenty-five gold by supper, only countryside.
+H16|beyondc3s3|person/said|Glowkindle says the interesting road at present leads downstairs.
+H17|beyondc3s3|person/said|Glowkindle says the cellar is the other way.
+throwaway-death-20261222T132715.db {"heard_facts":3,"heard_intake":2,"canon_facts":0,"campaign_facts":31,"campaign_events":23,"story_chronicles":0,"campaign_chronicle_rollups":0,"npc_conversations":0,"fact_knowers":48}
+H18|death-c1s1|person/said|Glowkindle says a small town lies a mile or two down the road, about an hour’s walk away.
+H19|death-c1s1|person/said|Glowkindle says the town has an inn, a simple shop, and someone who tends the hurt.
+H20|death-c1s1|person/said|Glowkindle says the player can become better acquainted with the town after his cellar stops being eaten.
+throwaway-death-20261222T141757.db {"heard_facts":12,"heard_intake":8,"canon_facts":0,"campaign_facts":97,"campaign_events":69,"story_chronicles":0,"campaign_chronicle_rollups":0,"npc_conversations":0,"fact_knowers":167}
+H21|death-c1s1|player/said|The player says they are new to these parts.
+H22|death-c1s1|person/said|Glowkindle says there is a town a mile or two down the road, about an hour's walk away.
+H23|death-c1s1|person/said|Glowkindle says the small town has an inn, someone who tends the hurt, and a simple shop for ordinary supplies.
+H24|death-c1s1|person/said|Glowkindle says the town has no grand markets or companies of sellswords, just folk trying to get on.
+H25|death-c2s2|player/said|The player is new to these parts.
+H26|death-c2s2|person/said|Glowkindle says a small town is a mile or two away, about an hour's walk, with an inn, a simple shop, and someone who tends the hurt.
+H27|death-c2s2|person/said|Glowkindle says he asked and no one in town is willing to wade through rats for his sake.
+H28|death-c2s2|person/said|Maren Holt says she was told someone here can call back the dead.
+H29|death-c3s3|player/said|The player is new to these parts.
+H30|death-c3s3|person/said|Glowkindle says there is a small town about an hour’s walk down the east road.
+H31|death-c3s3|person/said|Glowkindle says the town has an inn, a simple shop, and someone who tends the hurt.
+H32|death-c3s3|person/said|Glowkindle says the brewery sign is visible from the road if the player needs to find their way back.
+throwaway-level4-20261222T140152.db {"heard_facts":15,"heard_intake":18,"canon_facts":0,"campaign_facts":131,"campaign_events":89,"story_chronicles":0,"campaign_chronicle_rollups":0,"npc_conversations":0,"fact_knowers":225}
+H33|level4c1s1|person/said|Glowkindle says a small town with a simple shop for ordinary supplies is about a mile or two away, an hour’s walk along the road.
+H34|level4c1s1|person/said|Glowkindle says the area is quiet countryside and his cellar is full of things that should not be eating his livelihood.
+H35|level4c1s1|player/said|The player’s shoulder was cut open on the road and needs treatment.
+H36|level4c1s1|player/did|The player buys rope and a few days of food.
+H37|level4c2s2|player/said|The player says the player is new to these parts.
+H38|level4c2s2|person/said|Glowkindle says there is a small town about a mile or two down the road, an easy hour’s walk away, with an inn and someone who tends the hurt.
+H39|level4c2s2|person/said|Glowkindle says the land beyond the town is mostly open country and woodland, and Arha knows those roads better than he does.
+H40|level4c2s2|player/said|The player says their shoulder was cut open on the road and needs seeing to.
+H41|level4c2s2|player/did|The player bought some rope and a few days of food.
+H42|level4c3s3|player/said|The player says they are new to these parts.
+H43|level4c3s3|person/said|Glowkindle says a small town is a mile or two away, about an hour's walk, with an inn, someone who tends the hurt, and a plain supply shop, and is usually quiet.
+H44|level4c3s3|player/said|The player says their shoulder was cut open on the road and needs treatment.
+H45|level4c3s3|person/said|Shaena Thistletop says her name is Shaena Thistletop.
+H46|level4c3s3|person/said|Shaena Thistletop says the tending costs three gold.
+H47|level4c3s3|player/did|The player bought rope and a few days of food.
+throwaway-smoke-20261222T131632.db {"heard_facts":4,"heard_intake":1,"canon_facts":0,"campaign_facts":29,"campaign_events":21,"story_chronicles":0,"campaign_chronicle_rollups":0,"npc_conversations":0,"fact_knowers":45}
+H48|smoke-c1s1|player/said|The player is new to these parts.
+H49|smoke-c1s1|person/said|Glowkindle says a small town lies a mile or two down the road, about an hour's walk away.
+H50|smoke-c1s1|person/said|Glowkindle says the town has an inn, a simple shop, and somebody who tends the hurt.
+H51|smoke-c1s1|person/said|Glowkindle says the rats are considerably closer.
+throwaway-town-20261222T131924.db {"heard_facts":15,"heard_intake":16,"canon_facts":5,"campaign_facts":42,"campaign_events":32,"story_chronicles":1,"campaign_chronicle_rollups":0,"npc_conversations":2,"fact_knowers":71}
+H52|town-2c1s1|player/said|The player is new to these parts.
+H53|town-2c1s1|person/said|Glowkindle says a small town lies a mile or two away, about an hour’s walk, with an inn, someone who tends the hurt, and a simple shop for a bed and basic supplies.
+H54|town-2c1s1|person/said|Glowkindle says the promised payment for the job is twenty-five gold.
+H55|town-2c1s1|person/said|Glowkindle says the place is small, quiet, and plain, mostly working folk and travelers, with a respectable inn, a shop carrying ordinary necessities, and someone who can stitch wounds or set bones.
+H56|town-2c1s1|person/said|Glowkindle says the place is only an hour away, provided his brewery is still standing when the player returns.
+H57|town-2c1s1|player/said|The player says they have just come from the brewery.
+H58|town-2c1s1|player/said|The player says their name is Edric.
+H59|town-2c1s1|person/said|Lidda Honeypot says she takes in washing for the inn, including sheets, tablecloths, and travelers’ clothes when they have coin, and does a little mending.
+H60|town-2c1s1|player/said|The player plans to look for Lidda Honeypot next time the player is in town.
+H61|town-2c1s2|person/said|Lidda Honeypot says this small town has no great temple, high priest, or miracle worker of that sort, and anything beyond ordinary care requires seeking a larger settlement.
+H62|town-2c1s2|player/said|The player needs a famous master alchemist to brew a cure nobody else can brew.
+H63|town-2c1s2|person/said|Lidda Honeypot says there is no master alchemist here, famous or otherwise.
+H64|town-2c1s2|person/said|Lidda Honeypot says there is a simple shop and a woman at the herb-marked house who tends the hurt, but that is the extent of local healing.
+H65|town-2c1s2|person/said|Lidda Honeypot says the player will need to look in a larger settlement if no ordinary remedy will serve.
+H66|town-2c1s2|player/said|The player says their shoulder was cut open on the road and needs seeing to.
+C|town-2c1|npc/major|Glowkindle owns the Wizard's Tower Brewing Co. and is a gnome.
+C|town-2c1|npc/major|Lidda Honeypot is a halfling laundress who has lived in the town her whole life.
+C|town-2c1|location/major|The town is about an hour's walk from the brewery and contains an inn, a shop, and a healer.
+C|town-2c1|quest/major|Giant rats are currently damaging the brewery's beer barrels in the cellar.
+C|town-2c1|promise/major|Glowkindle promised 25 gold pieces to anyone who clears out the rats.
+throwaway-town-20261222T132949.db {"heard_facts":55,"heard_intake":51,"canon_facts":16,"campaign_facts":126,"campaign_events":91,"story_chronicles":3,"campaign_chronicle_rollups":0,"npc_conversations":6,"fact_knowers":205}
+H67|town-2c1s1|player/said|The player says they are new to these parts.
+H68|town-2c1s1|person/said|Glowkindle says a small town lies a mile or two off, about an hour’s walk, with an inn, a simple shop, and somebody who tends the hurt, enough for a hot meal and a dry bed provided the player has coin.
+H69|town-2c1s1|person/said|Glowkindle says the brewery is closer to the rats.
+H70|town-2c1s1|person/said|Glowkindle says the place is small and plain, with an inn, a shop for ordinary supplies, and someone who tends the sick and injured.
+H71|town-2c1s1|player/said|The player has just come from the brewery.
+H72|town-2c1s1|player/said|The player says his name is Edric.
+H73|town-2c1s1|person/said|Bree Sunmeadow says she keeps this shop, providing rope, sacks, lanterns, and other goods the farms need or travelers forget.
+H74|town-2c1s1|person/said|Bree Sunmeadow says her shop mostly saves people an hour’s walk back for something small.
+H75|town-2c1s1|player/said|The player plans to look for Bree next time the player is in town.
+H76|town-2c1s1|person/said|Bree Sunmeadow says she can be found here.
+H77|town-2c1s2|person/said|Bree Sunmeadow says there is no temple there and no resident priest to give blessings.
+H78|town-2c1s2|person/said|Bree Sunmeadow says the healer’s house is the narrow stone building beside the inn and is where folk go when they are hurt.
+H79|town-2c1s2|player/said|The player needs a famous master alchemist for a cure nobody else can brew.
+H80|town-2c1s2|player/said|The player says they badly need a great temple with a high priest who can work real miracles.
+H81|town-2c1s2|person/said|Anne says there is no great temple, high priest, or anyone promising miracles here.
+H82|town-2c1s2|person/said|Anne says the player will have to look somewhere larger than this town for anything beyond the local healer.
+H83|town-2c1s2|player/said|The player says the player's shoulder was cut open on the road and needs seeing to.
+H84|town-2c1s2|person/said|Anne says the healer’s house is right beside the inn, in the narrow stone building, and to knock at the wooden door.
+H85|town-2c1s2|player/did|The player bought rope and a few days of food.
+H86|town-2c2s3|player/said|The player says they are new to these parts.
+H87|town-2c2s3|person/said|Glowkindle says a small town is about an hour's walk away and has an inn, a simple shop, and someone who tends the hurt.
+H88|town-2c2s3|person/said|Glowkindle says his regulars come from the nearby town, or used to.
+H89|town-2c2s3|person/said|Glowkindle says his cellar has become a feeding pit, making it hard to sell beer.
+H90|town-2c2s3|person/said|Glowkindle says the settlement is small, plain, and quieter than he would prefer.
+H91|town-2c2s3|person/said|Glowkindle says the settlement has an inn with beds, a shop selling ordinary traveling goods, and someone who patches up cuts and fevers.
+H92|town-2c2s3|person/said|Glowkindle says you can walk to the settlement in about an hour without needing a map or a guide.
+H93|town-2c2s3|person/said|Glowkindle says the folk there buy his beer when he has beer to sell.
+H94|town-2c2s3|player/said|The player says they have just come from the brewery.
+H95|town-2c2s3|player/said|The player says his name is Edric.
+H96|town-2c2s3|person/said|Snorri says he cuts and splits wood and mends fences for the farms.
+H97|town-2c2s3|player/said|The player plans to look for Snorri the next time the player is in town.
+H98|town-2c2s4|player/said|The player needs a famous master alchemist for a cure nobody else can brew.
+H99|town-2c2s4|player/said|The player badly needs a great temple with a high priest who can work real miracles.
+H100|town-2c2s4|person/said|Daphne says there is no great temple or high priest here, only the healer’s house, where the player would have to ask what they can do.
+H101|town-2c2s4|player/said|The player's shoulder was cut open on the road and needs seeing to.
+H102|town-2c2s4|person/said|Daphne says the healer lives there and tells the player to knock and show them the injured shoulder.
+H103|town-2c2s4|player/did|The player bought rope and a few days of food.
+H104|town-2c3s5|player/said|The player is new to these parts.
+H105|town-2c3s5|person/said|Glowkindle says there is a small town about an hour from here, with an inn, someone to tend the hurt, and a simple shop.
+H106|town-2c3s5|person/said|Glowkindle says there is plenty of work directly beneath their feet.
+H107|town-2c3s5|person/said|Glowkindle says the place is small and has an inn, a shop, and somebody who can patch up wounds.
+H108|town-2c3s5|player/said|The player says they have just come from the brewery.
+H109|town-2c3s5|player/said|The player is named Edric.
+H110|town-2c3s5|person/said|Kala says her family farms up the lane.
+H111|town-2c3s5|person/said|Kala says she helps work the fields, brings produce into town, and fetches whatever her family cannot make themselves.
+H112|town-2c3s5|person/said|Kala says she is moving grain today before the cart is needed elsewhere.
+H113|town-2c3s6|person/said|Glowkindle says the rats are downstairs.
+H114|town-2c3s6|person/said|Kala says there is no temple or resident priest here, and Old Wenna at the healer’s cottage tends wounds but will not give a blessing.
+H115|town-2c3s6|player/said|The player is looking for a famous master alchemist to brew a cure nobody else can brew.
+H116|town-2c3s6|person/said|Kala says there is no famous master alchemist here, Old Wenna tends wounds and knows common remedies, and the shop carries a few household supplies.
+H117|town-2c3s6|person/said|Kala says the player would need to look in a much larger settlement for a famous master alchemist.
+H118|town-2c3s6|player/said|The player needs a great temple with a high priest who can work real miracles.
+H119|town-2c3s6|person/said|Kala says there is no great temple, high priest, or miracle worker of that kind here, and the player would have to seek a much larger settlement.
+H120|town-2c3s6|player/said|The player’s shoulder was cut open on the road and needs seeing to.
+H121|town-2c3s6|player/did|The player buys rope and a few days of food.
+C|town-2c1|npc/major|Glowkindle is the owner of the Wizard's Tower Brewing Co.
+C|town-2c1|npc/major|Bree Sunmeadow is a halfling shopkeeper who has lived in town her whole life.
+C|town-2c1|location/minor|A small town of timber-and-stone buildings located 1-2 miles from the brewery.
+C|town-2c1|event/minor|Giant rats are currently destroying barrels in the brewery's cellar.
+C|town-2c1|lore/flavor|The nearby town features an inn, a supply shop, and a healer.
+C|town-2c2|npc/major|Glowkindle is a gnome brewery owner with singed eyebrows and flour-white cuffs.
+C|town-2c2|npc/major|Snorri is a human woodcutter who has lived in the small town for 40 years.
+C|town-2c2|location/major|A quiet settlement about an hour's walk from the brewery containing an inn, a shop, and a healer.
+C|town-2c2|quest/major|Large rats have chewed through barrels and are causing structural damage to the brewery cellar.
+C|town-2c2|promise/major|Glowkindle promised 25 gold pieces for a clear and fit cellar.
+C|town-2c3|npc/major|Glowkindle is a gnome brewer who owns the Wizard's Tower Brewing Co.
+C|town-2c3|npc/major|Kala is a local farmer who works with her family and brings produce to the town.
+C|town-2c3|location/flavor|The brewery is located in a squat stone tower with scorched masonry from past magical experiments.
+C|town-2c3|location/minor|The town features an inn, a shop, and a healer's cottage.
+C|town-2c3|quest/major|Glowkindle is offering 25 gold pieces to clear giant rats from his cellar.
+C|town-2c3|event/minor|Giant rats are currently drinking and damaging the beer casks in the cellar.

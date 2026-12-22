@@ -1,0 +1,27 @@
+Turns on which the recall step (carryFor) ran, by game file and session, from ai_call_log. 'lines' is the total carried.
+## throwaway-town-20261222T131924.db
+{"session_id":1,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":2,"turns":11,"recall_ran":0,"lines":0}
+## throwaway-town-20261222T132949.db
+{"session_id":1,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":2,"turns":11,"recall_ran":0,"lines":0}
+{"session_id":3,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":4,"turns":11,"recall_ran":0,"lines":0}
+{"session_id":5,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":6,"turns":11,"recall_ran":0,"lines":0}
+## throwaway-level4-20261222T140152.db
+{"session_id":1,"turns":6,"recall_ran":1,"lines":0}
+{"session_id":2,"turns":6,"recall_ran":1,"lines":0}
+{"session_id":3,"turns":6,"recall_ran":1,"lines":0}
+## throwaway-beyond-20261222T142754.db
+{"session_id":1,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":2,"turns":6,"recall_ran":2,"lines":0}
+{"session_id":3,"turns":6,"recall_ran":2,"lines":0}
+## throwaway-death-20261222T132715.db
+{"session_id":1,"turns":2,"recall_ran":1,"lines":0}
+## throwaway-death-20261222T141757.db
+{"session_id":1,"turns":2,"recall_ran":1,"lines":0}
+{"session_id":2,"turns":4,"recall_ran":1,"lines":0}
+{"session_id":3,"turns":2,"recall_ran":1,"lines":0}
+## throwaway-smoke-20261222T131632.db
+{"session_id":1,"turns":2,"recall_ran":1,"lines":0}

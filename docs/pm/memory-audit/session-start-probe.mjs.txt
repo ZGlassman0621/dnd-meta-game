@@ -1,0 +1,16 @@
+process.env.TURSO_DATABASE_URL='file:<scratch>/memprobe2.db';process.env.TURSO_AUTH_TOKEN='';
+const say=console.log.bind(console);console.log=()=>{};
+const R='file:///<repo>/server/';
+const C=await import(R+'services/storyChronicleService.js');const {dbRun,dbAll}=await import(R+'database.js');const {estimateTokens}=await import(R+'utils/contextManager.js');
+const one=(await dbAll('SELECT campaign_id c,character_id h,source_session_id s FROM canon_facts ORDER BY id LIMIT 1'))[0];
+const show=async(label,b)=>{const r=await C.getRelevantContext(one.h,one.c,{},b);const lines=r.context.split('\n').filter(l=>l.startsWith('- '));const u=new Set(lines);say(label.padEnd(34),`budget ${b}`,`tokens ${estimateTokens(r.context)}`,`lines ${lines.length}`,`different ${u.size}`,`active ${r.totalFacts}`,'oldest marker:',/marker-first/.test(r.context),'| newest marker:',/marker-last/.test(r.context));return r;};
+await show('real game 1, after its session',13000);
+// Contradiction check through the real writer.
+await C.recordCanonFact(one.c,one.h,'npc','Bree Sunmeadow','Bree Sunmeadow keeps the shop.',one.s,1,'major');
+await C.recordCanonFact(one.c,one.h,'npc','Bree Sunmeadow','Bree Sunmeadow has sold the shop and left town.',one.s,9,'major');
+say('both Bree facts active:',JSON.stringify(await dbAll("SELECT fact,is_active FROM canon_facts WHERE character_id=? AND subject='Bree Sunmeadow'",[one.h])));
+// Synthetic long campaign: 10 facts a session, mix like the real ones (mostly major).
+const kinds=[['npc','major'],['npc','major'],['location','major'],['quest','major'],['promise','major'],['event','minor'],['location','minor'],['lore','flavor'],['event','minor'],['lore','flavor']];
+let s=1;for(const upto of [10,25,50,100]){for(;s<=upto;s++)for(let k=0;k<10;k++){const m=s===1&&k===5?' marker-first':s===upto&&k===5?' marker-last':'';await dbRun(`INSERT INTO canon_facts (campaign_id,character_id,category,subject,fact,source_session_id,game_day,is_active,tags,importance) VALUES (?,?,?,?,?,?,?,1,'',?)`,[one.c,one.h,kinds[k][0],`Subject ${s}-${k}`,`Synthetic fact ${s}-${k} about somebody or something in the town, of ordinary length.${m}`,one.s,s,kinds[k][1]]);}
+ await show(`+ synthetic, ${upto} sessions`,13000);}
+process.exit(0);
