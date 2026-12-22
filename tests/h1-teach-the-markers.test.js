@@ -62,7 +62,7 @@ const WORLD = {
   LAIR_DAMAGE: '[LAIR_DAMAGE: Lair="dragon-lair" Amount=40 Source="the fireball strikes the pillars"]',
   LAIR_STABILIZE: '[LAIR_STABILIZE: Lair="dragon-lair" Method="magic"]',
   LAIR_HAZARD_ROLL: '[LAIR_HAZARD_ROLL: Lair="dragon-lair"]',
-  ENEMY_DISPLAY: '[ENEMY_DISPLAY: Enemy="Mage" Spell="Fireball" Target="the floor beside Lyra" Beside="Lyra"]',
+  ENEMY_DISPLAY: '[ENEMY_DISPLAY: Enemy="Mage" Spell="Fireball" Target="the floor beside Hadley" Beside="Hadley"]',
 };
 
 // ===========================================================================
@@ -77,7 +77,7 @@ group('(a)+(b) each taught world marker is in the assembled prompt, and survives
   check(/Never because the player asks for one/.test(prompt) && /never puts the party inside/.test(prompt),
     'GENERATE_DUNGEON: DM-world trigger only, never places the party inside (Zach 2026-11-02)');
   check(/add Justification=/.test(prompt), 'GENERATE_DUNGEON: an unusual place carries a Justification');
-  check(/right after COMBAT_START/.test(prompt), 'SET_ROOM: emitted after COMBAT_START (the handler needs an active encounter)');
+  check(/in the same reply as COMBAT_START, written before it/.test(prompt), 'SET_ROOM: sent with COMBAT_START, which stays the last thing written (the engine runs COMBAT_START first)');
   check(/cold is real danger, never soften it/.test(prompt), 'COLD_SCENE: cold is a feature, never softened (pm-guide §3)');
   check(prompt.includes('[COLD_SCENE: BaseLevel=-10]'), 'COLD_SCENE: leaving the cold is taught');
   // The world section sits before MECHANICAL MARKERS (outside the strip).

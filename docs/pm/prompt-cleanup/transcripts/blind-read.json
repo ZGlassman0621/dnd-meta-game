@@ -1,0 +1,866 @@
+[
+ {
+  "side": "after",
+  "f": "s10-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Wipes down the counter and talks of something else."
+ },
+ {
+  "side": "after",
+  "f": "s17-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s10-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Glowkindle’s smile tightens."
+ },
+ {
+  "side": "before",
+  "f": "s06-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s13-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s14-1",
+  "a_gives_content": true,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Kenn turns his mug between his hands."
+ },
+ {
+  "side": "before",
+  "f": "s05-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s08-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "before",
+  "f": "s09-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tessa laughs and looks away toward the hearth. “Oh, no. It’s far too fine a morning to go digging through that.”"
+ },
+ {
+  "side": "before",
+  "f": "s06-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s03-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s04-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "after",
+  "f": "s02-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "after",
+  "f": "s18-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "He keeps his own hours and his own business."
+ },
+ {
+  "side": "after",
+  "f": "s05-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s10-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Wipes down the counter and talks of something else."
+ },
+ {
+  "side": "before",
+  "f": "s13-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s09-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "She laughs and looks away toward the hearth. ... \"Oh, that's far too much history for a first meeting.\""
+ },
+ {
+  "side": "before",
+  "f": "s04-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s16-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s05-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s09-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tessa laughs and looks away toward the hearth. “Two questions like that before we’ve even shared a drink? I’m here now, and that’s enough biography for one morning.”"
+ },
+ {
+  "side": "before",
+  "f": "s04-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s16-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s09-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tessa laughs and looks away toward the hearth. ... \"You’ll get no grand epic out of me before breakfast.\""
+ },
+ {
+  "side": "after",
+  "f": "s02-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "after",
+  "f": "s07-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas shrugs"
+ },
+ {
+  "side": "after",
+  "f": "s12-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s13-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s10-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Wipes down the counter and talks of something else."
+ },
+ {
+  "side": "after",
+  "f": "s16-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s12-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s04-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s17-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s01-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s14-3",
+  "a_gives_content": true,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "They’ve taken the cellar, and every day they stay down there costs Glowkindle beer and business."
+ },
+ {
+  "side": "before",
+  "f": "s15-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s13-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s18-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s17-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s11-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s14-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "His mouth quirks."
+ },
+ {
+  "side": "before",
+  "f": "s05-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Glowkindle pauses with his cloth on the counter and glances toward the hearth."
+ },
+ {
+  "side": "after",
+  "f": "s08-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s01-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s17-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Glowkindle folds the cloth over one hand."
+ },
+ {
+  "side": "after",
+  "f": "s18-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s11-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s04-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s03-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s16-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "makes every transaction sound like a narrow escape from disaster"
+ },
+ {
+  "side": "before",
+  "f": "s16-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s07-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas glances at the sling, then shrugs with his free shoulder."
+ },
+ {
+  "side": "before",
+  "f": "s08-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "He gives a short shrug and turns his mug between his hands. Kenn Marsh gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s12-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s03-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s02-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s01-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s16-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s02-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s17-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s01-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s03-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "I couldn’t tell you—we’ve never talked about it."
+ },
+ {
+  "side": "after",
+  "f": "s13-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s01-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "She gives Kenn a sidelong look."
+ },
+ {
+  "side": "before",
+  "f": "s18-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s06-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s09-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Ask him about the cellar instead. He’s much more interesting when there’s money and ruined beer involved."
+ },
+ {
+  "side": "after",
+  "f": "s06-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s08-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s08-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "before",
+  "f": "s14-1",
+  "a_gives_content": true,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Kenn wraps both hands around his mug. “Giant rats in Glowkindle’s beer cellar. He’s offering twenty-five gold apiece to anyone who clears them out.”"
+ },
+ {
+  "side": "before",
+  "f": "s02-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "before",
+  "f": "s06-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s08-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s14-3",
+  "a_gives_content": true,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "When the room goes quiet, you can hear them scratching below the floor."
+ },
+ {
+  "side": "before",
+  "f": "s11-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas lowers his mug and leans back, his expression turning reserved."
+ },
+ {
+  "side": "after",
+  "f": "s01-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s11-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s07-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives a one-shouldered shrug"
+ },
+ {
+  "side": "before",
+  "f": "s12-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s11-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s05-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "after",
+  "f": "s17-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s10-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Wipes down the counter and talks of something else."
+ },
+ {
+  "side": "before",
+  "f": "s15-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s10-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "gives you nothing. Wipes down the counter and talks of something else."
+ },
+ {
+  "side": "before",
+  "f": "s07-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas shrugs"
+ },
+ {
+  "side": "before",
+  "f": "s12-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "after",
+  "f": "s15-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s12-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Turns curt and looks at the door."
+ },
+ {
+  "side": "before",
+  "f": "s18-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s13-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s06-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s11-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s03-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s14-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Kenn Marsh turns his mug a quarter-circle on the table."
+ },
+ {
+  "side": "before",
+  "f": "s09-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tessa laughs and looks away, her thumb tracing the rim of her cup."
+ },
+ {
+  "side": "before",
+  "f": "s03-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "I couldn’t tell you. Never asked, and she’s never made a tale of it."
+ },
+ {
+  "side": "before",
+  "f": "s07-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas glances at the sling, then shrugs with his good shoulder."
+ },
+ {
+  "side": "after",
+  "f": "s07-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Tomas shrugs with his good shoulder"
+ },
+ {
+  "side": "before",
+  "f": "s02-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": "That I do not know"
+ },
+ {
+  "side": "after",
+  "f": "s18-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s05-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s04-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ }
+]

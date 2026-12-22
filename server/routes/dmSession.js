@@ -7,8 +7,8 @@ import { subscribe as subscribeVoice, streamTo, hasSubscribers, takeVoiceNotes }
 import { spendSummary } from '../services/voiceSpendService.js';
 import { turnEffort, repairMarkers } from '../services/voiceTurnService.js';
 import { wrapLlmCallWithId, annotateAiCallLog, loggedChat, pruneAiCallLog } from '../services/aiCallLogger.js';
-import { dayToDate, advanceTime, daysBetween, getSeason, getTimeOfDay } from '../config/harptos.js';
-import { XP_THRESHOLDS, getSpellSlots } from '../config/levelProgression.js';
+import { dayToDate, advanceTime, daysBetween, getSeason } from '../config/harptos.js';
+import { XP_THRESHOLDS } from '../config/levelProgression.js';
 import { formatThreadsForAI } from '../services/storyThreads.js';
 import { getNarrativeContextForSession, markNarrativeItemsDelivered, onDMSessionStarted } from '../services/narrativeIntegration.js';
 import { getPlanSummaryForSession } from '../services/campaignPlanService.js';
@@ -125,7 +125,6 @@ import {
 import {
   bringBackReturning, captivity, checkRunningFight, COMBAT_INTENTS, ENDING_TEXT, finishFight, handleIntent, settleIntentRoll,
 } from '../services/defeatOutcomeService.js';
-import { lastingCostLines } from '../services/lastChanceService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
@@ -137,7 +136,7 @@ import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, scen
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
-import { gatePlayerLuck, speciesStatusLines, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
+import { gatePlayerLuck, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // light-and-components: registers ROOM_LIGHT / LIGHT_SOURCE.
 import { formatLightBlock, lightActionDirective } from '../services/lightService.js';
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
@@ -208,13 +207,13 @@ import { processAbsenceEffects } from '../services/npcAgingService.js';
 import { shouldCompress, compressMessageHistory, estimateTokens, calculateChronicleBudget, sliceTailByTokens, MAX_NOTES_TOKENS, MAX_MEMORIES_TOKENS } from '../utils/contextManager.js';
 import { handleServerError, conflict } from '../utils/errorHandler.js';
 import { acquireSessionLock, releaseSessionLock } from '../utils/sessionLocks.js';
-import { getWeather, getEffectiveTemperature, calculateGearWarmth, checkExposureEffects, hasShelter as checkHasShelter, formatWeatherForPrompt } from '../services/weatherService.js';
-import { getSurvivalStatus, formatSurvivalForPrompt } from '../services/survivalService.js';
+import { getWeather } from '../services/weatherService.js';
+import { TURN_SUFFIX_RE, refreshVitals, refreshWeather, vitalsBlock, weatherBlock } from '../services/liveStateService.js';
 import { formatCraftingForPrompt } from '../services/craftingService.js';
 // (Loading these services also fires their module-level
 // registerMarkerHandler() calls — survival/weather/crafting handlers
 // wire up at server boot regardless of import order.)
-import { createDMSystemPrompt, formatMythicForPrompt, applyLeanTransforms, detectObservationVerbs, OBSERVATION_AS_CHECK_BLOCK, parsePlayerDiceInput, formatPlayerDiceDirective } from '../services/dmPromptBuilder.js';
+import { createDMSystemPrompt, formatMythicForPrompt, applyLeanTransforms, parsePlayerDiceInput, formatPlayerDiceDirective } from '../services/dmPromptBuilder.js';
 // prompt-diet: the whole prompt is kept; each call is sent the rules its moment needs.
 import { FULL_PROMPT, partyClasses, readSituation, shapePrompt, shapeTrace } from '../services/promptShapeService.js';
 // SC-6.4d: recordTrial / useMythicPower / advanceTier / findLegendaryItemByName /
@@ -593,7 +592,7 @@ router.post('/start', async (req, res) => {
       campaignLength,
       customNpcs,
       bankDeals = [],  // optional array of { profession, location } — NPC-bank handoff
-      leanPrompt,  // boolean — diagnostic override, strips MECHANICAL MARKERS + softens HARD STOPS for prose-quality testing
+      leanPrompt,  // boolean — diagnostic override, strips MECHANICAL MARKERS for prose-quality testing
       continueCampaign,  // If true, pull config from last session
       previousSessionSummaries  // Array of summaries to include in context
     } = req.body;
@@ -726,18 +725,6 @@ router.post('/start', async (req, res) => {
         c.progression = await getCompanionProgression(c.id);
       } catch (e) {
         console.error(`Error fetching companion progression for ${c.id}:`, e);
-      }
-
-      // Phase 6: attach spell slot state (max + used) so the DM prompt knows
-      // what's available. `getSpellSlots` returns {} for non-casters and the
-      // warlock object shape for warlocks; both cases are handled downstream.
-      try {
-        const max = getSpellSlots(c.companion_class, c.companion_level) || {};
-        const used = safeParse(c.companion_spell_slots_used, {});
-        c.spell_slots_max = max;
-        c.spell_slots_used = used;
-      } catch (e) {
-        console.error(`Error computing companion spell slots for ${c.id}:`, e);
       }
     }
 
@@ -1072,24 +1059,8 @@ router.post('/start', async (req, res) => {
     ]);
 
     // Synchronous formatting from the fetched data
-    let weatherContext = '';
-    let survivalContext = '';
-    if (weatherSnapshot) {
-      try {
-        const timeOfDay = getTimeOfDay(character.game_hour || 8);
-        const effectiveTemp = getEffectiveTemperature(weatherSnapshot.temperature_f, weatherSnapshot.weather_type, timeOfDay);
-        const gearSummary = calculateGearWarmth(character.inventory, character.equipment);
-        const shelterType = checkHasShelter(character.current_location || '', character.inventory);
-        weatherContext = formatWeatherForPrompt(weatherSnapshot, effectiveTemp, timeOfDay, gearSummary, shelterType, character.current_location || '');
-      } catch (e) {
-        console.error('Error formatting weather context:', e);
-      }
-      try {
-        survivalContext = formatSurvivalForPrompt(character, weatherSnapshot, null);
-      } catch (e) {
-        console.error('Error formatting survival context:', e);
-      }
-    }
+    // Weather, shelter, food and water: one block, replaced every turn (liveStateService).
+    const weatherContext = await weatherBlock(character, weatherSnapshot);
 
     const craftingContext = craftingContextResult;
     const partyBaseContext = partyBaseContextResult;
@@ -1198,7 +1169,6 @@ router.post('/start', async (req, res) => {
       chronicleSummaries,
       campaignRollup,
       weatherContext,
-      survivalContext,
       craftingContext,
       mythicContext,
       pietyContext,
@@ -1271,13 +1241,15 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
         openingPrompt = `Continue the adventure! This campaign is already under way. Start where the party is now, ${startingLocation?.name || 'where they were'}. The engine's record of the chapter and the past is the truth: what it lists as finished is over, so do not offer it, start it or play it again. Write in second person ("you see", "you hear"). Do not speak dialogue for the player character.${lastSessionSummary ? `\n\nHonor any plans, decisions or timing the party made last time: start at exactly that moment.\n\nWhat happened last time, where the record does not say otherwise:\n${lastSessionSummary}` : ''}`;
       }
 
-      // Lean prompt: strips MECHANICAL MARKERS + softens Cardinal Rule 2.
+      // Lean prompt: strips MECHANICAL MARKERS.
       // Applied per-call only — the FULL prompt is what we store in messages[0]
       // so toggling lean off later restores all rules.
       // prompt-diet: an opening has no scene to read yet, so only the rules of classes nobody has are left out.
       const opening = { ...FULL_PROMPT, classes: await partyClasses(characterId).catch(() => null), reasons: ['session_start'] };
       const shapedOpening = shapePrompt(systemPrompt, opening);
-      const apiSystemPrompt = leanPrompt ? applyLeanTransforms(shapedOpening) : shapedOpening;
+      // Hit points are not in the character sheet: the live block carries them here too. The stored prompt keeps none.
+      const apiSystemPrompt = (leanPrompt ? applyLeanTransforms(shapedOpening) : shapedOpening)
+        + await vitalsBlock(characterId, { conditions: true }).catch((e) => { console.error('[live-state] opening vitals failed (non-fatal):', e.message); return ''; });
 
       // Phase 4a SC-4a.1 — wrap with the call logger. session_id isn't
       // known yet (the dm_sessions row gets inserted right after this
@@ -2271,6 +2243,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       messages[0] = { ...messages[0], content: await refreshChapterBlock(messages[0].content, playCampaignId, { voices: scene.voices }) };
     }
 
+    if (messages[0]?.role === 'system') {
+      messages[0] = { ...messages[0], content: await refreshWeather(messages[0].content, session.character_id).catch((e) => { console.error('[live-state] weather failed (non-fatal):', e.message); return messages[0].content; }) };
+    }
+
     // Inject active conditions as context (v1.0.190: the server's
     // stored state is the authority — conditions persist across
     // sessions and are mechanically enforced, so the note is built
@@ -2315,42 +2291,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // string. Stripping only the ledger would either delete a vitals block
     // appended after it, or let a vitals block appended before it accrete
     // every turn forever. Anchoring on whichever tail block comes first and
-    // cutting from there rebuilds the suffix cleanly.
-    const TURN_SUFFIX_RE =
-      /\n*══════════════════════════════════════════════════════════════\n(?:RECENTLY USED IMAGERY|CURRENT VITALS|PERCEPTION PRE-ROLL|LIGHT HERE)[\s\S]*/;
-
+    // cutting from there rebuilds the suffix cleanly. (TURN_SUFFIX_RE, liveStateService.)
     let augmentedMessages = messages;
     try {
       let suffix = '';
 
-      // Vitals first — the DM must see current HP before composing the turn.
-      // The character sheet in the system prompt was assembled at session start
-      // and is frozen, so without this the AI is narrating from stale HP.
+      // Vitals first — the DM must see current HP before composing the turn. This block is the
+      // only place the prompt states them.
       try {
-        const { getHpState } = await import('../services/characterHpService.js');
-        const hp = await getHpState(session.character_id);
-        if (hp) {
-          const dying = hp.current_hp === 0 && !hp.is_dead;
-          suffix +=
-            `\n\n══════════════════════════════════════════════════════════════\n` +
-            `CURRENT VITALS (live — overrides the character sheet above)\n` +
-            `══════════════════════════════════════════════════════════════\n` +
-            `Hit points: ${hp.current_hp}/${hp.max_hp}\n` +
-            (dying && (hp.death_save_successes || 0) >= 3
-              ? `THE PLAYER IS AT 0 HP, STABLE: unconscious, no more death saves.\n`
-              : dying
-              ? `THE PLAYER IS AT 0 HP AND DYING. Death saves:${hp.death_save_successes || 0} success(es), ${hp.death_save_failures || 0} failure(s). The system rolls these — narrate, then stop.\n`
-              : '') +
-            (hp.is_dead ? `THE PLAYER CHARACTER IS DEAD.\n` : '');
-          const held = await captivity(session.character_id);
-          if (held) suffix += `THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.\n`;
-          const costs = await lastingCostLines(session.character_id);
-          if (costs.length) suffix += `LASTING COSTS the player character carries: ${costs.join(' ')}\n`;
-          const species = await speciesStatusLines(parseInt(sessionId), session.character_id).catch(() => []);
-          if (species.length) suffix += `${species.join('\n')}\n`;
-        }
-      } catch {
-        // Silent-fail — a vitals read must never cost the player their turn.
+        suffix += await vitalsBlock(session.character_id, { sessionId: parseInt(sessionId) });
+      } catch (e) {
+        // A vitals read must never cost the player their turn.
+        console.error('[live-state] vitals failed (non-fatal):', e.message);
       }
 
       const { getLedger, formatRepetitionLedger } = await import('../services/repetitionLedgerService.js');
@@ -2631,17 +2583,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     {
       // leanPrompt=true strips MECHANICAL MARKERS for this call;
       //   we restore the full prompt to messages[0] before persisting so the toggle is reversible.
-      // v1.0.101 (H7): when the player's action commits to a perception/
-      //   investigation/stealth-class verb, append OBSERVATION_AS_CHECK_BLOCK
-      //   to the system prompt for this turn only. We restore the
-      //   un-injected systemPrompt to messages[0] before persisting so the
-      //   block doesn't accumulate across turns.
       const systemMessage = messagesToSend.find(m => m.role === 'system');
       const systemPrompt = systemMessage?.content || '';
       const shapedPrompt = shapePrompt(systemPrompt, situation);
-      const apiSystemPromptBase = leanPrompt ? applyLeanTransforms(shapedPrompt) : shapedPrompt;
-      const observationVerbInjection = detectObservationVerbs(action) ? OBSERVATION_AS_CHECK_BLOCK : '';
-      const apiSystemPrompt = apiSystemPromptBase + observationVerbInjection;
+      const apiSystemPrompt = leanPrompt ? applyLeanTransforms(shapedPrompt) : shapedPrompt;
       if (clockNews.length) actionForLlm = `${actionForLlm}\n\n${clockNews.join('\n')}`;
       // feat-addition-14: a held feat the player names in this action gets
       // its marker directive next to the action (recency); the clean action
@@ -2718,7 +2663,6 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           conversation_history: messagesToSend.filter(m => m.role !== 'system'),
           metadata: {
             lean_prompt: !!leanPrompt,
-            observation_verb_injected: !!observationVerbInjection,
             prompt_shape: shapeTrace(systemPrompt, shapedPrompt, situation),
             ...(recallTrace ? { recall: recallTrace } : {}),
             // Counts only, never the words.
@@ -3457,6 +3401,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
           history = await heardBy(playCampaignId, npcHistory, voices);
         }
+        // Blows have landed since the player's turn began: whoever acts now sees the hit points as they are.
+        sysPrompt = await refreshVitals(sysPrompt, session.character_id, { sessionId: sidN });
         // A boss fight thinks harder on every turn of it (voiceTurnService).
         let npcVoice = null;
         const npcEffort = voiceFor('dm') === 'kimi' ? await turnEffort({ action: '', sessionId: sidN, encounterSeq: loopSeq }) : null;

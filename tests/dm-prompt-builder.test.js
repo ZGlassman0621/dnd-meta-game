@@ -551,7 +551,7 @@ console.log('\n=== Test 9: Allies, Enemies, Organizations, Other notes, Build ==
   assert(!gemmaPrompt.includes("SECRETS: EACH PERSON'S THRESHOLD") && !gemmaPrompt.includes('Worked examples (write these every time a promise'), "gemma's prompt is unchanged (no Kimi blocks)");
   assert(kimiPrompt.includes("SECRETS: EACH PERSON'S THRESHOLD") && kimiPrompt.includes('TIGHT-LIPPED'), "Kimi's prompt carries the per-person secrets threshold");
   assert(kimiPrompt.indexOf("SECRETS: EACH PERSON'S THRESHOLD") < kimiPrompt.indexOf('END OF CORE RULES'), 'inside the static core, so the cached prefix stays stable');
-  assert(/\[PROMISE_MADE: NPC="Marta"[^\]]*Weight="major"\]/.test(kimiPrompt) && /\[PROMISE_FULFILLED: NPC="Marta"/.test(kimiPrompt), "Kimi's prompt carries worked PROMISE_MADE and PROMISE_FULFILLED examples");
+  assert(/\[PROMISE_MADE: NPC="Wenna"[^\]]*Weight="major"\]/.test(kimiPrompt) && /\[PROMISE_FULFILLED: NPC="Wenna"/.test(kimiPrompt), "Kimi's prompt carries worked PROMISE_MADE and PROMISE_FULFILLED examples");
   const { validateDmMarkers } = await import('../server/services/markerSchemas.js');
   assertEqual(validateDmMarkers(kimiPrompt.slice(kimiPrompt.indexOf('Worked examples (write these'))).failures.length, 0, 'every worked marker example validates against its schema');
 }

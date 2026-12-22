@@ -465,15 +465,20 @@ export async function getRelevantContext(characterId, campaignId, hints = {}, to
   let tokensUsed = 0;
   let factsIncluded = 0;
 
-  // Helper to add facts to a section if budget allows
+  // Helper to add facts to a section if budget allows. The queries below overlap, so a
+  // fact is told once, in the first section that has it.
+  const told = new Set();
   const addFacts = (facts, sectionName) => {
     if (!facts || facts.length === 0) return;
     const lines = [];
     for (const fact of facts) {
+      const text = String(fact.fact || '').trim().toLowerCase();
+      if (told.has(text)) continue;
       const line = `- [Session ${fact.session_number || '?'}, Day ${fact.game_day || '?'}] ${fact.fact}`;
       const lineTokens = estimateTokens(line);
       if (tokensUsed + lineTokens > tokenBudget) break;
       lines.push(line);
+      told.add(text);
       tokensUsed += lineTokens;
       factsIncluded++;
     }
@@ -816,7 +821,7 @@ Rules:
 - Past tense, third person, narrative voice. This is read by a Dungeon Master, not a player.
 - PRESERVE, at any cost: character deaths, promises and debts made or owed, betrayals, standing enemies and allies, permanent changes to the world, items of lasting significance, and anything left unresolved.
 - COMPRESS aggressively: travel, shopping, routine combat, atmosphere, and any thread that was opened and closed within the rolled-up sessions.
-- Name people and places explicitly. "An old friend" is useless to a DM; "Marta the innkeeper at Phandalin" is not.
+- Name people and places explicitly. "An old friend" is useless to a DM; "Wenna, who keeps the inn by the ford" is not.
 - Where an older thread was later resolved, say so and stop carrying its detail.
 - Do NOT invent anything. If the material is thin, the summary is short.
 - Output ONLY the summary text. No preamble, no headings, no markdown.`;

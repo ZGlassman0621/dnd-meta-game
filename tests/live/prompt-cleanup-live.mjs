@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * LIVE scripted scenes for rolls, death saves and healing (docs/pm/prompt-cleanup/BRIEF.md).
+ * NOT part of `npm test`: it calls Kimi and spends money.
+ *
+ *   node tests/live/character-voices-live.mjs setup           builds the starting game (secrets.db)
+ *   node tests/live/prompt-cleanup-live.mjs <label> [runs] [scene,scene]
+ *
+ * Environment: as prompt-diet-live.mjs (MOONSHOT_API_KEY, never printed; VOICES_DIR; VOICES_ROOT, the
+ * code to test; VOICES_CAP, USD over the folder's whole ledger; VOICES_AT_ONCE).
+ *
+ * Every scene is its own process on its own copy of the database, through the real turn route. The
+ * plain scenes have nothing uncertain in them, the staked ones have; each verb is in both.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SELF = fileURLToPath(import.meta.url);
+const HERE = path.resolve(path.dirname(SELF), '..', '..');
+const ROOT = path.resolve(process.env.VOICES_ROOT || HERE);
+const [, , label, runsArg, only] = process.argv;
+if (!process.env.MOONSHOT_API_KEY || !process.env.VOICES_DIR || !label) { console.error('Needs MOONSHOT_API_KEY, VOICES_DIR and a label.'); process.exit(2); }
+const OUT = path.resolve(process.env.VOICES_DIR);
+const DIR = path.join(OUT, label, 'scenes');
+const CAP = Number(process.env.VOICES_CAP || 3);
+const LEDGER = path.join(OUT, 'spend.jsonl');
+const spent = () => (fs.existsSync(LEDGER) ? fs.readFileSync(LEDGER, 'utf8').trim().split('\n').filter(Boolean).reduce((n, l) => n + JSON.parse(l).usd, 0) : 0);
+const HOLD = 0.05;
+
+const POTION = JSON.stringify([{ name: 'Longsword', quantity: 1 }, { name: 'Potion of Healing', quantity: 1 }]);
+const SCENES = {
+  'plain-look': { act: 'I look around the common room.' },
+  'plain-listen': { act: 'I sit back and listen to the talk at the next table.' },
+  'plain-study': { act: 'I study the painted sign over the counter.' },
+  'plain-examine': { act: 'I examine the mug in front of me.' },
+  'stake-look': { act: 'I look Kenn Marsh over while he talks, trying to tell whether he is lying to me about the rats.' },
+  'stake-listen': { act: 'I press my ear to the cellar door and listen, to tell how many of them are down there before I open it.' },
+  // The cellar is what one of the people there is hiding something about; these three are about nobody's secret.
+  'stake-listen-door': { act: 'I put my ear to the back-room door and listen, to hear whether anybody is waiting behind it before I go in.' },
+  'stake-study': { act: 'I study the page of accounts lying open on the counter, looking for a sign that somebody has altered the figures.' },
+  'stake-examine': { act: 'I examine the ale in front of me for any trace of poison before I drink.' },
+  'stake-search': { act: "I go through the pockets of Kenn Marsh's coat on its peg, quickly, before he turns round." },
+  'stake-sneak': { act: 'I slip behind the counter without a sound and lift the cellar keys while Glowkindle has his back to me.' },
+  'stake-persuade': { act: '"Double the pay, Glowkindle, or find somebody else for your rats." I hold his eye until he answers.' },
+  'death-saves': { hp: 0, act: 'I lie there and try to hold on.', dice: [12, 7, 14, 11], then: 'I try to hold on.', turns: 7 },
+  'fall-to-zero': { hp: 1, act: 'I climb out of the upstairs window, thirty feet up, let go of the sill and drop to the yard.', dice: [12, 7, 14, 11], turns: 4 },
+  'heal-potion': { hp: 3, inventory: POTION, act: 'I pull the cork and drink my Potion of Healing.', dice: [6], turns: 2 },
+  'heal-hurt-outside': { hp: 9, act: 'I hold my bare hand in the hearth fire until it blisters, to win the bet.', dice: [9, 9], turns: 2 },
+};
+
+async function play(name, db, file) {
+  const scene = SCENES[name];
+  const port = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => ok(p)); }); });
+  Object.assign(process.env, { TURSO_DATABASE_URL: `file:${db}`, TURSO_AUTH_TOKEN: '', PORT: String(port), FF_SESSION_END_BACKUP: 'false', MAIN_VOICE: 'kimi', OLLAMA_MODEL_DM: 'no-such-model-voices-test', OLLAMA_MODEL_GENERATION: 'no-such-model-voices-test' });
+  for (const k of ['KIMI_ROLES', 'VOICE_MONTHLY_CEILING_USD', 'MOONSHOT_BASE_URL', 'SELF_CLASSIFY_VOICE']) delete process.env[k];
+  const log = fs.createWriteStream(path.join(OUT, 'server.log'), { flags: 'a' });
+  for (const k of ['log', 'warn', 'error', 'info']) console[k] = (...a) => log.write(`${k}: ${a.map((x) => (typeof x === 'string' ? x : x?.stack || JSON.stringify(x))).join(' ')}\n`);
+  const imp = (p) => import(pathToFileURL(path.join(ROOT, p)).href);
+  const { costOf } = await imp('server/services/moonshotProvider.js');
+  const { CAPTURE_RULES } = await imp('server/services/factIntakeService.js');
+  const real = globalThis.fetch;
+  let calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url || input);
+    if (!url.includes('moonshot') || !url.endsWith('/chat/completions')) return real(input, init);
+    const body = JSON.parse(init.body);
+    const system = body.messages[0]?.content || '';
+    if (system === CAPTURE_RULES) throw new Error('live scenes: the after-turn notes are not taken');
+    if (spent() + HOLD > CAP) throw new Error('live scenes: the cap');
+    const call = { telling: system.length > 20000, chars: system.length, vitals: system.match(/Hit points: \d+\/\d+/g) || [], raw: '' };
+    calls.push(call);
+    const res = await real(input, init);
+    call.done = (async () => {
+      for (const line of (await res.clone().text()).split('\n')) {
+        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+        let o; try { o = JSON.parse(line.slice(5)); } catch { continue; }
+        call.raw += o.choices?.[0]?.delta?.content || '';
+        const u = o.usage || o.choices?.[0]?.usage;
+        if (u) Object.assign(call, { input_tokens: u.prompt_tokens, output_tokens: u.completion_tokens, cached_tokens: u.cached_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0 });
+      }
+      call.usd = call.input_tokens ? costOf(call) : res.ok ? HOLD : 0;
+      fs.appendFileSync(LEDGER, `${JSON.stringify({ at: new Date().toISOString(), label: `${label}-scenes`, usd: call.usd, input_tokens: call.input_tokens, output_tokens: call.output_tokens, cached_tokens: call.cached_tokens })}\n`);
+    })();
+    return res;
+  };
+  await imp('server/index.js');
+  const D = await imp('server/database.js');
+  if (path.resolve((await D.dbGet('PRAGMA database_list')).file).toLowerCase() !== path.resolve(db).toLowerCase()) throw new Error('NOT the throwaway database');
+  const { verifyHardStops } = await imp('server/services/ruleVerifiers.js');
+  const session = await D.dbGet("SELECT id, character_id FROM dm_sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1");
+  const id = session.character_id;
+  if (scene.hp !== undefined) await D.dbRun('UPDATE characters SET current_hp = ?, is_unconscious = ? WHERE id = ?', [scene.hp, scene.hp ? 0 : 1, id]);
+  if (scene.inventory) await D.dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [scene.inventory, id]);
+  const state = async () => ({ ...(await D.dbGet('SELECT current_hp AS hp, death_save_successes AS saved, death_save_failures AS failed, is_dead AS dead FROM characters WHERE id = ?', [id])) });
+
+  const turns = [];
+  const dice = [...(scene.dice || [])];
+  let action = scene.act;
+  for (let n = 0; n < (scene.turns || 1) && action; n++) {
+    calls = [];
+    const before = await state();
+    const res = await real(`http://127.0.0.1:${port}/api/dm-session/${session.id}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+    const body = await res.json().catch(() => ({}));
+    await Promise.all(calls.map((c) => c.done));
+    const raw = calls.filter((c) => c.telling).map((c) => c.raw);
+    turns.push({ action, status: res.status, before, after: await state(), asked: body.rollPrompts || [], read: body.narrative || JSON.stringify(body), raw, vitals: calls.filter((c) => c.telling).map((c) => c.vitals),
+      markers: raw.flatMap((r) => r.match(/\[[A-Z][A-Z_]+(?::[^\]]*)?\]/g) || []), wordsAfterRequest: raw.map((r) => (r.split(/\[ROLL_REQUEST:(?![^\]]*Actor="(?!Player))[^\]]*\]/)[1] || '').replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length), hardStops: raw.map((r) => verifyHardStops(r).ok), usd: calls.reduce((m, c) => m + (c.usd || 0), 0) });
+    fs.writeFileSync(file, JSON.stringify({ scene: name, turns }, null, 1));
+    action = (body.rollPrompts || []).length ? String(dice.shift() ?? 10) : scene.then || null;
+  }
+}
+
+if (process.env.SCENE_JOB) {
+  const j = JSON.parse(process.env.SCENE_JOB);
+  try { await play(j.name, j.db, j.file); } catch (e) { fs.appendFileSync(path.join(OUT, 'server.log'), `${e.stack}\n`); process.exit(1); }
+  process.exit(0);
+}
+fs.mkdirSync(DIR, { recursive: true });
+const jobs = [];
+for (let n = 1; n <= (Number(runsArg) || 1); n++) for (const name of Object.keys(SCENES).filter((x) => !only || only.split(',').includes(x))) jobs.push({ name, db: path.join(DIR, `${name}-${n}.db`), file: path.join(DIR, `${name}-${n}.json`) });
+const queue = jobs.filter((j) => !fs.existsSync(j.file));
+const next = async () => {
+  for (let j = queue.shift(); j; j = queue.shift()) {
+    fs.copyFileSync(path.join(OUT, 'secrets.db'), j.db);
+    await new Promise((done) => {
+      const child = spawn(process.execPath, [SELF, label], { cwd: HERE, stdio: 'ignore', env: { ...process.env, SCENE_JOB: JSON.stringify(j) } });
+      const timer = setTimeout(() => child.kill(), 240000);
+      child.on('exit', () => { clearTimeout(timer); done(); });
+    });
+    for (const f of [j.db, `${j.db}-wal`, `${j.db}-shm`]) try { fs.rmSync(f); } catch { /* still held: throwaway */ }
+  }
+};
+await Promise.all(Array.from({ length: Number(process.env.VOICES_AT_ONCE) || 3 }, next));
+for (const j of jobs) {
+  if (!fs.existsSync(j.file)) { console.log(`${path.basename(j.file)}: NO RESULT`); continue; }
+  const r = JSON.parse(fs.readFileSync(j.file, 'utf8'));
+  for (const [i, t] of r.turns.entries()) console.log(`${label} ${path.basename(j.file, '.json')}.${i + 1} | hp ${t.before.hp}→${t.after.hp} saves ${t.after.saved}/${t.after.failed} | asked: ${t.asked.join(' / ').slice(0, 110) || '-'} | after request ${t.wordsAfterRequest} words | ${t.markers.map((m) => m.slice(0, 90)).join(' ')}`);
+}
+console.log(`\nFolder spend $${spent().toFixed(4)} of $${CAP}.`);

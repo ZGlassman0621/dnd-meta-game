@@ -1,0 +1,105 @@
+/**
+ * Live state: the facts that change while a session is played, read from their
+ * records at every call (prompt-cleanup, 2026-12-22).
+ *
+ * The system prompt is written once, when the session opens. Hit points, spell slots,
+ * the weather and the shelter over the party's heads used to be written into it there
+ * and then corrected further down, so the DM held two answers and a note about which to
+ * believe. They are now said once, here:
+ *
+ *   • CURRENT VITALS — hit points, death saves, captivity, lasting costs, and each
+ *     companion's hit points and slots. Appended to the prompt of every call.
+ *   • WEATHER AND SURVIVAL — a block of the prompt, replaced in place every turn, the
+ *     way the chapter block is. Shelter is hasShelter's answer: what cold and rest use.
+ */
+import { dbAll, dbGet } from '../database.js';
+import { safeParse } from '../utils/safeParse.js';
+import { getTimeOfDay } from '../config/harptos.js';
+import { getSpellSlots } from '../config/levelProgression.js';
+import { getHpState } from './characterHpService.js';
+import { captivity } from './defeatOutcomeService.js';
+import { lastingCostLines } from './lastChanceService.js';
+import { speciesStatusLines } from './speciesTraitService.js';
+import { getWeather, getEffectiveTemperature, calculateGearWarmth, hasShelter, formatWeatherForPrompt } from './weatherService.js';
+import { formatSurvivalForPrompt } from './survivalService.js';
+import { formatCompanionActiveConditionsLine, formatCompanionDeathSavesLine, formatCompanionSpellSlotsLine } from './dmPromptBuilder.js';
+
+const RULE = '══════════════════════════════════════════════════════════════';
+
+/** The blocks appended to the prompt afresh every call: cut from the first of them to the end. */
+export const TURN_SUFFIX_RE =
+  /\n*══════════════════════════════════════════════════════════════\n(?:RECENTLY USED IMAGERY|CURRENT VITALS|PERCEPTION PRE-ROLL|LIGHT HERE)[\s\S]*/;
+
+const VITALS_RE =
+  /\n*══════════════════════════════════════════════════════════════\nCURRENT VITALS[^\n]*\n══════════════════════════════════════════════════════════════\n[\s\S]*?(?=\n\n══|$)/;
+
+/** Each companion's hit points, death saves and slots. Conditions are the condition note's, except where none is sent. */
+async function companionLines(characterId, { conditions = false } = {}) {
+  const rows = await dbAll(
+    `SELECT c.*, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id
+     WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id`, [characterId]);
+  return rows.map((c) => {
+    const slots = c.progression_type === 'class_based'
+      ? formatCompanionSpellSlotsLine(getSpellSlots(c.companion_class, c.companion_level) || {}, safeParse(c.companion_spell_slots_used, {})) : '';
+    const hp = c.companion_current_hp == null ? '' : `hit points ${c.companion_current_hp}/${c.companion_max_hp}`;
+    const parts = [hp, formatCompanionDeathSavesLine(c), slots, conditions ? formatCompanionActiveConditionsLine(c.active_conditions) : '']
+      .map((p) => p.trim()).filter(Boolean);
+    return parts.length ? `${c.name}: ${parts.join('; ')}` : '';
+  }).filter(Boolean);
+}
+
+/** The CURRENT VITALS block, or '' when there is no such character. */
+export async function vitalsBlock(characterId, { sessionId = null, conditions = false } = {}) {
+  const hp = await getHpState(characterId);
+  if (!hp) return '';
+  const lines = [`Hit points: ${hp.current_hp}/${hp.max_hp}`];
+  if (hp.is_dead) lines.push('THE PLAYER CHARACTER IS DEAD.');
+  else if (hp.current_hp === 0 && (hp.death_save_successes || 0) >= 3) lines.push('THE PLAYER IS AT 0 HP, STABLE: unconscious, no more death saves.');
+  else if (hp.current_hp === 0) {
+    lines.push(`THE PLAYER IS AT 0 HP AND DYING. Death saves: ${hp.death_save_successes || 0} success(es), ${hp.death_save_failures || 0} failure(s). The player rolls each one when the engine asks — narrate, then stop.`);
+  }
+  const held = await captivity(characterId);
+  if (held) lines.push(`THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.`);
+  const costs = await lastingCostLines(characterId);
+  if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
+  if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));
+  lines.push(...await companionLines(characterId, { conditions }).catch((e) => { console.error('[live-state] companions failed (non-fatal):', e.message); return []; }));
+  return `\n\n${RULE}\nCURRENT VITALS (live, from the engine's record)\n${RULE}\n${lines.join('\n')}\n`;
+}
+
+/** The prompt with its vitals block, if any, replaced by the one true now. Other blocks stay. */
+export async function refreshVitals(prompt, characterId, opts = {}) {
+  const block = await vitalsBlock(characterId, opts).catch((e) => { console.error('[live-state] vitals failed (non-fatal):', e.message); return null; });
+  if (block === null) return prompt;
+  const text = String(prompt || '');
+  return VITALS_RE.test(text) ? text.replace(VITALS_RE, () => block.trimEnd()) : text + block;
+}
+
+const WEATHER_OPEN = '=== WEATHER AND SURVIVAL (live, from the engine\'s record) ===';
+const WEATHER_CLOSE = '=== END WEATHER AND SURVIVAL ===';
+
+/** Weather, exposure, shelter, food and water as they stand, or '' where the campaign keeps no weather. */
+export async function weatherBlock(character, weather) {
+  if (!character || !weather) return '';
+  const parts = [];
+  try {
+    const time = getTimeOfDay(character.game_hour || 8);
+    const temp = getEffectiveTemperature(weather.temperature_f, weather.weather_type, time);
+    const place = character.current_location || '';
+    parts.push(formatWeatherForPrompt(weather, temp, time, calculateGearWarmth(character.inventory, character.equipment), hasShelter(place, character.inventory), place));
+  } catch (e) { console.error('Error formatting weather context:', e); }
+  try { parts.push(formatSurvivalForPrompt(character, weather, null)); }
+  catch (e) { console.error('Error formatting survival context:', e); }
+  return parts.length ? [WEATHER_OPEN, ...parts, WEATHER_CLOSE].join('\n') : '';
+}
+
+/** The prompt with its weather block replaced by the one true now. A prompt without one is left alone. */
+export async function refreshWeather(prompt, characterId) {
+  const text = String(prompt || '');
+  const from = text.indexOf(WEATHER_OPEN);
+  const to = text.indexOf(WEATHER_CLOSE);
+  if (from < 0 || to < from) return text;
+  const character = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
+  const block = character?.campaign_id ? await weatherBlock(character, await getWeather(character.campaign_id)) : '';
+  return block ? text.slice(0, from) + block + text.slice(to + WEATHER_CLOSE.length) : text;
+}

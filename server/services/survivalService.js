@@ -954,7 +954,7 @@ export function getForageDC(locationString) {
  * Format the survival section for injection into the DM system prompt.
  *
  * Produces a multi-line string covering hunger, thirst, exposure,
- * shelter, foraging, and any active survival rules the DM should enforce.
+ * foraging, and any active survival rules the DM should enforce.
  *
  * @param {object} character - Character row from DB
  * @param {object} weather - Weather object with type and temperature_f
@@ -964,7 +964,6 @@ export function getForageDC(locationString) {
 export function formatSurvivalForPrompt(character, weather, effectiveTemp) {
   const status = getSurvivalStatus(character, weather);
   const inventory = safeParse(character.inventory, []);
-  const shelterType = character.shelter_type || 'none';
   const location = character.current_location || '';
   const forageDC = getForageDC(location);
 
@@ -1019,19 +1018,11 @@ export function formatSurvivalForPrompt(character, weather, effectiveTemp) {
     }
   }
 
-  // --- Shelter ---
-  const shelterLabels = {
-    none: 'None (exposed to elements)',
-    tent: 'Tent (basic protection)',
-    cave: 'Cave (good shelter)',
-    building: 'Building (full shelter)',
-    inn: 'Inn (comfortable)',
-    magical: 'Magical shelter'
-  };
-  lines.push(`Shelter: ${shelterLabels[shelterType] || shelterType}`);
+  // Shelter is in the weather block, from hasShelter: the reading cold and rest go by.
+  // characters.shelter_type is what a SHELTER_FOUND marker last said, and nothing clears it.
 
   // --- Foraging ---
-  lines.push(`Foraging DC at ${location || 'current location'}: DC ${forageDC} (Wisdom/Survival)`);
+  lines.push(`Foraging DC here: DC ${forageDC} (Wisdom/Survival)`);
 
   // --- Active rules the DM should enforce ---
   const rules = [];

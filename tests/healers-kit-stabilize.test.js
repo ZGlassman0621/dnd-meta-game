@@ -296,7 +296,7 @@ try {
   {
     const src = fs.readFileSync(new URL('../server/services/dmPromptBuilder.js', import.meta.url), 'utf8');
     check(/A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses/.test(src), 'the always-on 0 HP rules carry the Healer\'s Kit line');
-    const ex = '[HEALERS_KIT: User="Lyra" Target="Player"]';
+    const ex = '[HEALERS_KIT: User="Hadley" Target="Player"]';
     check(src.includes(ex) && (validateDmMarkers(ex).failures || []).length === 0, 'the taught example is valid marker syntax');
     check(!/Medicine[^\n]{0,60}(always|required)/i.test(src), 'no prompt text says a Medicine check is always required');
     const dir = npcTurnDirective({ name: 'Lyra', type: 'companion' }, { round: 2 }, 'Hero');

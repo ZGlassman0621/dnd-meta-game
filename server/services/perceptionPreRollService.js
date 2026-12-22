@@ -537,7 +537,7 @@ export function formatPerceptionBankBlock(o) {
     `${o.spares ? `, with ${o.spares} more of their own numbers held in reserve` : ''}. ` +
     `Tell the player their banked number — they rolled it and they know it. ` +
     `When a number is used, the player's next reserve number takes its place in secret; when none are left, passive Perception applies. ` +
-    `NEVER ask the player for a Perception roll inside this dungeon, never mention when a banked number is read, ` +
+    `NEVER ask the player for a Perception roll for something hidden in this dungeon (a search they declare themselves is rolled openly), never mention when a banked number is read, ` +
     `and never state any banked number except the player's own at the door.\n` +
     `═══════════════════════════════════════════════════════════════════════\n`;
 }
@@ -571,7 +571,7 @@ export function formatPerceptionUseBlock(o) {
       : `${o.actor} — Perception (banked) vs ${triggerWord}: die ${o.die} ${modStr}${dimmed} = ${o.bankedTotal}; passive ${o.passive}; effective ${o.effective} vs DC ${o.dc}.`;
   return `\n\n══════════════ PERCEPTION (BANKED) — system, this outcome is fact ══════════════\n` +
     `${line}\n${verdict}\n` +
-    `Do NOT mention any banked number, never say a banked number was read, and never ask for a Perception roll. Narrate only what ${o.actor} notices (or misses).\n` +
+    `Do NOT mention any banked number, never say a banked number was read, and never ask for a Perception roll for it. Narrate only what ${o.actor} notices (or misses).\n` +
     `═══════════════════════════════════════════════════════════════════════\n`;
 }
 

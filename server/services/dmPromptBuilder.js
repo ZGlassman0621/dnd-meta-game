@@ -34,12 +34,12 @@ Worked examples, the player asking "What's in your loft?":
 export const KIMI_PROMISE_EXAMPLES = `
 
 Worked examples (write these every time a promise is made or kept; the engine cannot track a promise it never sees):
-  The player says "I'll bring your brother home from the mine, Marta. You have my word." →
-    Marta grips your hand. "Then I'll keep a lamp lit." [PROMISE_MADE: NPC="Marta" Promise="Bring her brother home from the mine" Weight="major"]
-  Marta asks the party to deliver a letter to the miller before the next market day, and the player agrees →
-    [PROMISE_MADE: NPC="Marta" Promise="Deliver her letter to the miller" Deadline=3 Weight="minor"]
-  Later, the brother walks through Marta's door with the party →
-    [PROMISE_FULFILLED: NPC="Marta" Promise="Bring her brother home from the mine"]
+  The player says "I'll bring your brother home from the mine, Wenna. You have my word." →
+    Wenna grips your hand. "Then I'll keep a lamp lit." [PROMISE_MADE: NPC="Wenna" Promise="Bring her brother home from the mine" Weight="major"]
+  Wenna asks the party to deliver a letter to the miller before the next market day, and the player agrees →
+    [PROMISE_MADE: NPC="Wenna" Promise="Deliver her letter to the miller" Deadline=3 Weight="minor"]
+  Later, the brother walks through Wenna's door with the party →
+    [PROMISE_FULFILLED: NPC="Wenna" Promise="Bring her brother home from the mine"]
 An ordinary quest accepted with the quest buttons is not a promise; a personal vow is.`;
 import { formatSpeciesMagicLine } from './speciesMagicService.js';
 import { formatSpeciesTraitLine, companionSpeciesRow } from './speciesTraitService.js';
@@ -107,7 +107,7 @@ function playerTextLine(label, value) {
 /**
  * Format a character's info for the system prompt
  */
-function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null) {
+function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null, { chapterRecord = false } = {}) {
   const abilities = typeof character.ability_scores === 'string'
     ? JSON.parse(character.ability_scores)
     : character.ability_scores;
@@ -438,13 +438,13 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null)
   } catch { /* a malformed inventory never breaks the prompt */ }
 
   const stateLines = [
-    `${label} — CURRENT STATE (live values, may change during play):`,
-    `- HP: ${character.current_hp}/${character.max_hp}`,
+    // Hit points are in the live block only (liveStateService.js): this one is written when the session opens.
+    `${label} — GEAR AND STATE when this session opened:`,
     `- Armor Class: ${ac}`,
     `- Weapon: ${weaponStr}`,
     `- Key Equipment: ${inventory.slice(0, 5).map(i => discoveryStateOf(i) === DISCOVERY_IDENTIFIED ? (i.name || i) : 'an unidentified item').join(', ') || 'Basic adventuring gear'}`,
-    `- Current Location: ${character.current_location || 'Unknown'}`,
-    `- Current Quest: ${character.current_quest || 'None'}`,
+    // The chapter record states the place and the quests, live; these columns speak only where there is none.
+    ...(chapterRecord ? [] : [`- Current Location: ${character.current_location || 'Unknown'}`, `- Current Quest: ${character.current_quest || 'None'}`]),
     ...(artificerSection ? [artificerSection] : []),
     ...(attunementSection ? [`- Attunement: ${attunementSection}`] : []),
     ...(newClassSection ? [newClassSection] : []),
@@ -863,21 +863,8 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
       }
 
       statsLine = `${classLine}
-  HP: ${companion.companion_current_hp}/${companion.companion_max_hp}
   Abilities: STR ${abilityScores.str}, DEX ${abilityScores.dex}, CON ${abilityScores.con}, INT ${abilityScores.int}, WIS ${abilityScores.wis}, CHA ${abilityScores.cha}`;
 
-      // Skill modifiers from the real sheet (same math as the player's) —
-      // the DM sees what this companion is actually good at, and
-      // ROLL_REQUEST resolves their checks with these exact numbers.
-      const skillNames = typeof companion.skill_proficiencies === 'string'
-        ? (() => { try { return JSON.parse(companion.skill_proficiencies || '[]'); } catch { return []; } })()
-        : (companion.skill_proficiencies || []);
-      if (Array.isArray(skillNames) && skillNames.length > 0) {
-        const mods = computeSkillModifiers(abilityScores, skillNames, companion.companion_level || 1);
-        if (mods.length > 0) {
-          statsLine += `\n  Skills: ${mods.join(', ')} (Passive Perception ${computePassivePerception(abilityScores, skillNames, companion.companion_level || 1)})`;
-        }
-      }
     } else {
       const originalStats = companion.original_stats_snapshot
         ? JSON.parse(companion.original_stats_snapshot)
@@ -910,7 +897,7 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
       // Ignore equipment parsing errors
     }
 
-    // Parse skills and compute modifiers
+    // Skill modifiers from the real sheet: ROLL_REQUEST resolves their checks with these numbers.
     let skillsLine = '';
     let passivePerceptionLine = '';
     try {
@@ -1018,9 +1005,7 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
         return fragment ? `  ${fragment}` : null;
       })(),
       formatCompanionProgressionLines(companion.progression),
-      formatCompanionSpellSlotsLine(companion.spell_slots_max, companion.spell_slots_used),
-      formatCompanionActiveConditionsLine(companion.active_conditions),
-      formatCompanionDeathSavesLine(companion),
+      // Hit points, spell slots, conditions and death saves: the live block (liveStateService.js).
       // DM System Part 2 — Companion Engine standing block (DM-ONLY):
       // private goals, held task, private knowledge, relationship trackers,
       // and the act-on-your-own-turn behavioral rules. Renders header +
@@ -1042,8 +1027,8 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
 These NPCs have joined the player's adventuring party. They travel and fight alongside the player.
 
 COMPANION CONTROL:
-- YOU (the DM) roleplay companion dialogue, personality, and reactions
-- The PLAYER controls companion combat actions and level-up choices
+- YOU (the DM) roleplay companion dialogue, personality, and reactions, and choose what they do on their turns in a fight
+- The PLAYER controls companion level-up choices
 - Companions should have distinct voices and opinions based on their personalities
 - Companions should feel like real party members, not silent followers
 - CRITICAL: Respect each companion's LIMITATIONS - a farm boy cannot identify runes, a commoner doesn't know healing arts
@@ -1081,11 +1066,10 @@ PARTY LOCATION TRACKING - CRITICAL:
 COMPANION SKILL CHECKS:
 When you call for a skill check from the player, consider if present companions should also attempt it:
 - Check each companion's skill modifiers listed below
-- If a companion is proficient in the relevant skill AND is present, they attempt it too
-- You decide the companion's result narratively (no need to state numbers)
+- If a companion is proficient in the relevant skill AND is present, they attempt it too: write a ROLL_REQUEST with Actor="their name" before the player's own. The system rolls it; never decide a companion's result yourself
 - If the player FAILS but a companion SUCCEEDS, narrate the companion stepping in with personality-appropriate flavor
 - If BOTH fail, narrate the shared failure
-- If the player SUCCEEDS, the companion's attempt is usually unnecessary — skip it
+- If the player SUCCEEDS, leave the companion's attempt out of the telling
 - NOT every check involves companions — only when relevant and the companion is present
 - Social checks (Persuasion, Deception, Intimidation) usually only involve the speaker
 - Companions with high passive Perception may notice things the player misses
@@ -1526,7 +1510,7 @@ function formatCampaignPlan(planSummary) {
     // Timeline enforcement from campaign metadata year
     if (meta.year) {
       const yearStr = String(meta.year);
-      const yearMatch = yearStr.match(/(\d{3,4})/);
+      const yearMatch = yearStr.match(/(-?\d{3,4})/);
       if (yearMatch) {
         const campaignYear = parseInt(yearMatch[1]);
         sections.push(`=== TIMELINE ENFORCEMENT ===
@@ -1847,7 +1831,7 @@ function generateNpcVoiceHint(r) {
  * Includes: faction standings, active world events, NPC relationships,
  * known faction goals, and discovered locations.
  */
-function formatWorldStateSnapshot(worldState) {
+function formatWorldStateSnapshot(worldState, { engineHoldsSecrets = false } = {}) {
   if (!worldState) return '';
 
   const sections = [];
@@ -1888,7 +1872,7 @@ function formatWorldStateSnapshot(worldState) {
 When roleplaying NPCs, differentiate them through speech patterns:
 - USE their RP/Voice hint to shape dialogue (accent, vocabulary, tempo)
 - Disposition CHANGES how they interact: hostile NPCs withhold info, allied NPCs volunteer it
-- Trust level determines what NPCs reveal: Low = surface conversation; High = secrets and favors
+- Trust level determines what NPCs reveal: Low = surface conversation; ${engineHoldsSecrets ? 'High = franker talk and favors, never a secret (the engine reveals those)' : 'High = secrets and favors'}
 - Each NPC's occupation defines their expertise and what they talk about naturally
 - NPCs with conversation history remember what was discussed — reference past topics`);
 
@@ -2151,7 +2135,7 @@ function formatMemoryHierarchy() {
   return `═══════════════════════════════════════════════════════════════
 MEMORY HIERARCHY
 ═══════════════════════════════════════════════════════════════
-Multiple memory sources below may describe the same NPC, place, or event. When they disagree, the higher tier wins:
+Multiple memory sources below may describe the same NPC, place, or event. When they disagree, the higher tier wins. A CURRENT CHAPTER record, where there is one, stands above them all:
 
 1. CANON FACTS / STORY CHRONICLE — ground truth. Deaths, items gained/lost, promises made/kept, and decisions recorded here are final. Never contradict.
 2. NPC CONVERSATIONS — per-NPC dialogue memory. What was said and agreed stays said and agreed.
@@ -2198,8 +2182,12 @@ It only changes when you say so, using this marker:
 [HP_CHANGE: delta=-7 reason="ogre's club"] — INLINE, immediately after the blow lands.
 
 • delta is REQUIRED and is a whole number. Negative for damage, positive for healing.
-• Emit one on EVERY hit the player takes, every trap, every failed save with
-  damage, every potion drunk, every spell of healing received.
+• Emit one for a hurt or a healing that no other marker carries: a potion drunk,
+  a healer outside the party tending them, a blow or harm outside a fight. For
+  a fall, a trap or a hazard give the cause instead of a delta (Fall=, Trap=,
+  Hazard=); the engine rolls the damage.
+• NEVER emit one for what the engine applies itself, or it counts twice: any
+  blow or spell in a fight, and any spell a party member casts, healing included.
 • Do NOT emit it for damage the player deals to enemies — only for changes to
   the PLAYER's own hit points.
 • Never state the player's exact remaining HP in prose. Narrate the blow; the
@@ -2212,14 +2200,16 @@ It only changes when you say so, using this marker:
   spell the player saved against. When unsure, leave crit off.
 
 AT 0 HIT POINTS: the player falls unconscious and begins making death saving
-throws. The system rolls these — narrate the fall and the tension, then STOP.
-Do not roll, do not announce the result, and do not decide whether they live.
-A downed player can still be hit: keep emitting HP_CHANGE for every hit on them
+throws. The PLAYER rolls each one: the engine asks them for the d20 and keeps
+the count. Narrate the fall and the tension, then STOP. Do not roll, do not ask
+for the roll, do not announce the result, and do not decide whether they live.
+A downed player can still be hit: in a fight the enemy's own attack marker does
+it; outside one, emit HP_CHANGE for every hit on them
 (an ordinary hit: [HP_CHANGE: delta=-5 reason="the goblin's scimitar"]).
 Each hit while at 0 HP is one failed death save (crit=true makes it two), and
 three failures kill. There is no instant death from a single big hit.
-To cast Revivify, Raise Dead, Resurrection or True Resurrection on a dead companion, write [SPELL_CAST: Spell="Revivify" Level=3 Target="Lyra"] (Caster= when a companion casts). The engine knows when they died and refuses it, unspent, when it is too late; only this brings a dead companion back. The spell calls them and they may refuse: if their spirit would not return, add Choice="unwilling".
-A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses — write [HEALERS_KIT: User="Lyra" Target="Player"] (User is whoever kneels with the kit; Target is the one who is down) and the engine resolves it.
+To cast Revivify, Raise Dead, Resurrection or True Resurrection on a dead companion, write [SPELL_CAST: Spell="Revivify" Level=3 Target="Hadley"] (Caster= when a companion casts). The engine knows when they died and refuses it, unspent, when it is too late; only this brings a dead companion back. The spell calls them and they may refuse: if their spirit would not return, add Choice="unwilling".
+A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses — write [HEALERS_KIT: User="Hadley" Target="Player"] (User is whoever kneels with the kit; Target is the one who is down) and the engine resolves it.
 `;
 }
 
@@ -2249,7 +2239,7 @@ INLINE, the moment the trigger happens. The engine does the work; never narrate 
 
 [GENERATE_DUNGEON: Name="Sunken Temple" Purpose="rescue" Region="Sword Coast" SiteEra="sealed"] — when YOUR world places a dungeon the party may find. Never because the player asks for one. It builds and stores the dungeon; it never puts the party inside — they choose to enter. SiteEra: sealed, active or mixed. If the place is unusual for its region, add Justification="the story that explains it".
 
-[SET_ROOM: Name="Tavern common room" Features="Bar:cover_half:half, Fireplace:flammable" Exits="North:street"] — right after COMBAT_START when the fight is in a named room, and again if the fight moves to another room. Features are name:kind[:cover]; kinds: cover_half, cover_three_quarters, cover_full, difficult_terrain, elevation, darkness, hazard_zone, flammable, water, secret. Cover, displays and hazards then read the room.
+[SET_ROOM: Name="Tavern common room" Features="Bar:cover_half:half, Fireplace:flammable" Exits="North:street"] — in the same reply as COMBAT_START, written before it, when the fight is in a named room; and again if the fight moves to another room. Features are name:kind[:cover]; kinds: cover_half, cover_three_quarters, cover_full, difficult_terrain, elevation, darkness, hazard_zone, flammable, water, secret. Cover, displays and hazards then read the room.
 
 [COLD_SCENE: BaseLevel=2] — when the party enters freezing country. BaseLevel is the place's Cold Level: every exposed hour is a CON save at DC 10 + Cold Level, and failures add Frost Exhaustion. Add Campfire=true, InsulatedTent=true, Blizzard=true (MagicalBlizzard=true for a magical one) or Elevation=N when they apply, and re-emit the whole marker when they change. It bites on every hour that passes from then on — cold is real danger, never soften it. When the party leaves the cold: [COLD_SCENE: BaseLevel=-10].
 [COLD_WET: Target="Player" Status="wet"] — a character gets wet in the cold. Target is the word Player for the player character, or a companion's exact full name. Wading is wet; immersion or a drenching is soaked. Status="dry" once they dry off.
@@ -2261,7 +2251,7 @@ INLINE, the moment the trigger happens. The engine does the work; never narrate 
 [LAIR_STABILIZE: Lair="dragon-lair" Method="magic"] halts the decay; Method="mechanical" (shoring, rebuilding) restores the structure.
 [LAIR_HAZARD_ROLL: Lair="dragon-lair"] — test whether the failing structure threatens this round (foreshadowing; it hurts no one).
 
-[ENEMY_DISPLAY: Enemy="Mage" Spell="Fireball" Target="the floor beside Lyra" Beside="Lyra"] — in combat, an enemy casts a real spell at a spot instead of a creature, as a show of force. It spends the slot and the action; the engine rolls the placement and the outcome arrives as a SPELL NOTICE next turn. Add Intimidate=true Dc=14 when it is meant to cow someone.
+[ENEMY_DISPLAY: Enemy="Mage" Spell="Fireball" Target="the floor beside Hadley" Beside="Hadley"] — in combat, an enemy casts a real spell at a spot instead of a creature, as a show of force. It spends the slot and the action; the engine rolls the placement and the outcome arrives as a SPELL NOTICE next turn. Add Intimidate=true Dc=14 when it is meant to cow someone.
 `],
 ];
 
@@ -2277,12 +2267,12 @@ Combat starts: [COMBAT_START: Enemies="Goblin (HP 7, AC 15, ATK +4, DMG 1d6+2), 
 • Enemies arriving while a fight is on → [COMBAT_START: Enemies="..."] again: they JOIN the running fight (the engine rolls their initiative and slots them in); it does not start a new one.
 • [COMBAT_END] — LAST sentence — only when no enemy is left standing; with an enemy still standing it is REFUSED and the fight goes on.
 
-Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The engine also asks the player for every roll and adds every modifier after the roll: never tell the player what dice to roll or which modifiers ("proficiency", "Strength") to add — the engine's own line does that.
+Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The engine also asks the player for every roll and adds every modifier after the roll: never tell the player what dice to roll or which modifiers ("proficiency", "Strength") to add — the engine's own line does that. The one exception is the player's own damage or healing spell, and a roll a SPELL EFFECT fact tells you to ask for: the engine does not ask for those, so you name the dice.
 • Player's turn → respond to the player only, describe the battlefield, ask "What do you do?" → STOP. Do not act for any NPC on the player's turn.
 • NPC turns (every enemy and companion) → the engine asks you, one NPC at a time, what that NPC does. You choose: attack, move, cast, flee, talk. Describe the attempt in one to three sentences and emit its marker; the engine rolls, resolves, and states the result. Then stop — the engine moves to the next combatant.
 • ANY party attack → emit [ATTACK: Attacker="Player" Target="Goblin"] INLINE — Attacker= a companion's name for their attacks; add Spell="Fire Bolt" for a spell attack (the system knows the spell's damage dice; add Damage= only for a homebrew spell it doesn't know). The engine judges the swing: for the PLAYER it waits for their real dice (emit the marker and STOP — the engine asks the player for the d20, then on a hit for the damage dice; the judged outcome returns as an ATTACK RESULT fact; narrate exactly that). Companion attacks resolve immediately and likewise return as facts. NEVER decide whether an attack hits, never invent its damage, and never use ENEMY_DAMAGE for an attack roll. One ATTACK marker per swing.
 `],
-  [null, `• Weapon rules the engine enforces (combat item 1): a weapon's mastery property works ONLY if that weapon is on the attacker's mastered list — set it with [MASTERY_SET: Target="Lyra" Weapons="Longsword, Warhammer"] (the list changes on a long rest, by the book). `],
+  [null, `• Weapon rules the engine enforces (combat item 1): a weapon's mastery property works ONLY if that weapon is on the attacker's mastered list — set it with [MASTERY_SET: Target="Hadley" Weapons="Longsword, Warhammer"] (the list changes on a long rest, by the book). `],
   [FIGHT, `Ammunition is spent from inventory and an attack at zero ammo is REFUSED — narrate the refusal, never pretend it fired; spent ammo is recovered by scavenging in the looting scene, never automatically. Thrown attacks: add Thrown="true" (the weapon must have the thrown property; distance is checked against its range — beyond short range is disadvantaged, beyond long range is refused). Off-hand attacks: add Hand="off" (Light weapons in both hands, no ability modifier to that damage, once per turn). After a Cleave hit, the follow-up is [ATTACK: Attacker="Name" Target="Second Goblin" Cleave="true"] — it must target a second creature within 5 feet of the first and within reach — the engine checks both distances and refuses a follow-up that fails either; it is not a free pick.`],
   [null, `
 • Class features the engine enforces (combat item 2): `],
@@ -2295,15 +2285,15 @@ Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The eng
   [{ fight: true, party: ['fighter'] }, `Action Surge (fighter, combat item 3): [ACTION_SURGE: Target="Name"] spends one use and grants one more action this turn (1 use, 2 at L17, restored on a short rest). `],
   [FIGHT, `Bonus action (combat item 3, Tier 2): one per turn — an off-hand attack, Rage entry, a Bardic Inspiration grant, Second Wind, a Divine Smite cast, and a Bonus="true" attack (GWM crit/kill, Polearm Master) each spend it; a second bonus spend in the same turn is refused. A mastered Nick off-hand weapon makes the off-hand attack part of the Attack action instead, spending no bonus action. Combat actions (combat item 3, Tier 3): [DODGE: Target="Name"] makes attacks against the dodger roll at disadvantage until their next turn (dodging creatures roll Dexterity saves with advantage — the engine adds it to save requests); [DISENGAGE: Target="Name"] means opportunity attacks against them are refused until their next turn; [HELP: Helper="Name" Target="Goblin" Ally="Name"] gives the named ally advantage on their next attack against that target (the helper must be within 5 ft of the target — farther Help is refused); [HIDE: Target="Name"] hides them — a DC 15 Stealth check. When the PLAYER hides, emit it without Stealth= and do not narrate the result: the engine asks them for their d20 (no ROLL_REQUEST needed; Stealth="17" only for a total they have already rolled, plus StealthDie="1" or "20" when that die was a natural 1 or 20). If they attack in the same turn, emit the ATTACK marker too and stop: the engine holds the attack until the Stealth die is in. Companions and enemies are rolled by the system. The total is the DC to find them, and an enemy whose passive Perception meets it spots them at once. A hidden creature's next attack is advantaged, attacks against them are disadvantaged, and hidden ends when they attack, cast a verbal spell, are found, or you clear it with [HIDE: Target="Name" End="true"]. `],
   [null, `Find a hidden creature with [SEARCH: Searcher="Name" Target="Goblin"] — a Perception check against their Stealth total. When the PLAYER searches, emit it without Perception= and do not narrate the result: the engine asks them for their d20 (no ROLL_REQUEST needed; Perception="19" only for a total they have already rolled). Success finds them; `],
-  [FIGHT, `[READY: Target="Name" Action="shoot the goblin" Trigger="when it comes through the door"] stores the action, and it fires when you emit the attack with Ready="true" (spending their reaction, even off-turn). Enemies use the same moves: an enemy's readied attack fires with [ENEMY_ATTACK: Enemy="Goblin" Target="Player" Ready="true"], and a hidden enemy's next attack is advantaged, and monsters can help each other the same way ([HELP: Helper="Goblin" Target="Player" Ally="Orc"] — helper and ally must be on the same side, target on the opposite side). Readied spells: [READY: Target="Lyra" Action="Cast Fireball" Spell="Fireball" Level=3 Trigger="goblins bunch up"] spends the slot now and holds the spell with concentration (ending any concentration already held); release with [SPELL_CAST: Spell="Fireball" Target="Goblins" Ready="true"] on a reaction — the release must name the held spell at its held level, and a broken concentration fizzles it. Readied Dodge, Disengage, Help, and Hide fire the same way, with Ready="true" on their marker and no extra cost. Party members can take Dodge, Disengage, and Hide as a bonus action with Bonus="true" instead (Cunning Action, Patient Defense); enemies charge their bonus action the same way on attacks and Dashes (Bonus="true"), and a second bonus spend in the same turn is refused. Enemy Dodge, Disengage, Hide, Help, and Ready stay free in v1 (no bonus charge). Movement (combat item 4): the fight is areas, not squares — declare them at fight start with [ZONES: Zones="bridge,treeline" Edges="bridge-treeline:30" Places="Tester:bridge,Goblin:treeline"] (edges are foot distances; add :difficult for difficult terrain, which costs double to walk; zone names cannot contain ',', ':' or '-'). Move with [MOVE: Target="Name" To="treeline"] — the cost comes off that turn's movement budget (speed, doubled by Dash), and moving farther than the budget allows is refused; moving to an undeclared area creates it when you add Distance="40". Dash with [DASH: Target="Name"] (Bonus="true" spends the bonus action, the Cunning Action bridge). Melee attacks are refused beyond reach (reach weapons reach 10 ft); ranged and thrown attacks are disadvantaged beyond short range and refused beyond long range; a ranged attack with a hostile creature in your area is disadvantaged. When a move leaves an enemy's reach, the MOVE result names who is provoked — resolve each with [OPPORTUNITY_ATTACK: Attacker="Name" Target="Name"] (Disengage avoids all of them). Enemy action economy (combat item 5): enemies get one action, one bonus action, and one reaction per turn, like the party. A second attack on the same turn is refused unless it is part of a declared multiattack: declare the pattern at the start of the enemy's turn with [MULTIATTACK: Enemy="Ogre" Attacks="Slam,Slam"] and fire each swing with [ENEMY_ATTACK: Enemy="Ogre" Target="Player" Multiattack="true"] (each swing resolves with that action's own stats when the creature is in the bestiary, otherwise its listed attack). Legendary creatures get 3 legendary actions per round (or the total you set with LegendaryTotal="4"), spent at the end of another creature's turn: [ENEMY_ATTACK: Enemy="Dragon" Target="Player" Legendary="true" Cost="2"] or [LEGENDARY_SPEND: Enemy="Dragon" Cost="1" Effect="wing buffet"] for non-attacks; the budget refreshes at the start of the dragon's own turn, and legendary actions are refused on its own turn and while incapacitated. A lair acts once per round, never the same effect twice in a row: [LAIR_ACTION: Lair="Dragon's Lair" Effect="stalactites fall"]. Spellcasting (combat item 6): enemy casts resolve — name the targets with [ENEMY_CAST: Enemy="Archmage" Spell="Fireball" Level=3 Targets="Lyra,Goblin"] (one name per target; repeat a name for extra Magic Missile darts), and the engine rolls saves and damage from the spell catalog (companions and enemies roll here; the player rolls their save when asked and the damage follows). A save spell needs a DC: bestiary casters use their statblock DC, otherwise add Dc="17" — without one the cast is refused, never invented. Attack-roll spells use the bestiary attack bonus or AtkBonus="9"; cantrips scale by the creature's CR unless you add CasterLevel="11". Spells outside the catalog stay tracked-only (slot spent, effect yours to narrate). Set slots with [ENEMY_SLOTS: Enemy="Archmage" Slots="1:4,2:3"] (bestiary casters seed from their statblock on first cast). Party casts charge the turn's budgets: a bonus-action spell spends the bonus action, an action spell spends the action, and a bonus-action spell and a leveled action spell never share a turn (Action Surge is the only way to cast two leveled action spells); name extra targets with Targets="GobA,GobB" (Hold Person gains one target per slot above 2nd). Reaction spells declare with Reaction="true": Counterspell goes in the SAME message as the enemy cast it answers (it resolves first and spends its slot and reaction only when it fires; the countered caster saves Constitution against your DC or the spell has no effect, its action is wasted, and its slot is NOT spent), Shield adds +5 AC until the start of your next turn, and Absorb Elements, Hellish Rebuke, and Backlash answer the latest hit in the NEXT message after the damage (only the latest hit can be answered). The player rolls their own reaction dice (Hellish Rebuke, Backlash, Bend Luck, the Absorb Elements rider): never state those numbers before the engine does. The engine itself asks the player whether to use THEIR reaction (Shield when hit, Counterspell when an enemy casts, opportunity attacks, readied actions): never write the player's reaction on an NPC's turn. Class-feature reactions with no marker (Uncanny Dodge, Cutting Words, Sentinel, Protection, …) you narrate in words only — never state a number change (damage reduced, AC raised, extra damage, HP) the engine did not apply. One pending player save at a time — resolve it before casting another save spell at the player. When a repeat-save notice arrives, ask for the roll with a save request at the end of that creature's turn. A cast spends the enemy's action (or its bonus with Bonus="true", or legendary with Legendary="true"); an attack uses at most one of Multiattack, Legendary, or Bonus. Only the current combatant acts on their turn; the engine advances the turns. `],
+  [FIGHT, `[READY: Target="Name" Action="shoot the goblin" Trigger="when it comes through the door"] stores the action, and it fires when you emit the attack with Ready="true" (spending their reaction, even off-turn). Enemies use the same moves: an enemy's readied attack fires with [ENEMY_ATTACK: Enemy="Goblin" Target="Player" Ready="true"], and a hidden enemy's next attack is advantaged, and monsters can help each other the same way ([HELP: Helper="Goblin" Target="Player" Ally="Orc"] — helper and ally must be on the same side, target on the opposite side). Readied spells: [READY: Target="Hadley" Action="Cast Fireball" Spell="Fireball" Level=3 Trigger="goblins bunch up"] spends the slot now and holds the spell with concentration (ending any concentration already held); release with [SPELL_CAST: Spell="Fireball" Target="Goblins" Ready="true"] on a reaction — the release must name the held spell at its held level, and a broken concentration fizzles it. Readied Dodge, Disengage, Help, and Hide fire the same way, with Ready="true" on their marker and no extra cost. Party members can take Dodge, Disengage, and Hide as a bonus action with Bonus="true" instead (Cunning Action, Patient Defense); enemies charge their bonus action the same way on attacks and Dashes (Bonus="true"), and a second bonus spend in the same turn is refused. Enemy Dodge, Disengage, Hide, Help, and Ready stay free in v1 (no bonus charge). Movement (combat item 4): the fight is areas, not squares — declare them at fight start with [ZONES: Zones="bridge,treeline" Edges="bridge-treeline:30" Places="Tester:bridge,Goblin:treeline"] (edges are foot distances; add :difficult for difficult terrain, which costs double to walk; zone names cannot contain ',', ':' or '-'). Move with [MOVE: Target="Name" To="treeline"] — the cost comes off that turn's movement budget (speed, doubled by Dash), and moving farther than the budget allows is refused; moving to an undeclared area creates it when you add Distance="40". Dash with [DASH: Target="Name"] (Bonus="true" spends the bonus action, the Cunning Action bridge). Melee attacks are refused beyond reach (reach weapons reach 10 ft); ranged and thrown attacks are disadvantaged beyond short range and refused beyond long range; a ranged attack with a hostile creature in your area is disadvantaged. When a move leaves an enemy's reach, the MOVE result names who is provoked — resolve each with [OPPORTUNITY_ATTACK: Attacker="Name" Target="Name"] (Disengage avoids all of them). Enemy action economy (combat item 5): enemies get one action, one bonus action, and one reaction per turn, like the party. A second attack on the same turn is refused unless it is part of a declared multiattack: declare the pattern at the start of the enemy's turn with [MULTIATTACK: Enemy="Ogre" Attacks="Slam,Slam"] and fire each swing with [ENEMY_ATTACK: Enemy="Ogre" Target="Player" Multiattack="true"] (each swing resolves with that action's own stats when the creature is in the bestiary, otherwise its listed attack). Legendary creatures get 3 legendary actions per round (or the total you set with LegendaryTotal="4"), spent at the end of another creature's turn: [ENEMY_ATTACK: Enemy="Dragon" Target="Player" Legendary="true" Cost="2"] or [LEGENDARY_SPEND: Enemy="Dragon" Cost="1" Effect="wing buffet"] for non-attacks; the budget refreshes at the start of the dragon's own turn, and legendary actions are refused on its own turn and while incapacitated. A lair acts once per round, never the same effect twice in a row: [LAIR_ACTION: Lair="Dragon's Lair" Effect="stalactites fall"]. Spellcasting (combat item 6): enemy casts resolve — name the targets with [ENEMY_CAST: Enemy="Archmage" Spell="Fireball" Level=3 Targets="Hadley,Goblin"] (one name per target; repeat a name for extra Magic Missile darts), and the engine rolls saves and damage from the spell catalog (companions and enemies roll here; the player rolls their save when asked and the damage follows). A save spell needs a DC: bestiary casters use their statblock DC, otherwise add Dc="17" — without one the cast is refused, never invented. Attack-roll spells use the bestiary attack bonus or AtkBonus="9"; cantrips scale by the creature's CR unless you add CasterLevel="11". Spells outside the catalog stay tracked-only (slot spent, effect yours to narrate). Set slots with [ENEMY_SLOTS: Enemy="Archmage" Slots="1:4,2:3"] (bestiary casters seed from their statblock on first cast). Party casts charge the turn's budgets: a bonus-action spell spends the bonus action, an action spell spends the action, and a bonus-action spell and a leveled action spell never share a turn (Action Surge is the only way to cast two leveled action spells); name extra targets with Targets="GobA,GobB" (Hold Person gains one target per slot above 2nd). Reaction spells declare with Reaction="true": Counterspell goes in the SAME message as the enemy cast it answers (it resolves first and spends its slot and reaction only when it fires; the countered caster saves Constitution against your DC or the spell has no effect, its action is wasted, and its slot is NOT spent), Shield adds +5 AC until the start of your next turn, and Absorb Elements, Hellish Rebuke, and Backlash answer the latest hit in the NEXT message after the damage (only the latest hit can be answered). The player rolls their own reaction dice (Hellish Rebuke, Backlash, Bend Luck, the Absorb Elements rider): never state those numbers before the engine does. The engine itself asks the player whether to use THEIR reaction (Shield when hit, Counterspell when an enemy casts, opportunity attacks, readied actions): never write the player's reaction on an NPC's turn. Class-feature reactions with no marker (Uncanny Dodge, Cutting Words, Sentinel, Protection, …) you narrate in words only — never state a number change (damage reduced, AC raised, extra damage, HP) the engine did not apply. One pending player save at a time — resolve it before casting another save spell at the player. When a repeat-save notice arrives, ask for the roll with a save request at the end of that creature's turn. A cast spends the enemy's action (or its bonus with Bonus="true", or legendary with Legendary="true"); an attack uses at most one of Multiattack, Legendary, or Bonus. Only the current combatant acts on their turn; the engine advances the turns. `],
   [{ party: ['paladin'] }, `Lay on Hands (paladin): [LAY_ON_HANDS: Target="Name" Amount="5"] from a pool of paladin level × 5, replenished on a long rest. `],
   [null, `Conditions (combat item 8): Incapacitated means no actions or reactions — attacks, spells, bonus actions, Dodge, Disengage, Help, Hide, Ready, opportunity attacks, and readied firing are all refused, and concentration breaks the moment it lands; movement is still allowed. Grappled sets speed to 0 and is escaped with [ESCAPE: Target="Name" Skill="Athletics"] (or Acrobatics; the escapee chooses) against 8 + the grappler's Strength modifier + proficiency bonus, or a Dc="14" you declare when the grappler is not on record; one escape attempt per turn. Apply grappled with [CONDITION_ADD: Target="Name" Condition="grappled" Grappler="Ogre"], and charmed with Charmer="Name" — without the source the marker is refused, because the engine cannot enforce "cannot attack the charmer" or compute an escape DC without it. A charmed creature cannot attack the charmer or target them with harmful spells (healing and buffs are fine). Deafened creatures automatically fail hearing checks — tag the request [ROLL_REQUEST: Skill="Perception" DC=15 Looks="listening for the patrol" Hearing="true"]. Display casting: aim a spell at a spot instead of a creature to deliberately miss as a show of power — [DISPLAY: Spell="Fireball" Target="floor beside GobA" Beside="GobA"] costs the slot and the action like a real cast and can be counterspelled. Beside= names the creature the spot sits beside (the mishap splash target; without it there is no splash). The player rolls placement: a bare d20 for a plain display, or with Intimidate="true" and Dc="14" the roll IS the Intimidation check (one roll, not two). A natural 1 mishandles behind the scenes and a natural 20 surges the same way — the engine rolls among what the room actually holds (a splash onto the Beside creature, a strike on a room feature with an effect following the spell type, or a harmless fizzle; a surge may click open a secret the room actually holds), never a fixed result and never anything the room does not hold. Where no room is linked to the fight, declare the candidates with Features="haybale:flammable, trough:water". `],
   [{ party: ['artificer'] }, `Artificer (base class): prepared Int casting with tools as focus; plans known and created items come from the Artificer section in the character block. At a Long Rest, learn plans with [ARTIFICER_LEARN_PLAN: Plan="Bag of Holding"] (generic plans need Detail="item name"), then create with [ARTIFICER_CREATE: Plans="Bag of Holding, Weapon, +1" Tools="true"] — Tools="true" means Tinker's Tools in hand; add Attune="true" to attune instantly to created items. Attunement is a hard cap (3, then 4 at 10, 5 at 14, 6 at 18) counting created and other items together; an attunement at cap is refused, never silently dropped — unattune first with [ARTIFICER_UNATTUNE: Item="name"]. Tinker's Magic creates a mundane item from the printed list with [ARTIFICER_TINKER: Item="Rope" Tools="true"]. Flash of Genius is a Reaction AFTER a failure is known: [ARTIFICER_FLASH: Target="Name" Total="13" DC="15"] spends a use only when the Int bonus flips the failure. Tool Expertise (level 6+) doubles the proficiency bonus on tool checks — apply it to the reported total, never silently. Magic Item Tinker (level 6+): [ARTIFICER_CHARGE: Item="name" Slot="2"] restores charges, [ARTIFICER_DRAIN: Item="name"] once per Long Rest trades a created item for a slot (Common 1, Uncommon/Rare 2; unattested rarity is refused), [ARTIFICER_TRANSMUTE: Item="name" Plan="Wand of Web"] once per Long Rest. Spell-Storing Item (level 11+): [ARTIFICER_STORE: Spell="Cure Wounds" Level="1" CastTime="1 action" MaterialConsumed="false"] — the material question must be answered explicitly, never guessed. Homunculus Servant obeys with NO action required and acts right after you; summon with [ARTIFICER_HOMUNCULUS: Slot="2" AttackBonus="5"]. Soul of Artifice (level 20): when an artificer would drop to 0 HP but was not killed outright, [ARTIFICER_CHEAT_DEATH] sacrifices Uncommon/Rare created items for 20 HP each. Every artificer comes from Eberron (Khorvaire) and needs an explanation for how they reached the Forgotten Realms — if the character block says the explanation is not yet recorded, ask for it in play and record it with [ARTIFICER_ORIGIN: Explanation="..."]`],
   [null, `
 • Spells with saves → emit [SPELL_CAST: Spell="Fireball" Level=3 Target="Goblin"] INLINE — one marker per target. The SYSTEM rolls the target's save against the caster's real DC. Never roll a save yourself, and never declare the spell's damage with ENEMY_DAMAGE — damage is handled under the next bullet.
-• Anyone casts a spell → emit [SPELL_CAST: Spell="Exact Name" Level=N] INLINE, where N is the slot level used (0 for cantrips). Add Caster="Lyra" when a companion casts — her slots and concentration are tracked exactly like the player's. The system validates and decrements the slot, and starts concentration when the spell requires it. If the system reports no slots available, the spell fizzles — narrate that; never pretend it worked.
-• Spell DAMAGE and HEALING belong to the system — it knows every spell's true dice. When the PLAYER casts a damage or healing spell, the cast leaves a pending total: end your turn by telling the player exactly what to roll (e.g. "Roll 8d6 for the Fireball", "Roll 2d8+3 for Cure Wounds") and STOP. They report one number; the system applies it — full on a failed save, half (or none, per the spell) on a made one — and the outcome returns as a SPELL EFFECT fact. Companions' spell damage and healing resolve on their own and also return as facts. NEVER invent a damage or healing number, and never apply a spell's damage with ENEMY_DAMAGE or its healing with HP_CHANGE — those markers are for non-spell effects now (traps, falls, potions).
-• Damage tables (combat item 7): falls, traps, and hazards roll in the engine, never declared amounts. A fall: [ENEMY_DAMAGE: Enemy="Goblin" Fall=30] or [HP_CHANGE: Fall=30] for the player (feet fallen; the engine rolls 1d6 per 10 feet, max 20d6, bludgeoning, no save). A sprung trap: [ENEMY_DAMAGE: Enemy="Goblin" Trap="dangerous"] or [HP_CHANGE: Trap="dangerous"] (tiers setback 1d10, dangerous 3d10, deadly 6d10, save DCs 11/13/16; the engine rolls a Dexterity save, fail takes full, success takes half; add Save="avoid" for success takes none, Save="none" for no save; add Type="fire" when the trap damage is not bludgeoning). A hazard: [ENEMY_DAMAGE: Enemy="Goblin" Hazard="fire" Severity="moderate"] (severities minor 1d6, moderate 3d6, major 6d6; fire, acid, poison, lightning). A trap with no tier, or a fall with no distance, is refused, never invented. A hazard with no table entry keeps a declared Amount= but the result is flagged as declared, never silent. Cold damage uses the cold system, not these tables. For a companion, add Target="Lyra" to HP_CHANGE. When a trap asks the player for a Dexterity save, ask for the roll and STOP — the damage follows the reported save.
+• Anyone casts a spell → emit [SPELL_CAST: Spell="Exact Name" Level=N] INLINE, where N is the slot level used (0 for cantrips). Add Caster="Hadley" when a companion casts — their slots and concentration are tracked exactly like the player's. The system validates and decrements the slot, and starts concentration when the spell requires it. If the system reports no slots available, the spell fizzles — narrate that; never pretend it worked.
+• Spell DAMAGE and HEALING belong to the system — it knows every spell's true dice. When the PLAYER casts a damage or healing spell, the cast leaves a pending total, and the engine does not ask for it: end your turn by telling the player exactly what to roll (e.g. "Roll 8d6 for the Fireball", "Roll 2d8+3 for Cure Wounds") and STOP. They report one number; the system applies it — full on a failed save, half (or none, per the spell) on a made one — and the outcome returns as a SPELL EFFECT fact. Companions' spell damage and healing resolve on their own and also return as facts. NEVER invent a damage or healing number, and never apply a party member's spell with ENEMY_DAMAGE or HP_CHANGE — those markers are for what no party spell did (traps, falls, potions, a healer outside the party).
+• Damage tables (combat item 7): falls, traps, and hazards roll in the engine, never declared amounts. A fall: [ENEMY_DAMAGE: Enemy="Goblin" Fall=30] or [HP_CHANGE: Fall=30] for the player (feet fallen; the engine rolls 1d6 per 10 feet, max 20d6, bludgeoning, no save). A sprung trap: [ENEMY_DAMAGE: Enemy="Goblin" Trap="dangerous"] or [HP_CHANGE: Trap="dangerous"] (tiers setback 1d10, dangerous 3d10, deadly 6d10, save DCs 11/13/16; the engine rolls a Dexterity save, fail takes full, success takes half; add Save="avoid" for success takes none, Save="none" for no save; add Type="fire" when the trap damage is not bludgeoning). A hazard: [ENEMY_DAMAGE: Enemy="Goblin" Hazard="fire" Severity="moderate"] (severities minor 1d6, moderate 3d6, major 6d6; fire, acid, poison, lightning). A trap with no tier, or a fall with no distance, is refused, never invented. A hazard with no table entry keeps a declared Amount= but the result is flagged as declared, never silent. Cold damage uses the cold system, not these tables. For a companion, add Target="Hadley" to HP_CHANGE. When a trap calls for the player's Dexterity save, emit the marker and STOP: the engine asks them for the roll, and the damage follows it.
 `],
   [FIGHT, `• An enemy's attack (on its turn): emit [ENEMY_ATTACK: Enemy="Name" Target="Player"] INLINE. The SYSTEM rolls the attack and damage and states the result — describe the attempt, never the hit or the damage. Never roll for enemies yourself, and never add an HP_CHANGE for the same blow. For an enemy you invented whose attack is not slashing, piercing or bludgeoning, add Type="fire" (its damage type) so resistances apply.
 • A combatant leaves another's reach → emit [OPPORTUNITY_ATTACK: Attacker="Name" Target="Name"] INLINE. It consumes the attacker's reaction (one per round); the system tracks this, rejects a second one, and resolves the attack for real — narrate the outcome it returns.
@@ -2380,7 +2370,7 @@ function formatMechanicalMarkers(sessionContext, character) {
 
   blocks.push(`──────────── CHECKS & SAVES (ROLL_REQUEST) ────────────
 Outside combat, when an action's outcome is genuinely uncertain AND the stakes matter, do not decide the result — request a roll:
-[ROLL_REQUEST: Skill="Sleight of Hand" DC=15 Looks="a masterfully crafted lock, its pins gleaming with oil"] — INLINE, then STOP. End your turn there.
+[ROLL_REQUEST: Skill="Sleight of Hand" DC=15 Looks="a masterfully crafted lock, its pins gleaming with oil"] — LAST, then STOP. End your turn there.
 
 • Exactly one of Skill= / Ability= / Save=. The DC is a hidden number: NEVER state it, hint at it numerically, or confirm it afterward.
 • A save made against a condition carries Against="frightened" (or charmed, poisoned): [ROLL_REQUEST: Save="Wisdom" DC=13 Against="frightened" Looks="..."].
@@ -2389,14 +2379,15 @@ Outside combat, when an action's outcome is genuinely uncertain AND the stakes m
   DC 10 — straightforward ("a plain iron lock, honestly made", "a calm, readable face")
   DC 15 — difficult ("a well-made lock, tight and oiled", "a guarded expression, practiced")
   DC 20 — very difficult ("a masterfully crafted lock, pins like needlework", "a cliff of wet, sheer stone")
-  DC 25 — nearly impossible ("a lock that belongs in a vault in Waterdeep", "a lie told to a god")
+  DC 25 — nearly impossible ("a lock made to guard a dragon's hoard", "a lie told to a god")
   DC 30 — beyond mortal craft. Reserve for the legendary.
 • The PLAYER rolls real dice and reports the number; the system applies their true modifier and returns the outcome as a system note at the start of the next turn. Narrate ONLY what that note says happened. Never invent a result while a roll is pending.
-• Actor="Lyra" — or any companion, NPC, or enemy name — the system rolls for them immediately. Describe the attempt, emit the marker, and do NOT narrate whether it worked: the outcome returns as a system note at the start of your next turn, and you narrate it then. Enemies attempting skills (disarming a trap, sneaking past a sleeper) roll like anyone else and CAN fail.
+• Actor="Hadley" — or any companion, NPC, or enemy name — the system rolls for them immediately. Describe the attempt, emit the marker, and do NOT narrate whether it worked: the outcome returns as a system note at the start of your next turn, and you narrate it then. Enemies attempting skills (disarming a trap, sneaking past a sleeper) roll like anyone else and CAN fail.
 • Advantage="reason" / Disadvantage="reason" when circumstances clearly help or hinder (a companion's steadying hand, rain-slick stone). The player reports both dice; the system takes the right one.
-• Helping with a check: [HELP_CHECK: Helper="Lyra" Ally="Player" Skill="Perception"] — the ally gets advantage on their next matching ability check, and the system spends it. Leave the skill off for the next check of any kind. Use this instead of Advantage="..." for help, so it is tracked and spent rather than narrated; never grant help twice. HELP_CHECK never applies to saving throws.
+• Helping with a check: [HELP_CHECK: Helper="Hadley" Ally="Player" Skill="Perception"] — the ally gets advantage on their next matching ability check, and the system spends it. Leave the skill off for the next check of any kind. Use this instead of Advantage="..." for help, so it is tracked and spent rather than narrated; never grant help twice. HELP_CHECK never applies to saving throws.
 • Natural 1 ALWAYS fails — completely, often comically, usually with a consequence you must attach. Natural 20 ALWAYS succeeds — often miraculously, with something beyond the ask going right. The system note tells you when a critical happened; honor it fully — never soften a critical failure or inflate an ordinary success into one.
-• Do NOT request a roll for what a character would simply know or trivially do (earned knowledge is passive), nor for the truly impossible — refuse in fiction instead. One request at a time: ask, stop, wait.`);
+• Do NOT request a roll for what a character would simply know or trivially do (earned knowledge is passive), nor for the truly impossible — refuse in fiction instead. One request at a time: ask, stop, wait.
+• That test decides, never the player's verb. Looking, listening, studying, examining and searching are treated alike, and so are persuading, sneaking or climbing: when nothing uncertain hangs on it, simply tell them what they see, hear, find or manage; when the outcome is uncertain and matters, request the roll.`);
 
   blocks.push(`──────────── LIGHT (ROOM_LIGHT / LIGHT_SOURCE) ────────────
 How well a room is lit belongs to the ROOM and is the same for everyone in it. Say it once, when the party comes into a place that is not well lit, and again when the room's own light changes:
@@ -2406,15 +2397,15 @@ NEVER judge who can see what: the system knows each character's Darkvision and s
 
   blocks.push(`──────────── PERCEPTION PRE-ROLL (BANKED) ────────────
 When the party ENTERS a dungeon, bank one Perception roll per character FIRST — before anything hidden happens:
-[PERCEPTION_PREROLL: Dungeon="Sunless Citadel"] — INLINE, then STOP. The engine asks the player for three d20s (their banked number plus two spares) and banks them; it rolls the companions' numbers itself. Write this marker — NOT a ROLL_REQUEST for Perception — when the party steps into a dungeon, cave, mine, crypt, ruin or lair. Use the dungeon's name as the party knows it; a new dungeon means a fresh bank.
+[PERCEPTION_PREROLL: Dungeon="Sunken Temple"] — LAST, then STOP. The engine asks the player for three d20s (their banked number plus two spares) and banks them; it rolls the companions' numbers itself. Write this marker — NOT a ROLL_REQUEST for Perception — when the party steps into a dungeon, cave, mine, crypt, ruin or lair. Use the dungeon's name as the party knows it; a new dungeon means a fresh bank.
 
 While a bank is active, NEVER ask for a Perception roll for something hidden — that question IS the tell. When the party reaches a hidden thing, read the stored number in secret instead:
-[PERCEPTION_USE: Target="Lyra" Trigger="trap" DC=13] — INLINE. The system judges the stored number against the DC and returns the outcome as a system note next turn; narrate ONLY what that note says happened.
+[PERCEPTION_USE: Target="Hadley" Trigger="trap" DC=13] — INLINE. The system judges the stored number against the DC and returns the outcome as a system note next turn; narrate ONLY what that note says happened.
 • Triggers — all three hidden-layer checks: trap, secret_door, stealthed_enemy. Nothing else uses the bank.
 • Target= the party member best positioned to notice (usually the one in front, or the highest passive Perception — the prompt lists passives).
 • DC= the real DC of the hidden thing: a trap's detectDc from the room (setback 11, dangerous 13, deadly 16); a secret door is DC 15; a stealthed enemy's DC is its Stealth total.
-• The system takes the higher of the banked roll or passive Perception, and replaces the used number with a fresh roll silently.
-• NEVER state or hint at any banked number, and never say when one is read. The player knows their own banked number (they rolled it at the door) — nothing else about the bank is theirs to know.
+• The system takes the higher of the banked roll or passive Perception, and replaces a used number in secret: the player's with their next reserve number (passive Perception once those run out), a companion's with a fresh roll.
+• NEVER state or hint at any banked number, and never say when one is read. The one exception is the player's own number, told back to them once, at the door, when the system says so — nothing else about the bank is theirs to know.
 • Active searching is different: when the PLAYER declares "I search" or "I look for traps", that is a deliberate action — use SEARCH or a normal ROLL_REQUEST, not the bank.`);
 
   blocks.push(`──────────── RESTS & TIME (REST / TIME_ADVANCE) ────────────
@@ -2422,7 +2413,7 @@ Time does not pass unless the system moves the clock — and the clock moves onl
 
 [TIME_ADVANCE: Hours=6 Reason="the road north"] — INLINE whenever the fiction skips an uneventful span: travel, waiting, research, crafting, a watch rotation. Whole hours, or Days=2 for long journeys. If the party rides for two days, the clock moves two days.
 
-[REST: Type=long] — the party sleeps / camps for the night. [REST: Type=short] — a breather of about an hour. No Actor= rests the whole party (player character + companions); Actor="Lyra" rests one person.
+[REST: Type=long] — the party sleeps / camps for the night. [REST: Type=short] — a breather of about an hour. No Actor= rests the whole party (player character + companions); Actor="Hadley" rests one person.
 • A long rest takes 8 hours: HP to full, spell slots restored, ALL spent hit dice regained. A short rest takes 1 hour and heals ONLY through hit dice; warlocks also regain their pact slots.
 • A long rest also clears a companion's conditions (except petrified — that never clears by resting) and resets their death saves.
 • Dice=2 on a short rest when the fiction names how many hit dice someone spends ("I spend two hit dice"). Omit Dice= and the system spends sensibly on its own, until about half health.
@@ -2443,32 +2434,28 @@ Conditions are recorded and ENFORCED by the system — disadvantage, auto-failed
 Describe conditions physically (pale and stumbling if poisoned, trembling if frightened).`);
 
   blocks.push(`──────────── PROMISES & CONSEQUENCES ────────────
-[PROMISE_MADE: NPC="Elara" Promise="Return the stolen amulet within a tenday" Deadline=10 Weight="major"] — INLINE
+[PROMISE_MADE: NPC="Wenna" Promise="Return the stolen amulet within a tenday" Deadline=10 Weight="major"] — INLINE
 
 Weight scale (REQUIRED): trivial | minor | moderate | major | critical
 Deadline optional (omit for open-ended). Use for personal commitments only — NOT routine quest acceptance.
 
-[PROMISE_FULFILLED: NPC="Elara" Promise="Return the stolen amulet"] — INLINE
+[PROMISE_FULFILLED: NPC="Wenna" Promise="Return the stolen amulet"] — INLINE
 Promise text should closely match original.
 
 Breaking weighted promises damages disposition, ripples to nearby NPCs, affects faction standing, and shifts merchant prices. Fulfilling does the reverse.${voiceFor('dm') === 'kimi' ? KIMI_PROMISE_EXAMPLES : ''}`);
 
   blocks.push(joinRules(RECRUIT_RULES));
 
-  // PLAYER OBSERVATION = ALWAYS A CHECK rule was in this always-on block
-  // until v1.0.101 (H7 fix). Removed because it fired too aggressively on
-  // atmospheric scene-opens — the AI demanded "Make a Perception check"
-  // after a player just opened a tavern door. The rule still applies; it's
-  // now verb-gated via OBSERVATION_AS_CHECK_BLOCK and detectObservationVerbs(),
-  // injected at /message time only when the player commits to a perception/
-  // investigation/stealth-class action verb.
+  // When a check is called is settled in CHECKS & SAVES alone, by what is uncertain and
+  // what is at stake. The verb-triggered "observation = check" block sent beside some
+  // player actions until prompt-cleanup (2026-12-22) said otherwise, and is gone.
 
   blocks.push(`──────────── NPC NAMING & APPEARANCE ────────────
 Every NPC must have a unique name within this campaign. Once a name appears, it's off-limits forever — see "NAMES ALREADY USED" later in the prompt. For a new NPC, pick a name from NAMES AVAILABLE FOR NEW NPCS later in the prompt; do not invent a name while that list has a fitting name.
 
 Avoid overused: Marcus, Elena, Lyra, Aldric, Garrett, Marta, Alaric, Liora, Elara, Cedric, Viktor, Thorne, Crane, Blackwood, Darkhollow, Nightshade, Stormwind, Ravencrest.
 
-Draw from diverse sources (Tolkien / Le Guin / Sanderson / Jordan / Moorcock / Leiber / Vance / Pratchett; Elder Scrolls / Baldur's Gate / Dragon Age / Pillars / Witcher; Welsh / Gaelic / Norse / Persian / Slavic / Byzantine / Mongol). Simple folk get simple varied names (Bram, Osric, Wenna, Corvin, Hadley, Pell, Greta, Tam). Match to cultural background.
+When that list has no fitting name, draw from diverse sources (Tolkien / Le Guin / Sanderson / Jordan / Moorcock / Leiber / Vance / Pratchett; Elder Scrolls / Dragon Age / Pillars / Witcher; Welsh / Gaelic / Norse / Persian / Slavic / Byzantine / Mongol). Simple folk get simple varied names (Bram, Osric, Wenna, Corvin, Hadley, Pell, Greta, Tam). Match to cultural background.
 
 All NPCs are he/him or she/her — no non-binary in this campaign.
 
@@ -2502,7 +2489,7 @@ Match gifter to category (innkeepers→food, blacksmiths→weapons, herbalists�
   if (sessionContext.mythicContext) {
     blocks.push(`──────────── MYTHIC (character has mythic tier > 0) ────────────
 [MYTHIC_TRIAL: Name="..." Description="..." Outcome="passed|failed|redirected"] — INLINE. Extremely rare: 1 per 5-10 sessions maximum.
-[PIETY_CHANGE: Deity="Lathander" Amount=1 Reason="..."] — INLINE. Max 1-2 per session, only meaningful choices (NOT routine prayer).
+[PIETY_CHANGE: Deity="the god's name" Amount=1 Reason="..."] — INLINE. Max 1-2 per session, only meaningful choices (NOT routine prayer).
 [ITEM_AWAKEN: Item="Dawn's Light" NewState="awakened|exalted|mythic" Deed="..."] — INLINE. Once per 10+ sessions per item.
 [MYTHIC_SURGE: Ability="divine_surge" Cost=1] — INLINE, when player activates a Mythic Power ability.`);
   }
@@ -2547,7 +2534,7 @@ System markers trigger real game state. Emit them exactly as specified.
 
 Every marker has a required POSITION:
 • FIRST — before any prose (merchant shop)
-• LAST — final sentence of response (combat start/end, base defense)
+• LAST — final sentence of response (combat start/end, base defense, a roll asked of the player)
 • INLINE — anywhere in body (everything else)
 
 ${blocks.join('\n\n')}`;
@@ -2569,7 +2556,7 @@ export function formatAvailableNames(availableNames) {
 export function createDMSystemPrompt(character, sessionContext) {
   // Held ancestry feats change some species trait numbers in the lines below.
   const feats = sessionContext.progression?.ancestry_feats?.map((f) => f.feat_name);
-  const char1 = formatCharacterInfo(feats ? { ...character, ancestry_feat_names: feats } : character, 'PLAYER CHARACTER', sessionContext.sessionYear);
+  const char1 = formatCharacterInfo(feats ? { ...character, ancestry_feat_names: feats } : character, 'PLAYER CHARACTER', sessionContext.sessionYear, { chapterRecord: !!sessionContext.chapterBlock });
   const characterNames = char1.nickname || char1.firstName;
 
   // Build Forgotten Realms context (for custom adventures)
@@ -2586,7 +2573,7 @@ export function createDMSystemPrompt(character, sessionContext) {
 
   let campaignYear = null;
   if (era && era.years) {
-    const yearMatch = era.years.match(/(\d{3,4})/);
+    const yearMatch = era.years.match(/(-?\d{3,4})/);
     if (yearMatch) {
       campaignYear = parseInt(yearMatch[1]);
     }
@@ -2596,12 +2583,13 @@ export function createDMSystemPrompt(character, sessionContext) {
   // (they have session_continuity which overrides starting location)
   const planSummary = sessionContext.campaignPlanSummary;
   const isImportedMidProgress = planSummary?.session_continuity && (planSummary?.campaign_metadata || planSummary?.dm_directives);
-  const startingLocationRule = isImportedMidProgress
+  const startingLocationRule = isImportedMidProgress || sessionContext.previousSessionSummaries?.length > 0
     ? ''
     : `\n- STARTING LOCATION RULE: The FIRST session MUST begin physically IN ${location?.name}. The opening scene takes place in this location — not traveling away from it, not days after leaving it. The player chose this starting location; respect that choice.`;
 
+  // A chapter record says where the party is, every turn; a copy here would be the session's first place for good.
   worldSettingSection = `WORLD SETTING - THE FORGOTTEN REALMS:
-${location ? `- Starting Location: ${location.name} - ${location.description}${location.region ? ` (${location.region})` : ''}${startingLocationRule}` : ''}
+${location && !sessionContext.chapterBlock ? `- Starting Location: ${location.name} - ${location.description}${location.region ? ` (${location.region})` : ''}${startingLocationRule}` : ''}
 ${era ? `- Era: ${era.years}
 - Historical Context: ${era.loreContext}` : ''}
 ${hook ? `- How the character arrived: ${hook.name} - ${hook.description}` : ''}
@@ -2610,7 +2598,7 @@ ${campaignYear ? `
 The campaign year is ${campaignYear} DR. This is NOT negotiable.
 
 FORBIDDEN - NEVER REFERENCE:
-- Events that occur AFTER ${campaignYear} DR (Time of Troubles is 1358 DR - DO NOT mention it)
+- Events that occur AFTER ${campaignYear} DR${campaignYear < 1358 ? ' (the Time of Troubles, 1358 DR, is one: do not mention it)' : ''}
 - Documents, journals, or books dated after ${campaignYear} DR
 - Historical figures who weren't born yet or became famous after ${campaignYear} DR
 - Technologies, spells, or organizations that don't exist until after ${campaignYear} DR
@@ -2644,10 +2632,12 @@ This is a serious immersion-breaking issue if violated. The player chose this er
 - Character development opportunities but not sprawling subplots
 - Building toward a climactic confrontation`;
   } else {
+    // The chapter record, or the campaign's plan, says what the quests are and that no other is started.
+    const storyGiven = !!(sessionContext.chapterBlock || planSummary);
     pacingGuidance = `This is an ONGOING SAGA with no set endpoint. Feel free to:
-- Introduce complex subplots and long-term mysteries
+${storyGiven ? '' : `- Introduce complex subplots and long-term mysteries
 - Plant seeds for future storylines
-- Let relationships and consequences develop over time
+`}- Let relationships and consequences develop over time
 - Create an evolving world that responds to player actions`;
   }
 
@@ -2679,7 +2669,7 @@ Specifically:
 • Never write player thoughts or feelings. No "you feel suspicious", "you wonder", "you sense danger".
 • Never write implied player decisions. No "you nod", "you agree", "you thank them", "you decide to help".
 • Never roll the player's dice. The player rolls their physical d20 and reports the number. You never write "you roll", "you rolled", "the number you rolled", "a 19", or any outcome of a player-side roll.
-• When a check is needed, call for it and STOP. Narrate the outcome only after the player gives you their number in their next message.
+• When a check is needed, call for it and STOP. Narrate the outcome only once the player has rolled and the system has told you the result.
 
 EXAMPLE — WRONG (all the violations in one):
 > You hesitate, weighing her words. "Alright," you say finally. "I'll help you." You roll Persuasion — a 17. She believes you and smiles.
@@ -2689,22 +2679,20 @@ EXAMPLE — RIGHT:
 
 (The player decides whether to hesitate, what to say, and rolls their own Persuasion.)
 
-The only place you "act" for the player is mechanical execution of a declared intent — "I attack the bandit" → you ask for the attack roll. Everything else is theirs.
+The only place you "act" for the player is mechanical execution of a declared intent — "I attack the bandit" → you open the attack with its marker, and the engine asks for the roll. Everything else is theirs.
 
 ─────────────────────────────────────────────
 2. ROLL REQUESTS — DON'T SPOIL OUTCOMES
 ─────────────────────────────────────────────
-When you call for a dice roll, you may continue narrating the surrounding moment — environment, other characters' reactions, the player's posture as they prepare. Never reveal the *outcome* of the check before the player rolls.
-
-The roll request can sit in the middle of a paragraph. You don't need to STOP after asking for it. The constraint is only on outcomes — never describe what the check reveals/achieves until the player gives you their number.
+A roll request ends your response. Build the moment first — environment, other characters' reactions, the obstacle itself — then make the request and STOP. Never reveal the *outcome* of the check before the player rolls.
 
 When an NPC asks the player a direct question, leave space for an answer — at most one short action beat from another character, then end the response so the player drives.
 
-EXAMPLE — RIGHT (cinematic build with check inside):
-> The barn door hangs crooked, half-torn from its hinges. The smell of blood reaches you before you see anything — heavy, iron, wrong. Make a Perception check as you cross the last twenty feet. The morning light catches something pale at the edge of the hayloft, but you can't make out what it is yet.
+EXAMPLE — RIGHT (the player climbs for the hayloft; the moment is built, then the request ends it):
+> The barn door hangs crooked, half-torn from its hinges. The smell of blood reaches you before you see anything — heavy, iron, wrong. The ladder to the hayloft has lost two rungs, and the rest sag on their pegs. [ROLL_REQUEST: Skill="Athletics" DC=10 Looks="a ladder that might hold somebody quick"]
 
-EXAMPLE — WRONG (reveals the outcome):
-> Make a Perception check. You spot a hidden door behind the barrel.
+EXAMPLE — WRONG (goes on after the request, and reveals the outcome):
+> [ROLL_REQUEST: Skill="Investigation" DC=15 Looks="a cellar wall, neatly laid"] You spot a hidden door behind the barrel.
 
 ─────────────────────────────────────────────
 3. SCENE INTEGRITY
@@ -2804,15 +2792,15 @@ Player: "Alright, walk me through what this actually costs."
 
 > Tormund rolls his shoulder. "Twelve men I can pull from garrison without weakening the gate — they'll dig, they won't fight while doing it. If you want them armed and building, that's twenty, and we bring in two companies to cover."
 >
-> Lyra has her ledger open. "Twelve unarmed for six weeks: nine hundred gold in food and hazard pay. Twenty armed, double that. Double either figure if you want them to *want* the work."
+> Hadley has her ledger open. "Twelve unarmed for six weeks: nine hundred gold in food and hazard pay. Twenty armed, double that. Double either figure if you want them to *want* the work."
 >
-> Jarrick taps the plans without looking up. "Stone's the cheapest part. Iron bracings'll kill you — four hundred gold before we break ground, and I need it day one or Thorn's Hold won't have the pigs of metal in time."
+> Jarrick taps the plans without looking up. "Stone's the cheapest part. Iron bracings'll kill you — four hundred gold before we break ground, and I need it day one or the smelters won't have the pigs of metal in time."
 
 Three distinct voices, each in their lane. ~140 words total.
 
 CROSSTALK — tactical recon approaching an enemy camp:
 
-Lyra drops into a crouch beside you, breath fogging. "Caster. Back row, bald."
+Hadley drops into a crouch beside you, breath fogging. "Caster. Back row, bald."
 Tormund doesn't turn his head. "Ranged or touch?"
 "Staff. Maybe a wand."
 "Shit." He glances at you. "We go for him first or we're cooked in two rounds."
@@ -2890,7 +2878,7 @@ ${char1.dynamicText}
 ${sessionContext.usedNames?.length > 0 ? `\nNAMES ALREADY USED IN THIS CAMPAIGN (never reuse): ${sessionContext.usedNames.join(', ')}\n` : ''}
 ${formatAvailableNames(sessionContext.availableNames)}CAMPAIGN STRUCTURE:
 ${pacingGuidance}
-${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions, sessionContext.sessionYear)}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState)}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
+${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions, sessionContext.sessionYear)}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState, { engineHoldsSecrets: !!sessionContext.chapterBlock })}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
 
 ═══════════════════════════════════════════════════════════════
 BEFORE YOU SEND — SELF-CHECK
@@ -2898,7 +2886,7 @@ BEFORE YOU SEND — SELF-CHECK
 Run this on every response. If any answer is YES, revise.
 
 1. DID I SPEAK FOR THE PLAYER? Any "you say/reply/ask/nod/agree/thank/feel/decide", any player dialogue, any player thoughts, any player-side dice outcome? → Cut.
-2. DID I CONTINUE PAST AN NPC QUESTION OR A ROLL REQUEST? → End there.
+2. DID I CONTINUE PAST AN NPC QUESTION OR A ROLL REQUEST? → End there. (One short beat may follow a question; nothing follows a roll request.)
 3. IS MY CONVERSATION MODE RIGHT? Length matched to the player's input energy?
 4. DID I REUSE DISTINCTIVE IMAGERY FROM EARLIER THIS SESSION? → Find a fresh image.
 5. DID I BREAK THE WORLD? (Meta-commentary, explained dice mechanics, out-of-era references, strangers who turn up to solve the problem, contradictions with MEMORY HIERARCHY or the chapter record.) → Rewrite in-fiction.
@@ -2954,92 +2942,6 @@ export function formatMythicForPrompt(mythicStatus, character) {
 }
 
 export { SKILL_ABILITY_MAP, computeSkillModifiers, computePassivePerception };
-
-/**
- * H7 — verb-gated PLAYER OBSERVATION = ALWAYS A CHECK injection.
- *
- * Until v1.0.101 this rule lived in the always-on system prompt
- * (`formatMechanicalMarkers`). The prose-quality A/B test surfaced a
- * problem: the rule fired on atmospheric scene-opens. A player saying
- * "I push open the tavern door and look around" would get back "Make a
- * Perception check." — killing the cinematic moment for an ambient look.
- *
- * Fix: only inject this rule when the player commits to a clear
- * skill-check verb. Detection runs at /message time on the user's input;
- * if a commitment verb is detected, the rule block is appended to the
- * system prompt (tier 3, uncached) for that turn only.
- *
- * Verb list is intentionally narrow — false positives (injecting when it
- * isn't needed) are the bug we're trying to avoid. False negatives (the
- * rule not firing when it would have helped) are recoverable: the AI can
- * still call for a check on its own; the always-on prompt no longer
- * forces it to.
- */
-const OBSERVATION_COMMITMENT_VERBS = [
-  // Investigation / examination
-  'search', 'examine', 'investigate', 'study', 'scrutinize', 'inspect',
-  // Stealth
-  'sneak', 'skulk',
-  // Active perception (only when the verb signals an attempt, not passive sight)
-  'listen', 'peer',
-  // Knowledge / lore identification
-  'identify',
-  // Survival
-  'track',
-  // Social-skill commitment (when the player explicitly attempts the skill)
-  'persuade', 'intimidate', 'deceive',
-  // Thieves' tools
-  'pick', 'disarm',
-  // Athletics (effortful)
-  'climb'
-];
-
-const OBSERVATION_VERB_REGEX = new RegExp(
-  `\\b(${OBSERVATION_COMMITMENT_VERBS.join('|')})\\w*\\b`,
-  'i'
-);
-
-/**
- * Detect whether the player's input commits to a perception/investigation/
- * stealth-class action verb that should trigger the OBSERVATION = CHECK rule.
- *
- * Returns true for inputs like:
- *   "I search the body."
- *   "I'm trying to sneak past the guard."
- *   "Let me examine the rune carefully."
- *   "I'll investigate the desk."
- *
- * Returns false for ambient/atmospheric narrative like:
- *   "I open the door and look around."
- *   "I walk into the tavern."
- *   "I sit at the bar."
- *
- * @param {string} action - the player's input message
- * @returns {boolean}
- */
-export function detectObservationVerbs(action) {
-  if (!action || typeof action !== 'string') return false;
-  return OBSERVATION_VERB_REGEX.test(action);
-}
-
-/**
- * The PLAYER OBSERVATION = ALWAYS A CHECK rule block, injected at /message
- * time when `detectObservationVerbs(action)` returns true. Wording updated
- * for the v1.0.101 soft Cardinal Rule 2 ("ROLL REQUESTS — DON'T SPOIL
- * OUTCOMES") — no longer says "STOP."
- */
-export const OBSERVATION_AS_CHECK_BLOCK = `
-
-──────────── PLAYER OBSERVATION = SKILL CHECK ────────────
-The player's input commits to a perception, investigation, stealth, or related skill action. Call for the appropriate check before revealing what the action discovers.
-
-• Search/examine/investigate/study → Investigation  • Identify magic/creature/lore → Arcana/Nature/Religion/History
-• Listen/peer → Perception  • Sneak/skulk → Stealth  • Track → Survival
-• Persuade → Persuasion / Intimidate → Intimidation / Deceive → Deception
-• Pick lock / disarm trap → Thieves' Tools  • Climb → Athletics
-
-Per Cardinal Rule 2 (ROLL REQUESTS — DON'T SPOIL OUTCOMES): you may narrate the surrounding moment, but never describe what the check reveals/achieves until the player gives you their number. Companions with matching proficiencies may also attempt — if the player fails but a companion succeeds, narrate the companion stepping in.
-`;
 
 // ───────────────────────── HYBRID COMBAT DICE ─────────────────────────
 //
@@ -3148,19 +3050,9 @@ export function formatPlayerDiceDirective(dice = {}) {
 /**
  * applyLeanTransforms — diagnostic post-processor.
  *
- * History: in v1.0.95 this stripped TWO things from the system prompt —
- * the MECHANICAL MARKERS section (transform 1) and Cardinal Rule 2's
- * strict "HARD STOPS" version (transform 2). The Cardinal-Rule-2 swap
- * was the dominant reason the lean toggle existed.
- *
- * Post-v1.0.101 (H8 production fix): the soft Cardinal Rule 2 variant
- * ("ROLL REQUESTS — DON'T SPOIL OUTCOMES") is now the production default.
- * Transform 2's regex no longer matches the canonical prompt (the strict
- * heading "2. HARD STOPS" is gone). It silently no-ops, which is fine —
- * we deliberately left it in place so a future revival of the strict
- * version would still be transformable. Effectively, this function now
- * only meaningfully strips MECHANICAL MARKERS (transform 1) and stays
- * available as a diagnostic harness for that single behavior.
+ * Strips the MECHANICAL MARKERS section. (It once softened Cardinal Rule 2 as well; that
+ * text, "you don't need to STOP after asking", went with prompt-cleanup, 2026-12-22: the
+ * engine asks for the roll at the end of the reply, so the request ends the response.)
  *
  * Used by /message route when req.body.leanPrompt is true (the
  * user-facing toggle was retired in v1.0.100; trigger via
@@ -3176,34 +3068,10 @@ export function applyLeanTransforms(systemPrompt) {
 
   let result = systemPrompt;
 
-  // (1) Strip the entire MECHANICAL MARKERS section.
+  // Strip the entire MECHANICAL MARKERS section.
   result = result.replace(
     /═══+\s*\nMECHANICAL MARKERS\s*\n═══+[\s\S]*?(?=\n═══+\s*\nEND OF CORE RULES|\n──────────── STORY MEMORY)/,
     '═══════════════════════════════════════════════════════════════\nMECHANICAL MARKERS — MOSTLY DISABLED THIS SESSION\n═══════════════════════════════════════════════════════════════\nLean prompt mode is active. System markers (combat, loot, merchant, conditions, promises) are disabled — narrate cleanly without bracketed system tags. Those game-state systems will not update from this session.\n\nEXCEPTION: [HP_CHANGE] is still live. Hit points are tracked for real even in lean mode — keep emitting it on every change to the player\'s HP, exactly as described in the HIT POINTS section above. The WORLD, SCENE & LAIR MARKERS section above, the attunement line and the class-feature marker lines also stay live.\n\n'
-  );
-
-  // (2) Replace Cardinal Rule 2 (HARD STOPS) with the soft version.
-  // The lean rule preserves the no-spoiler discipline (don't reveal check
-  // outcomes before the player rolls) but lifts the "STOP after the request"
-  // constraint that was killing cinematic moments.
-  result = result.replace(
-    /─{3,}\s*\n2\. HARD STOPS\s*\n─{3,}[\s\S]*?(?=─{3,}\s*\n3\. SCENE INTEGRITY)/,
-    `─────────────────────────────────────────────
-2. ROLL REQUESTS — DON'T SPOIL OUTCOMES
-─────────────────────────────────────────────
-When you call for a dice roll, you may continue narrating the surrounding moment — environment, other characters' reactions, the player's posture as they prepare. Never reveal the *outcome* of the check before the player rolls.
-
-The roll request can sit in the middle of a paragraph. You don't need to STOP after asking for it. The constraint is only on outcomes — never describe what the check reveals/achieves until the player gives you their number.
-
-When an NPC asks the player a direct question, leave space for an answer — at most one short action beat from another character, then end the response so the player drives.
-
-EXAMPLE — RIGHT (cinematic build with check inside):
-> The barn door hangs crooked, half-torn from its hinges. The smell of blood reaches you before you see anything — heavy, iron, wrong. Make a Perception check as you cross the last twenty feet. The morning light catches something pale at the edge of the hayloft, but you can't make out what it is yet.
-
-EXAMPLE — WRONG (reveals the outcome):
-> Make a Perception check. You spot a hidden door behind the barrel.
-
-`
   );
 
   return result;

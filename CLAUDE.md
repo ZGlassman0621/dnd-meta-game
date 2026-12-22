@@ -118,7 +118,7 @@ All defaults live in `server/config/featureFlags.js`.
 `POST /:sessionId/message` is the core path, and its **ordering is load-bearing**:
 
 1. **Session lock** taken (`server/utils/sessionLocks.js`). A concurrent POST gets `409`. Released in a `finally` covering every exit.
-2. Per-turn system-prompt suffix rebuilt — current vitals, then the repetition ledger. Both are stripped and re-appended each turn by **one combined regex**; splitting them causes either accretion or silent deletion.
+2. Per-turn system-prompt suffix rebuilt — current vitals, then the repetition ledger. Both are stripped and re-appended each turn by **one combined regex**; splitting them causes either accretion or silent deletion. The weather-and-survival block is replaced in place (`refreshWeather`), like the chapter block.
 3. LLM call.
 4. **Marker dispatch — before any persist.** A crash after this loses the turn rather than recording a narrative whose effects never applied.
 5. **The combat loop** (`server/services/combatLoopService.js`), when a fight is running. The ENGINE owns the turn order; the DM's `[TURN_ADVANCE]` is stripped before dispatch. The player's turn ends when nothing waits on their dice (no pending initiative, attack, damage, check or death save). Then the route makes **one DM call per NPC turn**, enemy or companion: the DM chooses the action and writes its marker, the engine resolves it and states the result as a "⚙" line, and the loop stops on the player's turn again. A death save is asked for here when the player is at 0 HP.
@@ -156,6 +156,14 @@ Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection 
 ### What each call is sent — `server/services/promptShapeService.js`
 
 **`messages[0]` always holds the whole prompt; each DM call is sent a copy with the rules its moment has no use for cut out** (prompt-diet, 2026-12-22). The pieces are `[when, text]` lists in `dmPromptBuilder.js` (`WORLD_RULES`, `COMBAT_RULES`, `MERCHANT_RULES`, `RECRUIT_RULES`; the gated ones are `GATED_RULES`), cut by exact text, so a prompt without a piece word for word keeps what it has. `readSituation` decides once per turn: a running fight (`runningFight`) sends the fight rules without shopping and recruiting; any sign that one may start (`fightSigns` in the player's action or the DM's last reply, a fight marker in the last two replies, a waiting engine roll, a pressed fight or scene button, a chapter place with enemies waiting or a dungeon, the hero down or captive) sends both; otherwise the fight rules stay out. Class rules go only for classes in the party. **Every doubt or error sends more, never less**, and how a fight starts (`COMBAT_START`) is always sent, because the DM may start one unannounced. A rule needed outside a fight must not sit inside a `FIGHT` piece: split the piece. Diagnostics: `ai_call_log.metadata.prompt_shape`. Live probes: `tests/live/prompt-diet-live.mjs` (fights) and `character-voices-live.mjs`.
+
+### One order per topic, facts from their record (prompt-cleanup, 2026-12-22)
+
+- **What changes in play is never written into `messages[0]` at session start.** Hit points (player and companions), death saves and slots are `vitalsBlock` in `liveStateService.js`: appended to every call, the opening included, and refreshed before each NPC's turn. Shelter is `hasShelter`, said once, in the weather block; `characters.shelter_type` is read by nothing. In a campaign with a chapter record, place and quests are the record's alone.
+- **A roll request ends the DM's reply** (the engine adds its dice line after it). The engine asks for every roll except the player's own damage or healing spell, where the DM names the dice.
+- **When a check is called is one rule**, in CHECKS & SAVES: the outcome is uncertain and it matters, whatever the verb. Nothing is triggered by words in the player's action.
+- **`HP_CHANGE` is for what no other marker carries**: a potion, a healer outside the party, harm outside a fight.
+- Examples in the prompt use no name from its own overused list and no real place name. `tests/prompt-cleanup.test.js` holds all of this; run it after any prompt edit.
 
 ### HP and death — `server/services/characterHpService.js`
 
