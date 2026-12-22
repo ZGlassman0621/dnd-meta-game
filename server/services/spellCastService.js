@@ -1631,6 +1631,23 @@ async function releaseReadiedSpell(context, parsed, spell, level) {
  * (or is countered).
  */
 async function castPartySpell(context, parsed, spell, level) {
+  if (String(spell).toLowerCase() !== 'revivify') return castAnySpell(context, parsed, spell, level);
+  // Revivify on the player character: refused on the living or too late, before
+  // anything is spent; otherwise the cast that lands brings them back.
+  const pc = await dbGet('SELECT name, is_dead FROM characters WHERE id = ?', [context.characterId]);
+  const target = parsed?.Target || String(parsed?.Targets || '').split(',')[0].trim();
+  if (target ? !isPlayerRef(target, pc?.name) : !pc?.is_dead) return castAnySpell(context, parsed, spell, level);
+  const revival = await import('./revivalService.js');
+  const isPc = !parsed?.Caster || /^(player|pc|character)$/i.test(String(parsed.Caster));
+  const refusal = await revival.revivifyRefusal(context.sessionId || null, context.characterId, { casterIsPlayer: isPc });
+  if (refusal) return { type: 'spell_cast', success: false, caster: parsed?.Caster, spell, level, slotConsumed: false, reason: refusal, revived: false };
+  const res = await castAnySpell(context, parsed, spell, level);
+  const revived = !!(res?.success && !res.countered);
+  if (revived) await revival.returnToLife(context.sessionId || null, context.characterId);
+  return { ...res, spell, caster: parsed.Caster, revived };
+}
+
+async function castAnySpell(context, parsed, spell, level) {
   const sessionId = context.sessionId || null;
   const casterRaw = parsed?.Caster || null;
   const isPc = !casterRaw || /^(player|pc|character)$/i.test(String(casterRaw));

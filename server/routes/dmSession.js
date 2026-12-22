@@ -144,6 +144,7 @@ import { formatLightBlock, lightActionDirective } from '../services/lightService
 import { settleOutOfCombatRoll, reportedNumberList } from '../services/playerRollService.js';
 import { pendingRollPrompts, liveTurnState, signedNum } from '../services/rollPromptService.js';
 import { deadCharacter, deadCharacterBody, deathNotice } from '../services/characterDeathService.js';
+import { noteDeath, revivalOffer, revivifyMarker, revivifyResultText } from '../services/revivalService.js';
 import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
 import { deleteSession } from '../services/sessionDeletionService.js';
 import { withLiveBuildState } from '../services/buildsInProgress.js';
@@ -411,7 +412,9 @@ router.get('/active/:characterId', async (req, res) => {
       if (unseen.length) shown.display_messages.push({ role: 'assistant', content: unseen.join('\n') });
       shown.turnState = await liveTurnState(session.id, cfg);
       shown.captive = (await captivity(session.character_id)) ? true : undefined;
-      if (dead) shown.characterDead = deathNotice(dead);
+      const revival = dead ? await revivalOffer(session.id, req.params.characterId) : null;
+      if (revival) shown.revival = { caster: revival.caster };
+      if (dead) shown.characterDead = revival?.text || deathNotice(dead);
     }
 
     res.json({ session: shown });
@@ -1580,6 +1583,9 @@ function combatResultLines(handlerResults, playerName = null) {
       if (hr.result.pending) continue; // the player's d20 is asked for below
       const m = partyAttackMath(hr.result);
       if (m) { lines.push(`⚙ ${m}`); math.push(m); }
+    } else if (hr.schemaKey === 'SPELL_CAST' && 'revived' in hr.result) {
+      const t = revivifyResultText(hr.result, playerName);
+      if (t) { lines.push(t.line); notes.push(t.note); }
     } else if (hr.schemaKey === 'HEALERS_KIT') {
       const t = healersKitResultText(hr.result, playerName);
       if (t) { lines.push(t.line); notes.push(t.note); }
@@ -1642,9 +1648,26 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       return res.status(400).json({ error: 'Session is not active' });
     }
 
-    // A dead character takes no more turns (audit W5); the session can still be ended.
+    // A dead character takes no more turns (audit W5); the session can still be
+    // ended. The one thing left to ask for is a companion's Revivify.
     const deadAlready = await deadCharacter(session.character_id);
-    if (deadAlready) return res.status(409).json(deadCharacterBody(deadAlready));
+    const revival = deadAlready && req.body.revive === true ? await revivalOffer(session.id, session.character_id) : null;
+    if (deadAlready && !revival) return res.status(409).json(deadCharacterBody(deadAlready));
+    let revivifyLine = null;
+    if (revival) {
+      action = `${revival.caster} casts Revivify.`;
+      actionForLlm = action;
+      if (revival.inFight) {
+        actionForLlm += `\n\n[SYSTEM FACT: ${deadAlready.name} is DEAD and takes no action. ${revival.caster} will try to cast Revivify on their own turn; the engine runs it. Describe this moment around the body in one or two sentences, then stop. Resolve nothing and write no markers.]`;
+      } else {
+        const cast = await dispatchEngineMarkers(session.id, session.character_id, revivifyMarker(revival));
+        const told = revivifyResultText(cast.handlerResults.find((h) => h.schemaKey === 'SPELL_CAST')?.result, deadAlready.name);
+        if (!told || await deadCharacter(session.character_id)) return res.status(409).json(deadCharacterBody(deadAlready));
+        revivifyLine = told.line;
+        actionForLlm += `\n\n[SYSTEM FACT: ${revival.caster} cast Revivify and it worked. ${deadAlready.name} is alive again at 1 HP. Narrate the return to life. Do not write a SPELL_CAST marker for it.]`;
+      }
+      session.session_config = (await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId])).session_config;
+    }
 
     // The player's words and dice as they sent them, for the play log (audit B1).
     const typed = {
@@ -3363,6 +3386,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let npcTurnLog = [];
     let turnStateOut = null;
     let deadPlayer = null;
+    let revivalNow = null; // who can still bring them back
     const rollPrompts = [];
     try {
       if (attackOutcome) {
@@ -3375,6 +3399,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       engineLines.push(...mainLines.lines);
       rollMath.push(...mainLines.math);
       for (const n of mainLines.notes) result.messages.push({ role: 'user', content: n });
+      if (revivifyLine) engineLines.unshift(revivifyLine);
       if (engineLines.length) cleanNarrative += `\n\n${engineLines.join('\n')}`;
 
       const loopSeq = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
@@ -3414,6 +3439,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             ...(await takeResumeActed(sidN))],
           shouldPause: async () => !!(await getReactionOffer(sidN)),
           callDm: async (directive, fullPrompt, combatant) => {
+            // The player asked for Revivify: this companion's turn is that cast.
+            if (revival && combatant?.name === revival.caster && await deadCharacter(session.character_id)) {
+              return `${revival.caster} kneels by ${pcName}, sets a diamond over the still heart and speaks the words of Revivify. ${revivifyMarker(revival)}`;
+            }
             // Each acts on what they know: a person of the chapter or a companion on theirs, anybody else on what is public.
             let sysPrompt = fullPrompt;
             let history = npcHistory;
@@ -3455,6 +3484,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             const ex = await extractPlayerReactions(sidN, loopSeq, session.character_id, combatDispatchText(raw, { combatActive: true }).text, pcName);
             const pr = await dispatchEngineMarkers(sidN, session.character_id, ex.text, raw);
             for (const note of ex.notes) pr.handlerResults.push({ schemaKey: 'REACTION_NOTE', ok: true, result: { note } });
+            // Stamped in the round it happened: Revivify has ten of them.
+            if (await deadCharacter(session.character_id)) await noteDeath(sidN, session.character_id);
             return pr;
           },
         });
@@ -3591,10 +3622,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         first: rollPrompts,
         recharge: () => offerBreathRecharge(sidN, session.character_id),
       });
-      // Nothing is asked of the dead (audit W5): the turn says so and play stops.
+      // Nothing is asked of the dead (audit W5): the turn says so, and play
+      // stops unless a companion can still cast Revivify.
       deadPlayer = await deadCharacter(session.character_id);
+      if (deadPlayer) {
+        await noteDeath(sidN, session.character_id);
+        revivalNow = await revivalOffer(sidN, session.character_id);
+      }
       rollPrompts.splice(0, rollPrompts.length, ...(deadPlayer ? [] : waiting));
-      if (deadPlayer) cleanNarrative += `\n\n⚙ ${deathNotice(deadPlayer)}`;
+      if (deadPlayer) cleanNarrative += `\n\n⚙ ${revivalNow?.text || deathNotice(deadPlayer)}`;
       if (rollPrompts.length) cleanNarrative += `\n\n${rollPrompts.join('\n')}`;
       turnStateOut = combatEnd ? null : await liveTurnState(sidN, pcfg);
     } catch (err) {
@@ -3837,7 +3873,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       fightEnding: combatEnd ? (fightEnding?.ending || undefined) : undefined,
       captive: (await captivity(session.character_id)) ? true : undefined,
       chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined,
-      characterDead: deadPlayer ? deathNotice(deadPlayer) : undefined,
+      characterDead: deadPlayer ? (revivalNow?.text || deathNotice(deadPlayer)) : undefined,
+      revival: revivalNow ? { caster: revivalNow.caster } : undefined,
       voiceNotes: voiceNotes.length ? voiceNotes : undefined
     });
   } catch (error) {

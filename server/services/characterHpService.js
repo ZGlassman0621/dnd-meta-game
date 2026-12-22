@@ -15,7 +15,7 @@
  *     success, below 10 a failure, and a natural 1 counts as two failures.
  *     Three successes stabilise; three failures kill.
  *   - Rising above 0 clears unconsciousness and both counters.
- *   - is_dead is terminal; nothing in the normal loop clears it.
+ *   - is_dead is terminal; only Revivify clears it (revivalService.returnToLife).
  *
  * S2 — damage at 0 HP (Zach, 2026-11-12; brief docs/pm/s2-damage-at-zero-hp):
  *   - Damage taken while ALREADY at 0 HP adds one failed death save; a

@@ -2,7 +2,8 @@
  * A dead player character (audit W5). The rules layer already records the
  * death; this is what makes play stop there: no turn is taken, no session is
  * started, and the player is told so in plain words. The session can still be
- * ended, which is how the story is kept.
+ * ended, which is how the story is kept. A companion's Revivify is the one way
+ * back (revivalService.js).
  */
 import { dbGet } from '../database.js';
 

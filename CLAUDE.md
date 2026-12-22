@@ -152,7 +152,7 @@ Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection 
 
 ### HP and death — `server/services/characterHpService.js`
 
-HP is **authoritative in the database**. `[HP_CHANGE: delta=-7 reason="..."]` applies via a single atomic clamped `UPDATE` (no transaction needed). At 0 HP the player falls unconscious; the engine asks for each death save and judges the **player's reported d20** (`rollDeathSave(characterId, d20)` rolls nothing itself). The AI narrates and stops. Three failures kill; `is_dead` is terminal: `characterDeathService.js` refuses the dead a turn or a new session (409 `CHARACTER_DEAD`), and their open session can only be ended.
+HP is **authoritative in the database**. `[HP_CHANGE: delta=-7 reason="..."]` applies via a single atomic clamped `UPDATE` (no transaction needed). At 0 HP the player falls unconscious; the engine asks for each death save and judges the **player's reported d20** (`rollDeathSave(characterId, d20)` rolls nothing itself). The AI narrates and stops. Three failures kill; `is_dead` is terminal: `characterDeathService.js` refuses the dead a turn or a new session (409 `CHARACTER_DEAD`), and their open session can only be ended, unless a companion can still cast Revivify (`revivalService.js`: within ten rounds of `session_config.death`, a 300+ GP diamond, a slot). That cast is an ordinary `[SPELL_CAST]`, on the companion's own turn in a fight; `returnToLife` is the only thing that clears `is_dead`.
 
 The `HP_CHANGE` prompt instruction lives in `formatPlayerHpRules()`, **outside** `formatMechanicalMarkers()`, because `applyLeanTransforms` strips that entire section — putting it there would make the player silently invulnerable on lean turns.
 

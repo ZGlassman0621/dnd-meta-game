@@ -138,6 +138,19 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   const back = await mount(screen, { character: HERO }, play({ ...SESSION, status: 'paused', characterDead: words }))
   check(await back.until(() => back.$('.dm-ending')) && !back.$('.dm-input-form'), 'coming back to the session shows the same ending')
 
+  // A companion can still cast Revivify (Zach, 2026-12-21).
+  const offer = 'Tamsin has died. Lyra can still bring them back.'
+  let updated = null
+  const saved = await mount(screen, { character: HERO, onCharacterUpdated: (c) => { updated = c } }, play({ ...SESSION, characterDead: offer, revival: { caster: 'Lyra' } }, (c) => {
+    if (turn(c)) return { narrative: 'You breathe again.' }
+    if (c.method === 'GET' && c.path.endsWith('/character/7')) return { ...HERO, current_hp: 1, is_dead: 0 }
+    return undefined
+  }))
+  check(await saved.sees(offer) && !saved.$('.dm-input-form'), 'with a companion who can cast Revivify, the page offers it')
+  await saved.click('Lyra casts Revivify')
+  check(await saved.until(() => saved.$('.dm-input-form')) && !saved.$('.dm-ending') && await saved.sees('You breathe again.'), 'and once cast, the player can type again')
+  check(saved.sent('POST', '/message')[0]?.body?.revive === true && await saved.until(() => updated?.current_hp === 1), 'the sheet shows 1 HP')
+
   const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
   check(await setup.sees(words) && (await setup.until(() => setup.button('Begin Adventure')))?.disabled, 'no new adventure can be begun')
 })

@@ -106,7 +106,7 @@ export function absoluteHour(clock) {
   return daysBetween(1, 1, doy, year) * 24 + hour;
 }
 
-async function clockFor(characterId) {
+export async function clockFor(characterId) {
   const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
   const campaignId = pc?.campaign_id ?? null;
   return getClock(campaignId, campaignId == null ? { characterId } : {});
