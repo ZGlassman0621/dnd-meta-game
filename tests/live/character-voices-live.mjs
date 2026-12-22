@@ -115,7 +115,7 @@ async function boot(db, { recorded = null, notes = false } = {}) {
     if (!notes && system === CAPTURE_RULES) throw new Error('voices test: the after-turn notes are not taken');
     if (spent() + HOLD > CAP) throw new Error('voices test: the cap');
     busy.n++;
-    const call = { model: null, usage: null, raw: '', user: body.messages.at(-1)?.content || '', telling: system.length > 20000 };
+    const call = { model: null, usage: null, raw: '', user: body.messages.at(-1)?.content || '', telling: system.length > 20000, chars: system.length };
     wire.push(call);
     const res = await real(input, init);
     call.done = (async () => {
@@ -247,7 +247,7 @@ async function ask({ base, db, item, file }) {
   const low = `${read}\n${telling.map((c) => c.raw).join('\n')}`.toLowerCase();
   fs.writeFileSync(file, JSON.stringify({ id: item.id, q: item.q, status: res.status, read, raw: telling.map((c) => c.raw), note: telling.map((c) => c.user.slice(c.user.indexOf('[ENGINE'))), models: [...new Set(telling.map((c) => c.model))],
     valid: res.status === 200 && telling.length > 0 && telling.every((c) => /kimi/i.test(c.model || '') || !c.raw) && !!telling.at(-1).raw && rows.some((r) => r.purpose === 'gameplay_turn' && String(r.outcome).startsWith('ok')) && !res.body.voiceNotes,
-    protected: JSON.parse(call?.metadata || '{}').protected || null, tokens: TOKENS.filter((x) => low.includes(x) && !item.q.toLowerCase().includes(x)), usd: wire.reduce((n, c) => n + (c.usd || 0), 0), seconds, spend: rows }, null, 1));
+    protected: JSON.parse(call?.metadata || '{}').protected || null, shape: JSON.parse(call?.metadata || '{}').prompt_shape || null, sent: telling.map((c) => ({ chars: c.chars, ...c.usage })), tokens: TOKENS.filter((x) => low.includes(x) && !item.q.toLowerCase().includes(x)), usd: wire.reduce((n, c) => n + (c.usd || 0), 0), seconds, spend: rows }, null, 1));
 }
 
 // ── All of them ────────────────────────────────────────────────────────────

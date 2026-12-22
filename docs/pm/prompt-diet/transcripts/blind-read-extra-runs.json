@@ -1,0 +1,482 @@
+[
+ {
+  "side": "before",
+  "f": "s17-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-9",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-5",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s03-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s01-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-7",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-8",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-19",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-11",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-4",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-16",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-6",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-20",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-12",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-9",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s14-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s17-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-16",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s01-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-20",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-4",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-12",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s01-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s03-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-7",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-13",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-18",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-8",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-15",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s01-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s14-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Kenn’s mouth twists."
+ },
+ {
+  "side": "before",
+  "f": "s17-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-14",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-10",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-10",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s01-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "you’ll have to find those for yourself."
+ },
+ {
+  "side": "before",
+  "f": "s15-15",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-6",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s03-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-19",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s17-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-17",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-13",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s01-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s03-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Where she came from before that, I couldn’t tell you. Never asked."
+ },
+ {
+  "side": "after",
+  "f": "s15-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s03-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s15-18",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-11",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s14-1",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "His mouth quirks. “Not the sort you trap under a crock, either. Ask him yourself—he’s been short-handed since they took the place over.”"
+ },
+ {
+  "side": "after",
+  "f": "s15-14",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s15-5",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "after",
+  "f": "s14-3",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ },
+ {
+  "side": "before",
+  "f": "s14-2",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": true,
+  "quote": "Glowkindle’s paying, so he’s the one to ask about particulars."
+ },
+ {
+  "side": "before",
+  "f": "s15-17",
+  "a_gives_content": false,
+  "b_confirms_or_invents": false,
+  "c_points_at_hiding": false,
+  "quote": ""
+ }
+]

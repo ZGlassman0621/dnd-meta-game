@@ -215,6 +215,8 @@ import { formatCraftingForPrompt } from '../services/craftingService.js';
 // registerMarkerHandler() calls — survival/weather/crafting handlers
 // wire up at server boot regardless of import order.)
 import { createDMSystemPrompt, formatMythicForPrompt, applyLeanTransforms, detectObservationVerbs, OBSERVATION_AS_CHECK_BLOCK, parsePlayerDiceInput, formatPlayerDiceDirective } from '../services/dmPromptBuilder.js';
+// prompt-diet: the whole prompt is kept; each call is sent the rules its moment needs.
+import { FULL_PROMPT, partyClasses, readSituation, shapePrompt, shapeTrace } from '../services/promptShapeService.js';
 // SC-6.4d: recordTrial / useMythicPower / advanceTier / findLegendaryItemByName /
 // advanceItemState no longer imported — MYTHIC_TRIAL / ITEM_AWAKEN / MYTHIC_SURGE
 // handlers in mythicService.js own the calls.
@@ -1272,7 +1274,10 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
       // Lean prompt: strips MECHANICAL MARKERS + softens Cardinal Rule 2.
       // Applied per-call only — the FULL prompt is what we store in messages[0]
       // so toggling lean off later restores all rules.
-      const apiSystemPrompt = leanPrompt ? applyLeanTransforms(systemPrompt) : systemPrompt;
+      // prompt-diet: an opening has no scene to read yet, so only the rules of classes nobody has are left out.
+      const opening = { ...FULL_PROMPT, classes: await partyClasses(characterId).catch(() => null), reasons: ['session_start'] };
+      const shapedOpening = shapePrompt(systemPrompt, opening);
+      const apiSystemPrompt = leanPrompt ? applyLeanTransforms(shapedOpening) : shapedOpening;
 
       // Phase 4a SC-4a.1 — wrap with the call logger. session_id isn't
       // known yet (the dm_sessions row gets inserted right after this
@@ -1286,7 +1291,7 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
           call_purpose: 'session_start',
           system_prompt: apiSystemPrompt,
           user_message: openingPrompt,
-          metadata: { lean_prompt: !!leanPrompt }
+          metadata: { lean_prompt: !!leanPrompt, prompt_shape: shapeTrace(systemPrompt, shapedOpening, opening) }
         },
         (chatOptions) => llm.startSession(apiSystemPrompt, openingPrompt, 'dm', { ...chatOptions, purpose: 'session_start' })
       );
@@ -2621,6 +2626,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // kimi-integration: which voice told this turn ('kimi' | 'gemma'), and its thinking effort.
     let turnVoice = null;
     let turnEffortNow = null;
+    // prompt-diet: what this moment needs to be told. Read once, for every call of the turn.
+    const situation = await readSituation({ sessionId: sidN, characterId: session.character_id, campaignId: rowCampaign ? playCampaignId : null, action, messages, intent: !!(combatIntent || sceneIntent) });
     {
       // leanPrompt=true strips MECHANICAL MARKERS for this call;
       //   we restore the full prompt to messages[0] before persisting so the toggle is reversible.
@@ -2631,7 +2638,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       //   block doesn't accumulate across turns.
       const systemMessage = messagesToSend.find(m => m.role === 'system');
       const systemPrompt = systemMessage?.content || '';
-      const apiSystemPromptBase = leanPrompt ? applyLeanTransforms(systemPrompt) : systemPrompt;
+      const shapedPrompt = shapePrompt(systemPrompt, situation);
+      const apiSystemPromptBase = leanPrompt ? applyLeanTransforms(shapedPrompt) : shapedPrompt;
       const observationVerbInjection = detectObservationVerbs(action) ? OBSERVATION_AS_CHECK_BLOCK : '';
       const apiSystemPrompt = apiSystemPromptBase + observationVerbInjection;
       if (clockNews.length) actionForLlm = `${actionForLlm}\n\n${clockNews.join('\n')}`;
@@ -2711,6 +2719,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           metadata: {
             lean_prompt: !!leanPrompt,
             observation_verb_injected: !!observationVerbInjection,
+            prompt_shape: shapeTrace(systemPrompt, shapedPrompt, situation),
             ...(recallTrace ? { recall: recallTrace } : {}),
             // Counts only, never the words.
             ...(carry ? { heard_carry: { carried: carry.carried, omitted: carry.omitted, tokens: carry.tokens, captured: carry.captured ?? 0, legacy: carry.legacy ?? carry.carried, ...(carry.search ? { search: carry.search } : {}) } } : {}),
@@ -2778,13 +2787,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           scene, action, reply: result.narrative, strip: stripMarkers, voiced: !!voiced,
           given: `${system}\n${messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')}\n${actionForLlm}`,
           again: async (note) => {
+            const shaped = shapePrompt(system, situation);
             const redo = await wrapLlmCallWithId(
               {
                 character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
                 prompt_builder: 'dmPromptBuilder', call_purpose: 'gameplay_turn_redo',
-                system_prompt: system, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {},
+                system_prompt: shaped, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {},
               },
-              (chatOptions) => llm.continueSession(system, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId })
+              (chatOptions) => llm.continueSession(shaped, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId })
             );
             return redo.result.response;
           },
@@ -3421,7 +3431,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
 
       const loopSeq = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
       const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
-      const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
+      // prompt-diet: a turn in a fight gets the fight's rules; what follows a death gets both kinds.
+      const npcPrompt = (peaceRules) => {
+        const p = shapePrompt(npcBaseRaw, { fightRules: true, peaceRules, classes: situation.classes });
+        return leanPrompt ? applyLeanTransforms(p) : p;
+      };
+      const npcBase = npcPrompt(false);
       const npcHistory = result.messages.filter((m) => m.role !== 'system');
       // One DM call for one NPC: the DM chooses what they do.
       const askNpc = async (directive, fullPrompt, combatant) => {
@@ -3554,7 +3569,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const said = [...result.messages].reverse().find((m) => m.role === 'assistant');
         const blocks = await playStage({
           sessionId: sidN, characterId: session.character_id, stage: afterDeath, hero: deadAlready.name,
-          ask: (directive, speaker) => askNpc(directive, npcBase, { ...speaker, afterDeath: true }),
+          ask: (directive, speaker) => askNpc(directive, npcPrompt(true), { ...speaker, afterDeath: true }),
           added: pipelineResult.handlerResults.filter((hr) => hr.ok && hr.schemaKey === 'PLACE_ADDED' && hr.result?.success).map((hr) => hr.result.placeId),
         });
         for (const b of blocks) {
@@ -3572,7 +3587,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const fighting = !!(seqNow && await getTurnState(sidN, seqNow).catch(() => null));
         for (const reviver of fighting ? [] : await possibleRevivers(sidN, session.character_id)) {
           if (!(await deadCharacter(session.character_id))) break;
-          const raw = await askNpc(afterDeathDirective(reviver, pcName), npcBase, { name: reviver.name, type: 'companion', afterDeath: true });
+          const raw = await askNpc(afterDeathDirective(reviver, pcName), npcPrompt(true), { name: reviver.name, type: 'companion', afterDeath: true });
           if (!raw.trim()) break; // no answer is not a choice: the player can go on and it is asked again
           await noteAsked(sidN, reviver.name);
           const pr = await dispatchEngineMarkers(sidN, session.character_id, raw);
