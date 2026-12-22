@@ -17,6 +17,9 @@
  *     Rat. About a minute is ten rounds.
  *   - Glowkindle's job can be refused. The brewery itself is a sixth place: he
  *     has to stand somewhere, and the party has to have somewhere to return to.
+ *   - The brewery stands on the Sword Coast, a mile or two outside a small town
+ *     (Zach left the place to the builder, 2026-12-21). The town has no name,
+ *     as in the one-shot; in -360 DR the coast's great cities are not there yet.
  *   - No side quests: the one-shot has one job, and a rolled one only repeats it.
  */
 export const BREWERY = {
@@ -27,6 +30,8 @@ export const BREWERY = {
   // The year this adventure starts in (DR). Zach, 2026-12-21: retconned to
   // -360 DR, where play starts. Every new brewery campaign starts here.
   year: -360,
+  // Where it is set. A build uses this unless it is given a region.
+  region: 'The Sword Coast',
   startPlace: "Wizard's Tower Brewing Co.",
   outline: {
     chapters: {
@@ -83,7 +88,7 @@ export const BREWERY = {
         },
       },
       places: {
-        "Wizard's Tower Brewing Co.": { description: "Glowkindle's brewery, above the cellar.", features: ['Glowkindle, the owner, is here.'] },
+        "Wizard's Tower Brewing Co.": { description: "Glowkindle's brewery, above the cellar, a mile or two outside a small town.", features: ['Glowkindle, the owner, is here.'] },
         'Beer Cellar': {
           description: 'The cellar where the beer is kept. Giant rats ambush whoever comes down.',
           dangers: [{ monster: 'giant rat', count: 4, wave: 1 }, { monster: 'giant rat', count: 4, wave: 2 }],

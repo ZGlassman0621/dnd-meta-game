@@ -170,11 +170,22 @@ try {
     made.push(g)
     await dbRun("UPDATE characters SET level = 1 WHERE id = ?", [g.characterId])
     await buildCampaign({ campaignId: g.campaignId, characterId: g.characterId, outlineKey: 'brewery', seed: 'csf-brewery', fill: templateFill })
-    const camp3 = await dbGet('SELECT year, build_state FROM campaigns WHERE id = ?', [g.campaignId])
+    const camp3 = await dbGet('SELECT year, region, build_state FROM campaigns WHERE id = ?', [g.campaignId])
     const clock3 = await dbGet('SELECT current_year FROM world_clock WHERE campaign_id = ?', [g.campaignId])
     const ch3 = await dbGet('SELECT game_year FROM characters WHERE id = ?', [g.characterId])
     check(camp3.build_state === 'ready' && camp3.year === -360 && clock3?.current_year === -360 && ch3.game_year === -360,
       `a real brewery build starts its campaign, clock and character in -360 DR (${camp3.year}, ${clock3?.current_year}, ${ch3.game_year})`)
+    const { chapterPromptBlock, startingPlace } = await import('../server/services/campaignChapterService.js')
+    const told = await chapterPromptBlock(g.campaignId, { opening: true })
+    const opens = await startingPlace(g.campaignId)
+    check(camp3.region === 'The Sword Coast' && told.includes('The Sword Coast') && opens?.region === 'The Sword Coast' && /outside a small town/.test(opens?.description || ''),
+      `the brewery is set on the Sword Coast, outside a small town, and the DM is told so (${camp3.region})`)
+
+    const h = await seedTurnFixture(dbRun, { prefix: 'TEST_CSF_REGION' })
+    made.push(h)
+    await dbRun('UPDATE characters SET level = 1 WHERE id = ?', [h.characterId])
+    await buildCampaign({ campaignId: h.campaignId, characterId: h.characterId, outlineKey: 'brewery', region: 'The Dalelands', seed: 'csf-region', fill: templateFill })
+    check((await dbGet('SELECT region FROM campaigns WHERE id = ?', [h.campaignId])).region === 'The Dalelands', 'a region given to the build still wins over the outline')
   }
 
   group('4. Every screen on the path says what to do next')
