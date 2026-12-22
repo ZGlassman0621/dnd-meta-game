@@ -1,6 +1,6 @@
 {
   "name": "dnd-meta-game",
-  "version": "1.0.283",
+  "version": "1.0.284",
   "description": "D&D Meta Game - AI-powered solo D&D campaign management system",
   "type": "module",
   "scripts": {
@@ -46,6 +46,7 @@
     "@eslint/js": "^10.0.1",
     "concurrently": "^8.2.2",
     "eslint": "^10.0.1",
+    "jsdom": "^26.1.0",
     "wait-on": "^9.0.5"
   }
 }

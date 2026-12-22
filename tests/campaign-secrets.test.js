@@ -411,7 +411,8 @@ try {
     check(t1.r.status === 200 && t1.system.includes('SPEAKING NOW: Glowkindle') && t1.system.includes('Brannoch'), 'Glowkindle\'s turn carries what Glowkindle knows');
     check((await g.fact('Brannoch')).knowers.get('pc') === 'told' && (await g.fact('Brannoch')).knowers.get(comp) === 'witnessed', 'the player is told by the reply; the companion heard it too');
     const t2 = await turn('"Tomas, what do you make of that?"');
-    check(t2.system.includes('SPEAKING NOW: Tomas Reed') && t2.sent.includes('Brannoch') && !t2.system.includes('Adelaide'), 'Tomas was in the room: the talk is in their history, and nothing else is');
+    // The full name: the prompt also carries a list of random free names, and Adelaide is one of them.
+    check(t2.system.includes('SPEAKING NOW: Tomas Reed') && t2.sent.includes('Brannoch') && !t2.system.includes('Adelaide Corvane'), 'Tomas was in the room: the talk is in their history, and nothing else is');
     await C.goTo(g.campaignId, (await dbGet("SELECT id FROM chapter_places WHERE campaign_id = ? AND name = 'Well Room'", [g.campaignId])).id).catch(() => {});
     await C.enterPlace(g.campaignId, 'Well Room');
     const t3 = await turn('I greet Old Pell.');
@@ -422,7 +423,7 @@ try {
     const t4 = await turn('I look at the water.');
     check(!t4.system.includes('SPEAKING NOW') && t4.sent.includes('Brannoch'), 'the DM alone has the whole of it');
     const t4b = await turn('I ask Wren what she makes of it.');
-    check(t4b.system.includes('SPEAKING NOW: TEST_CK Sera') && t4b.system.includes('Brannoch') && !t4b.system.includes('Sister Gerri') && !t4b.system.includes('Adelaide'), 'a companion\'s prompt has what that companion heard, and not what they did not');
+    check(t4b.system.includes('SPEAKING NOW: TEST_CK Sera') && t4b.system.includes('Brannoch') && !t4b.system.includes('Sister Gerri') && !t4b.system.includes('Adelaide Corvane'), 'a companion\'s prompt has what that companion heard, and not what they did not');
     await C.enterPlace(g.campaignId, HOME);
     // The guard, through the route: a made-up confession never reaches the player, the history or the engine.
     // invention-fix: a direct question of a mask is the engine's to answer, in one call,
@@ -529,7 +530,7 @@ try {
     const kenn = two.find((p) => p.name === 'Kenn Marsh');
     const block = await g.block();
     check(leaks(block).filter((c) => !['Vexmoor', 'Zanth'].includes(c)).length === 0 && (!kenn || block.includes('Kenn Marsh avoids the subject of the cellar keys')), `whoever comes back brings their mask (${kenn ? 'Kenn is back' : 'Kenn is not'})`);
-    check((await deleteCampaign(g.campaignId, 1).catch(() => null), true) && (await C.deleteCampaignRows(g.campaignId), (await dbAll('SELECT id FROM campaign_facts WHERE campaign_id = ?', [g.campaignId])).length === 0 && (await dbAll('SELECT fact_id FROM fact_knowers WHERE campaign_id = ?', [g.campaignId])).length === 0), 'everything goes with its campaign');
+    check(await deleteCampaign(g.campaignId) && (await dbAll('SELECT id FROM campaign_facts WHERE campaign_id = ?', [g.campaignId])).length === 0 && (await dbAll('SELECT fact_id FROM fact_knowers WHERE campaign_id = ?', [g.campaignId])).length === 0, 'everything goes with its campaign');
   }
 } catch (e) {
   failed++;

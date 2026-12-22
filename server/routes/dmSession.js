@@ -91,7 +91,7 @@ import { reconcileTurn } from '../services/fictionMarkerReconciliation.js';
 // Structural #9: Fiction-marker reconciliation (strict both directions). Service
 // file deployed separately; import here wires it into the turn pipeline.
 import { getPendingSpellEffect, resolveReportedSpellEffect, formatSpellEffectBlock } from '../services/spellCastService.js';
-import { currentReactionDie, settleReactionDie, clearReactionDice, reactionDiePrompt, reactionDieFact } from '../services/playerReactionDiceService.js';
+import { currentReactionDie, settleReactionDie, clearReactionDice, reactionDieFact } from '../services/playerReactionDiceService.js';
 // Combat Pipeline #3: SPELL_CAST handler registration.
 // ROLL_REQUEST: non-combat check mechanics. The service registers its marker
 // handler at module load; the named imports drive the pending-roll flow in
@@ -137,11 +137,17 @@ import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, scen
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
-import { gatePlayerLuck, luckPrompt, speciesStatusLines, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
+import { gatePlayerLuck, speciesStatusLines, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // light-and-components: registers ROOM_LIGHT / LIGHT_SOURCE.
 import { formatLightBlock, lightActionDirective } from '../services/lightService.js';
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
-import { settleOutOfCombatRoll, outOfCombatRollPrompts, reportedNumberList } from '../services/playerRollService.js';
+import { settleOutOfCombatRoll, reportedNumberList } from '../services/playerRollService.js';
+import { pendingRollPrompts, liveTurnState, signedNum } from '../services/rollPromptService.js';
+import { deadCharacter, deadCharacterBody, deathNotice } from '../services/characterDeathService.js';
+import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
+import { deleteSession } from '../services/sessionDeletionService.js';
+import { withLiveBuildState } from '../services/buildsInProgress.js';
+import { likeness, parseItemEntry, reconcileInventoryChanges } from '../services/sessionHoldingsService.js';
 import { formatTurnStateBlock } from '../services/turnLedgerService.js';
 import { getCurrentEncounterSeq } from '../services/enemyCombatService.js';
 // REST / TIME_ADVANCE: rest + clock mechanics. The service registers its
@@ -382,18 +388,33 @@ router.get('/active/:characterId', async (req, res) => {
       `, [req.params.characterId]);
     }
 
-    if (session) {
-      session.messages = safeParse(session.messages, []);
-      if (session.rewards) {
-        session.rewards = safeParse(session.rewards, {});
-      }
-      // Add game date info
-      if (session.game_start_day && session.game_start_year) {
-        session.gameDate = dayToDate(session.game_start_day, session.game_start_year);
-      }
+    if (!session) return res.json({ session });
+
+    // What the player was shown, and what they were being asked (audit B1).
+    // The raw history, its DM notes and the pending rolls' DCs stay here.
+    const { messages, transcript, play_log, session_config, rolling_summary: _summary, ...shown } = session;
+    shown.display_messages = displayMessages({ messages, transcript, play_log });
+    if (shown.rewards) shown.rewards = safeParse(shown.rewards, {});
+    if (shown.game_start_day && shown.game_start_year) {
+      shown.gameDate = dayToDate(shown.game_start_day, shown.game_start_year);
+    }
+    if (shown.status !== 'completed') {
+      const cfg = safeParse(session_config, {});
+      const dead = await deadCharacter(req.params.characterId);
+      const offer = dead ? null : await getReactionOffer(session.id);
+      const prompts = dead ? [] : await pendingRollPrompts(session.id, cfg, {
+        first: offer ? [offerPrompt(offer)] : [],
+        recharge: cfg.pendingRecharge ? () => offerBreathRecharge(session.id, req.params.characterId) : null,
+      });
+      const last = shown.display_messages.at(-1);
+      const unseen = prompts.filter((p) => !(last?.role !== 'user' && last?.content?.includes(p)));
+      if (unseen.length) shown.display_messages.push({ role: 'assistant', content: unseen.join('\n') });
+      shown.turnState = await liveTurnState(session.id, cfg);
+      shown.captive = (await captivity(session.character_id)) ? true : undefined;
+      if (dead) shown.characterDead = deathNotice(dead);
     }
 
-    res.json({ session });
+    res.json({ session: shown });
   } catch (error) {
     handleServerError(res, error, 'fetch active session');
   }
@@ -406,7 +427,7 @@ router.get('/history/:characterId', async (req, res) => {
       SELECT id, title, setting, tone, status, summary, rewards, hp_change,
              new_location, new_quest, start_time, end_time, created_at
       FROM dm_sessions
-      WHERE character_id = ? AND (status = 'completed' AND rewards_claimed = 1)
+      WHERE character_id = ? AND (status = 'completed' AND rewards_claimed = 1) AND history_cleared = 0
       ORDER BY created_at DESC
       LIMIT 20
     `, [req.params.characterId]);
@@ -433,10 +454,10 @@ router.get('/campaign-context/:characterId', async (req, res) => {
     // Check if character has a campaign plan
     let campaignPlanInfo = null;
     if (character?.campaign_id) {
-      const campaign = await dbGet(
+      const campaign = withLiveBuildState(await dbGet(
         'SELECT id, name, description, campaign_plan, starting_location, build_kind, build_state FROM campaigns WHERE id = ?',
         [character.campaign_id]
-      );
+      ));
       if (campaign) {
         campaignPlanInfo = {
           campaignId: campaign.id,
@@ -567,6 +588,10 @@ router.post('/start', async (req, res) => {
       continueCampaign,  // If true, pull config from last session
       previousSessionSummaries  // Array of summaries to include in context
     } = req.body;
+
+    // The dead do not set out again (audit W5).
+    const dead = await deadCharacter(characterId);
+    if (dead) return res.status(409).json(deadCharacterBody(dead));
 
     // Check for existing active or paused DM session
     const existingSession = await dbGet(`
@@ -1356,6 +1381,7 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
     } catch (err) {
       console.error('[dm-session] failed to initialize transcript (non-fatal):', err.message);
     }
+    await appendPlayLog(Number(info.lastInsertRowid), [{ role: 'assistant', content: stripMarkers(result.openingNarrative) }]);
 
     // Clear pending downtime narratives now that they've been included in the session
     if (pendingNarratives.length > 0) {
@@ -1430,7 +1456,6 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
 // ---------------------------------------------------------------------------
 const ATTACK_INTENT_RE = /\b(attack|attacks|strike|swing|stab|slash|shoot|fire at|hit|smite|punch|kick|lunge|cut down|thrust)\b/i;
 
-function signedNum(n) { const v = Number(n || 0); return `${v >= 0 ? '+' : '−'}${Math.abs(v)}`; }
 
 /** Is it the player's turn in a live fight? (false outside combat) */
 async function isPlayersTurn(sessionId) {
@@ -1476,7 +1501,7 @@ async function synthesizePlayerAttack(sessionId, characterId, action) {
     || rows.find((r) => low.includes(String(r.name).toLowerCase().replace(/\s+\d+$/, '')))
     || rows[0];
   const marker = `[ATTACK: Attacker="Player" Target="${String(target.name).replace(/"/g, '')}"]`;
-  const pr = await processResponseMarkers(marker, { characterId, sessionId, narrative: marker });
+  const pr = await processResponseMarkers(marker, { characterId, sessionId, narrative: marker, playerAction: action });
   return { marker, target: target.name, handlerResults: pr.handlerResults || [] };
 }
 
@@ -1617,6 +1642,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       return res.status(400).json({ error: 'Session is not active' });
     }
 
+    // A dead character takes no more turns (audit W5); the session can still be ended.
+    const deadAlready = await deadCharacter(session.character_id);
+    if (deadAlready) return res.status(409).json(deadCharacterBody(deadAlready));
+
+    // The player's words and dice as they sent them, for the play log (audit B1).
+    const typed = {
+      role: 'user', content: action.trim(),
+      ...(dice.value.attackRoll != null || dice.value.damage != null ? { dice: { attackRoll: attackRoll ?? null, damage: damage ?? null } } : {}),
+    };
+
     // feat-addition-14: count the player's actions — outside a turn order
     // the "this turn" feats (Elegant Maneuver, Seismic Touch) lapse on it.
     try {
@@ -1640,6 +1675,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const gate = reactionTotal !== null ? null : await gatePlayerLuck(parseInt(sessionId), session.character_id,
         { action, checkRoll, checkRoll2, attackRoll: dice.value.attackRoll, damage: dice.value.damage });
       if (gate?.hold) {
+        await ensurePlayLog(session);
+        await appendPlayLog(sessionId, [typed, { role: 'assistant', content: gate.prompt }]);
         return res.json({ narrative: gate.prompt, messageCount: safeParse(session.messages, []).length, rollPrompts: [gate.prompt] });
       }
       if (gate) {
@@ -3325,6 +3362,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // 3. Whatever the player must roll next is asked for in plain words.
     let npcTurnLog = [];
     let turnStateOut = null;
+    let deadPlayer = null;
     const rollPrompts = [];
     try {
       if (attackOutcome) {
@@ -3549,85 +3587,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // for the tracker (P5).
     try {
       const pcfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {});
-      if (pcfg.pendingRoll?.bank === 'perception') {
-        const pr = pcfg.pendingRoll;
-        const add = (Number(pr.modifier) || 0) + (Number(pr.penalty) || 0);
-        const k = pr.count || 3;
-        const where = pr.trigger === 'first_ask' ? `Perception for ${pr.dungeon}` : `At the door of ${pr.dungeon}`;
-        rollPrompts.push(`🎲 ${where}: roll ${k} d20s for Perception and send all ${k} numbers in one message (e.g. "14 8 17"). Your first number is banked now and the others are held in reserve; the engine adds ${signedNum(add)} after.`);
-      } else if (pcfg.pendingRoll) {
-        // A check the DM asked for (ROLL_REQUEST, a trap or hazard save):
-        // the player is told what to roll and what the engine adds after,
-        // never the DC (player-rolls-out-of-combat; live probe found the
-        // ask rested on the DM's narration alone).
-        const pr = pcfg.pendingRoll;
-        const add = (Number(pr.modifier) || 0) + (Number(pr.penalty) || 0) + (Number(pr.subclassBonus) || 0);
-        const two = pr.advantage === 'advantage' || pr.advantage === 'disadvantage';
-        const what = pr.kind === 'save' ? `${pr.name} saving throw` : `${pr.name} check`;
-        const waits = pcfg.pendingHide && pr.effectKey === pcfg.pendingHide.key ? pcfg.pendingHide.heldAttack?.Target : null;
-        rollPrompts.push(`🎲 Roll ${two ? `two d20s (${pr.advantage}${pr.advantageReason ? `: ${pr.advantageReason}` : ''}) and send both` : 'a d20'} for ${/^[aeiou]/i.test(what) ? 'an' : 'a'} ${what} — the engine adds ${signedNum(add)} after.${waits ? ` Your attack on ${waits} comes next.` : ''}`);
-      }
-      if (pcfg.pendingInitiative) {
-        // feat-addition-14: Tactician adds the player's own d4; Alert's +PB
-        // is in the modifier; either feat offers the swap.
-        const pi = pcfg.pendingInitiative;
-        const modWhy = (pi.featReasons || []).length ? `(Dex${(pi.featReasons || []).map((r) => `, ${r.split(' ')[0]}`).join('')})` : '(Dex)';
-        rollPrompts.push(pi.extraDie
-          ? `🎲 Roll a d20 and a ${pi.extraDie} (Tactician) for initiative — send both, d20 first (e.g. "14 3"); the engine adds ${signedNum(pi.modifier)} ${modWhy} after.${pi.canSwap ? ' To swap with a willing ally, add "swap with <name>".' : ''}`
-          : `🎲 Roll a d20 for initiative — the engine adds ${signedNum(pi.modifier)} ${modWhy} after.${pi.canSwap ? ` ${(pi.swapSources || []).join('/')}: to swap with a willing ally, add "swap with <name>".` : ''}`);
-      }
-      if (pcfg.pendingConcentration?.dcs?.length) {
-        const pc = pcfg.pendingConcentration;
-        const extra = pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : '';
-        rollPrompts.push(`🎲 Roll a d20 Constitution saving throw to keep concentration on ${pc.spell}; the engine adds ${signedNum(pc.conMod)} (CON)${extra} after.`);
-      }
-      if (pcfg.pendingSpellEffect?.species) {
-        const ps = pcfg.pendingSpellEffect;
-        rollPrompts.push(`🎲 Roll ${ps.spec} for your ${ps.spell}${ps.kind === 'healing' ? ` on ${ps.targets?.[0]?.kind === 'player' ? 'yourself' : ps.targets?.[0]?.name}` : ''} and send the total${ps.note ? ` — ${ps.note}` : ''}.`);
-      }
-      if (pcfg.pendingHeal) {
-        rollPrompts.push(`🎲 Roll ${pcfg.pendingHeal.dice} for ${pcfg.pendingHeal.feature} — the engine adds ${signedNum(pcfg.pendingHeal.flat)} after.`);
-      }
-      if (pcfg.pendingDeathSave) {
-        rollPrompts.push('🎲 Roll a d20 for your death saving throw — 10 or higher succeeds; the engine keeps the count.');
-      }
-      if (pcfg.pendingAttack && pcfg.pendingAttack.attackerKind === 'player') {
-        const pa = pcfg.pendingAttack;
-        const two = pa.mode === 'advantage' || pa.mode === 'disadvantage';
-        const why = Array.isArray(pa.modeReasons) && pa.modeReasons.length ? `: ${pa.modeReasons.join(', ')}` : '';
-        rollPrompts.push(`🎲 Roll ${two ? `two d20s (${pa.mode}${why})` : 'a d20'} to attack ${pa.target} with your ${pa.weapon} — the engine adds ${signedNum(pa.attackBonus)} and checks it against ${pa.target}'s AC.`);
-      }
-      if (pcfg.pendingDamage) {
-        rollPrompts.push(`🎲 Roll ${pcfg.pendingDamage.diceText} for damage — the engine adds ${signedNum(pcfg.pendingDamage.flat)} after.`);
-      }
-      if (pcfg.pendingBacklashReduction) {
-        const pb = pcfg.pendingBacklashReduction;
-        rollPrompts.push(`🎲 Roll 4d6 for Backlash's damage reduction, add ${signedNum(pb.mod || 0)}, and send the total.`);
-      }
-      // Out-of-combat asks (Hit Dice, cold saves) — only while no
-      // in-combat roll is waiting, so the player has one ask at a time.
-      if (rollPrompts.length === 0) rollPrompts.push(...await outOfCombatRollPrompts(sidN));
-      // Elder's Breath: at the start of the player's turn the recharge die is
-      // asked for on its own.
-      // A waiting reaction die is asked for on its own: the next number is its.
-      const waitingDie = await currentReactionDie(sidN);
-      if (waitingDie) rollPrompts.splice(0, rollPrompts.length, reactionDiePrompt(waitingDie));
-      const recharge = waitingDie ? null : await offerBreathRecharge(sidN, session.character_id);
-      if (recharge) rollPrompts.splice(0, rollPrompts.length, recharge);
-      // A reroll still owed (Halfling Luck) is the one thing asked for.
-      if (pcfg.pendingLuck) rollPrompts.splice(0, rollPrompts.length, luckPrompt(pcfg.pendingLuck));
+      const waiting = await pendingRollPrompts(sidN, pcfg, {
+        first: rollPrompts,
+        recharge: () => offerBreathRecharge(sidN, session.character_id),
+      });
+      // Nothing is asked of the dead (audit W5): the turn says so and play stops.
+      deadPlayer = await deadCharacter(session.character_id);
+      rollPrompts.splice(0, rollPrompts.length, ...(deadPlayer ? [] : waiting));
+      if (deadPlayer) cleanNarrative += `\n\n⚙ ${deathNotice(deadPlayer)}`;
       if (rollPrompts.length) cleanNarrative += `\n\n${rollPrompts.join('\n')}`;
-      const tsSeq = await getCurrentEncounterSeq(sessionId);
-      const ts = tsSeq && !combatEnd ? await getTurnState(sidN, tsSeq).catch(() => null) : null;
-      if (ts) {
-        turnStateOut = {
-          encounterSeq: tsSeq,
-          turnOrder: ts.turnOrder,
-          currentTurn: ts.turnOrder.findIndex((c) => c.key === ts.currentTurn?.key),
-          round: ts.round,
-          awaitingInitiative: pcfg.pendingInitiative ? pcfg.pendingInitiative.name : null,
-        };
-      }
+      turnStateOut = combatEnd ? null : await liveTurnState(sidN, pcfg);
     } catch (err) {
       console.warn('[combatLoop] roll prompt / turn state failed (non-fatal):', err.message);
     }
@@ -3816,6 +3785,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Silent-fail — rolling summary is a polish feature.
     }
 
+    // kimi-integration: plain out-of-character notes (the turn was told by
+    // the stand-in voice, or the monthly allowance is used up).
+    const voiceNotes = takeVoiceNotes(sessionId);
+    await ensurePlayLog(session);
+    await appendPlayLog(sessionId, [typed, { role: 'assistant', content: cleanNarrative }, ...voiceNotes.map((content) => ({ role: 'note', content }))]);
+
     res.json({
       narrative: cleanNarrative,
       messageCount: result.messages.length,
@@ -3862,9 +3837,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       fightEnding: combatEnd ? (fightEnding?.ending || undefined) : undefined,
       captive: (await captivity(session.character_id)) ? true : undefined,
       chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined,
-      // kimi-integration: plain out-of-character notes (the turn was told by
-      // the stand-in voice, or the monthly allowance is used up).
-      voiceNotes: (() => { const n = takeVoiceNotes(sessionId); return n.length ? n : undefined; })()
+      characterDead: deadPlayer ? deathNotice(deadPlayer) : undefined,
+      voiceNotes: voiceNotes.length ? voiceNotes : undefined
     });
   } catch (error) {
     takeVoiceNotes(req.params.sessionId); // a lost turn's notes are not carried to the next one
@@ -4221,6 +4195,13 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
         }
       }
 
+      // One deal nets buying against selling, so the purse alone cannot show the
+      // whole of what was spent. Session end needs to know it (audit W1).
+      const netted = Math.min(totalSpentCp, totalEarnedCp);
+      if (netted > 0 && session.status === 'active') {
+        await tx.execute({ sql: "INSERT INTO session_holdings_log (session_id, kind, old_cp) VALUES (?, 'trade', ?)", args: [session.id, netted] });
+      }
+
       await tx.commit();
     } catch (txErr) {
       try { await tx.rollback(); } catch (_) { /* ignore rollback failure */ }
@@ -4381,7 +4362,7 @@ router.post('/:sessionId/inject-context', requireSessionCampaign, async (req, re
       return res.status(400).json({ error: 'message is required' });
     }
 
-    const session = await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [sessionId]);
+    const session = await dbGet('SELECT id, messages, transcript, play_log FROM dm_sessions WHERE id = ?', [sessionId]);
     if (!session) {
       return res.status(404).json({ error: 'Session not found' });
     }
@@ -4391,6 +4372,9 @@ router.post('/:sessionId/inject-context', requireSessionCampaign, async (req, re
     messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS, just incorporate it into your awareness]: ${message}` });
 
     await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(messages), sessionId]);
+    // The page shows this line in the story, so the story keeps it (audit B1).
+    await ensurePlayLog(session);
+    await appendPlayLog(sessionId, [{ role: 'assistant', content: `*${message}*` }]);
 
     res.json({ success: true });
   } catch (error) {
@@ -4586,6 +4570,11 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       summary = 'The adventure concluded.';
       rewardsAnalysis = { combat: 0, exploration: 0, quests: 0, discovery: 0, social: 0, danger: 0, inventoryChanges: null };
     }
+    // The model lists everything the session changed; play applied most of it already (audit W1).
+    const inventoryChanges = await reconcileInventoryChanges(sessionId, rewardsAnalysis.inventoryChanges).catch((err) => {
+      console.error('[holdings] session-end check failed, nothing applied:', err.message);
+      return null;
+    });
 
     // Check if anything meaningful happened
     // v1.0 (2026-10-19): Session-end orchestrator supersedes the old XP system.
@@ -5021,7 +5010,8 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       summary,
       rewards,
       hpChange,
-      analysis: rewardsAnalysis,
+      // Only what play has not already applied (audit W1); the client applies this list.
+      analysis: { ...rewardsAnalysis, inventoryChanges },
       daysElapsed,
       newGameDate: dayToDate(newGameDate.day, newGameDate.year),
       npcsExtracted: extractedNpcs.length > 0 ? extractedNpcs : undefined,
@@ -5093,16 +5083,12 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
     // Process consumed items
     if (consumed && consumed.length > 0) {
       for (const itemStr of consumed) {
-        // Parse "item x quantity" format
-        const match = itemStr.match(/^(.+?)\s*(?:x\s*(\d+))?$/i);
-        if (!match) continue;
-        const itemName = match[1].trim().toLowerCase();
-        const quantity = parseInt(match[2]) || 1;
+        const { name: itemName, quantity } = parseItemEntry(itemStr);
 
-        // Find the item in inventory (case-insensitive partial match)
-        const itemIndex = inventory.findIndex(i =>
-          i.name.toLowerCase().includes(itemName) || itemName.includes(i.name.toLowerCase())
-        );
+        // The item by its own name, else the one whose words match it whole:
+        // "ring" is not a "string" (audit W2).
+        const byLikeness = (n) => inventory.findIndex(i => likeness(i.name, itemName) === n);
+        const itemIndex = byLikeness(2) !== -1 ? byLikeness(2) : byLikeness(1);
 
         if (itemIndex !== -1) {
           const item = inventory[itemIndex];
@@ -5119,18 +5105,19 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
 
     // Process gained items
     if (gained && gained.length > 0) {
-      for (const itemName of gained) {
-        if (!itemName || itemName.toLowerCase() === 'none') continue;
+      for (const entry of gained) {
+        if (!entry || String(entry).toLowerCase() === 'none') continue;
+        const { name: itemName, quantity } = parseItemEntry(entry);
         // Check if item already exists
         const existingItem = inventory.find(i =>
           i.name.toLowerCase() === itemName.toLowerCase()
         );
         if (existingItem && existingItem.quantity) {
-          existingItem.quantity += 1;
+          existingItem.quantity += quantity;
         } else {
-          inventory.push({ name: itemName, quantity: 1 });
+          inventory.push({ name: itemName, quantity });
         }
-        changes.push(`Gained ${itemName}`);
+        changes.push(`Gained ${quantity > 1 ? `${quantity}x ` : ''}${itemName}`);
       }
     }
 
@@ -5167,7 +5154,9 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
       success: true,
       changes,
       newInventory: inventory,
-      newGold: { gp: newGp, sp: newSp, cp: newCp }
+      newGold: { gp: newGp, sp: newSp, cp: newCp },
+      // What the character held just before, for the player's Undo.
+      before: { inventory: character.inventory, gold_gp: character.gold_gp, gold_sp: character.gold_sp, gold_cp: character.gold_cp }
     });
   } catch (error) {
     handleServerError(res, error, 'apply inventory changes');
@@ -5186,6 +5175,13 @@ router.post('/:sessionId/resume', requireSessionCampaign, async (req, res) => {
 
     if (session.status !== 'paused') {
       return res.status(400).json({ error: 'Session is not paused' });
+    }
+
+    // A dead character's session opens only so that it can be ended (audit W5):
+    // no recap is written, and the message route takes no turn.
+    if (await deadCharacter(session.character_id)) {
+      await dbRun("UPDATE dm_sessions SET status = 'active' WHERE id = ?", [sessionId]);
+      return res.json({ success: true, characterDead: true, recap: null });
     }
 
     // Get character and check for pending downtime narratives
@@ -5320,7 +5316,7 @@ router.post('/:sessionId/abort', async (req, res) => {
     }
 
     // Delete the session entirely - no logging, no rewards
-    await dbRun('DELETE FROM dm_sessions WHERE id = ?', [sessionId]);
+    await deleteSession(sessionId);
 
     res.json({
       success: true,
@@ -5443,8 +5439,7 @@ router.post('/:sessionId/claim', requireSessionCampaign, async (req, res) => {
 // Delete a session
 router.delete('/:sessionId', async (req, res) => {
   try {
-    const result = await dbRun('DELETE FROM dm_sessions WHERE id = ?', [req.params.sessionId]);
-    if (result.changes === 0) {
+    if (!(await deleteSession(req.params.sessionId))) {
       return res.status(404).json({ error: 'Session not found' });
     }
     res.json({ success: true });
@@ -5458,17 +5453,16 @@ router.delete('/character/:characterId/history', async (req, res) => {
   try {
     const { characterId } = req.params;
 
-    // Only delete completed sessions (not active ones)
+    // Taken off the list, not deleted: the DM's memory of a finished adventure
+    // (chronicle, established facts, conversations) hangs on its session, and a
+    // campaign still in play needs it (audit B7). An adventure still running or
+    // with rewards unclaimed is not history yet.
     const result = await dbRun(`
-      DELETE FROM dm_sessions
-      WHERE character_id = ?
-      AND status = 'completed'
+      UPDATE dm_sessions SET history_cleared = 1
+      WHERE character_id = ? AND status = 'completed' AND rewards_claimed = 1 AND history_cleared = 0
     `, [characterId]);
 
-    res.json({
-      success: true,
-      deletedCount: result.changes
-    });
+    res.json({ success: true, clearedCount: result.changes });
   } catch (error) {
     handleServerError(res, error, 'clear session history');
   }

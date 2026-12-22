@@ -34,7 +34,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { advanceHours, getClock } from './scheduleService.js';
 import { daysBetween } from '../config/harptos.js';
-import { HIT_DICE } from '../config/levelProgression.js';
+import { HIT_DICE, getHitDiceBreakdown } from '../config/levelProgression.js';
 import { resetResourcesForRest } from './classFeatureService.js'; // Item 2: rest resets class resources
 import { loadArtificerState, saveArtificerState, onLongRest, onShortRest, attunedCount } from './artificerService.js'; // Artificer base class: rest state
 import { defaultSpellshotState, onLongRest as spellshotOnLongRest, onShortRest as spellshotOnShortRest } from './spellshotService.js';
@@ -175,9 +175,9 @@ export function spendHitDice({ pool, used, conMod, currentHp, maxHp, diceCount =
  * bad report, leaving the ask in place for a re-report.
  */
 export async function applyReportedHitDice(characterId, ask, numbers) {
-  const pc = await dbGet('SELECT id, current_hp, max_hp, hit_dice, hit_dice_used FROM characters WHERE id = ?', [characterId]);
+  const pc = await dbGet('SELECT id, class, level, class_levels, current_hp, max_hp, hit_dice, hit_dice_used FROM characters WHERE id = ?', [characterId]);
   if (!pc) return { error: 'character not found' };
-  const pool = parseDicePool(pc.hit_dice);
+  const pool = pcHitDicePool(pc);
   const used = parseDicePool(pc.hit_dice_used);
   const avail = diceList(availableDice(pool, used));
   const conMod = Number.isFinite(ask?.conMod) ? ask.conMod : 0;
@@ -443,7 +443,7 @@ async function restPc(pc, type, diceCount) {
   if ((pc.current_hp ?? 0) <= 0) {
     return { kind: 'pc', name, rested: false, note: 'down — a rest grants no benefit at 0 HP' };
   }
-  const pool = parseDicePool(pc.hit_dice);
+  const pool = pcHitDicePool(pc);
   const used = parseDicePool(pc.hit_dice_used);
   const detail = { kind: 'pc', name, rested: true, hpFrom: pc.current_hp, hpTo: pc.current_hp };
 
@@ -669,6 +669,21 @@ async function restPc(pc, type, diceCount) {
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'short');
   }
   return detail;
+}
+
+/**
+ * The player character's Hit Dice. Creation did not write hit_dice until audit
+ * fix B2, so a character made before it has none stored and no level-up yet to
+ * fill them in: theirs are read from the levels they have taken.
+ */
+export function pcHitDicePool(pc) {
+  const stored = parseDicePool(pc.hit_dice);
+  if (totalDice(stored) > 0) return stored;
+  const taken = safeParse(pc.class_levels, null);
+  if (Array.isArray(taken) && taken.some((c) => c?.class && c.level > 0)) {
+    return getHitDiceBreakdown(taken.filter((c) => c?.class && c.level > 0));
+  }
+  return getHitDiceBreakdown([{ class: pc.class || '', level: Math.max(1, pc.level || 1) }]);
 }
 
 function companionPool(comp) {
@@ -958,7 +973,7 @@ export async function applyDowntimeRest({ characterId, type }) {
   if (!pc) return { success: false, reason: 'character not found' };
 
   if (type === 'long') {
-    const pool = parseDicePool(pc.hit_dice);
+    const pool = pcHitDicePool(pc);
     const used = parseDicePool(pc.hit_dice_used);
     const newUsed = hitDiceRegain(pool, used);
     await dbRun(

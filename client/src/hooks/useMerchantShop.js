@@ -44,6 +44,8 @@ export function useMerchantShop() {
 
   // Haggle mechanic
   const [haggleRoller, setHaggleRoller] = useState('character');
+  const [haggleRoll, setHaggleRoll] = useState(''); // the player's own d20
+  const [haggleError, setHaggleError] = useState('');
   const [haggleSkill, setHaggleSkill] = useState('Persuasion');
   const [haggleResult, setHaggleResult] = useState(null);
   const [hagglingInFlight, setHagglingInFlight] = useState(false);
@@ -64,6 +66,8 @@ export function useMerchantShop() {
     shopCart, setShopCart,
     transactionProcessing, setTransactionProcessing,
     haggleRoller, setHaggleRoller,
+    haggleRoll, setHaggleRoll,
+    haggleError, setHaggleError,
     haggleSkill, setHaggleSkill,
     haggleResult, setHaggleResult,
     hagglingInFlight, setHagglingInFlight,

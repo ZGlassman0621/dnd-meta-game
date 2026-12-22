@@ -1,0 +1,239 @@
+// tests/audit-fixes-client.test.js — audit fixes (docs/pm/audit-fixes, 2026-12-21).
+//
+// The player-facing half, used the way a player uses it: the real components
+// are mounted, buttons clicked and boxes typed into (tests/helpers/clientHarness.js).
+// No database and no model.
+process.env.TZ = 'America/Chicago' // behind UTC, where the roster said "-1 days ago"
+const { mountClient } = await import('./helpers/clientHarness.js')
+
+let passed = 0
+let failed = 0
+const check = (ok, name) => { if (ok) { passed++; console.log(`  ✓ ${name}`) } else { failed++; console.log(`  ✗ ${name}`) } }
+async function group(name, fn) {
+  console.log(`\n== ${name}`)
+  let app = null
+  const mount = async (...args) => { app?.close(); app = await mountClient(...args); return app }
+  try { await fn(mount) } catch (e) { check(false, `ran to the end (${e.message})`) }
+  app?.close()
+}
+
+const HERO = { id: 7, name: 'Tamsin', level: 1, class: 'cleric', race: 'human', current_hp: 9, max_hp: 9, inventory: '[]', gold_gp: 20, gold_sp: 0, gold_cp: 0, campaign_id: 3 }
+const OPENING = 'Rain drums on the roof of the inn.'
+const SESSION = { id: 40, status: 'active', title: 'The Inn', display_messages: [{ role: 'assistant', content: OPENING }] }
+/** The play screen's server: `answer` first, then what every screen load asks. */
+const play = (session, answer = () => undefined) => async (call) => {
+  const r = await answer(call)
+  if (r !== undefined) return r
+  if (call.path.includes('llm-status')) return { available: true }
+  if (call.path.includes('/dm-session/active/')) return { session }
+  if (call.path.includes('/dm-session/history/')) return { sessions: [{ id: 1, title: 'The Old Road', setting: 'Phandalin', start_time: '2026-12-01 10:00:00', summary: 'We walked.' }] }
+  if (call.path.includes('/companion/')) return []
+  if (call.path.includes('campaign-context')) return { hasPreviousSessions: false, campaignPlan: { buildState: 'ready' } }
+  return {}
+}
+const screen = 'components/DMSession.jsx'
+const turn = (c) => c.method === 'POST' && c.path.endsWith('/message')
+
+await group('B1. Returning to a session shows the story, the roll it waits for and the fight', async (mount) => {
+  const app = await mount(screen, { character: HERO }, play({
+    ...SESSION,
+    display_messages: [{ role: 'assistant', content: OPENING },
+      { role: 'user', content: 'I swing at the wolf', dice: { attackRoll: 14, damage: null } },
+      { role: 'note', content: 'A stand-in told this part.' },
+      { role: 'assistant', content: 'The wolf circles.\n\n🎲 Roll a d20 for initiative' }],
+    turnState: { encounterSeq: 1, round: 2, currentTurn: 0, turnOrder: [{ key: 'player:7', name: 'Tamsin', type: 'player' }, { key: 'enemy:1', name: 'Grey Wolf', type: 'enemy' }] },
+  }))
+  check(await app.sees(OPENING) && app.text().includes('🎲 Roll a d20 for initiative'), 'the story and the waiting roll are on the page')
+  check(app.text().includes('Attack 14') && app.text().includes('A stand-in told this part.'), 'with the dice sent and the notes shown at the time')
+  check(await app.sees('Grey Wolf'), 'the fight tracker is back')
+})
+
+for (const [label, answer, says] of [
+  ['the server fails (500)', { status: 500, body: { error: 'Failed to process DM session message' } }, 'Failed to process'],
+  ['the DM is not ready (503)', { status: 503, body: { error: "Your Dungeon Master isn't ready", message: 'Send them again in a moment.' } }, 'Send them again in a moment.'],
+  ['a turn is already running (409)', { status: 409, body: { error: 'A turn is running' } }, 'A turn is running'],
+  ['a die is refused (400)', { status: 400, body: { error: 'Attack roll must be a number' } }, 'Attack roll must be'],
+  ['the connection drops', null, 'fetch failed'],
+]) {
+  await group(`B5. The words survive when ${label}`, async (mount) => {
+    const app = await mount(screen, { character: HERO }, play(SESSION, (c) => {
+      if (!turn(c)) return undefined
+      if (!answer) throw new TypeError('fetch failed')
+      return answer
+    }))
+    await app.sees(OPENING)
+    app.type('.dm-input-form textarea', 'I ask the innkeeper about the bell')
+    app.type('input[max="100"]', '17')
+    await app.click('Send')
+    check(await app.sees(says), 'the player is told')
+    check(await app.until(() => app.$('.dm-input-form textarea').value === 'I ask the innkeeper about the bell') && app.$('input[max="100"]').value === '17', 'the words and the die are back in their boxes')
+    check(app.text().includes(OPENING) && app.document.querySelectorAll('.dm-message.action').length === 0, "only the unsent line is gone; the DM's last reply stays")
+  })
+}
+
+await group('B7. Clear History and Abort say when they fail', async (mount) => {
+  let fail = true
+  const app = await mount(screen, { character: HERO }, play(null, (c) => (c.method === 'DELETE' ? (fail ? { status: 500, body: { error: 'the database is busy' } } : { success: true }) : undefined)))
+  await app.click('Past Adventures')
+  await app.click('Clear History')
+  check(await app.sees('could not be cleared: the database is busy'), 'a refused clear is shown on the history screen')
+  check(app.text().includes('The Old Road'), 'and the list stays')
+  fail = false
+  await app.click('Clear History')
+  check(await app.until(() => !app.text().includes('The Old Road')), 'a clear that works empties it')
+
+  const b = await mount(screen, { character: HERO }, play(SESSION, (c) => (c.path.endsWith('/abort') ? { status: 500, body: { error: 'could not abort' } } : undefined)))
+  await b.sees(OPENING)
+  await b.click('End Adventure')
+  ;(await b.until(() => b.$('.end-option-card.abort'))).click()
+  check(await b.sees('could not abort') && b.text().includes(OPENING), 'a refused abort says so and the adventure is still there')
+})
+
+await group('B9. The downtime box starts the activity it names', async (mount) => {
+  const app = await mount(screen, { character: HERO }, play(SESSION, (c) => (turn(c) ? { narrative: 'You find a quiet yard.', downtime: { type: 'training', duration: 3 } } : undefined)))
+  await app.sees(OPENING)
+  app.type('.dm-input-form textarea', 'I train for 3 hours')
+  await app.click('Send')
+  await app.click('Start Downtime')
+  await app.until(() => app.sent('POST', '/downtime/start').length)
+  const body = app.sent('POST', '/downtime/start')[0]?.body
+  check(body?.characterId === 7 && body?.activityType === 'train' && body?.durationHours === 3, `the downtime system gets the names it reads (${JSON.stringify(body)})`)
+})
+
+const GAINED = { consumed: [], gained: ['Silver Ring'], goldSpent: { gp: 0, sp: 0, cp: 0 } }
+await group('W1. Session end applies the outstanding list, and Undo goes back to what the server held', async (mount) => {
+  const before = { inventory: '[{"name":"Torch","quantity":2}]', gold_gp: 5, gold_sp: 0, gold_cp: 0 }
+  const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {
+    if (c.path.endsWith('/end')) return { summary: 'Done.', rewards: { xp: 10, gold: {} }, analysis: { inventoryChanges: GAINED } }
+    if (c.path.endsWith('/apply-inventory')) return { success: true, newInventory: [{ name: 'Torch', quantity: 2 }, { name: 'Silver Ring', quantity: 1 }], newGold: { gp: 5, sp: 0, cp: 0 }, before }
+    return undefined
+  }), { prompt: '' })
+  await app.sees(OPENING)
+  await app.click('End Adventure')
+  ;(await app.until(() => app.$('.end-option-card.complete'))).click()
+  await app.until(() => app.sent('POST', '/apply-inventory').length)
+  check(JSON.stringify(app.sent('POST', '/apply-inventory').map((c) => c.body)) === JSON.stringify([GAINED]), 'the list the server returned is applied, once')
+  await app.click('Undo')
+  await app.until(() => app.sent('PUT', '/character/7').length)
+  const put = app.sent('PUT', '/character/7')[0]?.body
+  check(put?.inventory === before.inventory && put?.gold_gp === 5, `Undo restores the pack and purse as they were just before (${JSON.stringify(put)})`)
+})
+
+await group('W5. A dead character: told plainly, no more play, the session can be ended', async (mount) => {
+  const words = 'Tamsin has died. Their story ends here.'
+  const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {
+    if (turn(c)) return { narrative: `The wolf does not stop.\n\n⚙ ${words}`, characterDead: words }
+    if (c.path.endsWith('/end')) return { summary: 'She fell on the road.', rewards: { xp: 0, gold: {} } }
+    return undefined
+  }))
+  await app.sees(OPENING)
+  app.type('.dm-input-form textarea', 'I roll 3')
+  await app.click('Send')
+  check((await app.until(() => app.$('.dm-ending')))?.textContent?.includes(words), 'the ending is on the page')
+  check(!app.$('.dm-input-form textarea') && !app.button('Send'), 'there is nothing left to type into')
+  app.$('.dm-ending button').click()
+  await app.until(() => app.sent('POST', '/end').length)
+  check(app.sent('POST', '/end').length === 1 && await app.sees('She fell on the road.'), 'ending the adventure still works')
+
+  const back = await mount(screen, { character: HERO }, play({ ...SESSION, status: 'paused', characterDead: words }))
+  check(await back.until(() => back.$('.dm-ending')) && !back.$('.dm-input-form'), 'coming back to the session shows the same ending')
+
+  const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
+  check(await setup.sees(words) && (await setup.until(() => setup.button('Begin Adventure')))?.disabled, 'no new adventure can be begun')
+})
+
+await group('W7. Haggling asks for the player\'s own d20', async (mount) => {
+  const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {
+    if (turn(c)) return { narrative: 'The smith nods.', merchantShop: { detected: true, merchantName: 'Orla', merchantType: 'blacksmith' } }
+    if (c.path.endsWith('/haggle')) return { success: true, roll: 16, modifier: 3, total: 19, dc: 14, discountPercent: 10, skill: 'Persuasion', roller: { name: 'Tamsin' } }
+    if (/merchant/i.test(c.path) && c.method === 'POST') return { merchantId: 5, id: 5, merchantName: 'Orla', merchantGold: 100, inventory: [{ name: 'Rope', price_gp: 1, price_sp: 0, price_cp: 0, quantity: 3, category: 'adventuring_gear', rarity: 'common' }] }
+    return undefined
+  }))
+  await app.sees(OPENING)
+  app.type('.dm-input-form textarea', 'I browse')
+  await app.click('Send')
+  await app.click('Open Shop')
+  await app.sees('Rope')
+  const buy = await app.until(() => [...app.document.querySelectorAll('button')].find((b) => /^(Buy|Add|\+)/.test(b.textContent.trim())))
+  buy.click()
+  const box = await app.until(() => app.$('input[aria-label="Your d20 roll"]'))
+  check(box && (await app.until(() => app.button('Haggle'))).disabled, 'there is a box for the d20, and no haggling until it is filled')
+  app.type(box, '16')
+  await app.until(() => !app.button('Haggle').disabled)
+  await app.click('Haggle')
+  await app.until(() => app.sent('POST', '/haggle').length)
+  check(app.sent('POST', '/haggle')[0]?.body.rollValue === 16, "the player's number is what is sent")
+})
+
+const PAGE = 'components/CampaignsPage.jsx'
+const campaigns = (list, answer = () => undefined) => async (c) => {
+  const r = await answer(c)
+  if (r !== undefined) return r
+  if (c.path === '/api/campaign' && c.method === 'GET') return list
+  if (c.path.endsWith('/outlines')) return [{ key: 'brewery', title: 'A Most Potent Brew', description: 'Rats.' }]
+  if (c.path.endsWith('/characters')) return []
+  return {}
+}
+const OLD = { id: 3, name: 'The Sunless Coast', status: 'active', build_state: 'ready' }
+
+await group('B4. A campaign delete that fails says so', async (mount) => {
+  const app = await mount(PAGE, { character: HERO, allCharacters: [HERO] }, campaigns([OLD], (c) => (c.method === 'DELETE' ? { status: 500, body: { error: 'Failed to delete campaign' } } : undefined)))
+  await app.sees(OLD.name)
+  ;[...app.document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() === OLD.name)[0].click()
+  await app.click('Delete')
+  await app.click('Delete Forever')
+  check(await app.sees('could not be deleted: Failed to delete campaign'), 'the reason is shown')
+  check(app.button('Delete Forever') && app.text().includes(OLD.name), 'and the campaign is still listed')
+})
+
+await group('B6. A build the server stopped in the middle of can be started again', async (mount) => {
+  const app = await mount(PAGE, { character: HERO, allCharacters: [HERO] }, campaigns([{ ...OLD, build_state: 'failed', build_error: 'The build was interrupted.' }]))
+  await app.sees(OLD.name)
+  ;[...app.document.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.trim() === OLD.name)[0].click()
+  await app.click('Prepare this adventure')
+  check(await app.until(() => app.sent('POST', '/build').length || app.sent('POST', '/plan/generate').length), 'the button is there and starts the build')
+})
+
+for (const step of ['create', 'assign', 'build']) {
+  await group(`B10. New Campaign: Retry finishes the job when "${step}" failed`, async (mount) => {
+    let broken = true
+    const stepOf = (c) => (c.method !== 'POST' ? null : c.path === '/api/campaign' ? 'create' : c.path.endsWith('/assign-character') ? 'assign' : /build|generate/.test(c.path) ? 'build' : null)
+    const order = []
+    const app = await mount(PAGE, { character: HERO, allCharacters: [HERO], onCharacterUpdated: () => order.push('refresh') }, campaigns([], (c) => {
+      if (stepOf(c)) order.push(stepOf(c))
+      if (stepOf(c) === step && broken) { broken = false; return { status: 500, body: { error: `${step} failed` } } }
+      return stepOf(c) === 'create' ? { id: 9, name: 'Brew', status: 'active' } : undefined
+    }))
+    await app.until(() => app.calls.some((c) => c.path.endsWith('/outlines')))
+    await app.click('+')
+    await app.until(() => app.$('form'))
+    app.type('form input[type="text"]', 'Brew')
+    app.$('form').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+    await app.click('Retry')
+    check(await app.sees('Campaign Ready!'), 'Retry completes the setup')
+    const n = (s) => app.calls.filter((c) => stepOf(c) === s).length
+    check(n('create') === (step === 'create' ? 2 : 1) && n('assign') === (step === 'assign' ? 2 : 1) && n('build') === (step === 'build' ? 2 : 1), 'only the failed step is repeated: one campaign, one assignment, one build')
+    check(order.slice(-2).join() === 'build,refresh' && !/create,refresh,assign|assign,refresh,build/.test(order.slice(order.lastIndexOf('refresh', order.length - 2) + 1).join()), 'the character list is refreshed only once the world is built')
+  })
+}
+
+await group('C1, C2. The sheet\'s experience', async (mount) => {
+  for (const [level, xp, stored, want] of [[1, 45, 0, '45/30015% to Level 2'], [2, 450, 600, '450/90050% to Level 3'], [20, 400000, 0, '400000Highest level reached']]) {
+    const app = await mount('components/CharacterSheet.jsx', { character: { ...HERO, level, experience: xp, experience_to_next_level: stored, ability_scores: '{"str":10,"dex":10,"con":10,"int":10,"wis":14,"cha":10}', skills: '[]', equipment: '{}', speed: 30 }, onBack: () => {} }, async () => ({}))
+    const block = await app.until(() => app.$('.xp-display'))
+    check(block?.textContent.replace(/\s+/g, ' ').trim() === want, `level ${level} with ${xp} XP reads "${block?.textContent}"`)
+    check(!app.button('+500'), 'no button hands out experience')
+  }
+})
+
+await group('C3. The roster\'s dates', async (mount) => {
+  const utc = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString().slice(0, 19).replace('T', ' ')
+  for (const [hours, want] of [[0, 'Today'], [30, 'Yesterday'], [24 * 4 + 1, '4 days ago']]) {
+    const app = await mount('components/creator/HomeFlow.jsx', { onSelectActive: () => {} }, async (c) => (/\/api\/character(\?|$)/.test(c.path) ? [{ ...HERO, creation_phase: 'active', updated_at: utc(hours) }] : {}))
+    await app.sees('Tamsin')
+    check(app.text().includes(want) && !/-\d+ days/.test(app.text()), `played ${hours} hours ago reads "${want}"`)
+  }
+})
+
+console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`)
+process.exit(failed ? 1 : 0)

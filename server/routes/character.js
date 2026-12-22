@@ -97,7 +97,7 @@ import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
 import { resolveTheme } from '../services/themeService.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
-import { ARMOR_DATA } from '../services/combatStatsService.js';
+import { ARMOR_DATA, CLASS_CASTING_ABILITY, handWeapon } from '../services/combatStatsService.js';
 import { shieldBonusForOffHand } from '../data/armsArmorVariants.js';
 import { STARTING_PACKAGES } from '../data/startingPackages.js';
 import { resolvePackage, validatePackageChoice, listPackageOptions, computeGoldFork } from '../services/packageResolutionService.js';
@@ -1633,11 +1633,12 @@ function stage5MergeInventory(existingRaw, resolvedItems) {
 // the package fills is written as { name, source: 'stage5-package' };
 // a slot the package does NOT fill is cleared only when the slot it
 // replaces was itself package-written (a sheet-equipped item is
-// never clobbered by a package that grants no armor). Other slots
-// (mainHand) are kept as-is. Weapons live in inventory, never in
-// mainHand. Returns the JSON string, or null when the existing
+// never clobbered by a package that grants no armor). The weapon in
+// hand (audit B3) also stays in the inventory, as it does when it is
+// equipped on the sheet, and never replaces one equipped there.
+// Returns the JSON string, or null when the existing
 // equipment is unparseable.
-function stage5MergeEquipment(existingRaw, armorName, shieldName) {
+function stage5MergeEquipment(existingRaw, armorName, shieldName, weaponName = null) {
   let existing = {};
   if (existingRaw != null) {
     const parsed = typeof existingRaw === 'string' ? safeParse(existingRaw, null) : existingRaw;
@@ -1656,7 +1657,22 @@ function stage5MergeEquipment(existingRaw, armorName, shieldName) {
   } else if (out.offHand && typeof out.offHand === 'object' && out.offHand.source === 'stage5-package') {
     delete out.offHand;
   }
+  if (!out.mainHand?.name || out.mainHand.source === 'stage5-package') {
+    if (weaponName) out.mainHand = { name: weaponName, source: 'stage5-package' };
+    else delete out.mainHand;
+  }
   return JSON.stringify(out);
+}
+
+// The weapon a starting package puts in hand (audit B3). A spellcaster whose
+// package gives a shield keeps that hand free: with both hands full the engine
+// refuses every spell with a somatic component (spellComponentService), so a
+// new cleric could cast nothing. They draw the weapon when they attack
+// (withDrawnWeapon).
+const SUBCLASS_CASTERS = new Set(['magus', 'warden', 'scholar']);
+function stage5HandWeapon(cls, items, shieldName) {
+  if (shieldName && (CLASS_CASTING_ABILITY[cls] || SUBCLASS_CASTERS.has(cls))) return null;
+  return handWeapon(items, { shield: !!shieldName })?.name ?? null;
 }
 
 // Server-side Stage 5 derivation for a creator-marker save. Pure
@@ -1683,7 +1699,8 @@ function stage5MergeEquipment(existingRaw, armorName, shieldName) {
 //     theme modifier); 'packages' -> the resolved package's gold.
 //   - Inventory/equipment: resolved items carry source
 //     'stage5-package'; armor -> equipment.armor, shield ->
-//     equipment.offHand; weapons and everything else -> inventory.
+//     equipment.offHand; weapons and everything else -> inventory,
+//     and the best weapon -> equipment.mainHand (stage5HandWeapon).
 // ctx is the Stage 4 PUT context (row + themeId); POST passes {}.
 // opts.isPost distinguishes a fresh row (gold-fork AC derives)
 // from a PUT (gold-fork AC stays). Exported for tests: the min-1 HP
@@ -1827,7 +1844,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     .map((it) => ({ name: it.name, quantity: it.quantity, equipped: false, source: 'stage5-package' }));
   const mergedInv = stage5MergeInventory(body.inventory ?? row?.inventory ?? null, invItems);
   if (mergedInv != null) out.inventory = mergedInv;
-  const mergedEq = stage5MergeEquipment(body.equipment ?? row?.equipment ?? null, armorName, shieldName);
+  const mergedEq = stage5MergeEquipment(body.equipment ?? row?.equipment ?? null, armorName, shieldName, stage5HandWeapon(cls, invItems, shieldName));
   if (mergedEq != null) out.equipment = mergedEq;
   return out;
 }
@@ -3320,13 +3337,20 @@ function creationClassLevelsJson(cls, level, subclass) {
   const lvl = Number(level) >= 1 ? Math.floor(Number(level)) : 1;
   return JSON.stringify([{ class: c, level: lvl, subclass: subclass || null }]);
 }
+const creationHitDiceJson = (classLevelsJson) => (classLevelsJson ? JSON.stringify(getHitDiceBreakdown(safeParse(classLevelsJson, []))) : null);
 async function writeCreationClassLevelsIfEmpty(characterId) {
-  const row = await dbGet('SELECT class, level, subclass, class_levels, creation_phase FROM characters WHERE id = ?', [characterId]);
+  const row = await dbGet('SELECT class, level, subclass, class_levels, hit_dice, creation_phase FROM characters WHERE id = ?', [characterId]);
   if (!row || row.creation_phase !== 'active') return;
   const existing = row.class_levels ? safeParse(row.class_levels, null) : null;
-  if (Array.isArray(existing) && existing.length > 0) return;
-  const json = creationClassLevelsJson(row.class, row.level, row.subclass);
-  if (json) await dbRun('UPDATE characters SET class_levels = ? WHERE id = ?', [json, characterId]);
+  const recorded = Array.isArray(existing) && existing.length > 0;
+  const json = recorded ? row.class_levels : creationClassLevelsJson(row.class, row.level, row.subclass);
+  if (!json) return;
+  if (!recorded) await dbRun('UPDATE characters SET class_levels = ? WHERE id = ?', [json, characterId]);
+  // Hit Dice follow the same record; without them no short rest could heal
+  // (audit B2). Level-up rewrites them from then on.
+  if (!Object.keys(safeParse(row.hit_dice, null) || {}).length) {
+    await dbRun('UPDATE characters SET hit_dice = ? WHERE id = ?', [creationHitDiceJson(json), characterId]);
+  }
 }
 
 // Create new character
@@ -3370,7 +3394,7 @@ router.post('/', async (req, res) => {
       gold_sp = 0,
       gold_gp = 0,
       experience = 0,
-      experience_to_next_level = 0,
+      experience_to_next_level = getXPToNextLevel(1),
       armor_class = 10,
       speed = 30,
       ability_scores = '{"str":10,"dex":10,"con":10,"int":10,"wis":10,"cha":10}',
@@ -3660,8 +3684,8 @@ router.post('/', async (req, res) => {
         organizations, allies, enemies, backstory, other_notes, physical_build,
         known_cantrips, known_spells, prepared_spells, feats, languages, tool_proficiencies,
         keeper_texts, keeper_recitations, keeper_genre_domain,
-        creation_phase, campaign_id, class_levels
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        creation_phase, campaign_id, class_levels, hit_dice
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     // level-up-off-by-one-fix: a character born playable gets its
     // class_levels record in the INSERT itself (drafts get none yet).
@@ -3683,7 +3707,7 @@ router.post('/', async (req, res) => {
       organizations, allies, enemies, backstory, other_notes, physical_build,
       known_cantrips, known_spells, prepared_spells, feats, languages, tool_proficiencies,
       keeper_texts, keeper_recitations, keeper_genre_domain,
-      creation_phase, campaign_id, creationClassLevels
+      creation_phase, campaign_id, creationClassLevels, creationHitDiceJson(creationClassLevels)
     ]);
 
     const characterId = result.lastInsertRowid;
@@ -6997,37 +7021,6 @@ router.post('/reset-xp/:id', async (req, res) => {
     });
   } catch (error) {
     handleServerError(res, error, 'reset XP');
-  }
-});
-
-// Grant XP to a character
-router.post('/grant-xp/:id', async (req, res) => {
-  try {
-    const character = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
-    if (!character) {
-      return notFound(res, 'Character');
-    }
-
-    const { amount } = req.body;
-    if (!amount || typeof amount !== 'number' || amount <= 0) {
-      return validationError(res, 'Amount must be a positive number');
-    }
-
-    const newExperience = character.experience + amount;
-    await dbRun('UPDATE characters SET experience = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [newExperience, req.params.id]);
-
-    const updatedCharacter = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
-    const canLevel = canLevelUp(updatedCharacter.level, newExperience);
-
-    res.json({
-      character: updatedCharacter,
-      xpGranted: amount,
-      newTotal: newExperience,
-      canLevelUp: canLevel
-    });
-  } catch (error) {
-    handleServerError(res, error, 'grant XP');
   }
 });
 

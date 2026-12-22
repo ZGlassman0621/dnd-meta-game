@@ -700,8 +700,8 @@ group('(f) HTTP persist (real router + real DB)');
   if (insertMatch) {
     const cols = insertMatch[1].split(',').map((c) => c.trim()).filter(Boolean);
     const placeholders = (insertMatch[2].match(/\?/g) || []).length;
-    check(cols.length === 65 && placeholders === 65,
-      `POST INSERT is balanced at 65 columns / 65 placeholders (got ${cols.length} / ${placeholders})`);
+    check(cols.length === 66 && placeholders === 66,
+      `POST INSERT is balanced at 66 columns / 66 placeholders (got ${cols.length} / ${placeholders})`);
     check(cols.includes('class_levels'), 'POST INSERT column list includes class_levels (level-up-off-by-one-fix)');
     check(cols.includes('prepared_spells'), 'POST INSERT column list includes prepared_spells');
     check(cols.includes('physical_build'), 'POST INSERT column list includes physical_build (Stage 6: the draft POST stores it)');

@@ -464,11 +464,14 @@ export default function SessionSetup({
 
           <div className="begin">
             {error && <div className="alert">{error}</div>}
+            {character.is_dead ? (
+              <div className="alert">{character.name} has died. Their story ends here.</div>
+            ) : null}
 
             <button
               className="btn primary lg wide"
               onClick={onStartSession}
-              disabled={isLoading || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
+              disabled={isLoading || !!character.is_dead || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan && (!startingLocation || !era || !arrivalHook || (arrivalHook === 'custom' && !customArrivalHook.trim())))}
             >
               {isLoading ? 'Starting Adventure...' : 'Begin Adventure'}
             </button>

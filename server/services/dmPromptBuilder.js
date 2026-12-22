@@ -56,7 +56,7 @@ import { buildSubclassPromptSection } from './subclassService.js';
 import { buildAgendaPromptBlock } from './npcComplexityService.js';
 import { buildProfessionPromptLine } from './npcProfessionService.js';
 import { buildCompanionPromptBlock } from './companionPrompt.js';
-import { calculateCombatStats } from './combatStatsService.js';
+import { calculateCombatStats, withDrawnWeapon } from './combatStatsService.js';
 import { artificerPromptSection } from './artificerService.js';
 import { attunementPromptSection, attunementStateFromResources, attunementCapFor } from './attunementService.js';
 import { spellshotPromptSection } from './spellshotService.js';
@@ -149,7 +149,7 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null)
   else if (gender === 'female' || gender === 'f') pronouns = 'she/her';
 
   // Calculate combat stats from equipment
-  const combatStats = calculateCombatStats(character);
+  const combatStats = calculateCombatStats(withDrawnWeapon(character));
   const ac = combatStats.ac;
 
   // Build weapon info string

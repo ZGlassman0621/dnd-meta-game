@@ -188,7 +188,7 @@ router.put('/relationships/:merchantId', async (req, res) => {
 //   skill: 'Persuasion' | 'Deception' | 'Intimidation'
 //   itemRarity?: string           (common|uncommon|rare|very_rare|legendary) — affects DC
 //   attemptNumber?: number        (client tracks; 2+ = repeat-attempt penalty on failure)
-//   rollValue?: number            (1-20; if omitted, server rolls)
+//   rollValue: number             (1-20, the player's own d20; a companion's is rolled here)
 // }
 // Returns: { success, roll, modifier, total, dc, margin, discountPercent,
 //            dispositionChange, critical, criticalFail, skill, roller: { name, type } }
@@ -221,6 +221,11 @@ router.post('/:merchantId/haggle', async (req, res) => {
     }
     if (rollerType === 'companion' && !companionId) {
       return res.status(400).json({ error: 'companionId required when rollerType is companion' });
+    }
+
+    // The player rolls their own dice (audit W7): the engine never rolls for them.
+    if (rollerType === 'character' && !(Number.isInteger(rollValue) && rollValue >= 1 && rollValue <= 20)) {
+      return res.status(400).json({ error: 'Roll a d20 and enter the number you rolled, 1 to 20.' });
     }
 
     const merchant = await dbGet(
@@ -297,7 +302,7 @@ router.post('/:merchantId/haggle', async (req, res) => {
       itemRarity
     });
 
-    const actualRoll = Number.isInteger(rollValue)
+    const actualRoll = rollerType === 'character'
       ? rollValue
       : 1 + Math.floor(Math.random() * 20);
 

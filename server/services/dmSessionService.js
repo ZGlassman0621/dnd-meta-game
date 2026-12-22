@@ -149,16 +149,10 @@ export function detectDowntime(playerAction) {
   }
 
   for (const pattern of restPatterns) {
-    if (pattern.test(action)) {
-      const isLongRest = /\blong\s+rest\b|\bsleep\b|\b8\s*hours?\b|\bovernight\b|\bcamp\b|\bwatch\b|\bthrough the night\b|\bfor the night\b|\bturn in\b|\bbed down\b|\bcall it a night\b/i.test(action);
-      const isShortRest = /\bshort\s+rest\b/i.test(action);
-      return {
-        type: 'rest',
-        restType: isShortRest ? 'short' : (isLongRest ? 'long' : null),
-        duration: duration || (isLongRest ? 8 : (isShortRest ? 1 : null)),
-        trigger: 'player_action'
-      };
-    }
+    // A rest is played, with the DM's [REST] marker, and never a downtime
+    // activity: the box is not offered (audit B9). Still read here, before the
+    // patterns below, so that "we camp and study the map" opens no box either.
+    if (pattern.test(action)) return null;
   }
 
   for (const pattern of studyPatterns) {

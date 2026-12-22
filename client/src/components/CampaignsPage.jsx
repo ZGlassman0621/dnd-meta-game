@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { STARTING_LOCATIONS } from '../data/forgottenRealms';
 import AdventureLibrary, { adventureLabel } from './AdventureLibrary';
 
@@ -46,7 +46,6 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const [backstoryLocation, setBackstoryLocation] = useState(null);
   const [pipelineStep, setPipelineStep] = useState(null);
   const [pipelineError, setPipelineError] = useState(null);
-  const [createdCampaign, setCreatedCampaign] = useState(null);
   // Campaign play slice: a built-in chapter (no model call), or a written plan.
   const [outlines, setOutlines] = useState([]);
   const [outline, setOutline] = useState('');
@@ -183,44 +182,38 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     return true;
   });
 
-  const handleCreateCampaign = async (e) => {
-    e.preventDefault();
-
-    // Resolve starting location — dropdown stores ID, but DB stores the display name
-    // so campaign plan generation can use it directly in prompts
-    const locId = newCampaign.starting_location;
-    const locMatch = STARTING_LOCATIONS.find(l => l.id === locId);
-    const resolvedCampaign = {
-      ...newCampaign,
-      starting_location: locId === 'custom'
-        ? customLocation
-        : (locMatch ? locMatch.name : locId)
-    };
-
-    setPipelineStep('creating');
+  // Setup runs its steps in order and remembers how far it got, so Retry goes on
+  // from the step that failed and never makes the campaign twice (audit B10).
+  const setupRef = useRef(null);
+  const runSetup = async () => {
+    const setup = setupRef.current;
+    if (!setup) return;
     setPipelineError(null);
-
     try {
       // Step 1: Create campaign
-      const createResponse = await fetch('/api/campaign', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(resolvedCampaign)
-      });
-      if (!createResponse.ok) throw new Error('Failed to create campaign');
-      const campaign = await createResponse.json();
-      setCreatedCampaign(campaign);
-      setCampaigns(prev => [campaign, ...prev]);
+      if (!setup.campaign) {
+        setPipelineStep('creating');
+        const createResponse = await fetch('/api/campaign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(setup.details)
+        });
+        if (!createResponse.ok) throw new Error('Failed to create campaign');
+        const campaign = await createResponse.json();
+        setup.campaign = campaign;
+        setCampaigns(prev => [campaign, ...prev]);
+      }
 
       // Step 2: Assign character
-      if (character) {
+      if (character && !setup.assigned) {
         setPipelineStep('assigning');
-        const assignResponse = await fetch(`/api/campaign/${campaign.id}/assign-character`, {
+        const assignResponse = await fetch(`/api/campaign/${setup.campaign.id}/assign-character`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ character_id: character.id })
         });
         if (!assignResponse.ok) throw new Error('Failed to assign character');
+        setup.assigned = true;
       }
 
       // Step 3: Build the world. (No backstory step here any more: the
@@ -229,18 +222,35 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
       // built, so Play does not open on a campaign still being prepared.
       if (character) {
         setPipelineStep('generating');
-        await buildWorld(campaign);
+        await buildWorld(setup.campaign);
         onCharacterUpdated?.();
       }
 
       setPipelineStep('done');
-      setSelectedCampaign(campaign);
-
+      setSelectedCampaign(setup.campaign);
     } catch (error) {
       console.error('Pipeline error:', error);
       setPipelineError(error.message);
       onCharacterUpdated?.();
     }
+  };
+
+  const handleCreateCampaign = (e) => {
+    e.preventDefault();
+
+    // Resolve starting location — dropdown stores ID, but DB stores the display name
+    // so campaign plan generation can use it directly in prompts
+    const locId = newCampaign.starting_location;
+    const locMatch = STARTING_LOCATIONS.find(l => l.id === locId);
+    setupRef.current = {
+      details: {
+        ...newCampaign,
+        starting_location: locId === 'custom'
+          ? customLocation
+          : (locMatch ? locMatch.name : locId)
+      }
+    };
+    return runSetup();
   };
 
   // A campaign that has no world yet (its setup was cut short) or whose
@@ -276,7 +286,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const resetPipeline = () => {
     setPipelineStep(null);
     setPipelineError(null);
-    setCreatedCampaign(null);
+    setupRef.current = null;
     setShowNewCampaign(false);
     setCustomLocation('');
     setBackstoryLocation(null);
@@ -403,21 +413,28 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     }
   };
 
+  // The dialog stays open with the reason when the delete fails (audit B4).
+  const [deleteError, setDeleteError] = useState(null);
+  const closeDelete = () => { setConfirmDelete(null); setDeleteError(null); };
   const handleDeleteCampaign = async () => {
     if (!confirmDelete) return;
+    setDeleteError(null);
     try {
       const response = await fetch(`/api/campaign/${confirmDelete.id}`, { method: 'DELETE' });
-      if (response.ok) {
-        setCampaigns(campaigns.filter(c => c.id !== confirmDelete.id));
-        if (selectedCampaign?.id === confirmDelete.id) {
-          setSelectedCampaign(null);
-        }
-        onCharacterUpdated?.();
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'the server refused');
       }
+      setCampaigns(campaigns.filter(c => c.id !== confirmDelete.id));
+      if (selectedCampaign?.id === confirmDelete.id) {
+        setSelectedCampaign(null);
+      }
+      onCharacterUpdated?.();
+      closeDelete();
     } catch (error) {
       console.error('Error deleting campaign:', error);
+      setDeleteError(`${confirmDelete.name} could not be deleted: ${error.message}. Nothing was changed.`);
     }
-    setConfirmDelete(null);
   };
 
   const unassignedCharacters = allCharacters?.filter(
@@ -645,17 +662,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                   <button
                     type="button"
                     className="btn sm primary"
-                    onClick={() => {
-                      setPipelineError(null);
-                      if (createdCampaign) {
-                        setPipelineStep('generating');
-                        buildWorld(createdCampaign).then(() => {
-                          setPipelineStep('done');
-                          setSelectedCampaign(createdCampaign);
-                          onCharacterUpdated?.();
-                        }).catch(err => setPipelineError(err.message));
-                      }
-                    }}
+                    onClick={runSetup}
                   >
                     Retry
                   </button>
@@ -1017,7 +1024,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
       {/* Delete Confirmation Modal */}
       {confirmDelete && (
-        <div className="scrim" onClick={() => setConfirmDelete(null)}>
+        <div className="scrim" onClick={closeDelete}>
           <div className="dialog" onClick={e => e.stopPropagation()}>
             <h3>Delete Campaign?</h3>
             <p>
@@ -1025,11 +1032,12 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
               all associated locations, quests, factions, merchants, and world data. Characters will be unassigned
               but not deleted.
             </p>
+            {deleteError && <div className="alert">{deleteError}</div>}
             <div className="row">
               <button
                 type="button"
                 className="btn"
-                onClick={() => setConfirmDelete(null)}
+                onClick={closeDelete}
               >
                 Cancel
               </button>

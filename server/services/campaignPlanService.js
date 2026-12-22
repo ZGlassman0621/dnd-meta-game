@@ -12,6 +12,7 @@ import { createMerchantsFromPlan } from './merchantService.js';
 import { extractLLMJson } from '../utils/llmJson.js';
 import { loggedChat } from './aiCallLogger.js';
 import { parseBackstory } from './backstoryParserService.js';
+import { startBuild, endBuild, isBuilding } from './buildsInProgress.js';
 
 /**
  * Generate a comprehensive campaign plan using the model
@@ -30,14 +31,18 @@ export async function generateCampaignPlan(campaignId, characterId) {
   // A campaign with no plan yet is being built: it reads 'building' until the
   // plan is stored and 'failed' if it never is, so Play cannot open on nothing.
   if (campaign.campaign_plan) return writeCampaignPlan(campaign, campaignId, characterId);
-  await dbRun("UPDATE campaigns SET build_kind = 'plan', build_state = 'building', build_error = NULL WHERE id = ?", [campaignId]);
+  if (isBuilding(campaignId)) throw new Error('This campaign is being prepared right now');
+  startBuild(campaignId);
   try {
+    await dbRun("UPDATE campaigns SET build_kind = 'plan', build_state = 'building', build_error = NULL WHERE id = ?", [campaignId]);
     const plan = await writeCampaignPlan(campaign, campaignId, characterId);
     await dbRun("UPDATE campaigns SET build_state = 'ready' WHERE id = ?", [campaignId]);
     return plan;
   } catch (e) {
     await dbRun("UPDATE campaigns SET build_state = 'failed', build_error = ? WHERE id = ?", [String(e.message).slice(0, 500), campaignId]);
     throw e;
+  } finally {
+    endBuild(campaignId);
   }
 }
 

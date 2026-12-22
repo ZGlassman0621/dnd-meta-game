@@ -48,6 +48,7 @@ import { contextWindow } from './localModels.js';
 import { libraryPlan } from './adventureLibraryService.js';
 import { IngestError } from './adventureExtractService.js';
 import { withoutSecrets } from './campaignBuilder/outlineFormat.js';
+import { startBuild, endBuild, isBuilding } from './buildsInProgress.js';
 
 /** A build refused for a named reason. */
 export class BuildError extends Error {
@@ -58,7 +59,6 @@ export class BuildError extends Error {
 }
 
 const PC = 'pc';
-const building = new Set();
 
 /** A chapter exit as a predicate the engine evaluates. Throws a named BuildError when it cannot be one. */
 export function compileExit(exit, chapter, quests = []) {
@@ -523,10 +523,10 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
   const character = await dbGet('SELECT id, campaign_id, name, level FROM characters WHERE id = ?', [characterId]);
   if (!character) throw new BuildError('character_missing', 'no such character');
   if (Number(character.campaign_id) !== Number(campaignId)) throw new BuildError('character_not_in_campaign', 'the character has to join the campaign first');
-  if (building.has(Number(campaignId))) throw new BuildError('already_building', 'this campaign is being built right now');
+  if (isBuilding(campaignId)) throw new BuildError('already_building', 'this campaign is being built right now');
 
   const plan = outline || fromLibrary || CAMPAIGN_OUTLINES[outlineKey] || visionOutline(campaign, character);
-  building.add(Number(campaignId));
+  startBuild(campaignId);
   try {
     // One year source: the campaign record. With no year given it takes the
     // adventure's own designed year when its outline names one
@@ -578,7 +578,7 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
     await dbRun("UPDATE campaigns SET build_state = 'failed', build_error = ? WHERE id = ?", [String(e.message).slice(0, 500), campaignId]);
     throw e;
   } finally {
-    building.delete(Number(campaignId));
+    endBuild(campaignId);
   }
 }
 

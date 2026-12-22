@@ -208,16 +208,13 @@ try {
     check(/\(!outline \|\| outline === 'vision'\) && \(/.test(page), 'a built-in adventure hides the starting-location field it does not use')
     check(page.includes('Prepare this adventure') && /const needsPreparing/.test(page),
       'a campaign left without a world can be prepared from its details')
-    const setupIdx = page.indexOf('const handleCreateCampaign')
-    const createBody = page.slice(setupIdx, page.indexOf('const prepareSelected'))
-    check(createBody.indexOf("assign-character") < createBody.indexOf('await buildWorld(campaign)')
-      && !/assignResponse\.ok\) throw new Error\('Failed to assign character'\);\s*\n\s*onCharacterUpdated/.test(createBody),
-      'the character list is refreshed after the world is built, not between assigning and building')
+    // The setup's order (assign, build, then refresh the character list) is run, not read,
+    // in tests/audit-fixes-client.test.js (B10).
 
     const setup = read('client/src/components/SessionSetup.jsx')
     check(!setup.includes('No Campaign Plan Yet'), 'the pre-session meeting no longer says "No Campaign Plan Yet"')
     check(/const unprepared = campaignContext\?\.campaignPlan\?\.buildState === 'none'\s*\n\s*&& !campaignContext\?\.hasPreviousSessions/.test(setup)
-      && /disabled=\{isLoading \|\| unprepared \|\|/.test(setup),
+      && /disabled=\{isLoading \|\| !!character\.is_dead \|\| unprepared \|\|/.test(setup),
       'a new campaign with no world cannot begin improvised in 1492; it is sent to be prepared')
     check(setup.includes('Go to Campaigns') && setup.includes('press Prepare this adventure'), 'and the screen says how, with a button')
 

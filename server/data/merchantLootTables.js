@@ -758,21 +758,18 @@ export const QUALITY_TIERS = {
 };
 
 /**
- * Look up an item by exact or partial name match.
+ * Look up an item by its name: the whole name, any case, a leading article
+ * ignored. A name that only contains (or is contained in) a pool item's name is
+ * a different item: "the Quarterstaff of Old Marn" is not a Quarterstaff, and
+ * loot, shops and prices all read this (audit W2).
  * Returns the item from our pools with full pricing, or null.
  */
 export function lookupItemByName(itemName) {
   if (!itemName) return null;
-  const lower = itemName.toLowerCase();
-
-  // Exact match
-  if (ITEM_PRICE_LOOKUP[lower]) return { ...ITEM_PRICE_LOOKUP[lower] };
-
-  // Partial match — item name contains search term or vice versa
-  for (const [key, item] of Object.entries(ITEM_PRICE_LOOKUP)) {
-    if (key.includes(lower) || lower.includes(key)) return { ...item };
+  const lower = String(itemName).toLowerCase().trim().replace(/\s+/g, ' ');
+  for (const key of [lower, lower.replace(/^(?:an?|the|some) /, '')]) {
+    if (Object.hasOwn(ITEM_PRICE_LOOKUP, key)) return { ...ITEM_PRICE_LOOKUP[key] };
   }
-
   return null;
 }
 

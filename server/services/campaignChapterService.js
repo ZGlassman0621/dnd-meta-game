@@ -30,6 +30,7 @@ import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } fro
 import { checkReveals } from './campaignRevealService.js';
 import { maskLine } from './campaignBuilder/masks.js';
 import { recall } from './campaignRecallService.js';
+import { withLiveBuildState } from './buildsInProgress.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -48,7 +49,7 @@ export async function currentChapter(campaignId) {
 
 export async function campaignBuild(campaignId) {
   if (!campaignId) return null;
-  return dbGet('SELECT id, build_kind, build_state, build_error, year, region FROM campaigns WHERE id = ?', [campaignId]);
+  return withLiveBuildState(await dbGet('SELECT id, build_kind, build_state, build_error, year, region FROM campaigns WHERE id = ?', [campaignId]));
 }
 
 export async function isRowBuilt(campaignId) {
@@ -63,6 +64,7 @@ export async function isRowBuilt(campaignId) {
 export async function playGate(campaignId) {
   const b = await campaignBuild(campaignId);
   if (!b || b.build_state == null) return { open: true };
+  // A build the server stopped in the middle of reads as failed (withLiveBuildState).
   if (b.build_state === 'failed') return { open: false, code: 'CAMPAIGN_BUILD_FAILED', message: 'This campaign could not be built, so it cannot be played. Build it again from the Campaigns page.' };
   if (b.build_state !== 'ready') return { open: false, code: 'CAMPAIGN_BUILDING', message: 'This campaign is still being built.' };
   if (b.build_kind === 'rows' && !(await dbGet('SELECT 1 AS ok FROM campaign_chapters WHERE campaign_id = ? LIMIT 1', [campaignId]))) {
@@ -712,14 +714,4 @@ export async function startingPlace(campaignId) {
   if (!place) return null;
   const build = await campaignBuild(campaignId);
   return { id: `chapter-place-${place.id}`, name: place.name, description: place.description, region: build.region };
-}
-
-/** Everything this job stores for a campaign goes with it. */
-export async function deleteCampaignRows(campaignId) {
-  await dbRun('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)', [campaignId]);
-  await dbRun('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)', [campaignId]);
-  for (const t of ['room_lights', 'fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons', 'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags', 'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters']) {
-    await dbRun(`DELETE FROM ${t} WHERE campaign_id = ?`, [campaignId]);
-  }
-  await dbRun('UPDATE characters SET captive_json = NULL WHERE campaign_id = ?', [campaignId]);
 }

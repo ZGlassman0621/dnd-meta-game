@@ -186,7 +186,7 @@ export function isSpell(name) {
   return typeof name === 'string' && Object.hasOwn(SPELL_CATALOG, name.trim().toLowerCase());
 }
 
-/** The loot-bank item with exactly this name, or null (the lookup itself also matches partial names). */
+/** The loot-bank item with exactly this name, or null (the lookup itself also ignores a leading article). */
 export function lootItem(name) {
   if (typeof name !== 'string') return null;
   const item = lookupItemByName(name.trim());

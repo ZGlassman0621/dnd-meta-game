@@ -133,6 +133,54 @@ export function lookupWeaponData(name) {
   return canonical ? { name: String(name).trim(), canonical, ...WEAPON_DATA[canonical] } : null;
 }
 
+const averageDamage = (dice) => {
+  const m = /^(\d+)d(\d+)$/.exec(dice || '');
+  return m ? Number(m[1]) * (Number(m[2]) + 1) / 2 : 1;
+};
+
+/**
+ * The weapon someone would take in hand out of these: the hardest-hitting melee
+ * weapon, else the hardest-hitting ranged one; the first listed on a tie. With
+ * a shield up, nothing two-handed. Returns the list's own entry, or null.
+ */
+export function handWeapon(items, { shield = false } = {}) {
+  let best = null;
+  for (const item of items) {
+    const w = lookupWeaponData(typeof item === 'string' ? item : item?.name);
+    if (!w || (shield && w.properties.includes('two-handed'))) continue;
+    const rank = averageDamage(w.damage) + (w.rangeType === 'ranged' ? 0 : 100);
+    if (!best || rank > best.rank) best = { item, rank };
+  }
+  return best?.item ?? null;
+}
+
+const UNARMED_WORDS = /\b(punch\w*|kick\w*|fists?|unarmed|bare[- ]?hand(?:s|ed)?|head-?butt\w*|elbows?|knees?)\b/i;
+const FIST_FIGHTERS = new Set(['monk', 'pugilist']);
+
+/**
+ * An empty-handed attacker draws a weapon they carry as part of the attack
+ * (2024 PHB, Attack action: equip one weapon). The player's own words choose it
+ * when they name one, or say they strike with their body. Returns the row to
+ * attack with; what is worn on the sheet does not change (audit B3).
+ */
+export function withDrawnWeapon(row, action = '') {
+  const equipment = safeParse(row?.equipment, {}) || {};
+  if (equipment.mainHand?.name) return row;
+  const carried = safeParse(row?.inventory, []);
+  if (!Array.isArray(carried)) return row;
+  const text = String(action || '').toLowerCase();
+  const shield = !!equipment.offHand?.name;
+  const named = carried.filter((i) => {
+    const name = typeof i === 'string' ? i : i?.name;
+    return name && text.includes(String(name).toLowerCase());
+  });
+  let weapon = handWeapon(named, { shield });
+  if (!weapon && !UNARMED_WORDS.test(text) && !FIST_FIGHTERS.has(String(row.class || '').toLowerCase())) weapon = handWeapon(carried, { shield });
+  if (!weapon) return row;
+  const mainHand = typeof weapon === 'string' ? { name: weapon } : weapon;
+  return { ...row, equipment: JSON.stringify({ ...(Array.isArray(equipment) ? {} : equipment), mainHand }) };
+}
+
 /**
  * Mastered-weapon picks (combat item 1, Zach 2026-10-29: picks matter).
  * Stored as a JSON array of weapon names on characters.mastered_weapons

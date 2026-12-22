@@ -668,7 +668,7 @@ try {
     const src = read('client/src/components/DMSession.jsx')
     const at = src.indexOf('const endSession = async')
     const endCall = src.slice(at, at + 600)
-    check(/const downtimeChoice = await askDowntimeChoice\(activeSession\.id\);\s*if \(!downtimeChoice\) return;[^\n]*\s*const response = await postSessionEnd\(activeSession\.id, downtimeChoice\);/.test(endCall),
+    check(/const downtimeChoice = deathNotice \? \{ path: 'clean' \} : await askDowntimeChoice\(activeSession\.id\);\s*if \(!downtimeChoice\) return;[^\n]*\s*const response = await postSessionEnd\(activeSession\.id, downtimeChoice\);/.test(endCall),
       '[protect] Complete Adventure asks the question, stops on Cancel, and posts the answer')
   }
 

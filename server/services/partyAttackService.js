@@ -35,7 +35,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { findActiveEnemy, getCurrentEncounterSeq, getCoverAcBonus, applyPartyDamageToEnemy, getActiveEnemies } from './enemyCombatService.js';
-import { calculateCombatStats, spellProfileFor, abilityModifier, proficiencyBonusForLevel, classHasMastery, lookupWeaponData, weaponIsMastered, parseMasteredWeapons } from './combatStatsService.js';
+import { calculateCombatStats, spellProfileFor, abilityModifier, proficiencyBonusForLevel, classHasMastery, lookupWeaponData, weaponIsMastered, parseMasteredWeapons, withDrawnWeapon } from './combatStatsService.js';
 import { parseFeatList, hasFeat, parseClassResources, rageDamage, improvedDivineSmite, fightingStyleAdjustments, greatWeaponMasterBonus, smiteDice, sneakAttackDice, sneakAttackEligible, spendSpellSlot, extraAttackCount } from './classFeatureService.js'; // Combat item 2
 import { getTurnState } from './combatTurnService.js';
 import { currentSlotKey, readLedger, getBudget, updateBudgetForSlot, ledgerKeyForPlayer, ledgerKeyForCompanion, checkTurnIdentity, attackBudgetDecision, recordAttack, checkBonus, spendBonus } from './turnLedgerService.js'; // Combat item 3, Tier 1 + Tier 2 (bonus action)
@@ -1562,7 +1562,8 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
 // PC pending attack (the player rolls real dice — the 185 model)
 // ---------------------------------------------------------------------------
 
-export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false } = {}) {
+export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, action = '' } = {}) {
+  if (!spellName && hand !== 'off') characterRow = withDrawnWeapon(characterRow, action);
   const built = buildAttackProfile('player', characterRow, { spellName, damageOverride, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend });
   if (built.error) return { error: built.error };
   const profile = built.profile;
@@ -2262,7 +2263,7 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
           return { type: 'party_attack', success: true, pending: true, heldForHide: true, target: enemy.name };
         }
       }
-      const { pending, error } = await createPcPendingAttack(context.sessionId, context.characterId, character, enemy, opts);
+      const { pending, error } = await createPcPendingAttack(context.sessionId, context.characterId, character, enemy, { ...opts, action: context.playerAction });
       if (error) return { type: 'party_attack', success: false, reason: error };
       return { type: 'party_attack', success: true, pending: true, ...pending };
     }

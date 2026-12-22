@@ -6,7 +6,7 @@ D&D Meta Game: a solo D&D 2024 campaign game with an AI Dungeon Master.
 
 > **Status: building the MVP under a PM workflow.** The product is a solo D&D 2024 "forever game": one human player character, with the DM, NPCs, companions and enemies all played by AI, in a persistent Forgotten Realms world. The MVP starting point is the brewery chapter, *A Most Potent Brew* (Zach, 2026-11-29; `server/data/campaignOutlines/brewery.js`). It covers core play: create, play, leave, return, loot, XP, level, quests, companions, roleplay, combat, story, memory. Prologue (Prelude), full downtime, fortress/domain, Mythic and legacy are **post-MVP** (Zach, 2026-11-11), even where code for them exists. The posture is still **progression on, simulation off**, and several subsystems are switched off; see **Feature flags** below before assuming one is live.
 >
-> **How work arrives:** read `docs/pm/HANDOFF.md` before every job. Muse (the PM) writes each brief at `docs/pm/<job-slug>/BRIEF.md`; Claude Code builds on the PC copy of the repo (`E:\DnD Meta Game\dnd-meta-game`, branch `phase-4-hybrid-combat`) and writes the report at `docs/pm/reports/<job-slug>-REPORT.md`. Zach gates with `npm test` on the PC. Old plans, audits and the v1-era `CHANGELOG.md` / `DECISION_LOG.md` are in `archive/`, which is history, not guidance.
+> **How work arrives:** read `docs/pm/HANDOFF.md` before every job. Muse (the PM) writes each brief at `docs/pm/<job-slug>/BRIEF.md`; Claude Code builds on the PC copy of the repo (`D:\DnD Meta Game\dnd-meta-game`, branch `phase-4-hybrid-combat`) and writes the report at `docs/pm/reports/<job-slug>-REPORT.md`. Zach gates with `npm test` on the PC. Old plans, audits and the v1-era `CHANGELOG.md` / `DECISION_LOG.md` are in `archive/`, which is history, not guidance.
 
 ---
 
@@ -56,6 +56,8 @@ The suite runs against a throwaway SQLite file — **never** the live database. 
 **Known failing: none.** The full suite ran 247/247 files green on the PC on 2026-11-12 (`docs/pm/reports/windows-test-portability-REPORT.md`, `docs/pm/reports/creation-solidification-REPORT.md`). On Windows the runner names any file it counted as `pass*` or retried once after libSQL's native `0xC0000005` crash; see `server/scripts/run-tests.js`. macOS/Linux never take those branches.
 
 **No test needs a running dev server.** `campaign-import.test.js` and `integration.test.js` each build their own Express app on port 3001.
+
+**Testing what a page does** — use `tests/helpers/clientHarness.js`. `mountClient(component, props, server)` bundles the real component and runs it in jsdom with a scripted server, so a test clicks, types and reads the page. Test client behavior this way, never by searching the source text.
 
 **Testing anything that calls an LLM** — use `tests/helpers/llmHarness.js`. `installLlmStub()` swaps `globalThis.fetch`, so it intercepts every Ollama request (`/api/tags`, `/api/chat`) without touching production code, and the real `llm.js` still runs (request building, the streamed-reply parser, error tagging). `startTurnServer()` mounts the DM router on an ephemeral port — never import `server/index.js` in a test, it calls `app.listen(3000)` at import time. In the default strict mode an unscripted model call throws. `installLlmStub({ ollamaDown: true })` simulates Ollama not running; use `{ status: 404 }` for a missing model (tagged `LOCAL_MODEL_MISSING`, not retried).
 
@@ -150,7 +152,7 @@ Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection 
 
 ### HP and death — `server/services/characterHpService.js`
 
-HP is **authoritative in the database**. `[HP_CHANGE: delta=-7 reason="..."]` applies via a single atomic clamped `UPDATE` (no transaction needed). At 0 HP the player falls unconscious; the engine asks for each death save and judges the **player's reported d20** (`rollDeathSave(characterId, d20)` rolls nothing itself). The AI narrates and stops. Three failures kill; `is_dead` is terminal.
+HP is **authoritative in the database**. `[HP_CHANGE: delta=-7 reason="..."]` applies via a single atomic clamped `UPDATE` (no transaction needed). At 0 HP the player falls unconscious; the engine asks for each death save and judges the **player's reported d20** (`rollDeathSave(characterId, d20)` rolls nothing itself). The AI narrates and stops. Three failures kill; `is_dead` is terminal: `characterDeathService.js` refuses the dead a turn or a new session (409 `CHARACTER_DEAD`), and their open session can only be ended.
 
 The `HP_CHANGE` prompt instruction lives in `formatPlayerHpRules()`, **outside** `formatMechanicalMarkers()`, because `applyLeanTransforms` strips that entire section — putting it there would make the player silently invulnerable on lean turns.
 
@@ -169,7 +171,7 @@ A message that is only numbers settles the first waiting ask, but only when no i
 
 **Reaction and splash dice** (`playerReactionDiceService.js`): Hellish Rebuke and Backlash damage, the Absorb Elements rider, Bend Luck's 1d4 and a player's display-mishap splash wait in a queue, `session_config.pendingReactionDice`. One is asked at a time, oldest first, and settles before any other waiting roll; the player sends the dice total, and the target's save is rolled and flat parts added when it arrives. A total the dice cannot show is refused. The combat loop holds on an NPC's turn while a reaction die, a Backlash reduction, or a reaction or readied attack's roll waits. An ask is dropped when its target is out of the fight or the fight ends. Companion and enemy reaction dice stay engine-rolled.
 
-Known engine-rolled player dice, not yet converted: Wild Magic Surge sub-dice and an omitted D100 (`wildMagicService.js`), merchant haggle (the client sends no `rollValue`), the level-up Hit Die (`LevelUpPage.jsx`), and post-MVP downtime and fortress rolls.
+Known engine-rolled player dice, not yet converted: Wild Magic Surge sub-dice and an omitted D100 (`wildMagicService.js`), the level-up Hit Die (`LevelUpPage.jsx`), and post-MVP downtime and fortress rolls.
 
 **The Perception bank** (`perceptionPreRollService.js`) takes 3 player numbers at a dungeon door: the banked number plus 2 spares. A used number is replaced by the next spare; once they are gone, passive Perception judges, and the same dungeon never asks again. An open Perception ROLL_REQUEST for the player is refused unless the player declared a search or it is hearing-tagged. With a bank active, the DM is told to read it with `PERCEPTION_USE`. With no bank anywhere, the engine opens one for the current location instead.
 
@@ -214,6 +216,16 @@ Also order-sensitive. `daysElapsed` is measured, not scored: `sessionEndDays` (`
 
 Every one of these is individually wrapped: a failed tick or rollup must never fail the session that triggered it.
 
+**Items and gold are applied once.** The session-end model lists everything the session changed, and play has already applied most of it. The trigger `session_holdings_watch` (migration 135) logs every change to a character's inventory or gold while a session is active into `session_holdings_log`; `reconcileInventoryChanges` (`sessionHoldingsService.js`) drops from the model's list whatever the log shows, and drops what it cannot tell apart. **A migration that rebuilds `characters` drops this trigger and must create it again.**
+
+### What the player was shown — `server/services/playLogService.js`
+
+`dm_sessions.play_log` holds the story as it was on screen (markers stripped, ⚙ and 🎲 lines included). `GET /active/:characterId` returns it as `display_messages`, with the waiting rolls (`rollPromptService.js`) and the fight tracker, and never the raw `messages`, `transcript` or `session_config`: those hold DCs and notes for the DM. A session from before migration 135 is rebuilt from its transcript.
+
+### Deleting
+
+Foreign keys are enforced, so a new table that points at `dm_sessions` or `campaigns` must be added to `sessionDeletionService.js` or `campaignService.deleteCampaign`, unless it cascades. `tests/audit-fixes-server.test.js` reads the schema and fails when one is missing. Both deletes are one transaction. Clear History only sets `history_cleared`: the DM's memory hangs on those sessions.
+
 ### Context bounds
 
 Unbounded prompt growth is the failure mode that would eventually end a long campaign.
@@ -225,7 +237,7 @@ Unbounded prompt growth is the failure mode that would eventually end a long cam
 
 ### Row-built campaigns (campaign play slice, 2026-11-29)
 
-`campaigns.build_kind` says how a campaign was made: `NULL` (older), `plan` (model-written plan text) or `rows`. `build_state` is `building` / `ready` / `failed`; only `ready` or `NULL` opens Play (`playGate`, used by `server/utils/campaignGate.js`).
+`campaigns.build_kind` says how a campaign was made: `NULL` (older), `plan` (model-written plan text) or `rows`. `build_state` is `building` / `ready` / `failed`; only `ready` or `NULL` opens Play (`playGate`, used by `server/utils/campaignGate.js`). A row left at `building` by a stopped server reads as `failed` (`buildsInProgress.js`, `withLiveBuildState`): read `build_state` through it.
 
 - **Build** (`campaignBuildService.js`): outline → skeleton of every chapter to level 20 (kept in `campaign_skeletons`, never on `campaigns`: it says who holds a secret) → chapter 1 only: templates → outline facts → **the planner writes what is left open** → validators and sense checks → exits compiled to predicates → every row in **one** transaction, or none. `fill: templateFill` builds without a model (tests).
 - **Planner** (`campaignFillService.js`, `campaignBuilder/fillPlan.js`, `senseChecks.js`): six grouped, schema-forced calls per chapter in the `planner` role: masks fifth, secrets last and alone, so no public text (a mask included) is written by a call that holds a secret. Code attaches everything mechanical. A failing field gets code repair, then at most two field repairs (the same failure twice running stops), then its template. More than 20% of slots templated, or a templated main quest, re-rolls once and then fails the build. A model that cannot be reached fails the build. Telemetry: `campaign_fill_log`. The AI call log keeps the planner's prompts but never its replies.

@@ -37,6 +37,7 @@ const { applyRest } = await import('../server/services/restTimeService.js');
 const { ensureAgendaContent } = await import('../server/services/npcComplexityService.js');
 const questService = await import('../server/services/questService.js');
 const { deleteCampaign } = await import('../server/services/campaignService.js');
+const { startBuild, endBuild } = await import('../server/services/buildsInProgress.js');
 const { default: campaignRoutes } = await import('../server/routes/campaign.js');
 const { default: npcRoutes } = await import('../server/routes/npc.js');
 const { default: questRoutes } = await import('../server/routes/quest.js');
@@ -164,7 +165,9 @@ try {
     check((await C.playGate(f.campaignId)).open, 'building again after a failure works and opens Play');
     await throwsCode(() => buildCampaign({ campaignId: f.campaignId, characterId: f.characterId, outlineKey: 'brewery' }), 'already_built', 'a built campaign is not built twice');
     await dbRun("UPDATE campaigns SET build_state = 'building' WHERE id = ?", [f.campaignId]);
+    startBuild(f.campaignId); // a build really running in this process
     const mid = await server.post('/api/dm-session/start', { characterId: f.characterId });
+    endBuild(f.campaignId);
     check(mid.status === 409 && mid.body.code === 'CAMPAIGN_BUILDING', 'a campaign still building does not open Play either');
     await dbRun("UPDATE campaigns SET build_state = 'ready' WHERE id = ?", [f.campaignId]);
     await dbRun('DELETE FROM campaign_chapters WHERE campaign_id = ?', [f.campaignId]);

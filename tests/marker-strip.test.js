@@ -151,8 +151,7 @@ group('(f) the session-start opening and the resume recap are stripped');
   check(src.includes('openingNarrative: stripMarkers(result.openingNarrative),'), 'the /start response strips the opening narrative');
   check(src.includes('recap: stripMarkers(recap),'), 'the /resume response strips the recap (also covers recaps saved earlier)');
   check(src.includes('recap = stripMarkers(recap);'), 'a newly generated recap is stripped before it is saved');
-  const client = fs.readFileSync(new URL('../client/src/components/DMSession.jsx', import.meta.url), 'utf8');
-  check(client.includes('(data.session.display_messages || data.session.messages)'), 'the client shows the stripped display copy on reload');
+  // What the page shows on return is used, not read, in tests/audit-fixes-client.test.js (B1).
 }
 
 console.log(`\nmarker-strip: ${passed} passed, ${failed} failed`);

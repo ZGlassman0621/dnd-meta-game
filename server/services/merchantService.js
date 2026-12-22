@@ -263,9 +263,9 @@ export async function ensureItemAtMerchant(campaignId, merchantName, itemName, i
 
   const inventory = merchant.inventory;
 
-  // Check if item (or close match) already exists
-  const lower = itemName.toLowerCase();
-  const existing = inventory.find(i => i.name.toLowerCase().includes(lower) || lower.includes(i.name.toLowerCase()));
+  // Already in stock? By its own name only: something like it is a different item.
+  const lower = itemName.toLowerCase().trim();
+  const existing = inventory.find(i => i.name.toLowerCase() === lower);
   if (existing) return existing;
 
   // Try to build from known items first

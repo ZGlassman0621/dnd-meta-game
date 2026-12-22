@@ -161,6 +161,11 @@ async function backupLocal(target, sourceFile = LOCAL_DB) {
   }
 }
 
+/**
+ * Make, verify and prune. Throws on failure and never ends the process: session
+ * end runs this inside the game server (audit B8). The command line sets the
+ * exit code itself, below.
+ */
 async function main() {
   fs.mkdirSync(BACKUPS_DIR, { recursive: true });
 
@@ -175,17 +180,14 @@ async function main() {
       await backupLocal(target, sourceFile);
     }
   } catch (e) {
-    console.error(`Backup FAILED: ${e.message}`);
     fs.rmSync(target, { force: true });
-    process.exit(1);
+    throw new Error(`Backup FAILED: ${e.message}`, { cause: e });
   }
 
   const verified = await verifyBackup(target);
   if (!verified.ok) {
-    console.error(`Backup verification FAILED: ${verified.error}`);
-    console.error('The unusable backup has been removed; older backups are untouched.');
     fs.rmSync(target, { force: true });
-    process.exit(1);
+    throw new Error(`Backup verification FAILED: ${verified.error}. The unusable backup has been removed; older backups are untouched.`);
   }
 
   const sizeMB = (fs.statSync(target).size / (1024 * 1024)).toFixed(2);

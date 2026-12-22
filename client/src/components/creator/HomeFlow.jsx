@@ -5,6 +5,7 @@ import PreludeArcPreview from '../PreludeArcPreview.jsx'
 import PreludeSession from '../PreludeSession.jsx'
 import SettingsOverlay from '../settings/SettingsOverlay.jsx'
 import { AI_BEHAVIOR_ENABLED } from '../../config/mvpFeatures.js'
+import { lastTouched, parseServerTime } from '../../utils/serverTime.js'
 
 // Phase 4a SC-4a.4 — lazy-load the diagnostic page; only fetched when
 // the user clicks the AI Behavior appbar link.
@@ -200,8 +201,8 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   const settingsCharacter = useMemo(() => {
     if (!characters.length) return null
     const byUpdated = (a, b) => {
-      const ad = a.updated_at ? new Date(a.updated_at).getTime() : 0
-      const bd = b.updated_at ? new Date(b.updated_at).getTime() : 0
+      const ad = a.updated_at ? parseServerTime(a.updated_at).getTime() : 0
+      const bd = b.updated_at ? parseServerTime(b.updated_at).getTime() : 0
       return bd - ad
     }
     const actives = characters.filter(c => (c.creation_phase || 'active') === 'active').sort(byUpdated)
@@ -358,7 +359,7 @@ function mapCharacterForHome(c) {
     campaign: c.campaign_name || null,
     prelude_chapter: c.prelude_chapter || null,
     prelude_age: c.prelude_age || null,
-    last: c.updated_at ? formatLastTouched(c.updated_at) : null
+    last: c.updated_at ? lastTouched(c.updated_at) : null
   }
 }
 
@@ -372,22 +373,4 @@ function composeName(c) {
 function prettify(id) {
   if (!id) return null
   return String(id).split(/[_-]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-}
-
-function formatLastTouched(iso) {
-  try {
-    const then = new Date(iso)
-    const now = new Date()
-    const diffMs = now - then
-    const days = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-    if (days === 0) return 'Today'
-    if (days === 1) return 'Yesterday'
-    if (days < 7) return `${days} days ago`
-    if (days < 14) return 'Last week'
-    if (days < 30) return `${Math.floor(days / 7)} weeks ago`
-    if (days < 365) return `${Math.floor(days / 30)} months ago`
-    return `${Math.floor(days / 365)} years ago`
-  } catch {
-    return null
-  }
 }

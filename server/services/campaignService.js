@@ -1,5 +1,5 @@
-import { dbAll, dbGet, dbRun } from '../database.js';
-import { deleteCampaignRows } from './campaignChapterService.js';
+import db, { dbAll, dbGet, dbRun } from '../database.js';
+import { withLiveBuildState } from './buildsInProgress.js';
 
 /**
  * Campaign Service - CRUD operations for campaigns
@@ -36,9 +36,9 @@ export async function createCampaign(data) {
  */
 export async function getCampaignById(id, userId = null) {
   if (userId) {
-    return dbGet('SELECT * FROM campaigns WHERE id = ? AND user_id = ?', [id, userId]);
+    return withLiveBuildState(await dbGet('SELECT * FROM campaigns WHERE id = ? AND user_id = ?', [id, userId]));
   }
-  return dbGet('SELECT * FROM campaigns WHERE id = ?', [id]);
+  return withLiveBuildState(await dbGet('SELECT * FROM campaigns WHERE id = ?', [id]));
 }
 
 /**
@@ -47,7 +47,7 @@ export async function getCampaignById(id, userId = null) {
  */
 export async function getAllCampaigns(userId = null) {
   if (!userId) return [];
-  return dbAll('SELECT * FROM campaigns WHERE user_id = ? ORDER BY updated_at DESC', [userId]);
+  return (await dbAll('SELECT * FROM campaigns WHERE user_id = ? ORDER BY updated_at DESC', [userId])).map(withLiveBuildState);
 }
 
 /**
@@ -55,7 +55,7 @@ export async function getAllCampaigns(userId = null) {
  */
 export async function getActiveCampaigns(userId = null) {
   if (!userId) return [];
-  return dbAll("SELECT * FROM campaigns WHERE user_id = ? AND status = 'active' ORDER BY updated_at DESC", [userId]);
+  return (await dbAll("SELECT * FROM campaigns WHERE user_id = ? AND status = 'active' ORDER BY updated_at DESC", [userId])).map(withLiveBuildState);
 }
 
 /**
@@ -97,48 +97,66 @@ export async function archiveCampaign(id) {
 }
 
 /**
- * Hard delete a campaign and all related records (use with caution)
- * Cleans up foreign key references in the correct order to avoid constraint violations.
+ * Tables whose rows are the campaign's own and go with it, children before
+ * parents. tests/audit-fixes-server.test.js reads the schema and fails when a
+ * new table refers to campaigns and is not handled here.
+ *
+ * Kept on purpose: what belongs to the character (crafting, legendary items,
+ * trials, lasting costs, downtime, threads) and the logs (rolls, fights, model
+ * calls). They hold no link that stops the delete, and campaign ids are never
+ * used twice.
+ */
+export const CAMPAIGN_OWNED = [
+  'story_chronicles', 'campaign_chronicle_rollups', 'canon_facts', 'long_term_projects', 'character_notoriety',
+  'campaign_weather', 'world_clock', 'consequence_log', 'heard_intake', 'heard_facts', 'room_lights', 'lair_durability',
+  'merchant_inventories', 'narrative_queue', 'journeys', 'base_threats', 'party_bases',
+  'fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons',
+  'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags',
+  'chapter_quests', 'chapter_people', 'chapter_places', 'campaign_chapters',
+  'world_events', 'factions', 'quests', 'locations',
+];
+
+const SCENE_PARTS = ['scene_connections', 'scene_rooms'];
+
+/**
+ * Delete a campaign and everything that is its own; its characters stay, without
+ * a campaign. One transaction: all of it goes, or a failure leaves the campaign
+ * exactly as it was (audit B4).
  */
 export async function deleteCampaign(id) {
-  // 1. Unassign characters (don't delete them, just remove campaign link)
-  await dbRun('UPDATE characters SET campaign_id = NULL, current_location_id = NULL WHERE campaign_id = ?', [id]);
+  const tx = await db.transaction('write');
+  const run = (sql) => tx.execute({ sql, args: [id] });
+  try {
+    // captive_json names one of this campaign's places, so it goes before the link does.
+    await run('UPDATE characters SET captive_json = NULL, campaign_id = NULL, current_location_id = NULL WHERE campaign_id = ?');
 
-  // 2. Clear location references in non-campaign tables
-  const locationIds = (await dbAll('SELECT id FROM locations WHERE campaign_id = ?', [id])).map(r => r.id);
-  if (locationIds.length > 0) {
-    const placeholders = locationIds.map(() => '?').join(',');
-    await dbRun(`UPDATE adventures SET location_id = NULL WHERE location_id IN (${placeholders})`, locationIds);
-    await dbRun(`UPDATE npc_relationships SET first_met_location_id = NULL WHERE first_met_location_id IN (${placeholders})`, locationIds);
+    // Links into this campaign's places, events and factions from rows that stay,
+    // and from its own rows to each other.
+    const places = '(SELECT id FROM locations WHERE campaign_id = ?)';
+    await run(`UPDATE characters SET current_location_id = NULL WHERE current_location_id IN ${places}`);
+    await run(`UPDATE adventures SET location_id = NULL WHERE location_id IN ${places}`);
+    await run(`UPDATE npc_relationships SET first_met_location_id = NULL WHERE first_met_location_id IN ${places}`);
+    await run(`UPDATE factions SET headquarters_location_id = NULL WHERE headquarters_location_id IN ${places}`);
+    await run(`UPDATE faction_goals SET target_location_id = NULL WHERE target_location_id IN ${places}`);
+    await run(`UPDATE locations SET parent_location_id = NULL WHERE parent_location_id IN ${places}`);
+    await run('UPDATE faction_goals SET target_faction_id = NULL WHERE target_faction_id IN (SELECT id FROM factions WHERE campaign_id = ?)');
+    await run('UPDATE world_events SET triggered_by_event_id = NULL WHERE triggered_by_event_id IN (SELECT id FROM world_events WHERE campaign_id = ?)');
+    await run('UPDATE world_events SET triggered_by_faction_id = NULL WHERE triggered_by_faction_id IN (SELECT id FROM factions WHERE campaign_id = ?)');
+
+    // Children that carry no campaign_id of their own.
+    await run('DELETE FROM quest_approaches WHERE chapter_quest_id IN (SELECT id FROM chapter_quests WHERE campaign_id = ?)');
+    await run('DELETE FROM fled_enemies WHERE chapter_id IN (SELECT id FROM campaign_chapters WHERE campaign_id = ?)');
+    for (const t of SCENE_PARTS) await run(`DELETE FROM ${t} WHERE scene_id IN (SELECT id FROM scenes WHERE campaign_id = ?)`);
+    await run('DELETE FROM scenes WHERE campaign_id = ?');
+
+    for (const t of CAMPAIGN_OWNED) await run(`DELETE FROM ${t} WHERE campaign_id = ?`);
+    const result = await run('DELETE FROM campaigns WHERE id = ?');
+    await tx.commit();
+    return Number(result.rowsAffected) > 0;
+  } catch (e) {
+    await tx.rollback().catch(() => {});
+    throw e;
   }
-
-  // 3. Delete merchant inventories
-  await dbRun('DELETE FROM merchant_inventories WHERE campaign_id = ?', [id]);
-
-  // 4. Delete narrative queue items
-  await dbRun('DELETE FROM narrative_queue WHERE campaign_id = ?', [id]);
-
-  // 5. Delete journeys (journey_encounters cascade via ON DELETE CASCADE)
-  await dbRun('DELETE FROM journeys WHERE campaign_id = ?', [id]);
-
-  // 6. Clear self-references in world_events, then delete (event_effects cascade)
-  await dbRun('UPDATE world_events SET triggered_by_event_id = NULL WHERE campaign_id = ?', [id]);
-  await dbRun('DELETE FROM world_events WHERE campaign_id = ?', [id]);
-
-  // 7. Delete factions (faction_goals, faction_standings cascade via ON DELETE CASCADE)
-  await dbRun('DELETE FROM factions WHERE campaign_id = ?', [id]);
-
-  // 8. Delete the built campaign's rows, then quests (quest_requirements cascade via ON DELETE CASCADE)
-  await deleteCampaignRows(id);
-  await dbRun('DELETE FROM quests WHERE campaign_id = ?', [id]);
-
-  // 9. Clear self-references in locations, then delete
-  await dbRun('UPDATE locations SET parent_location_id = NULL WHERE campaign_id = ?', [id]);
-  await dbRun('DELETE FROM locations WHERE campaign_id = ?', [id]);
-
-  // 10. Finally delete the campaign
-  const result = await dbRun('DELETE FROM campaigns WHERE id = ?', [id]);
-  return result.changes > 0;
 }
 
 /**

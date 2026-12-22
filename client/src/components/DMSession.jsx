@@ -16,6 +16,7 @@ import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
 import ChapterPanel, { ChoiceButtons, PressControls } from './ChapterPanel';
 import SessionSetup from './SessionSetup';
+import { parseServerTime } from '../utils/serverTime.js';
 import SessionRewards from './SessionRewards';
 import CampaignNotesPanel from './CampaignNotesPanel';
 import QuickReferencePanel from './QuickReferencePanel';
@@ -123,6 +124,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Campaign play slice: the chapter view and captive state the last turn returned.
   const [chapterLive, setChapterLive] = useState(null);
   const [captive, setCaptive] = useState(false);
+  // The plain ending of a dead character, or null while they live (audit W5).
+  const [deathNotice, setDeathNotice] = useState(null);
   const [canAmbush, setCanAmbush] = useState(false);
 
   // Condition tracking state
@@ -155,7 +158,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     haggleSkill, setHaggleSkill,
     haggleResult, setHaggleResult,
     hagglingInFlight, setHagglingInFlight,
-    haggleAttempts, setHaggleAttempts
+    haggleAttempts, setHaggleAttempts,
+    haggleRoll, setHaggleRoll,
+    haggleError, setHaggleError
   } = useMerchantShop();
 
   const messagesEndRef = useRef(null);
@@ -404,6 +409,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           setHpChange(data.session.hp_change || 0);
         }
 
+        // Where the player left off: the fight, a captivity, or an ending.
+        setCombatState(data.session.turnState || null);
+        setCaptive(!!data.session.captive);
+        setDeathNotice(data.session.characterDead || null);
+
         // Paused sessions: resume them and get the recap
         if (data.session.status === 'paused') {
           // Resume the session on the server - this also generates a recap
@@ -417,16 +427,12 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           }
         }
 
-        // Convert messages to display format. display_messages is the
-        // server's copy with DM markers stripped (marker-strip fix); the
-        // raw history is the fallback for an older server.
-        const displayMessages = (data.session.display_messages || data.session.messages)
-          .filter(m => m.role !== 'system')
-          .map(m => ({
-            type: m.role === 'user' ? 'action' : 'narrative',
-            content: m.content
-          }));
-        setMessages(displayMessages);
+        // The story as it was shown in play (audit B1).
+        setMessages((data.session.display_messages || []).map(m => ({
+          type: { user: 'action', note: 'ooc-note' }[m.role] || 'narrative',
+          content: m.content,
+          dice: m.dice || null
+        })));
       }
 
       // Fetch spell slots for caster characters
@@ -590,22 +596,22 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   };
 
   const clearSessionHistory = async () => {
-    if (!confirm('Are you sure you want to clear all past adventure history for this character? This cannot be undone.')) {
+    if (!confirm('Clear all past adventures from this list? This cannot be undone. The campaign still remembers what happened.')) {
       return;
     }
 
+    setError('');
     try {
       const response = await fetch(`/api/dm-session/character/${character.id}/history`, {
         method: 'DELETE'
       });
       const data = await response.json();
-      if (data.success) {
-        setSessionHistory([]);
-        setShowHistory(false);
-      }
+      if (!response.ok) throw new Error(data.error || 'the server refused');
+      setSessionHistory([]);
+      setShowHistory(false);
     } catch (err) {
       console.error('Error clearing session history:', err);
-      setError('Failed to clear history');
+      setError(`Your history could not be cleared: ${err.message}`);
     }
   };
 
@@ -674,6 +680,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         content: data.openingNarrative
       }]);
 
+      setDeathNotice(null);
       setSessionEnded(false);
       setSessionRewards(null);
       setSessionAchievements([]);
@@ -728,13 +735,14 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     setIsLoading(true);
     setError('');
 
-    // Add action to messages immediately. `dice` is display-only — the stored
-    // transcript keeps the clean action, so this chip is not restored on reload.
-    setMessages(prev => [...prev, {
+    // Add action to messages immediately. `dice` is display-only.
+    const line = {
       type: 'action',
       content: action,
       dice: (attackRoll !== null || damage !== null) ? { attackRoll, damage } : null
-    }]);
+    };
+    let answered = false;
+    setMessages(prev => [...prev, line]);
 
     // The writing as it arrives, while the turn is out. Best-effort: with no
     // stream the "thinking" line shows as before.
@@ -782,31 +790,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       }
 
       if (!response.ok) {
-        // 409 — a turn is already in flight for this session (server-side
-        // session lock). Not a failure of this action: the previous one is
-        // still running. Restore the typed action so it is not lost, and say
-        // so plainly rather than surfacing a generic error.
-        //
-        // 400 — the server rejected the payload before spending a turn, which
-        // in practice means a malformed dice value. Same treatment: nothing
-        // happened, so hand the player everything they typed back rather than
-        // making them retype an action and re-read their dice.
-        if (response.status === 409 || response.status === 400) {
-          // A canned action was never in the input box: nothing to restore.
-          if (!actionOverride) setInputAction(action);
-          if (attackRoll !== null) setAttackRollInput(attackRoll);
-          if (damage !== null) setDamageInput(damage);
-          setMessages(prev => prev.slice(0, -1));
-          throw new Error(
-            data.error ||
-            (response.status === 409
-              ? 'That turn is still being processed. Give it a moment, then send again.'
-              : 'That action could not be sent.')
-          );
-        }
-        throw new Error(data.error || data.message || 'Failed to send action');
+        // The words and dice are handed back in the catch below. `message`
+        // carries what to do about it ("send them again in a moment").
+        if (data.code === 'CHARACTER_DEAD') setDeathNotice(data.error);
+        throw new Error([data.error, data.message].filter(Boolean).join(' — ') || (response.status === 409
+          ? 'That turn is still being processed. Give it a moment, then send again.'
+          : `Your action could not be sent (${response.status}). Your words are kept — send them again.`));
       }
 
+      answered = true;
       setMessages(prev => [...prev, { type: 'narrative', content: data.narrative }]);
       // Plain out-of-character notes: the stand-in storyteller told this turn,
       // or the month's allowance is used up.
@@ -865,6 +857,10 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       }
       if (data.chapter) setChapterLive(data.chapter);
       setCaptive(!!data.captive);
+      if (data.characterDead) {
+        setDeathNotice(data.characterDead);
+        onCharacterUpdated?.({ ...character, is_dead: 1, current_hp: 0 });
+      }
       if (data.fightEnding) setCanAmbush(data.fightEnding === 'hidden');
       else if (data.combatStart || combatIntent === 'ambush') setCanAmbush(false);
       if (data.combatEnd) {
@@ -922,8 +918,17 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       return true;
     } catch (err) {
       setError(err.message);
-      // Remove the action on error
-      setMessages(prev => prev.slice(0, -1));
+      // The turn did not happen, whatever stopped it: the player's words and
+      // dice go back in the boxes and only their own line leaves the story
+      // (audit B5). A canned action was never in the box.
+      if (!answered) {
+        setMessages(prev => prev.filter(m => m !== line));
+        if (!actionOverride) {
+          setInputAction(action);
+          if (attackRoll !== null) setAttackRollInput(attackRoll);
+          if (damage !== null) setDamageInput(damage);
+        }
+      }
       return false;
     } finally {
       try { writing?.close(); } catch { /* already closed */ }
@@ -994,17 +999,17 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   };
 
   // Handle downtime activity
-  const startDowntimeActivity = async (activityType, duration, options = {}) => {
+  const startDowntimeActivity = async (activityType, duration) => {
     setDowntimeLoading(true);
     try {
       const response = await fetch('/api/downtime/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          character_id: character.id,
-          activity_type: activityType,
-          duration_hours: duration,
-          ...options
+          characterId: character.id,
+          // The box's names for the activities, in the downtime system's own.
+          activityType: { training: 'train', crafting: 'craft' }[activityType] || activityType,
+          durationHours: duration
         })
       });
 
@@ -1017,7 +1022,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // Show confirmation in chat
       const activityNames = {
         training: 'Training',
-        rest: options.restType === 'long' ? 'Long Rest' : (options.restType === 'short' ? 'Short Rest' : 'Rest'),
         study: 'Study',
         crafting: 'Crafting',
         work: 'Work'
@@ -1139,7 +1143,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const endSession = async () => {
     setIsLoading(true);
     try {
-      const downtimeChoice = await askDowntimeChoice(activeSession.id);
+      // Nobody asks the dead how they spend their downtime.
+      const downtimeChoice = deathNotice ? { path: 'clean' } : await askDowntimeChoice(activeSession.id);
       if (!downtimeChoice) return; // backed out; the session goes on
       const response = await postSessionEnd(activeSession.id, downtimeChoice);
 
@@ -1157,6 +1162,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       setShowEndOptions(false);
       const changes = data.analysis?.inventoryChanges || null;
       setInventoryChanges(changes);
+      setInventoryApplied(false);
       setExtractedNpcs(data.npcsExtracted || []);
 
       // Update game date if returned
@@ -1178,36 +1184,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // Auto-apply inventory changes if any
       const hasChanges = changes && (changes.consumed?.length > 0 || changes.gained?.length > 0 ||
         (changes.goldSpent && (changes.goldSpent.gp > 0 || changes.goldSpent.sp > 0 || changes.goldSpent.cp > 0)));
-      if (hasChanges) {
-        setPreInventorySnapshot({
-          inventory: character.inventory,
-          gold_gp: character.gold_gp,
-          gold_sp: character.gold_sp,
-          gold_cp: character.gold_cp
-        });
-        try {
-          const applyRes = await fetch(`/api/dm-session/${activeSession.id}/apply-inventory`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(changes)
-          });
-          const applyData = await applyRes.json();
-          if (applyData.success) {
-            setInventoryApplied(true);
-            if (onCharacterUpdated && applyData.newInventory) {
-              onCharacterUpdated({
-                ...character,
-                inventory: JSON.stringify(applyData.newInventory),
-                gold_gp: applyData.newGold?.gp ?? character.gold_gp,
-                gold_sp: applyData.newGold?.sp ?? character.gold_sp,
-                gold_cp: applyData.newGold?.cp ?? character.gold_cp
-              });
-            }
-          }
-        } catch (applyErr) {
-          console.error('Auto-apply inventory failed:', applyErr);
-        }
-      }
+      if (hasChanges) await applyInventoryChanges(changes);
 
       // Fetch any achievements earned during this session
       try {
@@ -1430,6 +1407,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // rarities.
   const haggleWithMerchant = async () => {
     if (!merchantDbId || hagglingInFlight) return;
+    setHaggleError('');
     setHagglingInFlight(true);
     try {
       const rollerType = haggleRoller === 'character' ? 'character' : 'companion';
@@ -1455,15 +1433,18 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           companionId,
           skill: haggleSkill,
           itemRarity,
-          attemptNumber: haggleAttempts + 1
+          attemptNumber: haggleAttempts + 1,
+          // The player's own d20 (audit W7); a companion's die is the engine's.
+          ...(rollerType === 'character' ? { rollValue: Number(haggleRoll) } : {})
         })
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'Haggle failed');
       setHaggleResult(data);
       setHaggleAttempts(n => n + 1);
+      setHaggleRoll('');
     } catch (e) {
-      console.warn('Haggle error:', e);
+      setHaggleError(e.message);
     } finally {
       setHagglingInFlight(false);
     }
@@ -1528,28 +1509,27 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     }
   };
 
-  const applyInventoryChanges = async () => {
-    if (!inventoryChanges || inventoryApplied) return;
+  // Put the session's outstanding item and coin changes onto the sheet. Undo
+  // goes back to what the server held just before, not to this page's copy.
+  const applyInventoryChanges = async (changes = inventoryChanges) => {
+    if (!changes) return;
     try {
       const response = await fetch(`/api/dm-session/${activeSession.id}/apply-inventory`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inventoryChanges)
+        body: JSON.stringify(changes)
       });
       const data = await response.json();
-      if (data.success) {
-        setInventoryApplied(true);
-        // Update character if callback provided
-        if (onCharacterUpdated && data.newInventory) {
-          onCharacterUpdated({
-            ...character,
-            inventory: JSON.stringify(data.newInventory),
-            gold_gp: data.newGold?.gp || character.gold_gp,
-            gold_sp: data.newGold?.sp || character.gold_sp,
-            gold_cp: data.newGold?.cp || character.gold_cp
-          });
-        }
-      }
+      if (!response.ok) throw new Error(data.error);
+      setInventoryApplied(true);
+      setPreInventorySnapshot(data.before);
+      onCharacterUpdated?.({
+        ...character,
+        inventory: JSON.stringify(data.newInventory),
+        gold_gp: data.newGold.gp,
+        gold_sp: data.newGold.sp,
+        gold_cp: data.newGold.cp
+      });
     } catch (err) {
       console.error('Error applying inventory:', err);
       setError('Failed to apply inventory changes');
@@ -1643,6 +1623,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           )}
         </div>
 
+        {error && <div className="dm-error">{error}</div>}
+
         <div className="session-history">
           {sessionHistory.length === 0 ? (
             <p className="no-history">No past adventures yet.</p>
@@ -1652,7 +1634,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                 <h3>{session.title}</h3>
                 <div className="history-meta">
                   <span>{session.setting}</span>
-                  <span>{new Date(session.start_time).toLocaleDateString()}</span>
+                  <span>{parseServerTime(session.start_time).toLocaleDateString()}</span>
                 </div>
                 {session.summary && (
                   <p className="history-summary">{session.summary}</p>
@@ -1709,7 +1691,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         extractedNpcs={extractedNpcs}
         sessionAchievements={sessionAchievements}
         onClaimRewards={claimRewards}
-        onApplyInventory={applyInventoryChanges}
+        onApplyInventory={() => applyInventoryChanges()}
         onUndoInventory={undoInventoryChanges}
         isLoading={isLoading}
         character={character}
@@ -2432,7 +2414,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   fontSize: '1.5rem'
                 }}>
                   {pendingDowntime.type === 'training' && '⚔️'}
-                  {pendingDowntime.type === 'rest' && '🛏️'}
                   {pendingDowntime.type === 'study' && '📚'}
                   {pendingDowntime.type === 'crafting' && '🔨'}
                   {pendingDowntime.type === 'work' && '💰'}
@@ -2441,7 +2422,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   <h3 style={{ margin: 0, color: '#2ecc71' }}>Downtime Activity Detected</h3>
                   <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem', color: '#bbb' }}>
                     {pendingDowntime.type === 'training' && 'Training / Practice'}
-                    {pendingDowntime.type === 'rest' && (pendingDowntime.restType === 'long' ? 'Long Rest' : pendingDowntime.restType === 'short' ? 'Short Rest' : 'Rest')}
                     {pendingDowntime.type === 'study' && 'Study / Research'}
                     {pendingDowntime.type === 'crafting' && 'Crafting'}
                     {pendingDowntime.type === 'work' && 'Work for Pay'}
@@ -2469,7 +2449,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   type="number"
                   min="1"
                   max="24"
-                  defaultValue={pendingDowntime.duration || (pendingDowntime.type === 'rest' && pendingDowntime.restType === 'long' ? 8 : 4)}
+                  defaultValue={pendingDowntime.duration || 4}
                   id="downtime-duration-input"
                   style={{
                     width: '100%',
@@ -2487,9 +2467,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                 <button
                   onClick={() => {
                     const duration = parseInt(document.getElementById('downtime-duration-input').value) || 4;
-                    startDowntimeActivity(pendingDowntime.type, duration, {
-                      restType: pendingDowntime.restType
-                    });
+                    startDowntimeActivity(pendingDowntime.type, duration);
                   }}
                   disabled={downtimeLoading}
                   style={{
@@ -2840,7 +2818,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                     </div>
                   )}
 
-                  {/* M3: Inline haggle — pick roller, pick skill, roll */}
+                  {/* M3: Inline haggle — pick roller, pick skill, give your d20 */}
                   {shopCart.buying.length > 0 && (
                     <div style={{
                       background: 'rgba(52,211,153,0.08)',
@@ -2884,9 +2862,25 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           <option value="Deception">Deception</option>
                           <option value="Intimidation">Intimidation</option>
                         </select>
+                        {haggleRoller === 'character' && (
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={20}
+                            value={haggleRoll}
+                            onChange={(e) => setHaggleRoll(e.target.value)}
+                            placeholder="Your d20"
+                            aria-label="Your d20 roll"
+                            style={{
+                              width: '5.5rem', padding: '0.3rem', background: '#2a2a2a',
+                              border: '1px solid #444', borderRadius: '4px', color: '#fff', fontSize: '0.8rem'
+                            }}
+                          />
+                        )}
                         <button
                           onClick={haggleWithMerchant}
-                          disabled={hagglingInFlight}
+                          disabled={hagglingInFlight || (haggleRoller === 'character' && !haggleRoll)}
                           style={{
                             padding: '0.3rem 0.75rem', background: '#34d399',
                             color: '#0a0a0a', border: 'none', borderRadius: '4px',
@@ -2894,9 +2888,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                             cursor: hagglingInFlight ? 'not-allowed' : 'pointer'
                           }}
                         >
-                          {hagglingInFlight ? 'Rolling…' : 'Roll'}
+                          {hagglingInFlight ? 'Haggling…' : 'Haggle'}
                         </button>
                       </div>
+
+                      {haggleError && <div className="dm-error">{haggleError}</div>}
 
                       {haggleResult && (
                         <div style={{
@@ -3013,6 +3009,14 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           </div>
         )}
 
+        {deathNotice ? (
+          <div className="dm-ending" role="status" style={{ textAlign: 'center', padding: '1rem' }}>
+            <p>{deathNotice}</p>
+            <button className="end-session-btn" onClick={endSession} disabled={isLoading}>
+              End Adventure
+            </button>
+          </div>
+        ) : <>
         <ChoiceButtons
           inFight={!!combatState}
           playersTurn={combatState?.turnOrder?.[combatState.currentTurn]?.type === 'player' && !combatState.awaitingInitiative}
@@ -3111,6 +3115,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
             Send
           </button>
         </form>
+        </>}
         </>}
       </div>
     );

@@ -11,6 +11,7 @@ import NicknameManagerPanel from './NicknameManagerPanel.jsx'
 import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
 import { normalizeGender } from '../data/genders.js'
+import { xpProgress } from '../utils/xpProgress.js'
 import {
   SPELL_MASTERY_LEVEL, SIGNATURE_SPELLS_LEVEL, SPELL_MASTERY_MAX, SIGNATURE_SPELLS_MAX,
   arcaneRecoveryBudget, arcaneRecoveryOptions, wizardLevelFor,
@@ -28,6 +29,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const [editData, setEditData] = useState({})
   const [isSaving, setIsSaving] = useState(false)
   const [canLevelUp, setCanLevelUp] = useState(false)
+  const xpView = xpProgress(character?.level, character?.experience)
 
   // Inventory management state
   const [showAddItem, setShowAddItem] = useState(false)
@@ -266,24 +268,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
       }
     } catch (error) {
       console.error('Error restoring spell slot:', error)
-    }
-  }
-
-  const handleGrantXP = async (amount) => {
-    try {
-      const response = await fetch(`/api/character/grant-xp/${character.id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount })
-      })
-      if (response.ok) {
-        const data = await response.json()
-        setCharacter(data.character)
-        setCanLevelUp(data.canLevelUp)
-        onCharacterUpdated?.(data.character)
-      }
-    } catch (error) {
-      console.error('Error granting XP:', error)
     }
   }
 
@@ -2114,37 +2098,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 <h3>Experience</h3>
                 <div className="xp-display">
                   <div className="xp-numbers">
-                    <span className="current">{character.experience}</span>
-                    <span className="separator">/</span>
-                    <span className="target">{character.experience_to_next_level}</span>
+                    <span className="current">{xpView.xp}</span>
+                    {xpView.target && <>
+                      <span className="separator">/</span>
+                      <span className="target">{xpView.target}</span>
+                    </>}
                   </div>
                   <div className="xp-bar">
-                    <div
-                      className="xp-bar-fill"
-                      style={{ width: `${(character.experience / character.experience_to_next_level) * 100}%` }}
-                    />
+                    <div className="xp-bar-fill" style={{ width: `${xpView.percent}%` }} />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="xp-percent">
-                      {Math.floor((character.experience / character.experience_to_next_level) * 100)}% to Level {character.level + 1}
-                    </div>
-                    {character.level < 20 && (
-                      <button
-                        onClick={() => handleGrantXP(500)}
-                        style={{
-                          background: '#27ae60',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '4px',
-                          padding: '0.25rem 0.6rem',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer',
-                          fontWeight: '600'
-                        }}
-                      >
-                        +500 XP
-                      </button>
-                    )}
+                  <div className="xp-percent">
+                    {xpView.target ? `${xpView.percent}% to Level ${character.level + 1}` : 'Highest level reached'}
                   </div>
                 </div>
               </section>

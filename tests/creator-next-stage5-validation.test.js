@@ -677,7 +677,8 @@ group('(g) Inventory / equipment shapes');
   check(eq && typeof eq === 'object' && !Array.isArray(eq), 'equipment is a JSON object of slots');
   check(eq.armor?.name === 'Chain Mail' && eq.armor?.source === 'stage5-package',
     `equipment.armor is Chain Mail (got ${JSON.stringify(eq.armor)})`);
-  check(eq.mainHand === undefined, 'mainHand is NOT set (weapons live in inventory)');
+  check(eq.mainHand?.name === 'Greatsword' && eq.mainHand?.source === 'stage5-package',
+    `equipment.mainHand is the package's best weapon (got ${JSON.stringify(eq.mainHand)})`);
   check(eq.offHand === undefined, 'fighter A has no shield, so offHand stays unset');
   // Cleric A: Shield -> offHand, Chain Shirt -> armor. (Holy Symbol
   // is a pick in the real package — Amulet, alternative 0.)
@@ -686,6 +687,7 @@ group('(g) Inventory / equipment shapes');
   const cEq = parseCol(cRow, 'equipment');
   check(cEq.armor?.name === 'Chain Shirt', `cleric equipment.armor is Chain Shirt (got ${JSON.stringify(cEq.armor)})`);
   check(cEq.offHand?.name === 'Shield', `cleric equipment.offHand is Shield (got ${JSON.stringify(cEq.offHand)})`);
+  check(cEq.mainHand === undefined, 'a caster with a shield keeps the other hand free for somatic components');
   const cInvNames = parseCol(cRow, 'inventory').map((it) => it.name);
   check(!cInvNames.includes('Shield') && !cInvNames.includes('Chain Shirt'),
     `shield + armor are NOT in inventory (got ${JSON.stringify(cInvNames)})`);

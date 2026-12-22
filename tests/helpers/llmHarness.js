@@ -375,6 +375,7 @@ export async function startTurnServer() {
     url: base,
     post: (path, body) => request('POST', path, body),
     get: (path) => request('GET', path),
+    del: (path) => request('DELETE', path),
     close: () => new Promise(resolve => server.close(resolve))
   }
 }
