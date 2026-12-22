@@ -109,7 +109,7 @@ This is my recommendation. It has not been built or tested.
 | Something wrong now, and its cause | Anecdotes with no effect on today |
 | Lasting changes: a death, a move, a shop sold | What somebody is doing this minute |
 | Secrets told, and who heard them | Facts the engine already holds |
-| What the player says about their hero's past, goals and ties | Directions and descriptions of places already on record |
+| Nothing about the hero here: that goes to the hero record (see below) | Directions and descriptions of places already on record |
 
 Bree's flood is let go. "The flood ruined my stock and I owe Snorri for the repairs" is kept, because of the debt.
 
@@ -119,7 +119,7 @@ Bree's flood is let go. "The flood ruined my stock and I owe Snorri for the repa
 
 **4. One fact, one place.** A new version replaces the old one. Passing states end when the engine sees them end.
 
-**5. Let unused memories fade.** Something minor that is never mentioned again stops being sent. If the player brings it up, it returns and counts for more. The player's interest is the best sign of what matters. Deaths, promises, debts and secrets never fade.
+**5. Let unused memories fade.** Something minor that is never mentioned again stops being sent. It is hidden, not deleted (Zach's ruling). If the player brings it up, it returns and counts for more. The player's interest is the best sign of what matters. Deaths, promises, debts and secrets never fade.
 
 **6. Send less, chosen better.** For the person being spoken to: open business with the hero first, then what fits the topic, then a few recent things. Open business is sent even if no word matches. Each fact is sent once.
 
@@ -127,12 +127,13 @@ Bree's flood is let go. "The flood ruined my stock and I owe Snorri for the repa
 
 ## Suggested scope for the job
 
-Run it after DM-instructions job 1, in this order:
+Run it after the DM-instructions work and, I suggest, after the hero record. In this order:
 
 1. **Measure again** whether reminders now reach the DM on return visits. If not, fix that first. Better saving is wasted if nothing is read back.
 2. **Clean up what is sent:** no repeats, new facts replace old, the engine record wins. This needs no paid calls to build.
 3. **Tighten what is saved:** the one-question test, no quota, no actions taken from talk.
-4. **Choose by importance, and add fading.**
+4. **Choose by importance, and add fading.** Faded memories are hidden, not deleted.
+5. **Connect the hero record,** so hero facts are saved there and read from there.
 
 **Suggested pass/fail tests**
 
@@ -175,16 +176,43 @@ $0. No paid AI calls. The $0.37 and $1.90 above come from the earlier live-test 
 | Report only, no fixes | None |
 | Recommended waiting for DM-instructions job 1, since B1 probably shares its cause | None, the order can change |
 
+## Zach's rulings (2026-12-22)
+
+1. **A faded memory is hidden from the DM, not deleted.**
+2. **Hero information gets its own system.** Zach's words: "We need a fully separate way of recording hero information. I want to build that as its own system and then integrate it into the memory system."
+
+## The hero record: a separate job
+
+This section is for Muse to brief from. Nothing here is built.
+
+**Where hero information lives today**
+
+| Place | What it holds | Limit |
+|---|---|---|
+| Character sheet | Backstory, personality, ideals, bonds, flaws | Sent to the DM as part of the hero's description |
+| Personality memories | What the local AI noticed about the hero, up to 5 a session | One growing block of text. The DM sees only the newest 2,000 tokens |
+| Things heard | What the player said in conversation, and who heard it | Mixed in with everything else |
+
+There are also older tables for a parsed backstory and a biography. I have not audited how they are used.
+
+**What the test games show.** 41 of the 121 things heard came from the player. They mix lasting facts ("his name is Edric") with errands ("plans to look for Bree") and false ones ("bought rope"). The four games that ran the personality step saved no personality memories. The scripted player revealed little, so that alone does not show a fault.
+
+**What the brief should settle**
+
+- **What counts as hero information.** I suggest past, family and ties, beliefs, fears, likes, goals, and lasting changes. Errands, injuries and purchases stay out.
+- **Who in the world knows it.** The DM knowing the hero's past must not mean every shopkeeper does. Things heard already track who heard what; the personality memories do not.
+- **What happens when the hero changes, or the player contradicts an earlier statement.**
+- **Whether the player can see and correct the record.** I recommend yes, since it is their character.
+
+**Suggested order:** DM-instructions work, then the hero record, then the memory job, which connects the two. Building the hero record first gives the memory job a place to send hero facts. Zach has not ruled on this order.
+
 ## Needs Zach's decision
 
-Neither is needed until the memory job is briefed.
-
-1. **When a memory fades, should it be hidden from the DM or deleted?** I recommend hidden. It can then come back if the player mentions it, and nothing is lost for good.
-2. **Should what the player says about their own hero always be kept, even if it sounds like an anecdote?** I recommend yes. Players notice when the game forgets their own story.
+Nothing now. The questions above belong in the hero record brief.
 
 ## Verification evidence
 
-- Branch `phase-4-hybrid-combat`. Audited code: commit `83c55a6`. This report is in the commit after it.
+- Branch `phase-4-hybrid-combat`. Audited code: commit `83c55a6`. This report was first pushed in `c1729fe`; Zach's rulings were added in a later commit.
 - Repo path: `D:\DnD Meta Game\dnd-meta-game`
 - **Code behind the main findings:** `server/services/factIntakeService.js` (saving and choosing things heard), `server/services/storyChronicleService.js` (story facts: `recordCanonFact`, `getRelevantContext`), `server/routes/dmSession.js` line 2646 (when reminders run).
 - **To see it at `:5173`:** nothing to see, since no game code changed.
