@@ -10,6 +10,7 @@ import spellsData from '../data/spells/index.js'
 import NicknameManagerPanel from './NicknameManagerPanel.jsx'
 import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
+import HeldFeats from './HeldFeats.jsx'
 import { normalizeGender } from '../data/genders.js'
 import { xpProgress } from '../utils/xpProgress.js'
 import {
@@ -403,6 +404,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
   // Calculate AC based on equipped armor
   const calculateEquipmentAC = () => {
+    // A feat that changes AC or a weapon is counted by the server.
+    if (character.feat_combat) return character.feat_combat.ac
     const dexMod = Math.floor((abilities.dex - 10) / 2)
     let ac = 10 + dexMod // Base AC (no armor)
     // Warforged Integrated Protection: +1 AC, whatever is worn.
@@ -452,9 +455,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
     return ac + integrated
   }
 
+  // What the held feats make of a weapon in hand, or null when they change nothing.
+  const featWeapon = (weapon) => ['mainHand', 'offHand']
+    .filter(slot => equipment[slot] === weapon).map(slot => character.feat_combat?.[slot])[0] || null
+
   // Get weapon attack bonus
   const getWeaponAttackBonus = (weapon) => {
     if (!weapon) return null
+    if (featWeapon(weapon)) return featWeapon(weapon).attackBonus
     const weaponData = ALL_WEAPONS.find(w => w.name === weapon.name)
 
     const strMod = Math.floor((abilities.str - 10) / 2)
@@ -503,6 +511,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const getWeaponDamage = (weapon) => {
     if (!weapon) return null
     const weaponData = ALL_WEAPONS.find(w => w.name === weapon.name)
+    if (featWeapon(weapon)) return featWeapon(weapon).damage
     const baseDamage = weaponData?.damage || weapon.damage || '1d4'
     const damageType = weaponData?.damageType || weapon.damageType || 'bludgeoning'
 
@@ -2080,7 +2089,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   </div>
                   <div className="vital-stat">
                     <div className="vital-label">Armor Class</div>
-                    <div className="vital-value large">{character.armor_class}</div>
+                    <div className="vital-value large">{character.feat_combat?.ac ?? character.armor_class}</div>
                   </div>
                   <div className="vital-stat">
                     <div className="vital-label">Speed</div>
@@ -2380,6 +2389,18 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 <section className="sheet-section">
                   <h3>Fighting Style</h3>
                   <p>{[...new Set(styles)].join(', ')}</p>
+                </section>
+              )
+            })()}
+
+            {/* Feats taken (fighting styles have their own section above) */}
+            {(() => {
+              const feats = (parseJson(character.feats, []) || []).filter(f => f && f.category !== 'fighting_style')
+              if (!feats.length) return null
+              return (
+                <section className="sheet-section">
+                  <h3>Feats</h3>
+                  <HeldFeats feats={feats} level={character.level} />
                 </section>
               )
             })()}
@@ -4195,6 +4216,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   }}>
                     <div style={{ color: '#888', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Damage</div>
                     <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#3498db' }}>{getWeaponDamage(equipment.mainHand)}</div>
+                    {featWeapon(equipment.mainHand) && (
+                      <div style={{ color: '#aaa', fontSize: '0.8rem' }}>
+                        {[...featWeapon(equipment.mainHand).properties, ...featWeapon(equipment.mainHand).masteries].map(p => capitalize(p)).join(', ')}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

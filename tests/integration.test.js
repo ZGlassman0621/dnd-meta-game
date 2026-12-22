@@ -202,7 +202,7 @@ async function testCreateCharacter() {
       { name: 'Holy Symbol', quantity: 1 }
     ]),
     languages: JSON.stringify(['Common', 'Celestial', 'Elvish']),
-    feats: JSON.stringify(['War Caster']),
+    feats: JSON.stringify([{ key: 'war_caster', name: 'War Caster', abilityChoice: 'wis' }]), // a save refuses a half-feat with no +1 named
     tool_proficiencies: JSON.stringify(['Herbalism Kit']),
     known_cantrips: JSON.stringify(['Sacred Flame', 'Guidance', 'Light']),
     known_spells: JSON.stringify(['Cure Wounds', 'Guiding Bolt', 'Shield of Faith']),
@@ -246,7 +246,7 @@ async function testGetCharacter() {
   assert(Array.isArray(languages) && languages.includes('Celestial'), 'Languages includes Celestial');
 
   const feats = parseJSON(body.feats);
-  assert(Array.isArray(feats) && feats.includes('War Caster'), 'Feats includes War Caster');
+  assert(Array.isArray(feats) && feats.some((f) => f.name === 'War Caster'), 'Feats includes War Caster');
 
   const tools = parseJSON(body.tool_proficiencies);
   assert(Array.isArray(tools) && tools.includes('Herbalism Kit'), 'Tool proficiencies includes Herbalism Kit');
@@ -640,7 +640,7 @@ async function testSidePanelData() {
 
   // Feats
   const feats = parseJSON(body.feats);
-  assert(Array.isArray(feats) && feats[0] === 'War Caster',
+  assert(Array.isArray(feats) && feats[0].name === 'War Caster',
     'Feats array round-trips');
 
   // Tool proficiencies

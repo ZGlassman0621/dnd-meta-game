@@ -20,6 +20,7 @@ import { resolveWeaponAlias, resolveArmorVariant, shieldBonusForOffHand } from '
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes scores at this one math site
 import { defenseAcBonus } from './classFeatureService.js'; // Defense fighting style (item 2)
 import { speciesAcBonus } from './speciesTraitService.js';
+import { martialKeys, weaponWithFeats, martialAcBonus } from '../data/martialFeatMechanics.js'; // HOMEBREW weapon-mastery and weapon-pair feats
 
 // Quality rank bonuses for equipment (verbatim from dmPromptBuilder)
 export const QUALITY_BONUSES = {
@@ -245,6 +246,23 @@ function abilityScore(abilities, shortKey, fullKey) {
  *   weapon: { name, quality, attackBonus, damage (display string),
  *             damageDice, damageModifier, damageType }
  */
+/**
+ * HOMEBREW weapon-mastery and weapon-pair feats: what the sheet shows for a
+ * character who holds one, from the same math the fight uses. {} otherwise,
+ * so a character without one reads exactly as before.
+ */
+export function featCombatFields(row) {
+  if (!martialKeys(row?.feats).size) return {};
+  const { ac, weapon, offHandWeapon, acNotes } = calculateCombatStats(row);
+  const show = (w) => (w?.masteries ? {
+    name: w.name, attackBonus: w.attackBonus,
+    damage: `${w.damageDice}${w.damageModifier >= 0 ? '+' : ''}${w.damageModifier} ${w.damageType}`,
+    properties: w.properties, range: w.range, reach: (w.properties.includes('reach') ? 10 : 5) + (w.reachBonus || 0),
+    masteries: w.masteries.filter((m) => m.always).map((m) => m.key),
+  } : null);
+  return { feat_combat: { ac, acNotes: acNotes || [], mainHand: show(weapon), offHand: show(offHandWeapon) } };
+}
+
 export function calculateCombatStats(actor) {
   const baseAbilities = typeof actor.ability_scores === 'string'
     ? safeParse(actor.ability_scores, {})
@@ -290,24 +308,38 @@ export function calculateCombatStats(actor) {
   // Defense fighting style (item 2): +1 AC while wearing armor.
   ac += defenseAcBonus(actor.feats, !!equippedArmor);
 
+  // HOMEBREW weapon-mastery and weapon-pair feats: AC, and the weapons as
+  // the wielder's feats make them. No held feat, no change.
+  const martial = martialKeys(actor.feats);
+  const martialAc = martialAcBonus(martial, equipment, (s) => s.acBonus ?? shieldBonusForOffHand(s.name));
+  ac += martialAc.bonus;
+  const wielding = [equipment.mainHand?.name, equipment.offHand?.name].filter(Boolean);
+  const featWeapon = (item) => (martial.size && item ? weaponWithFeats(item, lookupWeaponData(item.name), martial, { wielding }) : null);
+  // Morningstar and Wand: any ability modifier while a wand is in the other hand.
+  const anyAbility = (fw) => (fw?.kind === 'morningstar' && martial.has('morningstar_and_wand_style') && wielding.some((n) => /\bwand\b/i.test(n))
+    ? Math.max(...[['str', 'strength'], ['dex', 'dexterity'], ['con', 'constitution'], ['int', 'intelligence'], ['wis', 'wisdom'], ['cha', 'charisma']].map(([a, b]) => abilityModifier(abilityScore(abilities, a, b))))
+    : null);
+
   // Calculate weapon stats
   let weaponInfo = null;
   const weapon = equipment.mainHand;
   if (weapon) {
     const table = lookupWeaponData(weapon.name);
-    const properties = weapon.properties || table?.properties || [];
+    const fw = featWeapon(weapon);
+    const properties = fw?.properties || weapon.properties || table?.properties || [];
     const rangeType = weapon.rangeType || table?.rangeType;
-    let damageDice = weapon.damage || table?.damage || '1d4';
+    let damageDice = fw?.damage || weapon.damage || table?.damage || '1d4';
     // Versatile (Step 2, v1.0.195): a table-driven weapon wielded in
     // two hands — off hand empty — deals its versatile die. An item's
     // own explicit damage field owns its dice outright (homebrew
     // items define themselves), so the swap applies only when the
     // die came from the table.
-    const versatile = weapon.versatile || table?.versatile || null;
-    if (!weapon.damage && versatile && !equipment.offHand) damageDice = versatile;
+    const versatile = fw?.versatile || weapon.versatile || table?.versatile || null;
+    if ((!weapon.damage || fw?.versatileFromFeat) && versatile && !equipment.offHand) damageDice = versatile;
+    if (fw?.extraDice.length) damageDice = [damageDice, ...fw.extraDice].join('+');
     const isFinesse = properties.includes('finesse');
     const isRanged = rangeType === 'ranged';
-    const abilityMod = isFinesse ? Math.max(strMod, dexMod) : (isRanged ? dexMod : strMod);
+    const abilityMod = anyAbility(fw) ?? (isFinesse ? Math.max(strMod, dexMod) : (isRanged ? dexMod : strMod));
     const qualityBonus = QUALITY_BONUSES[weapon.quality || 'common']?.weapon || 0;
     const attackBonus = abilityMod + profBonus + qualityBonus;
     const damageBonus = abilityMod >= 0 ? `+${abilityMod}` : `${abilityMod}`;
@@ -319,12 +351,13 @@ export function calculateCombatStats(actor) {
       damage: `${damageDice}${damageBonus}`,
       damageDice,
       damageModifier: abilityMod,
-      damageType: weapon.damageType || table?.damageType || 'bludgeoning',
+      damageType: weapon.damageType || fw?.damageType || table?.damageType || 'bludgeoning',
       properties,
       rangeType: rangeType || 'melee',
-      mastery: weapon.mastery || table?.mastery || null,
+      mastery: weapon.mastery || fw?.masteries[0]?.key || table?.mastery || null,
+      ...(fw?.changed ? { masteries: fw.masteries, reachBonus: fw.reachBonus, kind: fw.kind } : {}),
       versatile,
-      range: weapon.range || table?.range || null,
+      range: fw?.range || weapon.range || table?.range || null,
       offHandName: equipment.offHand?.name || null,
       // Item 2: two-handed wield = a two-handed property, or a versatile
       // weapon with the off hand empty (the versatile die already
@@ -343,14 +376,15 @@ export function calculateCombatStats(actor) {
   let offHandWeapon = null;
   const off = equipment.offHand;
   if (off) {
-    const offTable = lookupWeaponData(off.name);
+    const offFw = featWeapon(off);
+    const offTable = lookupWeaponData(off.name) || offFw;
     if (offTable) {
-      const offProperties = off.properties || offTable.properties || [];
+      const offProperties = offFw?.properties || off.properties || offTable.properties || [];
       const offRangeType = off.rangeType || offTable.rangeType;
-      const offDice = off.damage || offTable.damage || '1d4';
+      const offDice = [offFw?.damage || off.damage || offTable.damage || '1d4', ...(offFw?.extraDice || [])].join('+');
       const offIsFinesse = offProperties.includes('finesse');
       const offIsRanged = offRangeType === 'ranged';
-      const offMod = offIsFinesse ? Math.max(strMod, dexMod) : (offIsRanged ? dexMod : strMod);
+      const offMod = anyAbility(offFw) ?? (offIsFinesse ? Math.max(strMod, dexMod) : (offIsRanged ? dexMod : strMod));
       const offQualityBonus = QUALITY_BONUSES[off.quality || 'common']?.weapon || 0;
       offHandWeapon = {
         name: off.name,
@@ -361,15 +395,16 @@ export function calculateCombatStats(actor) {
         damageType: off.damageType || offTable.damageType || 'bludgeoning',
         properties: offProperties,
         rangeType: offRangeType || 'melee',
-        mastery: off.mastery || offTable.mastery || null,
-        range: off.range || offTable.range || null
+        mastery: off.mastery || offFw?.masteries[0]?.key || offTable.mastery || null,
+        ...(offFw?.changed ? { masteries: offFw.masteries, reachBonus: offFw.reachBonus, kind: offFw.kind } : {}),
+        range: offFw?.range || off.range || offTable.range || null
       };
     }
   }
 
   ac += speciesAcBonus(actor);
 
-  return { ac, weapon: weaponInfo, offHandWeapon };
+  return { ac, weapon: weaponInfo, offHandWeapon, ...(martialAc.notes.length ? { acNotes: martialAc.notes } : {}) };
 }
 
 /**

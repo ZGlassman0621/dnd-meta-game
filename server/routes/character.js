@@ -97,12 +97,13 @@ import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
 import { resolveTheme } from '../services/themeService.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
-import { ARMOR_DATA, CLASS_CASTING_ABILITY, handWeapon } from '../services/combatStatsService.js';
+import { ARMOR_DATA, CLASS_CASTING_ABILITY, featCombatFields, handWeapon } from '../services/combatStatsService.js';
 import { shieldBonusForOffHand } from '../data/armsArmorVariants.js';
 import { STARTING_PACKAGES } from '../data/startingPackages.js';
 import { resolvePackage, validatePackageChoice, listPackageOptions, computeGoldFork } from '../services/packageResolutionService.js';
 import { getFeatEffect, listFightingStyleFeats, normalizeFeatName, featPrerequisiteMet } from '../data/featRegistry.js';
-import { getCatalogFeat, checkCatalogFeatPick, saveProficienciesFor } from '../data/featCatalog.js';
+import { getCatalogFeat, checkCatalogFeatPick } from '../data/featCatalog.js';
+import { characterTraining, featPickContext, refuseFeatWrite } from '../services/featEligibilityService.js';
 import { initialFeatUses, energyAffinityGrant } from '../services/featMechanicsService.js';
 import {
   validateMixedAncestry,
@@ -3210,7 +3211,7 @@ const router = express.Router();
 router.get('/', async (req, res) => {
   try {
     const characters = await dbAll('SELECT * FROM characters ORDER BY updated_at DESC', []);
-    res.json(characters);
+    res.json(characters.map((c) => ({ ...c, ...featCombatFields(c) })));
   } catch (error) {
     handleServerError(res, error, 'fetch characters');
   }
@@ -3224,7 +3225,7 @@ router.get('/:id', async (req, res) => {
       return notFound(res, 'Character');
     }
     const withFeats = { ...character, ancestry_feat_names: await ancestryFeatNames(character.id) };
-    res.json({ ...character, species_magic: speciesMagicFor(withFeats), lineage_picks: pendingLineagePicks(character) });
+    res.json({ ...character, ...featCombatFields(character), species_magic: speciesMagicFor(withFeats), lineage_picks: pendingLineagePicks(character) });
   } catch (error) {
     handleServerError(res, error, 'fetch character');
   }
@@ -3561,6 +3562,13 @@ router.post('/', async (req, res) => {
       if (!r.ok) return validationError(res, r.errors.join('; '));
       postInvocations = r;
     }
+
+    // Feats sent with a new character are judged like level-up picks.
+    const createFeatRefusal = await refuseFeatWrite({
+      class: charClass, subclass, race, subrace: req.body.subrace ?? null, level, ability_scores, known_cantrips, known_spells,
+      class_levels: req.body.class_levels ?? null, fighting_style: req.body.fighting_style ?? null, feats: '[]',
+    }, feats);
+    if (createFeatRefusal) return validationError(res, `feats: ${createFeatRefusal}`);
 
     // Creator-next Stage 2 validation (2026-11-05): only for bodies
     // carrying the creator-next marker (stage1Persistence.js sends it).
@@ -4900,6 +4908,13 @@ router.put('/:id', async (req, res) => {
     });
     if (putLockRefusal) return res.status(400).json({ error: putLockRefusal });
 
+    // A feat this update adds is judged like a level-up pick.
+    if (req.body.feats !== undefined) {
+      const featRow = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
+      const featRefusal = featRow ? await refuseFeatWrite(featRow, req.body.feats) : null;
+      if (featRefusal) return validationError(res, `feats: ${featRefusal}`);
+    }
+
     const updates = [];
     const values = [];
 
@@ -5257,7 +5272,7 @@ router.put('/:id', async (req, res) => {
     }
 
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
-    res.json(character);
+    res.json(character ? { ...character, ...featCombatFields(character) } : character);
   } catch (error) {
     handleServerError(res, error, 'update character');
   }
@@ -7285,6 +7300,7 @@ router.get('/level-up-info/:id', async (req, res) => {
     res.json({
       currentLevel: totalLevel,
       newLevel: newTotalLevel,
+      training: await characterTraining(character), // what the feat picker judges proficiency prerequisites by
       classLevels,
       classOptions,
       canMulticlass: true, // Always allow multiclass selection — prerequisites removed 2026-11-08, all classes multiclass freely
@@ -7619,32 +7635,30 @@ router.post('/level-up/:id', async (req, res) => {
         // checked here — the prerequisite (Feather Foot / Elusive Dex 13+,
         // Silver Tongue Cha 13+), the half-feat +1 (only the feat's own
         // ability), and no +1 at all for a registry feat without one
-        // (Mountaineer). Feats known only to the client catalog keep the
-        // old trust-the-client behavior.
+        // (Mountaineer).
         const regEntry = getFeatEffect(asiChoice.featName || asiChoice.feat) || getFeatEffect(asiChoice.feat);
         // repo-check-fixes-feats: every level-up catalog feat is re-checked
         // against the 2024 PHB prerequisites feats.json records (level,
         // ability scores, Fighting Style feature, Repeatable, the +1's
         // options incl. Resilient's "lack saving throw proficiency").
-        // A feat in neither the catalog nor the registry is refused.
+        // A feat that is not in the catalog has nothing to check it by, so it
+        // is refused, whatever else knows its name.
         const catEntry = getCatalogFeat(asiChoice.feat) || getCatalogFeat(asiChoice.featName);
-        if (!catEntry && !regEntry) {
+        if (!catEntry || (regEntry && getCatalogFeat(regEntry.name)?.key !== catEntry.key)) {
           return res.status(400).json({ error: `'${asiChoice.featName || asiChoice.feat}' is not a feat in the catalog` });
         }
-        if (catEntry) {
-          const heldFeatsForCheck = safeParse(character.feats, []);
-          const heldList = Array.isArray(heldFeatsForCheck) ? heldFeatsForCheck : [];
+        {
+          // Training and weapon proficiencies count what this very level
+          // brings (a class or subclass taken with it): classLevels is
+          // already the list after the level-up.
           const verdict = checkCatalogFeatPick(catEntry, {
-            level: newTotalLevel,
-            scores: abilityScores,
-            heldFeats: heldList,
-            hasFightingStyle: !!(character.fighting_style && String(character.fighting_style).trim())
-              || heldList.some((f) => f && typeof f === 'object' && (f.category === 'fighting_style' || getCatalogFeat(f.key)?.category === 'Fighting Style')),
-            saveProficiencies: saveProficienciesFor(character.class, heldList),
+            ...await featPickContext({ ...character, class_levels: classLevels }, { level: newTotalLevel, scores: abilityScores }),
             abilityChoice: asiChoice.featAbilityChoice,
           });
           if (verdict.error) return res.status(400).json({ error: verdict.error });
           asiChoice.featAbilityChoice = verdict.abilityChoice;
+          asiChoice.feat = catEntry.key;
+          asiChoice.featName = catEntry.name;
         }
         if (regEntry && regEntry.source === 'homebrew' && regEntry.rulesetId && regEntry.engine) {
           if (!featPrerequisiteMet(regEntry, abilityScores)) {

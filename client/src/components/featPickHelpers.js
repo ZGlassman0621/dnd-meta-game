@@ -1,6 +1,8 @@
 // Level-up feat picker helpers (feat-addition-14). Plain JS so the tests
 // can import them without JSX.
 
+import { trainingBlockReason } from '../data/featPrerequisites.js'
+
 // Half-feat +1 options. feats.json stores the +1 as
 // { ability: 'cha', amount: 1 } or { choice: [...], amount: 1 }; the old
 // dropdown listed Object.keys() of that object — "ABILITY", "AMOUNT",
@@ -73,14 +75,16 @@ export function characterSaveProficiencies(classSaves, heldFeats) {
 // Why this feat cannot be taken at this level-up, or null when it can.
 // Enforced: level, ability-score prerequisites, the Fighting Style Feature
 // (a character that already has a fighting style has the feature), already
-// held (non-Repeatable), and Resilient with no ability left. The armor /
-// shield training and Spellcasting / Pact Magic prerequisites are shown in
-// the text but not checked here (no reliable source on the character).
+// held (non-Repeatable), Resilient with no ability left, and the training,
+// weapon proficiency and spellcasting prerequisites (ctx.training, sent by
+// the server with the level-up options).
 export function featPickBlockReason(key, feat, ctx = {}) {
   if (!feat) return 'unknown feat'
   if (!featLevelMet(feat, ctx.level)) return `requires level ${feat.minLevel}`
   if (!featPrerequisiteMet(feat, ctx.scores)) return `requires ${feat.prerequisites}`
   if (feat.prerequisiteFeature === 'fighting_style' && !ctx.hasFightingStyle) return 'requires the Fighting Style feature'
+  const untrained = trainingBlockReason(feat, ctx)
+  if (untrained) return untrained
   if (featAlreadyHeld(key, feat, ctx.heldFeats)) return 'already taken'
   if (feat.abilityIncrease && featAbilityOptions(feat, ctx).length === 0) return 'no eligible ability'
   return null

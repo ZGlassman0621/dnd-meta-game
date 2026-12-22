@@ -286,7 +286,15 @@ export const MARKER_SCHEMAS = {
       Ally: { type: 'bool', required: false },
       AllyAdjacent: { type: 'bool', required: false },
       Smite: { type: 'int', required: false, min: 1, max: 9 },
-      SmiteFiend: { type: 'bool', required: false }
+      SmiteFiend: { type: 'bool', required: false },
+      // HOMEBREW weapon-mastery and weapon-pair feats (martialFeatService):
+      // the declared feature, the weapon that swings, the other creatures
+      // the same roll strikes, the damage type and mastery chosen.
+      Use: { type: 'string', required: false },
+      Weapon: { type: 'string', required: false },
+      Also: { type: 'string', required: false },
+      Type: { type: 'string', required: false },
+      Mastery: { type: 'string', required: false }
     }
   },
 
@@ -538,7 +546,12 @@ export const MARKER_SCHEMAS = {
       Feat: { type: 'string', required: true },
       Skill: { type: 'string', required: false },
       Tool: { type: 'string', required: false },
-      Allies: { type: 'string', required: false }
+      Allies: { type: 'string', required: false },
+      // HOMEBREW weapon-mastery and weapon-pair feats: which feature, at whom.
+      Option: { type: 'string', required: false },
+      Target: { type: 'string', required: false },
+      Targets: { type: 'string', required: false },
+      Type: { type: 'string', required: false }
     }
   },
   // species-trait-mechanics: Breath Weapon, Healing Hands, Celestial

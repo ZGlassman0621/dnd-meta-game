@@ -1833,7 +1833,12 @@ async function castAnySpell(context, parsed, spell, level) {
   if (!gate.allowed) return { type: 'spell_cast', success: false, reason: gate.reason, remedy: gate.remedy };
   // (6) Economy (catalog castTime is the authority).
   const castTime = info?.castTime || 'action';
-  const econ = await tls.checkSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level });
+  // HOMEBREW Spellrazor Style: a touch cantrip beside a dagger attack is part
+  // of that Attack action, and costs no action of its own.
+  const mfs = await import('./martialFeatService.js');
+  const casterRow = isPc ? charRow : compRow;
+  const inAttack = /^(1 )?action$/i.test(castTime) && await mfs.cantripInAttackAction(sessionId, encounterSeq, casterKind, casterRow, casterKey, spell, deduped);
+  const econ = inAttack ? { allowed: true } : await tls.checkSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level });
   if (!econ.allowed) return { type: 'spell_cast', success: false, reason: econ.reason, remedy: econ.remedy };
   // (6b) repo-check-fixes-spells item 9: a missing costly/consumed
   // material refuses here, before a counter or slot is touched. The
@@ -1894,7 +1899,9 @@ async function castAnySpell(context, parsed, spell, level) {
     pact: parsed?.Pact === true || /^(true|yes|1)$/i.test(String(parsed?.Pact || '')),
   });
   if (res && res.success) {
-    await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
+    if (!inAttack) await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
+    try { await mfs.noteSpell(sessionId, encounterSeq, casterKind, casterRow, casterKey, spell, deduped, inAttack); }
+    catch (e) { console.error('[spellCast] martial feat note failed:', e.message); }
   }
   return res;
 }

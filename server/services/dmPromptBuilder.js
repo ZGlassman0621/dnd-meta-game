@@ -51,6 +51,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { conditionLabel } from './conditionService.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { renderFeatEffectsForPrompt } from '../data/featRegistry.js';
+import { martialPromptLines } from '../data/martialFeatMechanics.js';
 import { parseInvocations, formatInvocationsForPrompt } from './warlockInvocationService.js';
 import { formatFeatStateLines, hasFeatIn } from './featMechanicsService.js'; // feat-addition-14
 import { buildSubclassPromptSection } from './subclassService.js';
@@ -186,6 +187,8 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null)
     if (has('mountaineer')) riders.push('"Mountaineer climb" (Athletics to climb)');
     if (has('elusive')) riders.push('"Elusive" (on a CREATURE\'s Perception/Survival check to track the player — Actor="<that creature>")');
     if (riders.length) how.push(`Feat situations — add Feat= to the [ROLL_REQUEST] when one applies and the engine applies the feat: ${riders.join(', ')}.`);
+    // HOMEBREW weapon-mastery and weapon-pair feats: how each feature is marked.
+    how.push(...martialPromptLines(featsRaw));
     if (stateLines.length || how.length) {
       featsSection += `\n  FEAT STATE AND USE (engine-enforced):\n  ${[...stateLines, ...how].join('\n  ')}`;
     }

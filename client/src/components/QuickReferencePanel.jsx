@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import classesData from '../data/classes.json';
 import racesData from '../data/races.json';
 import spellsData from '../data/spells/index.js';
+import HeldFeats from './HeldFeats.jsx';
 
 function QuickReferencePanel({ character, onClose, spellSlots }) {
   const [quickRefTab, setQuickRefTab] = useState('equipment');
@@ -159,15 +160,26 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                                 <span>{getDisplayName(equipment.mainHand.name || equipment.mainHand)}</span>
                                 {renderQuality(equipment.mainHand)}
                               </div>
-                              {equipment.mainHand.damage && (
-                                <div style={{ color: '#f87171', fontSize: '0.85rem' }}>
-                                  Damage: {equipment.mainHand.damage} {equipment.mainHand.damageType || ''}
-                                </div>
-                              )}
-                              {equipment.mainHand.properties && (
-                                <div style={{ color: '#888', fontSize: '0.8rem' }}>
-                                  {Array.isArray(equipment.mainHand.properties) ? equipment.mainHand.properties.join(', ') : equipment.mainHand.properties}
-                                </div>
+                              {character.feat_combat?.mainHand ? (
+                                <>
+                                  <div style={{ color: '#f87171', fontSize: '0.85rem' }}>Damage: {character.feat_combat.mainHand.damage}</div>
+                                  <div style={{ color: '#888', fontSize: '0.8rem' }}>
+                                    {[...character.feat_combat.mainHand.properties, ...character.feat_combat.mainHand.masteries].join(', ')}
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  {equipment.mainHand.damage && (
+                                    <div style={{ color: '#f87171', fontSize: '0.85rem' }}>
+                                      Damage: {equipment.mainHand.damage} {equipment.mainHand.damageType || ''}
+                                    </div>
+                                  )}
+                                  {equipment.mainHand.properties && (
+                                    <div style={{ color: '#888', fontSize: '0.8rem' }}>
+                                      {Array.isArray(equipment.mainHand.properties) ? equipment.mainHand.properties.join(', ') : equipment.mainHand.properties}
+                                    </div>
+                                  )}
+                                </>
                               )}
                               {equipment.mainHand.magical && (
                                 <div style={{ color: '#a78bfa', fontSize: '0.8rem', fontStyle: 'italic' }}>
@@ -194,9 +206,9 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                               {equipment.offHand.acBonus && (
                                 <div style={{ color: '#60a5fa', fontSize: '0.85rem' }}>+{equipment.offHand.acBonus} AC</div>
                               )}
-                              {equipment.offHand.damage && (
+                              {(character.feat_combat?.offHand || equipment.offHand.damage) && (
                                 <div style={{ color: '#f87171', fontSize: '0.85rem' }}>
-                                  Damage: {equipment.offHand.damage} {equipment.offHand.damageType || ''}
+                                  Damage: {character.feat_combat?.offHand?.damage || `${equipment.offHand.damage} ${equipment.offHand.damageType || ''}`}
                                 </div>
                               )}
                             </div>
@@ -210,7 +222,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                           </h4>
                           <div style={{ padding: '0.5rem', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '4px' }}>
                             <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#60a5fa' }}>
-                              AC: {character.armor_class || 10}
+                              AC: {character.feat_combat?.ac ?? (character.armor_class || 10)}
                             </div>
                             {equipment.armor ? (
                               <div style={{ fontSize: '0.85rem', color: '#ccc', marginTop: '0.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -833,26 +845,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                         <h4 style={{ color: '#f97316', marginBottom: '0.5rem', borderBottom: '1px solid rgba(249, 115, 22, 0.3)', paddingBottom: '0.25rem' }}>
                           Feats
                         </h4>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                          {feats.map((feat, idx) => {
-                            const featObj = typeof feat === 'string' ? { name: feat } : feat;
-                            return (
-                              <div key={idx} style={{
-                                padding: '0.5rem',
-                                background: 'rgba(249, 115, 22, 0.1)',
-                                borderRadius: '4px',
-                                fontSize: '0.9rem'
-                              }}>
-                                <div style={{ fontWeight: 'bold', color: '#fb923c' }}>{featObj.name}</div>
-                                {featObj.description && (
-                                  <div style={{ color: '#ccc', fontSize: '0.8rem', marginTop: '0.25rem' }}>
-                                    {featObj.description}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
+                        <HeldFeats feats={feats} level={character.level} />
                       </div>
                     );
                   })()}

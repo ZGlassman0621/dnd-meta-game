@@ -39,6 +39,18 @@ export async function advanceTurn(sessionId, encounterSeq) {
       await resetReaction(sessionId, encounterSeq, newState.currentTurn.name);
     } catch (e) { /* best-effort */ }
   }
+  // HOMEBREW weapon-mastery and weapon-pair feats: conditions that end with a
+  // turn, a reeling enemy's lost reaction and bonus action, Armor Denting.
+  if (newState) {
+    try {
+      const { martialTurnTick } = await import('./martialFeatService.js');
+      const said = await martialTurnTick(sessionId, encounterSeq, state.currentTurn, newState.currentTurn);
+      if (said.length) {
+        const { pushDmNotice } = await import('./enemySpellService.js');
+        await pushDmNotice(sessionId, said.join('. '));
+      }
+    } catch (e) { console.error('[combatTurn] martial feat turn hook failed:', e.message); }
+  }
   // Combat item 1: Slow expiry — a Slow penalty ends at the start of
   // its slower's next turn, which is exactly when the order lands on
   // them. Dynamic import, same pattern as the reaction reset above:

@@ -852,6 +852,9 @@ registerMarkerHandler('OPPORTUNITY_ATTACK', async (parsed, context) => {
     // the reaction is spent, so a refusal consumes nothing.
     const oaEnemyAttacker = await findActiveEnemy(context.sessionId, encounterSeq, attacker);
     if (oaEnemyAttacker) {
+      const { opportunityBlocked } = await import('./martialFeatService.js');
+      const reeling = await opportunityBlocked(context.sessionId, encounterSeq, oaEnemyAttacker);
+      if (reeling) return { type: 'opportunity_attack', success: false, reason: reeling, attacker, target, reactionConsumed: false };
       const oaPartyTarget = await resolvePartyTarget(context, encounterSeq, target);
       const oaBlocked = await attackBlockedByConditions('enemy', oaEnemyAttacker.id, oaPartyTarget?.type, oaPartyTarget?.id);
       if (oaBlocked) return { type: 'opportunity_attack', success: false, reason: oaBlocked, attacker, target, reactionConsumed: false };
@@ -1013,8 +1016,11 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
     let cost = null;
     let path = null;
     let nextData = data;
+    // HOMEBREW Quarterstaff Mastery: difficult ground costs nothing extra.
+    const { ignoresDifficultGround, enemyMoved } = await import('./martialFeatService.js');
+    const sure = await ignoresDifficultGround(mover.kind, mover.id);
     if (data.zones.includes(to)) {
-      const found = moveCost(data, from, to);
+      const found = moveCost(sure ? { ...data, edges: Object.fromEntries(Object.entries(data.edges || {}).map(([k, e]) => [k, { ...e, difficult: false }])) } : data, from, to);
       if (!found) return { type: 'move', success: false, reason: `no path from ${from} to ${to}` };
       cost = found.cost;
       path = found.path;
@@ -1027,7 +1033,7 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
       if (!Number.isFinite(feet) || feet <= 0) return { type: 'move', success: false, reason: `To="${toRaw}" is not a declared area — MOVE needs Distance="feet" to create it` };
       const difficult = actionTruthy(parsed?.Difficult);
       nextData = { zones: data.zones.length ? [...data.zones, to] : [from, to], edges: { ...data.edges, [edgeKey(from, to)]: { feet, difficult } }, positions: { ...data.positions } };
-      cost = difficult ? feet * 2 : feet;
+      cost = difficult && !sure ? feet * 2 : feet;
       path = [from, to];
     }
     const speed = await speedFor(context.sessionId, mover.kind, mover.id);
@@ -1061,7 +1067,13 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
       const entry = await getEntry(context.sessionId, encounterSeq, mover.key);
       provoked = await provokedByMove(context.sessionId, encounterSeq, mover.key, mover.kind === 'enemy' ? 'enemy' : 'party', path, !!entry.hidden, !!entry.disengage);
     } catch { /* best-effort */ }
-    return { type: 'move', success: true, mover: mover.name, from, to, feet: cost, remaining: remaining - cost, provoked: provoked.map((p) => p.name), roomLink };
+    // HOMEBREW Spear Mastery (Braced): the ground covered in a spear's reach.
+    let braced = [];
+    if (mover.kind === 'enemy') {
+      try { braced = await enemyMoved(context.sessionId, encounterSeq, context.characterId, mover.id, path); }
+      catch (e) { console.error('[combatMarkerService] braced spear failed:', e.message); }
+    }
+    return { type: 'move', success: true, mover: mover.name, from, to, feet: cost, remaining: remaining - cost, provoked: provoked.map((p) => p.name), roomLink, ...(braced.length ? { braced } : {}) };
   } catch (e) {
     console.error('[combatMarkerService] MOVE handler failed:', e.message);
     return null;
@@ -1537,7 +1549,10 @@ registerMarkerHandler('HIDE', async (parsed, context) => {
     if (stealth.awaitingPlayer) {
       const { postPendingSave, pushDmNotice } = await import('./enemySpellService.js');
       const effect = { characterId: context.characterId, hiderName: target.name, targetKey: target.key, encounterSeq, bonus: bonusFlag, readyFired };
-      const posted = await postPendingSave(context.sessionId, context.characterId, 'Stealth', 15, 'pendingHide', effect, 'skill');
+      const { stealthAdvantage } = await import('./martialFeatService.js');
+      const light = await stealthAdvantage(context.characterId);
+      const posted = await postPendingSave(context.sessionId, context.characterId, 'Stealth', 15, 'pendingHide', effect, 'skill',
+        light ? { advantage: 'advantage', advantageReason: 'only daggers in hand' } : {});
       if (!posted) return { type: 'hide', success: false, reason: 'could not ask the player for the Stealth roll' };
       await pushDmNotice(context.sessionId, `${target.name} is rolling Stealth to hide. Do not say whether they are hidden until the engine does. An attack they declare waits for that roll: do not narrate it.`);
       return asked;

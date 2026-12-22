@@ -390,7 +390,8 @@ export function enemyAttackResultText(r, playerName = null) {
 
 /** A party attack outcome (player or companion) -> math line. */
 export function partyAttackMath(o) {
-  const base = partyAttackBaseMath(o);
+  const swing = partyAttackBaseMath(o);
+  const base = swing && o.martialNotes?.length ? `${swing}; ${o.martialNotes.join('; ')}` : swing;
   if (!base || !o.revelation) return base;
   return `${base}; Celestial Revelation +${o.revelation.dealt} ${o.revelation.damageType}${o.revelation.killed ? ` (${o.target} dies)` : ''}`;
 }

@@ -14,6 +14,9 @@
  *   rider       — Absorb Elements' extra damage on the next melee hit
  *   splash      — a mishandled display's spell damage
  *   bend_luck   — Bend Luck's 1d4
+ *   martial     — HOMEBREW weapon feats: The Thunder, Mountain's Ward, a
+ *                 softened fall (martialFeatService.applyMartialDie). The ask
+ *                 carries its own prompt.
  */
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -77,6 +80,7 @@ function bounds(dice) {
 const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
 
 export function reactionDiePrompt(a) {
+  if (a.prompt) return a.prompt;
   if (a.kind === 'retaliation') {
     return `🎲 Roll ${a.dice} for your ${a.label} against ${a.targetName} and send the total — ${a.targetName} saves, and takes half on a success.`;
   }
@@ -96,6 +100,10 @@ export function reactionDieFact(a) {
 }
 
 async function applyAsk(sessionId, a, total) {
+  if (a.kind === 'martial') {
+    const { applyMartialDie } = await import('./martialFeatService.js');
+    return applyMartialDie(sessionId, a, total);
+  }
   if (a.kind === 'retaliation') {
     const { resolveRetaliation } = await import('./enemySpellService.js');
     const r = await resolveRetaliation(sessionId, a.data, total);

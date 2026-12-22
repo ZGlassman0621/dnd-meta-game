@@ -547,7 +547,10 @@ group('(e) Mutation checks (exact failing counts)');
 
   // M3: revert the Q10 rename in a temp copy of classes.json and
   // render the REAL LevelUpPage (monk) against it.
-  const mut3Root = path.join(tmpDir, 'mut3');
+  const mut3Root = path.join(tmpDir, 'mut3', 'client', 'src');
+  // featCatalog.js reads the weapon feats from server/data, two levels up.
+  fs.mkdirSync(path.join(tmpDir, 'mut3/server/data'), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, 'server/data/homebrew-manual-of-martial-mastery.json'), path.join(tmpDir, 'mut3/server/data/homebrew-manual-of-martial-mastery.json'));
   fs.cpSync(path.join(repoRoot, 'client/src/data'), path.join(mut3Root, 'data'), { recursive: true });
   fs.mkdirSync(path.join(mut3Root, 'components'), { recursive: true });
   fs.copyFileSync(path.join(repoRoot, 'client/src/components/LevelUpPage.jsx'), path.join(mut3Root, 'components/LevelUpPage.jsx'));

@@ -206,6 +206,19 @@ export function speedForSpecies(race, subrace) {
 }
 
 export async function speedFor(sessionId, kind, id) {
+  const speed = await stateSpeedFor(sessionId, kind, id);
+  // HOMEBREW weapon-mastery and weapon-pair feats: +5 for one style, 0 for a
+  // braced shortsword, half for an enemy left reeling.
+  try {
+    const { martialSpeed } = await import('./martialFeatService.js');
+    return await martialSpeed(sessionId, kind, id, speed);
+  } catch (e) {
+    console.error('[movement] martial feat speed failed:', e.message);
+    return speed;
+  }
+}
+
+async function stateSpeedFor(sessionId, kind, id) {
   const walk = await baseSpeedFor(sessionId, kind, id);
   if (kind !== 'player' && kind !== 'companion') return walk;
   // Ancestry feats on running species states: Dragon Aspect (Hunter) adds to
@@ -255,7 +268,10 @@ export async function reachFor(sessionId, kind, id) {
   try {
     if (kind === 'player' || kind === 'companion') {
       const table = kind === 'player' ? 'characters' : 'companions';
-      const row = await dbGet(`SELECT equipment FROM ${table} WHERE id = ?`, [id]);
+      const row = await dbGet(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+      const { martialReach } = await import('./martialFeatService.js');
+      const withFeats = row ? martialReach(kind, row) : null;
+      if (withFeats) return withFeats;
       const eq = safeParse(row?.equipment, {});
       const name = eq?.mainHand?.name || (typeof eq?.mainHand === 'string' ? eq.mainHand : null);
       if (name) return weaponReach(name);
@@ -416,11 +432,25 @@ export async function provokedByMove(sessionId, encounterSeq, moverKey, moverSid
         quickDraw = !!pc && fm.hasFeatIn(pc.feats, 'quick_draw') && await fm.wieldsRangedOrThrown(pc);
       } catch { quickDraw = false; }
     }
+    // HOMEBREW Turtle Dart Style (Readied Defense): entering reach provokes.
+    let readied = false;
+    if (resolved && resolved.kind !== 'enemy') {
+      try {
+        const { provokedOnEntry } = await import('./martialFeatService.js');
+        const row = await dbGet(`SELECT * FROM ${resolved.kind === 'player' ? 'characters' : 'companions'} WHERE id = ?`, [resolved.id]);
+        readied = !!row && provokedOnEntry(resolved.kind, row);
+      } catch { readied = false; }
+    }
     for (let i = 0; i + 1 < pathZones.length; i++) {
       const before = distanceBetweenZones(data, oppZone, pathZones[i]);
       const after = distanceBetweenZones(data, oppZone, pathZones[i + 1]);
       if (before.feet !== null && after.feet !== null && before.feet <= reach && after.feet > reach) {
         provoked.push({ key: entry.key, name: entry.name || entry.key });
+        seen.add(entry.key);
+        break;
+      }
+      if (readied && before.feet !== null && after.feet !== null && before.feet > reach && after.feet <= reach) {
+        provoked.push({ key: entry.key, name: entry.name || entry.key, readied: true });
         seen.add(entry.key);
         break;
       }
@@ -468,7 +498,7 @@ export async function checkAttackDistance(sessionId, encounterSeq, attackerKey, 
       if (d.feet > range.short) return { disadvantage: true, reason: `long range (${d.feet} ft)` };
       return null;
     }
-    const reach = (profile.properties || []).includes('reach') ? 10 : 5;
+    const reach = ((profile.properties || []).includes('reach') ? 10 : 5) + (profile.reachBonus || 0);
     if (d.feet > reach) return { reason: `the target is ${d.feet} ft away — beyond the ${profile.label}'s reach (${reach} ft)` };
     return null;
   } catch { return null; }

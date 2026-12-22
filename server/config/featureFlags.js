@@ -137,6 +137,15 @@ export const FEATURE_FLAGS = {
   },
 
   /**
+   * HOMEBREW weapon-mastery and weapon-pair feats: the engine applies their
+   * numbers (martialFeatMechanics, martialFeatService). ON. Off, a held one
+   * is text for the DM only.
+   */
+  get HOMEBREW_MARTIAL_FEAT_ENGINE() {
+    return flag('FF_HOMEBREW_MARTIAL_FEAT_ENGINE', true);
+  },
+
+  /**
    * HOMEBREW Aasimar paths (HB-AASIMAR-PATHS, Zach 2026-12-21): Fallen, Scourge and
    * Protector as a creation pick that fixes the Celestial Revelation form and scopes
    * the ancestry feat list. ON. Off, the 2024 book is back: no variant, the form chosen

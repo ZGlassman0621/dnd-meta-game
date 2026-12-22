@@ -199,11 +199,17 @@ export async function applyTableDamageToParty(sessionId, encounterSeq, target, c
   }
   if (target.kind === 'player') {
     const dmg = await ess.damageToPc(sessionId, encounterSeq, target.id, total, { type: cause.type, attacker: null, spell: '' });
+    if (cause.kind === 'fall') {
+      const { softenFall } = await import('./martialFeatService.js');
+      await softenFall(sessionId, 'player', target.id, dmg.applied);
+    }
     // The concentration save the damage owes rides the result, so the turn
     // route can ask the player for it (combat-loop fix P4).
     return { type: 'party_damage', success: true, cause: cause.kind, dice: cause.dice || null, total, applied: dmg.applied, flagged: !!cause.flagged, concentrationCheck: dmg.concentrationCheck || null };
   }
-  const dmg = await ess.damageToCompanion(sessionId, encounterSeq, target.id, total, { type: cause.type, attacker: null, spell: '' });
+  const { softenFall } = await import('./martialFeatService.js');
+  const eased = cause.kind === 'fall' ? await softenFall(sessionId, 'companion', target.id, total) : 0;
+  const dmg = await ess.damageToCompanion(sessionId, encounterSeq, target.id, total - eased, { type: cause.type, attacker: null, spell: '' });
   return { type: 'party_damage', success: true, cause: cause.kind, dice: cause.dice || null, total, applied: dmg.applied, flagged: !!cause.flagged };
 }
 

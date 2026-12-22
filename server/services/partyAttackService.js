@@ -208,6 +208,7 @@ function weaponProfileFromStats(stats, abilities, level, feats) {
     const w = stats.weapon;
     return { label: w.name, attackBonus: w.attackBonus, damageDice: w.damageDice, damageModifier: w.damageModifier, damageType: w.damageType,
       properties: w.properties || [], mastery: w.mastery || null, rangeType: w.rangeType || 'melee', range: w.range || null,
+      ...(w.masteries ? { masteries: w.masteries, reachBonus: w.reachBonus } : {}),
       offHandName: w.offHandName || null, offHandWeapon: stats.offHandWeapon || null, twoHanded: !!w.twoHanded };
   }
   const unarmed = unarmedProfile(abilities, level, feats);
@@ -295,6 +296,7 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
     profile = { label: off.name, attackBonus: off.attackBonus, damageDice: off.damageDice, damageModifier: hasFeat(feats, 'Two-Weapon Fighting') ? (off.damageModifier ?? 0) : 0, damageType: off.damageType,
       properties: off.properties || [], mastery: null, rangeType: off.rangeType || 'melee', range: off.range || null,
       offHandName: null, offHandWeapon: null, offHandAttack: true,
+      ...(off.masteries ? { offMasteries: off.masteries, reachBonus: off.reachBonus, abilityMod: off.damageModifier } : {}),
       offWeaponMastery };
   }
   // Weapon Mastery (Step 2, v1.0.195; picks added in combat item 1,
@@ -304,7 +306,15 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   // no mastery — the Step 2 any-weapon approximation is retired.
   const picks = parseMasteredWeapons(row.mastered_weapons);
   profile.masteredWeapons = picks;
-  profile.mastery = profile.mastery && classHasMastery(className) && weaponIsMastered(picks, profile.label) ? profile.mastery : null;
+  // HOMEBREW weapon-mastery and weapon-pair feats: a weapon may hold more
+  // than one mastery, and "always" needs neither the class feature nor a pick.
+  // Every live one works on the same hit.
+  const classMastery = (label) => classHasMastery(className) && weaponIsMastered(picks, label);
+  const liveOf = (list, label) => list.filter((m) => m.always || classMastery(label)).map((m) => m.key);
+  if (profile.masteries) profile.masteries = liveOf(profile.masteries, profile.label);
+  else if (profile.offMasteries) profile.masteries = liveOf(profile.offMasteries.filter((m) => m.always && m.key !== 'nick'), profile.label);
+  profile.mastery = profile.masteries ? (profile.masteries[0] || null)
+    : profile.mastery && classMastery(profile.label) ? profile.mastery : null;
   // Item 3, Tier 2 (Nick RULING, 2026-11-01, Muse's call on Zach's
   // delegation — supersedes the shipped item-1 main-hand model):
   // the Light extra attack is free of its bonus-action cost when
@@ -315,13 +325,14 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   // into the Attack action. The main hand still needs Light (the
   // Light property is what grants the extra attack at all).
   if (profile.offWeaponMastery) {
-    profile.nickFree = profile.offWeaponMastery === 'nick' && classHasMastery(className) && weaponIsMastered(picks, profile.label);
+    profile.nickFree = profile.offMasteries ? liveOf(profile.offMasteries, profile.label).includes('nick')
+      : profile.offWeaponMastery === 'nick' && classMastery(profile.label);
   }
   // Nick narration, same ruling: a main-hand profile records whether
   // its off-hand weapon is a mastered Nick weapon, so settleMastery
   // can narrate it without knowing the class or the picks list.
   const offW = profile.offHandWeapon;
-  profile.nickAvailable = !!offW && offW.mastery === 'nick' && classHasMastery(className) && weaponIsMastered(picks, offW.name) && (profile.properties || []).includes('light');
+  profile.nickAvailable = !!offW && (offW.masteries ? liveOf(offW.masteries, offW.name).includes('nick') : offW.mastery === 'nick' && classMastery(offW.name)) && (profile.properties || []).includes('light');
   // Thrown (combat item 1): a declaration, not new math — a thrown
   // melee weapon already resolves on its melee ability modifier (see
   // calculateCombatStats), so this validates the property and records
@@ -723,7 +734,7 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
         // ranges are catalog data, item 6). Melee attacks never
         // trigger it. No zones declared = one area, so any enemy in
         // the turn order counts as crowding the attacker.
-        if (!profile?.spellAttack && (profile?.rangeType === 'ranged' || profile?.thrown === true) && attackerKey && !attackerWasHidden) {
+        if (!profile?.spellAttack && !profile?.ignoreCrowding && (profile?.rangeType === 'ranged' || profile?.thrown === true) && attackerKey && !attackerWasHidden) {
           try {
             const { positionOf, readZones, turnOrderEntries, sideOf } = await import('./movementService.js');
             const zdata = await readZones(sessionId, encounterSeq);
@@ -745,13 +756,14 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
 }
 
 export function rollDamageFor(profile, critical) {
+  if (profile.noDice) return { damage: Math.max(0, profile.damageModifier || 0), rolls: [] };
   const spec = parseDamageSpec(profile.damageDice) || { count: 1, sides: 4, modifier: 0, flat: 0, terms: [{ count: 1, sides: 4 }] };
   if (spec.flat) return { damage: Math.max(0, spec.flat + (profile.damageModifier || 0)), rolls: [] };
   const terms = spec.terms && spec.terms.length ? spec.terms : [{ count: spec.count, sides: spec.sides }];
   let total = 0;
   const rolls = [];
   for (const t of terms) {
-    const c = critical === 'hit' ? t.count * 2 : t.count; // crits double every dice pool
+    const c = critical === 'hit' ? t.count * (profile.critMult || 2) : t.count; // crits double every dice pool
     const r = roll(t.sides, c, { reason: `party damage: ${profile.label}` });
     // Item 2: Great Weapon Fighting floors every damage die at 3.
     const termRolls = profile.gwfFloor ? r.rolls.map(v => Math.max(3, v)) : r.rolls;
@@ -901,7 +913,9 @@ async function writeFlag(sessionId, encounterSeq, ledgerKey, legacyKey, flag, sl
  *  does (crossbows, all three). */
 const LOADING_WEAPON_NAMES = new Set(['Light Crossbow', 'Hand Crossbow', 'Heavy Crossbow']);
 function isLoadingWeapon(profile) {
-  return (profile?.properties || []).includes('loading') || LOADING_WEAPON_NAMES.has(profile?.label);
+  // A feat that lifts Loading leaves the profile with a masteries list and no
+  // 'loading' property; the name set is for weapons nothing has changed.
+  return (profile?.properties || []).includes('loading') || (!profile?.masteries && LOADING_WEAPON_NAMES.has(profile?.label));
 }
 
 async function peekCleaveFlag(sessionId, attackerKey) {
@@ -1208,10 +1222,33 @@ async function settleMastery(sessionId, encounterSeq, attackerKey, profile, enem
   try {
     await settleSubclassHitEffects(sessionId, encounterSeq, attackerKey, profile, enemy, outcome, ledgerKey, characterId);
   } catch { /* settle-time subclass math never breaks the attack */ }
-  const m = profile?.mastery;
+  const live = profile?.masteries || (profile?.mastery ? [profile.mastery] : []);
   // Nick (ruling above) is not the main weapon's mastery, so a main
   // attack with no live mastery still settles when Nick is available.
-  if ((!m && !profile?.nickAvailable) || outcome.spellAttack || !outcome.hit) return;
+  if ((!live.length && !profile?.nickAvailable) || outcome.spellAttack || !outcome.hit) return;
+  const said = [];
+  for (const m of live) {
+    delete outcome.masteryNote;
+    await settleOneMastery(m, { sessionId, encounterSeq, attackerKey, profile, enemy, outcome, toppleDc, ledgerKey });
+    if (outcome.masteryNote) said.push(outcome.masteryNote);
+  }
+  if (said.length) outcome.masteryNote = said.join(' ');
+  // Nick narration, appended AFTER the main mastery so a Vex/Sap
+  // main weapon does not swallow it (ruling above: Nick belongs to
+  // the off-hand weapon, so it cannot live in the main-mastery chain).
+  if (profile.nickAvailable) {
+    const off = profile.offHandName ? lookupWeaponData(profile.offHandName) || { name: profile.offHandName } : null;
+    // Slots differ by construction, so two daggers (same name, two
+    // slots) qualify — the old name-inequality check rejected them.
+    // nickAvailable already means the off-hand weapon is Light and Nick is live.
+    if (off) {
+      outcome.masteryNote = `${outcome.masteryNote ? outcome.masteryNote + ' ' : ''}Nick: the Light-property extra attack with the ${off.name} is part of this Attack action, not a Bonus Action.`;
+    }
+  }
+}
+
+/** One live mastery on one hit. */
+async function settleOneMastery(m, { sessionId, encounterSeq, attackerKey, profile, enemy, outcome, toppleDc, ledgerKey }) {
   const dealt = outcome.damageDealt != null ? outcome.damageDealt : outcome.damage;
   if (m === 'sap') {
     if (enemy?.id && !outcome.killed) {
@@ -1264,17 +1301,29 @@ async function settleMastery(sessionId, encounterSeq, attackerKey, profile, enem
       outcome.masteryNote = `Slow: ${outcome.target}'s Speed is reduced by 10 feet until the start of ${outcome.attacker}'s next turn.`;
     }
   }
-  // Nick narration, appended AFTER the main mastery so a Vex/Sap
-  // main weapon does not swallow it (ruling above: Nick belongs to
-  // the off-hand weapon, so it cannot live in the main-mastery chain).
-  if (profile.nickAvailable) {
-    const off = profile.offHandName ? lookupWeaponData(profile.offHandName) : null;
-    // Slots differ by construction, so two daggers (same name, two
-    // slots) qualify — the old name-inequality check rejected them.
-    if (off && (off.properties || []).includes('light')) {
-      outcome.masteryNote = `${outcome.masteryNote ? outcome.masteryNote + ' ' : ''}Nick: the Light-property extra attack with the ${off.name} is part of this Attack action, not a Bonus Action.`;
-    }
-  }
+}
+
+const hasMastery = (p, m) => (p?.masteries ? p.masteries.includes(m) : p?.mastery === m);
+
+/**
+ * HOMEBREW weapon-mastery and weapon-pair feats: build the profile with the
+ * declared feature in it. Returns { error } or { row, profile, plan, data,
+ * opts }; plan is null when no held feat has a say.
+ */
+async function buildWithFeats(sessionId, encounterSeq, kind, row, enemy, ledgerKey, opts) {
+  const mfs = await import('./martialFeatService.js');
+  const prep = await mfs.prepareAttack({ sessionId, seq: encounterSeq, kind, row, enemy, opts, ledgerKey });
+  if (prep?.error) return { error: prep.error };
+  const plan = prep?.plan || null;
+  const use = plan ? { ...opts, ...plan.opts } : opts;
+  const built = buildAttackProfile(kind, plan?.row || row, use);
+  if (built.error) return { error: built.error };
+  if (!plan) return { row, profile: built.profile, plan: null, data: null, opts: use };
+  const shaped = await mfs.shapeAttack(plan, built.profile, { sessionId, seq: encounterSeq, enemy, opts: use });
+  if (shaped.error) return { error: shaped.error };
+  if (shaped.data.advantage) use.marker = { ...use.marker, advantage: true };
+  if (hasMastery(built.profile, 'graze')) shaped.data.graze = Math.max(0, shaped.data.mod || 0);
+  return { row: plan.row, profile: built.profile, plan, data: shaped.data, opts: use, mfs };
 }
 
 /** Item 6: a live Shield entry adds +5 AC (until start of next turn). */
@@ -1294,7 +1343,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
     // magical — outcome.formMagicalAttacks carries it from the
     // profile, for both companions and PCs.
     const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, outcome.damage, characterId,
-      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null });
+      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance });
     outcome.damageResult = res;
     if (res) {
       outcome.damageDealt = res.damageDealt;
@@ -1361,13 +1410,16 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
 }
 
 /** Companion attack: fully server-resolved, immediately. */
-export async function resolveCompanionAttack(sessionId, characterId, companionRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false } = {}) {
+export async function resolveCompanionAttack(sessionId, characterId, companionRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, martial = null } = {}) {
   const encounterSeq = await getCurrentEncounterSeq(sessionId);
   const attackerKey = `companion:${companionRow.id}`;
   const ledgerKey = await ledgerKeyForCompanion(companionRow);
-  const built = buildAttackProfile('companion', companionRow, { spellName, damageOverride, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend });
+  const built = await buildWithFeats(sessionId, encounterSeq, 'companion', companionRow, enemy, ledgerKey, { spellName, damageOverride, marker, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend, reaction, bonusAttack, martial });
   if (built.error) return { type: 'party_attack', success: false, reason: built.error };
-  const profile = built.profile;
+  const { profile, plan, data, mfs } = built;
+  marker = built.opts.marker;
+  bonusAttack = !!built.opts.bonusAttack;
+  const freeAttack = !!plan?.free;
   // Combat item 4: reach, thrown, and ranged bands — before any
   // gate spends anything, so a refused attack consumes nothing.
   // Spell attacks skip (their ranges are catalog data, item 6).
@@ -1415,7 +1467,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // order there is no budget to check (legacy behavior: no caps).
   // A readied firing is reaction-like: it legitimately fires on
   // another combatant's turn, so it is exempt from identity too.
-  if (!reaction && !readyFired) {
+  if (!reaction && !readyFired && !plan?.offTurn) {
     const identity = await checkTurnIdentity(sessionId, encounterSeq, ledgerKey);
     if (!identity.allowed) return { type: 'party_attack', success: false, reason: `${identity.reason} ${identity.remedy}` };
   }
@@ -1428,9 +1480,9 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // (Attack action first, once per turn) AND the bonus gate (unless
   // Nick). Checking only the bonus let an off-hand attack fire
   // before any main-hand Attack action — the 3b regression.
-  const chargesBonus = !readyFired && (bonusAttack || (hand === 'off' && !profile.nickFree));
+  const chargesBonus = !readyFired && !freeAttack && (bonusAttack || (hand === 'off' && !profile.nickFree));
   if (slot) {
-    if (!bonusAttack && !readyFired) {
+    if (!bonusAttack && !readyFired && !freeAttack) {
       const budget = await getBudget(sessionId, encounterSeq, ledgerKey);
       const decision = attackBudgetDecision(budget || {}, attackOpts);
       if (!decision.allowed) return { type: 'party_attack', success: false, reason: `${decision.reason} ${decision.remedy}` };
@@ -1445,7 +1497,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // every flag exactly as it was — Vex especially must not be eaten
   // by an attack that never happened.
   if (cleave) {
-    if (profile.mastery !== 'cleave') return { type: 'party_attack', success: false, reason: `${profile.label} is not a Cleave weapon` };
+    if (!hasMastery(profile, 'cleave')) return { type: 'party_attack', success: false, reason: `${profile.label} is not a Cleave weapon` };
     const flag = await peekCleaveFlag(sessionId, attackerKey);
     if (!flag) return { type: 'party_attack', success: false, reason: 'no Cleave follow-up is available for this attacker' };
     if (flag.firstTarget && flag.firstTarget.toLowerCase() === String(enemy?.name || '').toLowerCase()) return { type: 'party_attack', success: false, reason: 'a Cleave follow-up must target a second creature, not the first target' };
@@ -1453,12 +1505,12 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     // Combat item 4: the follow-up needs the second target within
     // 5 ft of the first AND within reach — checked before the flag
     // is consumed, so a refused follow-up stays available.
-    const cleaveReach = (profile.properties || []).includes('reach') ? 10 : 5;
+    const cleaveReach = ((profile.properties || []).includes('reach') ? 10 : 5) + (profile.reachBonus || 0);
     const { checkCleaveDistance } = await import('./movementService.js');
     const cd = await checkCleaveDistance(sessionId, encounterSeq, ledgerKey, flag.firstTarget, enemy, cleaveReach);
     if (cd?.reason) return { type: 'party_attack', success: false, reason: cd.reason };
   }
-  if (hand === 'off' && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
+  if (hand === 'off' && !freeAttack && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
     return { type: 'party_attack', success: false, reason: 'the off-hand attack has already been used this turn' };
   }
   const spent = await spendAmmo('companion', companionRow.id, profile);
@@ -1472,15 +1524,17 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // (no slot) only the off-hand flag has legacy meaning.
   if (slot) {
     if (chargesBonus) await spendBonus(sessionId, encounterSeq, ledgerKey, bonusAttack ? 'bonus-action attack' : 'off-hand attack');
-    if (!bonusAttack && !readyFired) await recordAttack(sessionId, encounterSeq, ledgerKey, attackOpts);
-  } else if (hand === 'off') await writeFlag(sessionId, encounterSeq, ledgerKey, attackerKey, 'offHandUsed');
+    if (!bonusAttack && !readyFired && !freeAttack) await recordAttack(sessionId, encounterSeq, ledgerKey, attackOpts);
+  } else if (hand === 'off' && !freeAttack) await writeFlag(sessionId, encounterSeq, ledgerKey, attackerKey, 'offHandUsed');
+  if (plan) await mfs.commitAttack(plan, data, profile, { sessionId, seq: encounterSeq, enemy, attackAction: !reaction && !readyFired && !bonusAttack && !freeAttack && hand !== 'off' && !cleave });
   await proxyClearSlowed(sessionId, encounterSeq, attackerKey);
   const { mode, reasons, penalty } = await computeAttackMode('companion', companionRow.id, enemy, marker, sessionId, profile);
   if (longRangeReason) reasons.push(longRangeReason);
   const moraleBuff = await getMoraleBuff(sessionId, encounterSeq, 'friendlies').catch(() => 0);
   const attackBonus = profile.attackBonus + (moraleBuff || 0) + (penalty || 0);
   const shield = await enemyShieldBonus(sessionId, encounterSeq, enemy).catch(() => 0);
-  const targetAc = (enemy.armor_class || 10) + getCoverAcBonus(enemy.cover) + shield;
+  let targetAc = (enemy.armor_class || 10) + getCoverAcBonus(enemy.cover) + shield - (data ? mfs.acSetAside(data, shield) : 0);
+  if (data?.advantage) reasons.push(data.advantage);
   const speciesActor = await loadSpeciesActor('companion', companionRow.id);
   const dice = (mode ? [rollD20(`companion attack: ${profile.label}`), rollD20(`companion attack: ${profile.label}`)] : [rollD20(`companion attack: ${profile.label}`)])
     .map((d) => (speciesActor ? luckyDie(speciesActor, d) : d));
@@ -1489,8 +1543,16 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // (D6: class_levels). Enemies are not judged here; an enemy row's
   // DM-declared threshold is read by enemyCritThreshold for the
   // enemy attack path (enemyCombatService — see HANDOFF.md).
-  const critThreshold = critThresholdForActor(actorFromRow('companion', companionRow));
-  const judged = judgeAttack({ takenDie, attackBonus, targetAc, critThreshold });
+  const critThreshold = critThresholdForActor(actorFromRow('companion', companionRow)) - (data?.critLower || 0);
+  let judged = judgeAttack({ takenDie, attackBonus, targetAc, critThreshold });
+  if (data && !judged.hit && judged.critical !== 'miss') {
+    const other = await mfs.retarget(sessionId, encounterSeq, data, enemy, judged.total);
+    if (other) { enemy = other; targetAc = Math.min(judged.total, other.armor_class || 10); judged = { ...judged, hit: true }; }
+  }
+  if (data) {
+    if (data.hiddenDice && reasons.includes('Hidden')) profile.damageDice = `${profile.damageDice}+${data.hiddenDice}`;
+    Object.assign(profile, { noDice: !!data.noDice, critMult: data.critMult || 2 });
+  }
   let sneakApplied = null;
   let smiteApplied = null;
   let gwmApplied = null;
@@ -1530,7 +1592,12 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
       }
     }
   }
-  const dmg = judged.hit ? rollDamageFor(profile, judged.critical) : { damage: 0, rolls: [] };
+  if (data?.maximise) { data.fullDice = profile.damageDice; data.fullFlat = (profile.damageModifier || 0) + (judged.hit ? 0 : (profile.featureDamageBonus || 0)); }
+  const dmg = !judged.hit ? { damage: 0, rolls: [] }
+    : data?.maximise ? { damage: mfs.maxOfDice(profile.damageDice) * (judged.critical === 'hit' ? 2 : 1) + (profile.damageModifier || 0), rolls: [] }
+      : rollDamageFor(profile, judged.critical);
+  if (judged.critical === 'hit' && data?.critDice) dmg.damage += roll(Number(data.critDice.split('d')[1]), 1, { reason: 'critical' }).total;
+  if (data?.halve) dmg.damage = Math.floor(dmg.damage / 2);
   const savage = judged.critical === 'hit' ? savageDie(speciesActor, { ...profile, thrown: !!profile.thrown }) : null;
   if (savage) {
     const extra = roll(Number(savage.split('d')[1]), 1, { reason: 'Savage Attacks' });
@@ -1548,11 +1615,12 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     offHandAttack: !!profile.offHandAttack, cleave: !!profile.cleave, bonusAttack: !!bonusAttack, readyFired: !!readyFired,
     featureNotes: profile.featureNotes || [], sneakAttack: sneakApplied, smite: smiteApplied, gwm: gwmApplied
   };
-  if (!judged.hit && profile.mastery === 'graze') outcome.grazeDamage = Math.max(0, profile.damageModifier || 0);
-  await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
-  const toppleDc = 8 + (profile.damageModifier || 0) + proficiencyBonusForLevel(companionRow.companion_level || 1);
+  if (!judged.hit && hasMastery(profile, 'graze')) outcome.grazeDamage = data?.graze ?? Math.max(0, profile.damageModifier || 0);
+  await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { ignoreResistance: data?.ignoreResistance, attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
+  const toppleDc = 8 + (data?.mod ?? profile.damageModifier ?? 0) + proficiencyBonusForLevel(companionRow.companion_level || 1);
   await settleMastery(sessionId, encounterSeq, `companion:${companionRow.id}`, profile, enemy, outcome, toppleDc, ledgerKey, characterId);
   await applyRevelationDamage(sessionId, encounterSeq, characterId, 'companion', companionRow.id, enemy.name, outcome);
+  if (data) await mfs.settleAttack({ sessionId, seq: encounterSeq, characterId, kind: 'companion', id: companionRow.id, enemy, outcome, data, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;
@@ -1562,14 +1630,17 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
 // PC pending attack (the player rolls real dice — the 185 model)
 // ---------------------------------------------------------------------------
 
-export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, action = '' } = {}) {
+export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, action = '', martial = null } = {}) {
   if (!spellName && hand !== 'off') characterRow = withDrawnWeapon(characterRow, action);
-  const built = buildAttackProfile('player', characterRow, { spellName, damageOverride, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend });
-  if (built.error) return { error: built.error };
-  const profile = built.profile;
   const encounterSeq = await getCurrentEncounterSeq(sessionId);
   const attackerKey = `player:${characterId}`;
   const ledgerKey = await ledgerKeyForPlayer(characterId);
+  const built = await buildWithFeats(sessionId, encounterSeq, 'player', characterRow, enemy, ledgerKey, { spellName, damageOverride, marker, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend, reaction, bonusAttack, martial });
+  if (built.error) return { error: built.error };
+  const { profile, plan, data, mfs } = built;
+  marker = built.opts.marker;
+  bonusAttack = !!built.opts.bonusAttack;
+  const freeAttack = !!plan?.free;
   // Combat item 4: reach, thrown, and ranged bands — same rule as
   // the companion path (see above): before any gate spends
   // anything, spell attacks skip, opportunity attacks skip.
@@ -1603,7 +1674,7 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // (reactions exempt), then the attack budget. The action is spent
   // at declaration — the player's roll comes later. A readied firing
   // is reaction-like, so it is exempt from identity too.
-  if (!reaction && !readyFired) {
+  if (!reaction && !readyFired && !plan?.offTurn) {
     const identity = await checkTurnIdentity(sessionId, encounterSeq, ledgerKey);
     if (!identity.allowed) return { error: `${identity.reason} ${identity.remedy}` };
   }
@@ -1613,9 +1684,9 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // bonus-action attack skips the swing cap, and an off-hand attack
   // passes BOTH the swing gate and the bonus gate at declaration
   // (the action is spent at declaration for PCs, per Tier 1).
-  const chargesBonus = !readyFired && (bonusAttack || (hand === 'off' && !profile.nickFree));
+  const chargesBonus = !readyFired && !freeAttack && (bonusAttack || (hand === 'off' && !profile.nickFree));
   if (slot) {
-    if (!bonusAttack && !readyFired) {
+    if (!bonusAttack && !readyFired && !freeAttack) {
       const budget = await getBudget(sessionId, encounterSeq, ledgerKey);
       const decision = attackBudgetDecision(budget || {}, attackOpts);
       if (!decision.allowed) return { error: `${decision.reason} ${decision.remedy}` };
@@ -1629,19 +1700,19 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // the attack is real, so a refusal leaves Vex, Cleave, and the
   // off-hand turn untouched.
   if (cleave) {
-    if (profile.mastery !== 'cleave') return { error: `${profile.label} is not a Cleave weapon` };
+    if (!hasMastery(profile, 'cleave')) return { error: `${profile.label} is not a Cleave weapon` };
     const flag = await peekCleaveFlag(sessionId, attackerKey);
     if (!flag) return { error: 'no Cleave follow-up is available for this attacker' };
     if (flag.firstTarget && flag.firstTarget.toLowerCase() === String(enemy?.name || '').toLowerCase()) return { error: 'a Cleave follow-up must target a second creature, not the first target' };
     if (flag.weapon && String(flag.weapon).toLowerCase() !== String(profile.label).toLowerCase()) return { error: `the Cleave follow-up must use the ${flag.weapon}` };
     // Combat item 4: same follow-up gate as the companion path
     // (see above) — before the flag is consumed.
-    const cleaveReach = (profile.properties || []).includes('reach') ? 10 : 5;
+    const cleaveReach = ((profile.properties || []).includes('reach') ? 10 : 5) + (profile.reachBonus || 0);
     const { checkCleaveDistance } = await import('./movementService.js');
     const cd = await checkCleaveDistance(sessionId, encounterSeq, ledgerKey, flag.firstTarget, enemy, cleaveReach);
     if (cd?.reason) return { error: cd.reason };
   }
-  if (hand === 'off' && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
+  if (hand === 'off' && !freeAttack && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
     return { error: 'the off-hand attack has already been used this turn' };
   }
   const spent = await spendAmmo('player', characterId, profile);
@@ -1654,11 +1725,14 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // Commit the budget at declaration (the roll comes later).
   if (slot) {
     if (chargesBonus) await spendBonus(sessionId, encounterSeq, ledgerKey, bonusAttack ? 'bonus-action attack' : 'off-hand attack');
-    if (!bonusAttack && !readyFired) await recordAttack(sessionId, encounterSeq, ledgerKey, attackOpts);
-  } else if (hand === 'off') await writeFlag(sessionId, encounterSeq, ledgerKey, attackerKey, 'offHandUsed');
+    if (!bonusAttack && !readyFired && !freeAttack) await recordAttack(sessionId, encounterSeq, ledgerKey, attackOpts);
+  } else if (hand === 'off' && !freeAttack) await writeFlag(sessionId, encounterSeq, ledgerKey, attackerKey, 'offHandUsed');
+  if (plan) await mfs.commitAttack(plan, data, profile, { sessionId, seq: encounterSeq, enemy, attackAction: !reaction && !readyFired && !bonusAttack && !freeAttack && hand !== 'off' && !cleave });
   await proxyClearSlowed(sessionId, encounterSeq, attackerKey);
   const { mode, reasons, penalty } = await computeAttackMode('player', characterId, enemy, marker, sessionId, profile);
   if (longRangeReason) reasons.push(longRangeReason);
+  if (data?.advantage) reasons.push(data.advantage);
+  if (data?.hiddenDice && reasons.includes('Hidden')) profile.damageDice = `${profile.damageDice}+${data.hiddenDice}`;
   const moraleBuff = await getMoraleBuff(sessionId, encounterSeq, 'friendlies').catch(() => 0);
   // Item 2, PC track: Sneak is the one feature whose gate needs the
   // roll mode, known only here. It is recorded as an instruction for
@@ -1672,11 +1746,13 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // reads "Champion: you crit on 19–20"; everyone else gets no
   // line at all (threshold 20 is the default the player knows).
   const pcActor = actorFromRow('player', characterRow);
-  const critThreshold = critThresholdForActor(pcActor);
-  if (critThreshold < 20) {
+  const classCrit = critThresholdForActor(pcActor);
+  const critThreshold = classCrit - (data?.critLower || 0);
+  if (data?.critLower) featureNotes.push(`This weapon crits on ${critThreshold}–20.`);
+  if (classCrit < 20) {
     const champEntry = actorClassEntries(pcActor).find((e) => critThresholdFor(e) < 20);
     const subName = champEntry?.subclassName || 'Champion';
-    featureNotes.push(`${subName}: you crit on ${critThreshold}–20 — on a ${critThreshold}–20, roll double damage dice.`);
+    featureNotes.push(`${subName}: you crit on ${classCrit}–20 — on a ${classCrit}–20, roll double damage dice.`);
   }
   let pendingSneakDice = null;
   if (profile.sneakEligible && (mode === 'advantage' || allyAdjacent)) {
@@ -1700,7 +1776,9 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     ammo: spent.ammo || null, thrown: !!profile.thrown, thrownRange: profile.thrownRange || null,
     offHandAttack: !!profile.offHandAttack, cleave: !!profile.cleave,
     bonusAttack: !!bonusAttack, readyFired: !!readyFired, reaction: !!reaction, nickAvailable: !!profile.nickAvailable,
-    toppleDc: profile.mastery === 'topple' ? 8 + (profile.damageModifier || 0) + proficiencyBonusForLevel(characterRow.level || 1) : null,
+    ...(profile.masteries ? { masteries: profile.masteries } : {}),
+    ...(data ? { martial: data } : {}),
+    toppleDc: hasMastery(profile, 'topple') ? 8 + (data?.mod ?? profile.damageModifier ?? 0) + proficiencyBonusForLevel(characterRow.level || 1) : null,
     featureNotes, featureDamageBonus: profile.featureDamageBonus || 0,
     critThreshold, formMagicalAttacks: !!profile.formMagicalAttacks,
     // Family 4 settle-time effects (Divine Fury / Divine Strike /
@@ -1730,6 +1808,7 @@ export async function grantHiddenToPendingAttack(sessionId) {
   if (pa.mode === 'disadvantage') pa.mode = null;
   else if (!pa.mode && !reasons.length) pa.mode = 'advantage';
   pa.modeReasons = [...new Set([...reasons, 'Hidden'])];
+  if (pa.martial?.hiddenDice && !reasons.includes('Hidden')) pa.damageDice = `${pa.damageDice}+${pa.martial.hiddenDice}`;
   if (pa.mode === 'advantage' && !pa.sneakDice && pa.sneakIfAdvantaged) {
     pa.sneakDice = pa.sneakIfAdvantaged;
     pa.featureNotes = [...(pa.featureNotes || []), `Sneak Attack: roll +${pa.sneakDice} on this hit (once per turn).`];
@@ -1751,11 +1830,13 @@ export async function resolveReportedAttack(sessionId, characterId, reportedDice
   // the target AC (fresh armor + cover + live shield) when a shield
   // entry exists; otherwise the declaration snapshot stands.
   let targetAc = pending.targetAc;
+  let liveShield = 0;
   try {
     const judgedEnemy = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
     if (judgedEnemy) {
       const { shieldBonusFor } = await import('./enemySpellService.js');
       const shield = await shieldBonusFor(sessionId, pending.encounterSeq, combatFallbackId(sessionId, pending.encounterSeq, judgedEnemy.id));
+      liveShield = shield;
       if (shield > 0) {
         const { getPartyCover } = await import('./combatTurnService.js');
         const cover = await getPartyCover(sessionId, pending.encounterSeq, pending.target).catch(() => null);
@@ -1764,7 +1845,27 @@ export async function resolveReportedAttack(sessionId, characterId, reportedDice
       }
     }
   } catch { /* keep the snapshot on any failure */ }
-  const judged = judgeAttack({ takenDie, attackBonus: pending.attackBonus, targetAc, critThreshold: pending.critThreshold ?? 20 });
+  // HOMEBREW weapon-mastery and weapon-pair feats: AC the weapon sets aside,
+  // and one roll that may miss its first creature and hit another.
+  const data = pending.martial || null;
+  const mfs = data ? await import('./martialFeatService.js') : null;
+  if (data) targetAc -= mfs.acSetAside(data, liveShield);
+  let judged = judgeAttack({ takenDie, attackBonus: pending.attackBonus, targetAc, critThreshold: pending.critThreshold ?? 20 });
+  if (data && !judged.hit && judged.critical !== 'miss') {
+    const first = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
+    const other = first ? await mfs.retarget(sessionId, pending.encounterSeq, data, first, judged.total) : null;
+    if (other) {
+      Object.assign(pending, { target: other.name, targetEnemyId: other.id });
+      targetAc = Math.min(judged.total, other.armor_class || 10);
+      judged = { ...judged, hit: true };
+    }
+  }
+  if (data?.maximise) { data.fullDice = pending.damageDice; data.fullFlat = flatDamageFor(pending); }
+  // Nothing to roll: a kick, or a swing with every die at its highest.
+  if (judged.hit && reportedDamage == null && (data?.noDice || data?.maximise)) {
+    const all = await playerDamageDiceFor(sessionId, characterId, pending, judged.critical === 'hit');
+    reportedDamage = data.noDice ? 0 : mfs.maxOfDice(all.text);
+  }
   // P4 (combat-loop fix, Zach 2026-11-23): the engine NEVER rolls for the
   // player. A hit with no reported damage pends a damage roll and names
   // the exact dice; resolveReportedDamage settles it when the number comes.
@@ -1782,10 +1883,10 @@ function flatDamageFor(pending) {
 
 /** Dice notation with the count doubled (a critical hit doubles every
  *  damage die, never the flat bonus). "1d10+2d6" -> "2d10+4d6". */
-function doubleDice(spec) {
+function doubleDice(spec, times = 2) {
   return String(spec || '').split('+').map((t) => {
     const m = t.trim().match(/^(\d*)d(\d+)$/i);
-    return m ? `${(Number(m[1] || 1)) * 2}d${m[2]}` : t.trim();
+    return m ? `${(Number(m[1] || 1)) * times}d${m[2]}` : t.trim();
   }).filter(Boolean).join(' + ');
 }
 
@@ -1863,7 +1964,8 @@ export async function playerDamageDiceFor(sessionId, characterId, pending, criti
     } catch { /* the weapon dice always stand */ }
   }
   const base = parts.filter(Boolean).join('+');
-  let text = critical ? doubleDice(base) : base.split('+').join(' + ');
+  let text = critical ? doubleDice(base, pending.martial?.critMult || 2) : base.split('+').join(' + ');
+  if (critical && pending.martial?.critDice) text += ` + ${pending.martial.critDice}`;
   const notes = [...slingNotes];
   if (critical) {
     const savage = savageDie(await loadSpeciesActor('player', characterId), pending);
@@ -1985,6 +2087,7 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
   }
   if (judged.hit) {
     damage = Math.max(0, Number(reportedDamage) || 0) + flat + (gwmOutcome?.applied ? (gwmOutcome.bonus || 0) : 0);
+    if (pending.martial?.halve) damage = Math.floor(damage / 2);
   }
   const outcome = {
     type: 'party_attack', success: true, attackerKind: 'player', attacker: pending.attacker,
@@ -2000,13 +2103,13 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
     featureNotes: pending.featureNotes || [], sneakAttack, smite: smiteOutcome,
     gwm: gwmOutcome
   };
-  if (!judged.hit && pending.mastery === 'graze') outcome.grazeDamage = Math.max(0, pending.damageModifier || 0);
-  if (judged.hit || outcome.grazeDamage > 0) {
+  if (!judged.hit && hasMastery(pending, 'graze')) outcome.grazeDamage = pending.martial?.graze ?? Math.max(0, pending.damageModifier || 0);
+  if (judged.hit || outcome.grazeDamage > 0 || pending.martial) {
     const enemy = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
     if (enemy) {
-      await applyOutcomeDamage(sessionId, pending.encounterSeq, characterId, enemy, outcome, { attackerKey: ledgerKey, ranged: !!pending.spellAttack || pending.rangeType === 'ranged' || !!pending.thrown, attacker: { kind: 'player', id: characterId, name: pending.attacker } });
+      await applyOutcomeDamage(sessionId, pending.encounterSeq, characterId, enemy, outcome, { ignoreResistance: pending.martial?.ignoreResistance, attackerKey: ledgerKey, ranged: !!pending.spellAttack || pending.rangeType === 'ranged' || !!pending.thrown, attacker: { kind: 'player', id: characterId, name: pending.attacker } });
       await settleMastery(sessionId, pending.encounterSeq, `player:${characterId}`,
-        { mastery: pending.mastery, label: pending.weapon, rangeType: pending.rangeType, offHandName: pending.offHandName, cleave: pending.cleave, nickAvailable: !!pending.nickAvailable,
+        { mastery: pending.mastery, masteries: pending.masteries, label: pending.weapon, rangeType: pending.rangeType, offHandName: pending.offHandName, cleave: pending.cleave, nickAvailable: !!pending.nickAvailable,
           // Family 4: the pending block carries the settle-time
           // effects; pcSystemRoll marks the system-rolled fallback
           // (no reported damage), where features ARE math — on a
@@ -2016,6 +2119,10 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
           pcSystemRoll: false },
         enemy, outcome, pending.toppleDc, ledgerKey, characterId);
       await applyRevelationDamage(sessionId, pending.encounterSeq, characterId, 'player', characterId, pending.target, outcome);
+      if (pending.martial) {
+        const { settleAttack } = await import('./martialFeatService.js');
+        await settleAttack({ sessionId, seq: pending.encounterSeq, characterId, kind: 'player', id: characterId, enemy, outcome, data: pending.martial, attacker: { kind: 'player', id: characterId, name: pending.attacker } });
+      }
     }
   }
   await stashOutcome(sessionId, outcome);
@@ -2048,6 +2155,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
     : (Array.isArray((await readSessionConfig(sessionIdOrOutcomes)).recentAttacks)
       ? (await readSessionConfig(sessionIdOrOutcomes)).recentAttacks : []);
   if (recent.length === 0) return '';
+  const martial = (o) => [...(o.martialNotes || []), ...(o.martialDm || [])].map((n) => ` ${n.replace(/\.$/, '')}.`).join('');
   const lines = recent.map(o => {
     const diceText = (o.dice || []).length > 1 ? `dice ${o.dice.join(' and ')}, taking the ${o.takenDie}` : `a ${o.takenDie}`;
     const modeText = o.mode ? ` (${ATTACK_MODE_LABEL[o.mode]}${o.modeReasons?.length ? `: ${o.modeReasons.join(', ')}` : ''})` : '';
@@ -2064,7 +2172,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
           ? ` Graze: ${o.target} is IMMUNE to ${o.damageType} — no damage got through.`
           : ` Graze: ${o.target} still takes ${o.grazeDealt != null ? o.grazeDealt : o.grazeDamage} ${o.damageType || ''} damage${o.grazeAdjustment ? ` (${o.grazeAdjustment})` : ''}.${o.killed ? ` ${o.target} is DEAD.` : (o.targetHpAfter != null ? ` ${o.target} has ${o.targetHpAfter} HP left.` : '')}`)
         : '';
-      return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — MISS${o.critical === 'miss' ? ' (natural 1)' : ''}.${grazeText}`;
+      return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — MISS${o.critical === 'miss' ? ' (natural 1)' : ''}.${grazeText}${martial(o)}`;
     }
     const hpText = o.targetHpAfter != null ? ` ${o.target} has ${o.targetHpAfter} HP left${o.killed ? ' and is DEAD' : ''}.` : '';
     // Step 1: resistance / vulnerability / immunity adjusted the
@@ -2112,7 +2220,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
       o.cleave ? ` Cleave follow-up (no ability modifier to damage).` : '',
       o.masteryNote ? ` ${o.masteryNote}` : ''
     ].join('');
-    return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — HIT${o.critical === 'hit' ? ' (CRITICAL HIT)' : ''} for ${o.damage} ${o.damageType || ''} damage.${adjText}${hpText}${masteryText}${featureText}`;
+    return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — HIT${o.critical === 'hit' ? ' (CRITICAL HIT)' : ''} for ${o.damage} ${o.damageType || ''} damage.${adjText}${hpText}${masteryText}${featureText}${martial(o)}`;
   });
   const moraleNotes = recent.map(o => o.damageResult?.systemNote).filter(Boolean).map(s => s.replace(/\[SYSTEM NOTE[^\]]*\]:?/, '').trim());
   return ['[ATTACK RESULT — system facts from the combat engine. Narrate exactly these outcomes; do not re-judge hits, misses, damage, or deaths.]',
@@ -2237,7 +2345,8 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
       // (Sneak gate, until item 4 gives the engine real adjacency);
       // Smite= declares the Divine Smite slot level for this hit.
       allyAdjacent: truthyFlag(parsed?.Ally) || truthyFlag(parsed?.AllyAdjacent),
-      smiteSlot: parsed?.Smite ? Number(parsed.Smite) : null, smiteFiend: truthyFlag(parsed?.SmiteFiend) };
+      smiteSlot: parsed?.Smite ? Number(parsed.Smite) : null, smiteFiend: truthyFlag(parsed?.SmiteFiend),
+      martial: { use: parsed?.Use, weapon: parsed?.Weapon, also: parsed?.Also, type: parsed?.Type, mastery: parsed?.Mastery } };
 
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [context.characterId]);
     const isPc = isPlayerRef(attackerRaw, character?.name);

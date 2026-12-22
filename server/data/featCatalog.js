@@ -1,6 +1,8 @@
 /**
- * Feat catalog — the server's read of client/src/data/feats.json, the
- * level-up picker's catalog (repo-check-fixes-feats, 2026-11-25).
+ * Feat catalog — the server's read of client/src/data/featCatalog.js, the
+ * level-up picker's catalog: feats.json plus the weapon-mastery and
+ * weapon-pair feats (repo-check-fixes-feats 2026-11-25; manual-playable
+ * 2026-12-22).
  *
  * The level-up route used to trust the client for every feat the registry
  * does not carry structured fields for. It now re-checks the 2024 PHB
@@ -14,18 +16,18 @@
  *   - abilityIncrease       — the +1 must be one of the book's options, and
  *     Resilient (`lackingSaveProficiency`) only an ability the character
  *     lacks saving throw proficiency in; `max` caps it (20, Epic Boons 30)
- * The armor / shield training and Spellcasting / Pact Magic prerequisites
- * are recorded as `prerequisiteFeature` but not checked (no reliable
- * source for them on the character yet).
- *
- * Read the same way merchantLootTables reads equipment.json.
+ *   - armor and shield training, Spellcasting / Pact Magic, weapon
+ *     proficiencies and a touch cantrip — against ctx.training
+ *     (featEligibilityService.js), by the picker's own rule
+ *     (client/src/data/featPrerequisites.js)
  */
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import CATALOG from '../../client/src/data/featCatalog.js';
+import { trainingBlockReason } from '../../client/src/data/featPrerequisites.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const CATALOG = JSON.parse(readFileSync(join(__dirname, '../../client/src/data/feats.json'), 'utf-8'));
 const CLASSES = JSON.parse(readFileSync(join(__dirname, '../../client/src/data/classes.json'), 'utf-8'));
 
 const idOf = (x) => String(typeof x === 'string' ? x : (x?.key || x?.name || ''))
@@ -68,7 +70,8 @@ function abilityOptions(entry, saveProficiencies) {
 /**
  * Judge one level-up feat pick against the catalog.
  * ctx: { level (the character level after this level-up), scores,
- *        heldFeats, hasFightingStyle, saveProficiencies, abilityChoice }
+ *        heldFeats, hasFightingStyle, saveProficiencies, training,
+ *        abilityChoice }
  * Returns { error } or { abilityChoice, abilityMax }.
  */
 export function checkCatalogFeatPick(entry, ctx = {}) {
@@ -91,6 +94,8 @@ export function checkCatalogFeatPick(entry, ctx = {}) {
   if (entry.prerequisiteFeature === 'fighting_style' && !ctx.hasFightingStyle) {
     return { error: `${name} requires the Fighting Style feature` };
   }
+  const untrained = trainingBlockReason(entry, ctx);
+  if (untrained) return { error: `${name} ${untrained}` };
   if (!entry.repeatable) {
     const want = [idOf(entry.key), idOf(entry.name)];
     if ((ctx.heldFeats || []).some((h) => want.includes(idOf(h)) || want.includes(idOf(h?.name)))) {

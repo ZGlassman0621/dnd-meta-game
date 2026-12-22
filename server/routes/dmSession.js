@@ -1557,6 +1557,11 @@ function combatResultLines(handlerResults, playerName = null) {
     } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.autoSuccess) {
       // The note rides the ROLL_REQUEST surfacing below; the player reads the line.
       lines.push(hr.result.line);
+    } else if (hr.schemaKey === 'FEAT_USE') {
+      // Its DM note is pushed with the other feat markers.
+      if (hr.result.line) lines.push(hr.result.line);
+    } else if (hr.schemaKey === 'MOVE' && hr.result.braced) {
+      for (const b of hr.result.braced) { lines.push(`⚙ ${b}.`); notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${b}.`); }
     } else if (hr.schemaKey === 'SPECIES_TRAIT') {
       if (hr.result.line) lines.push(hr.result.line);
       if (hr.result.systemNote) notes.push(hr.result.systemNote);

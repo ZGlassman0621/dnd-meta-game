@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import classesData from '../data/classes.json'
 import spellsData from '../data/spells/index.js'
-import featsData from '../data/feats.json'
+import featsData from '../data/featCatalog.js'
 import { featAbilityOptions, featPickBlockReason, characterSaveProficiencies } from './featPickHelpers.js'
 import { SPELLBOOK_START_SIZE } from './spellbookHelpers.js'
 
@@ -323,6 +323,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     hasFightingStyle: !!(character.fighting_style && String(character.fighting_style).trim())
       || heldFeats.some((f) => f && typeof f === 'object' && (f.category === 'fighting_style' || featsData[f.key]?.category === 'Fighting Style')),
     saveProficiencies: characterSaveProficiencies(classesData[startingClassKey]?.savingThrows, heldFeats),
+    training: levelUpInfo?.training,
   }
 
   const getModifier = (score) => {

@@ -3,13 +3,12 @@
  *
  * Replaces the hardcoded if-chain that used to live in dmPromptBuilder.js.
  * Core D&D 5e feats are defined below as data; homebrew rulesets (e.g.,
- * Nardo's Manual of Martial Mastery) are loaded from JSON in
- * server/data/homebrew/.
+ * Nardo's Manual of Martial Mastery) are loaded from the
+ * server/data/homebrew-<id>.json files.
  *
  * This module is the single source of truth for "what does this feat do?"
- * in the DM prompt. The feat catalog endpoint (future) and character
- * creation/level-up selection UIs should read from here, not from
- * hardcoded lists.
+ * in the DM prompt. What the level-up picker offers is a separate catalog,
+ * client/src/data/featCatalog.js, which reads the same homebrew JSON.
  */
 
 import { readFileSync, existsSync, readdirSync } from 'fs';
@@ -203,6 +202,7 @@ function loadHomebrewRuleset(rulesetId) {
         rulesetName: raw.ruleset || rulesetId,
         category: category || f.category || 'general',
         effect: parts.join(' '),
+        ...(f.uses ? { uses: f.uses } : {}),
       });
     };
     if (Array.isArray(raw.weapon_feats)) raw.weapon_feats.forEach(f => pushFeat(f, 'weapon_mastery'));

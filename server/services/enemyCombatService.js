@@ -86,11 +86,11 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
     adjustment = snap ? damageAdjustmentFor(snap, opts.damageType, { magical: !!opts.magical }) : null;
     if (adjustment?.immune) damage = 0;
     else {
-      if (adjustment?.resistant) damage = Math.floor(damage / 2);
+      if (adjustment?.resistant && !opts.ignoreResistance) damage = Math.floor(damage / 2);
       if (adjustment?.vulnerable) damage = damage * 2;
     }
   }
-  const damageAdjustment = adjustment?.label || null;
+  const damageAdjustment = opts.ignoreResistance && adjustment?.resistant && !adjustment.vulnerable ? null : adjustment?.label || null;
   if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false };
   const newHp = Math.max(0, enemy.current_hp - damage);
   const killed = newHp === 0;
@@ -275,6 +275,15 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   } else {
     attackRoll = rollD20(`enemy attack: ${enemy.name}`);
   }
+  // HOMEBREW weapon-mastery and weapon-pair feats: a defender's timed AC,
+  // and the -2 of an enemy left reeling by a glaive.
+  let martialAc = 0;
+  try {
+    const { martialDefense } = await import('./martialFeatService.js');
+    const d = await martialDefense(sessionId, encounterSeq, enemy, target);
+    martialAc = d.ac;
+    atkPenalty += d.penalty;
+  } catch (e) { console.error('[enemyCombat] martial feat defence failed:', e.message); }
   const totalToHit = attackRoll + usedAttackBonus + moraleBonus + atkPenalty;
   // Item 6: a live Shield entry adds +5 AC for a party defender.
   let shieldBonus = 0;
@@ -291,7 +300,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
       aspectBonus = await stateAcBonus(sessionId, target.type, target.id);
     } catch (e) { console.error('[enemyCombat] species AC state failed:', e.message); }
   }
-  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus + aspectBonus;
+  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus + aspectBonus + martialAc;
   const critThreshold = enemyCritThreshold(enemy);
   const isCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
   const hit = isCrit || (!isFumble && totalToHit >= targetAc);

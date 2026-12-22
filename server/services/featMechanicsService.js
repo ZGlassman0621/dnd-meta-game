@@ -33,6 +33,8 @@ import { safeParse } from '../utils/safeParse.js';
 import { rollD20 } from '../utils/rng.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { getFeatEffect, normalizeFeatName } from '../data/featRegistry.js';
+import { MARTIAL_FEAT_DATA, martialKeys } from '../data/martialFeatMechanics.js';
+import { martialDirective } from './martialFeatService.js';
 
 // ---------------------------------------------------------------------------
 // Basics
@@ -122,20 +124,29 @@ export async function spendFeatUse(characterId, featKey) {
   return { success: true, left: max - used - 1, max };
 }
 
-/** Long rest: every long-rest feat counter returns to 0. Returns the names reset. */
-export async function resetFeatUses(characterId, restType) {
-  if (restType !== 'long') return [];
-  const row = await dbGet('SELECT feats FROM characters WHERE id = ?', [characterId]).catch(() => null);
+/**
+ * A rest: feat counters that refill on it return to 0 (a long rest refills
+ * the short-rest ones too), and a wand's borrowed damage type (HOMEBREW
+ * Morningstar and Wand Style) fades. Returns the names reset.
+ */
+export async function resetFeatUses(id, restType, kind = 'player') {
+  if (restType !== 'long' && restType !== 'short') return [];
+  const [table, col] = kind === 'companion' ? ['companions', 'companion_feats'] : ['characters', 'feats'];
+  const row = await dbGet(`SELECT ${col} AS feats FROM ${table} WHERE id = ?`, [id]).catch(() => null);
   if (!row) return [];
   const list = featEntries(row.feats);
   const reset = [];
-  const next = list.map((e) => {
-    if (!e || typeof e !== 'object' || !e.uses) return e;
-    if ((e.uses.reset || 'long') !== 'long' || !(Number(e.uses.used) > 0)) return e;
+  let changed = false;
+  const next = list.map((held) => {
+    if (!held || typeof held !== 'object') return held;
+    let e = held;
+    if (e.essence) { const { essence, ...rest } = e; e = rest; changed = !!essence; }
+    if (!e.uses || !(Number(e.uses.used) > 0)) return e;
+    if (restType === 'short' && (e.uses.reset || 'long') !== 'short') return e;
     reset.push(e.name || e.key);
     return { ...e, uses: { ...e.uses, used: 0 } };
   });
-  if (reset.length) await dbRun('UPDATE characters SET feats = ? WHERE id = ?', [JSON.stringify(next), characterId]);
+  if (reset.length || changed) await dbRun(`UPDATE ${table} SET ${col} = ? WHERE id = ?`, [JSON.stringify(next), id]);
   return reset;
 }
 
@@ -207,6 +218,10 @@ export const FEAT_CHECK_RIDERS = {
   'trapper harvest': { feat: 'trapper', skills: null, effect: 'advantage', label: 'Trapper: skinning, extracting or preserving organs from a creature researched or hunted for a week of downtime' },
   'mountaineer climb': { feat: 'mountaineer', skills: ['athletics'], effect: 'advantage', label: 'Mountaineer: Athletics for climbing' },
   'elusive': { feat: 'elusive', skills: ['perception', 'survival'], effect: 'disadvantage', onOthers: true, label: 'Elusive: tracking the player' },
+  // HOMEBREW weapon-mastery feats: `wielding` names what must be in hand.
+  'dagger stealth': { feat: 'dagger_mastery', skills: ['stealth'], effect: 'advantage', wielding: 'only daggers', label: 'Dagger Mastery: Stealth with only daggers in hand' },
+  'halberd dismount': { feat: 'halberd_mastery', skills: ['athletics'], effect: 'advantage', wielding: 'halberd', label: 'Halberd Mastery: Athletics to pull a rider down' },
+  'warhammer breach': { feat: 'warhammer_mastery', skills: null, effect: 'advantage', wielding: 'warhammer', label: 'Warhammer Mastery: breaking something open with the hammer' },
 };
 
 /** Normalize a Feat= value to a rider key, or { error }. */
@@ -256,6 +271,10 @@ export async function judgeFeatRider(characterId, rawFeat, kind, name, isPcRoll)
   }
   if (!(await characterHasFeat(characterId, rider.feat))) {
     return { applies: false, reason: `the player does not have the ${getFeatEffect(rider.feat)?.name || rider.feat} feat` };
+  }
+  if (rider.wielding) {
+    const { riderWeaponHeld } = await import('./martialFeatService.js');
+    if (!(await riderWeaponHeld(characterId, rider.wielding))) return { applies: false, reason: `${rider.label}: that is not what the player is holding` };
   }
   return { applies: true, effect: rider.effect, bonus: rider.bonus || 0, reason: rider.label, ...(corrected ? { correctedTo: corrected } : {}) };
 }
@@ -458,6 +477,12 @@ registerMarkerHandler('FEAT_USE', async (parsed, context) => {
     if (reg.key === 'elegant_maneuver') res = await useElegantManeuver(context, character);
     else if (reg.key === 'seismic_touch') res = await useSeismicTouch(context, character);
     else if (reg.key === 'sage_advice') res = await useSageAdvice(context, character, parsed);
+    else if (MARTIAL_FEAT_DATA.has(reg.key)) {
+      const { useMartialFeat } = await import('./martialFeatService.js');
+      res = await useMartialFeat(context, reg, parsed);
+      // A reason that is about the marker is for the DM alone.
+      if (!res.success && !/=/.test(res.reason)) res.line = `⚙ ${reg.name}: ${res.reason}. Nothing was spent.`;
+    }
     else return { type: 'feat_use', success: false, reason: `${reg.name} is not used with FEAT_USE (its effect is automatic or rides another marker)` };
     if (!res.success && !res.systemNote) {
       res.systemNote = `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${reg.name} was NOT used — ${res.reason}. Do not narrate its effect.`;
@@ -716,6 +741,7 @@ export function featActionDirective(featsRaw, action) {
   const lines = FEAT_ACTION_DIRECTIVES
     .filter((d) => d.re.test(String(action || '')) && hasFeatIn(featsRaw, d.feat))
     .map((d) => d.text);
+  lines.push(...martialDirective(featsRaw, action));
   return lines.length ? `\n\n[FEAT — system note: ${lines.join(' ')}]` : '';
 }
 
@@ -735,6 +761,15 @@ export function formatFeatStateLines(character, originFeats = []) {
     const used = Math.min(max, Math.max(0, Number(e?.uses?.used) || 0));
     if (key === 'trapper') lines.push(`Trapper: Hunter's Mark free casts ${max - used}/${max} left (SPELL_CAST Spell="Hunter's Mark" Level=1 Free="true"; Wisdom is the casting ability; with a slot beyond that)`);
     else lines.push(`Sage Advice: ${max - used}/${max} uses left until a long rest ([FEAT_USE: Feat="Sage Advice" Skill="<skill>" Allies="<names>"])`);
+  }
+  // HOMEBREW weapon-mastery and weapon-pair feats with counted uses.
+  for (const key of martialKeys(character?.feats)) {
+    const reg = getFeatEffect(key);
+    if (!reg?.uses) continue;
+    const e = feats.find((x) => entryMatches(x, key));
+    const max = featUseMax(reg, level);
+    const left = max - Math.min(max, Math.max(0, Number(e?.uses?.used) || 0));
+    lines.push(`${reg.name}: ${left}/${max} uses left until a ${reg.uses.reset === 'short' ? 'short or long' : 'long'} rest`);
   }
   const ea = (originFeats || []).find((o) => entryMatches(o.key || o.feat_key, 'energy_affinity'));
   if (ea) {

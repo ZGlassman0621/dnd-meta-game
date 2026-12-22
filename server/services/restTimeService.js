@@ -247,6 +247,17 @@ function mergeUsed(used, spent) {
   return out;
 }
 
+/** Spend one of the player's Hit Dice (their largest), healing nothing. Returns the die ("d10"), or null when none is left. */
+export async function spendOneHitDie(characterId) {
+  const pc = await dbGet('SELECT id, class, level, class_levels, hit_dice, hit_dice_used FROM characters WHERE id = ?', [characterId]);
+  if (!pc) return null;
+  const used = parseDicePool(pc.hit_dice_used);
+  const die = diceList(availableDice(pcHitDicePool(pc), used))[0];
+  if (!die) return null;
+  await dbRun('UPDATE characters SET hit_dice_used = ? WHERE id = ?', [JSON.stringify(mergeUsed(used, { [die]: 1 })), pc.id]);
+  return die;
+}
+
 function conModOf(scoresJson) {
   const s = safeParse(scoresJson, {});
   const con = Number(s?.con) || 10;
@@ -666,6 +677,8 @@ async function restPc(pc, type, diceCount) {
     });
     await applyArtificerRest('character', pc.id, pc.class, pc.level, pc.ability_scores, 'short');
     await applyNewClassRest('characters', pc.id, pc.class, pc.subclass, pc.level, pc.ability_scores, 'short');
+    const { resetFeatUses } = await import('./featMechanicsService.js');
+    await resetFeatUses(pc.id, 'short');
   }
   return detail;
 }
@@ -777,6 +790,8 @@ async function restCompanion(comp, type, diceCount) {
     });
     await applyArtificerRest('companion', comp.id, comp.companion_class, comp.companion_level, comp.companion_ability_scores, 'short');
     await applyNewClassRest('companions', comp.id, comp.companion_class, comp.companion_subclass ?? null, comp.companion_level, comp.companion_ability_scores, 'short');
+    const { resetFeatUses } = await import('./featMechanicsService.js');
+    await resetFeatUses(comp.id, 'short', 'companion');
   }
   return detail;
 }
@@ -825,6 +840,10 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
       await resetSpeciesUses(comp.id, type, 'companion');
       await endSpeciesStates(sessionId, 'companion', comp.id);
     } catch (e) { console.error('[restTimeService] companion species reset failed:', e.message); }
+    if (type === 'long') {
+      const { resetFeatUses } = await import('./featMechanicsService.js');
+      await resetFeatUses(comp.id, 'long', 'companion');
+    }
   }
   // HOMEBREW feat-addition-14: long-rest feat counters (Sage Advice,
   // Trapper's free Hunter's Mark) refill on the PC's long rest.
@@ -1033,7 +1052,9 @@ export async function applyDowntimeRest({ characterId, type }) {
   try {
     const { resetSpeciesUses } = await import('./speciesMagicService.js');
     await resetSpeciesUses(pc.id, 'short');
-  } catch (e) { console.error('[restTimeService] species use reset failed:', e.message); }
+    const { resetFeatUses } = await import('./featMechanicsService.js');
+    await resetFeatUses(pc.id, 'short');
+  } catch (e) { console.error('[restTimeService] short-rest use reset failed:', e.message); }
 
   // Short: warlock pact slots only, scoped to the pact count at
   // the pact slot level (D2 — same helper as the DM path).
