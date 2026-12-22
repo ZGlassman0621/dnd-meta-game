@@ -126,8 +126,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [captive, setCaptive] = useState(false);
   // The plain ending of a dead character, or null while they live (audit W5).
   const [deathNotice, setDeathNotice] = useState(null);
-  // The companion who can still cast Revivify, or null.
-  const [reviver, setReviver] = useState(null);
+  // Dead, but the companions are still acting: the story can be played on.
+  const [goesOn, setGoesOn] = useState(false);
   const [canAmbush, setCanAmbush] = useState(false);
 
   // Condition tracking state
@@ -415,7 +415,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         setCombatState(data.session.turnState || null);
         setCaptive(!!data.session.captive);
         setDeathNotice(data.session.characterDead || null);
-        setReviver(data.session.revival?.caster || null);
+        setGoesOn(!!data.session.goesOn);
 
         // Paused sessions: resume them and get the recap
         if (data.session.status === 'paused') {
@@ -727,8 +727,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // dice and neither clears nor restores the input box. Returns true
   // when the turn completed, false when it failed or was refused.
   // `combatIntent` declares one of the engine's own choices (run, hide, …);
-  // `sceneIntent` a press or a search. `revive` asks for the companion's Revivify.
-  const sendAction = async (e, actionOverride, combatIntent = null, sceneIntent = null, revive = false) => {
+  // `sceneIntent` a press or a search. `goOn` plays on while the character is dead.
+  const sendAction = async (e, actionOverride, combatIntent = null, sceneIntent = null, goOn = false) => {
     e?.preventDefault?.();
     const action = (actionOverride ?? inputAction).trim();
     if (!action || isLoading) return false;
@@ -780,7 +780,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           damage,
           ...(combatIntent ? { combatIntent } : {}),
           ...(sceneIntent ? { sceneIntent } : {}),
-          ...(revive ? { revive: true } : {}),
+          ...(goOn ? { goOn: true } : {}),
           // Lean prompt — diagnostic-only (UI toggle retired v1.0.100). Read
           // fresh from localStorage so `dndLeanPrompt=1` in browser console
           // still triggers lean for prompt-design experiments. See /start
@@ -808,7 +808,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         // carries what to do about it ("send them again in a moment").
         if (data.code === 'CHARACTER_DEAD') {
           setDeathNotice(data.error);
-          setReviver(null);
+          setGoesOn(false);
         }
         throw new Error([data.error, data.message].filter(Boolean).join(' — ') || (response.status === 409
           ? 'That turn is still being processed. Give it a moment, then send again.'
@@ -866,9 +866,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       if (data.chapter) setChapterLive(data.chapter);
       setCaptive(!!data.captive);
       setDeathNotice(data.characterDead || null);
-      setReviver(data.revival?.caster || null);
+      setGoesOn(!!data.goesOn);
       if (data.characterDead) onCharacterUpdated?.({ ...character, is_dead: 1, current_hp: 0 });
-      else if (revive) await refreshCharacter();
+      else if (deathNotice) await refreshCharacter();
       if (data.fightEnding) setCanAmbush(data.fightEnding === 'hidden');
       else if (data.combatStart || combatIntent === 'ambush') setCanAmbush(false);
       if (data.combatEnd) {
@@ -3020,9 +3020,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         {deathNotice ? (
           <div className="dm-ending" role="status" style={{ textAlign: 'center', padding: '1rem' }}>
             <p>{deathNotice}</p>
-            {reviver && (
-              <button onClick={() => sendAction(null, `${reviver} casts Revivify.`, null, null, true)} disabled={isLoading}>
-                {reviver} casts Revivify
+            {goesOn && (
+              <button onClick={() => sendAction(null, 'The story goes on without me.', null, null, true)} disabled={isLoading}>
+                Continue
               </button>
             )}
             <button className="end-session-btn" onClick={endSession} disabled={isLoading}>

@@ -21,6 +21,11 @@ let n = 0
 const DIAMOND = { name: 'Diamond', quantity: 1, value_gp: 300 }
 const FINAL = 'Their story ends here.'
 
+/** The DM's reply when the companion casts it. */
+const cast = (f, words = 'The words ring out.') => `${words} [SPELL_CAST: Spell="Revivify" Level=3 Caster="${f.ally}" Target="Player"]`
+/** Everything the last model call was sent. */
+const lastAsked = () => J(llm.calls.at(-1)?.messages ?? llm.calls.at(-1)?.body?.messages)
+
 /** A character one failed save from death, with a cleric at their side. */
 async function party({ inventory = [DIAMOND, { name: 'Holy Symbol', quantity: 1 }], companion = {}, conditions = null } = {}) {
   const f = await seedTurnFixture(dbRun, { prefix: `TEST_REVIVE${++n}`, playerTurns: 1, hp: 0, maxHp: 20 })
@@ -37,8 +42,12 @@ async function party({ inventory = [DIAMOND, { name: 'Holy Symbol', quantity: 1 
   f.pack = async () => JSON.parse((await f.hero()).inventory).map((i) => i.name)
   f.cfg = async () => JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [f.sessionId])).session_config || '{}')
   f.say = (action, extra) => server.post(`/api/dm-session/${f.sessionId}/message`, { action, ...extra })
-  f.revive = () => f.say(`${f.ally} casts Revivify.`, { revive: true })
-  f.die = () => { llm.reset(); llm.reply('The bleeding does not stop. [HP_CHANGE: delta=-5 reason="wounds"]'); return f.say('I hold on') }
+  f.goOn = () => f.say('The story goes on without me.', { goOn: true })
+  f.die = (...then) => {
+    llm.reset()
+    for (const t of ['The bleeding does not stop. [HP_CHANGE: delta=-5 reason="wounds"]', ...then]) llm.reply(t)
+    return f.say('I hold on')
+  }
   return f
 }
 /** The same party in a fight: hero, wolf, companion, in that order. */
@@ -63,26 +72,36 @@ async function fight(opts) {
 }
 
 try {
-  await group('Outside a fight: offered, cast, alive with 1 HP', async () => {
+  await group('Outside a fight: the DM has the companion cast it', async () => {
     const f = await party()
-    const r = await f.die()
-    check((await f.hero()).is_dead === 1 && r.body.revival?.caster === f.ally, `death comes with an offer (${J(r.body.revival)})`)
-    check(r.body.narrative.includes(`${f.ally} can still bring them back`) && !r.body.narrative.includes(FINAL), 'the story says so, and does not say it is over')
-    const back = (await server.get(`/api/dm-session/active/${f.characterId}`)).body.session
-    check(back.revival?.caster === f.ally && !back.characterDead.includes(FINAL), 'coming back to the session shows the same offer')
-    llm.reset()
-    check((await f.say('I get up')).status === 409 && llm.callCount === 0, 'the dead still take no other turn')
-    llm.reply('Light floods in, and you breathe.')
-    const up = await f.revive()
+    const r = await f.die(cast(f, 'Lyra drops to her knees and presses the diamond to your chest.'))
     const h = await f.hero()
-    check(up.status === 200 && h.is_dead === 0 && h.current_hp === 1 && h.is_unconscious === 0 && h.death_save_failures === 0, `alive with 1 Hit Point (${up.status}, ${h.current_hp})`)
+    check(r.status === 200 && h.is_dead === 0 && h.current_hp === 1 && h.is_unconscious === 0 && h.death_save_failures === 0, `dead and back within one turn, with 1 Hit Point (${h.current_hp})`)
     check(!(await f.pack()).includes('Diamond') && (await f.pack()).includes('Holy Symbol') && await f.slots() === '{"3":1}', 'the diamond and a 3rd-level slot are spent')
-    check(up.body.narrative.includes('returns to life with 1 HP') && !up.body.characterDead && !up.body.revival, 'the player is told, and play goes on')
+    check(r.body.narrative.includes('presses the diamond') && r.body.narrative.includes('returns to life with 1 HP') && !r.body.narrative.includes('SPELL_CAST') && !r.body.characterDead, 'the player reads it in the story')
+    const asked = lastAsked()
+    check(asked.includes(`You control ${f.ally}`) && asked.includes('own choice') && asked.includes('Without that marker nothing is cast'), 'the DM was given a choice, not an order')
     llm.reply('The road waits.')
     check((await f.say('I stand up')).status === 200, 'the next turn is an ordinary one')
+    const told = await party()
+    await told.die(`${told.ally} weeps, then casts Revivify over you.`)
+    check((await told.hero()).is_dead === 0, 'a reply that tells of the cast but forgets the marker still counts')
   })
 
-  await group('Without what the spell needs, death stands', async () => {
+  await group('Outside a fight: the DM has the companion not cast it', async () => {
+    const f = await party()
+    const r = await f.die('Lyra closes your eyes. "Rest now," she says.')
+    check((await f.hero()).is_dead === 1 && (await f.pack()).includes('Diamond') && !(await f.slots())?.includes('3'), 'the death stands and nothing is spent')
+    check(r.body.narrative.includes('Rest now') && r.body.characterDead?.includes(FINAL) && !r.body.goesOn, 'and the story is over')
+    check(!/Revivify|diamond/i.test(r.body.narrative + r.body.characterDead), 'the player is not told what might have been')
+    const calls = llm.callCount
+    for (const body of [{}, { goOn: true }, { revive: true }]) check((await f.say('Bring me back', body)).status === 409, `the player cannot ask for it (${J(body)})`)
+    check(llm.callCount === calls && (await f.hero()).is_dead === 1, 'and no model is called')
+    const back = (await server.get(`/api/dm-session/active/${f.characterId}`)).body.session
+    check(back.characterDead.includes(FINAL) && !back.goesOn, 'coming back to the session says the same')
+  })
+
+  await group('Without what the spell needs, nobody is asked', async () => {
     const cases = [
       ['no diamond', { inventory: [] }],
       ['a diamond worth too little', { inventory: [{ ...DIAMOND, value_gp: 100 }] }],
@@ -96,61 +115,60 @@ try {
     for (const [name, opts] of cases) {
       const f = await party(opts)
       const r = await f.die()
-      check(!r.body.revival && r.body.characterDead?.includes(FINAL) && (await f.revive()).status === 409 && (await f.hero()).is_dead === 1, name)
+      check(llm.callCount === 1 && r.body.characterDead?.includes(FINAL) && (await f.hero()).is_dead === 1, name)
     }
     const life = await party({ companion: { companion_subclass: 'Life Domain', spells_known: J(['Cure Wounds']) } })
-    check((await life.die()).body.revival, 'a Life cleric always has it prepared, listed or not')
+    await life.die(cast(life))
+    check((await life.hero()).is_dead === 0, 'a Life cleric always has it prepared, listed or not')
   })
 
-  await group('Too late', async () => {
-    const f = await party()
-    await f.die()
-    const cfg = await f.cfg()
-    await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [J({ ...cfg, death: { ...cfg.death, hour: cfg.death.hour - 1 } }), f.sessionId])
-    const r = await f.revive()
-    check(r.status === 409 && r.body.error.includes(FINAL) && (await f.pack()).includes('Diamond'), 'once time has moved on it is refused, and the diamond is kept')
-  })
-
-  await group('In a fight: the companion casts it on their own turn', async () => {
+  await group('In a fight: on the companion\'s own turn, if the DM chooses it', async () => {
     const f = await fight()
-    const r = await f.die('You lie still.', 'The wolf sniffs the air.', `${f.ally} shouts your name.`)
-    check((await f.hero()).is_dead === 1 && r.body.revival?.caster === f.ally, `the third failed save kills, with the offer (${J(r.body.revival)})`)
-    const { death } = await f.cfg()
-    check(death?.round === 1, `the death is stamped in the round it happened (${death?.round})`)
+    const r = await f.die('You lie still.', 'The wolf sniffs the air.', `${f.ally} swings at the wolf and misses.`)
+    check((await f.hero()).is_dead === 1 && (await f.pack()).includes('Diamond') && r.body.goesOn === true, `the companion fought on; the fight is not over (${J(r.body.goesOn)})`)
+    check(lastAsked().includes('Revivify') && !/Revivify|diamond/i.test(r.body.narrative + r.body.characterDead), 'the DM knew it was possible; the player is not told')
+    check(!r.body.narrative.includes(FINAL) && r.body.characterDead.includes('has died'), 'only that they have died')
+    check((await f.cfg()).death?.round === 1, 'the death is stamped in the round it happened')
     llm.reset()
-    llm.reply('The wolf circles the body.')
-    llm.reply('The wolf snarls and backs off a step.')
-    const up = await f.revive()
+    check((await f.say('I get up')).status === 409 && llm.callCount === 0, 'the dead still take no turn of their own')
+    ;['The wolf circles the body.', 'The wolf backs off a step.', cast(f, 'She runs to you.')].forEach((t) => llm.reply(t))
+    const up = await f.goOn()
     const h = await f.hero()
-    check(h.is_dead === 0 && h.current_hp === 1 && await f.slots() === '{"3":1}', `alive again (${up.status}, HP ${h.current_hp})`)
     const text = up.body.narrative
+    check(h.is_dead === 0 && h.current_hp === 1 && await f.slots() === '{"3":1}', `next round the DM has them cast it: alive again (${up.status}, HP ${h.current_hp})`)
     check(text.indexOf('backs off a step') > -1 && text.indexOf('backs off a step') < text.indexOf('casts Revivify: '), 'after the wolf has had its turn')
-    check(llm.callCount === 2 && !text.includes('SPELL_CAST'), `the cast itself is the engine's, not another DM call (${llm.callCount})`)
-    check(up.body.turnState?.turnOrder?.[up.body.turnState.currentTurn]?.type === 'player', "and it is the player's turn")
+    check(!up.body.characterDead && up.body.turnState?.turnOrder?.[up.body.turnState.currentTurn]?.type === 'player', "and it is the player's turn")
+  })
 
+  await group('In a fight: the minute, and a companion who falls', async () => {
     const late = await fight()
     await dbRun('UPDATE combat_turn_state SET round_number = 11 WHERE session_id = ?', [late.sessionId])
     await dbRun('UPDATE characters SET is_dead = 1 WHERE id = ?', [late.characterId])
-    const at = async (round) => {
-      const cfg = await late.cfg()
-      const { absoluteHour, clockFor } = await import('../server/services/healersKitService.js')
-      await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [J({ ...cfg, death: { seq: 1, round, hour: absoluteHour(await clockFor(late.characterId)) } }), late.sessionId])
-      return !!(await server.get(`/api/dm-session/active/${late.characterId}`)).body.session.revival
+    const { absoluteHour, clockFor } = await import('../server/services/healersKitService.js')
+    const hour = absoluteHour(await clockFor(late.characterId))
+    const at = async (death) => {
+      await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [J({ death: { seq: 1, ...death } }), late.sessionId])
+      return !!(await server.get(`/api/dm-session/active/${late.characterId}`)).body.session.goesOn
     }
-    check(await at(2) === true && await at(1) === false, 'ten rounds is the minute: the tenth still works, the eleventh does not')
-  })
+    check(await at({ round: 2, hour }) === true && await at({ round: 1, hour }) === false, 'ten rounds is the minute: the tenth still works, the eleventh does not')
+    check(await at({ round: 2, hour: hour - 1 }) === false, 'nor does an hour that has moved on')
 
-  await group('The companion falls before they can cast', async () => {
     const f = await fight()
     await f.die('You lie still.')
-    check((await f.hero()).is_dead === 1, 'the hero is dead')
     llm.reset()
     llm.reply('The wolf turns.')
     await dbRun(`CREATE TRIGGER test_wolf_bites AFTER UPDATE OF current_index ON combat_turn_state WHEN NEW.session_id = ${f.sessionId}
       BEGIN UPDATE companions SET companion_current_hp = 0 WHERE id = ${f.companionId}; END`)
-    const r = await f.revive()
+    const r = await f.goOn()
     await dbRun('DROP TRIGGER test_wolf_bites')
-    check((await f.hero()).is_dead === 1 && (await f.pack()).includes('Diamond') && !r.body.revival && r.body.characterDead?.includes(FINAL), 'no cast, nothing spent, and the ending is told')
+    check((await f.hero()).is_dead === 1 && (await f.pack()).includes('Diamond') && !r.body.goesOn && r.body.characterDead?.includes(FINAL), 'when the companion falls first, nothing is spent and the ending is told')
+  })
+
+  await group('The fight is won with the hero dead: the moment after it', async () => {
+    const f = await fight()
+    await dbRun("UPDATE combat_enemies SET current_hp = 1 WHERE id = ?", [f.wolf])
+    const r = await f.die('You lie still.', '[ENEMY_FLEE: Enemy="Wolf"] The wolf bolts.', cast(f))
+    check((await f.hero()).is_dead === 0 && r.body.combatEnd === true, `the wolf runs, and the companion casts it (HP ${(await f.hero()).current_hp})`)
   })
 
   await group('The rules around it', async () => {
@@ -162,8 +180,7 @@ try {
     check((await alive.pack()).includes('Diamond') && !(await alive.slots())?.includes('3') && r.body.narrative.includes('is not dead'), 'cast on the living, it is refused and nothing is spent')
 
     const tired = await party({ conditions: J(['exhaustion_2', 'poisoned']) })
-    await tired.die()
-    await tired.revive()
+    await tired.die(cast(tired))
     const left = JSON.parse((await tired.hero()).active_conditions)
     check(left.includes('exhaustion_1') && !left.includes('exhaustion_2') && left.includes('poisoned'), `one level of Exhaustion is gone, the poison is not (${J(left)})`)
   })

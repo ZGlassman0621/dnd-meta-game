@@ -15,5 +15,8 @@ export async function deadCharacter(characterId) {
 
 export const deathNotice = (dead) => `${dead.name} has died. Their story ends here.`;
 
+/** While a companion could still act on it: true, and says nothing of what may come. */
+export const fallenNotice = (dead) => `${dead.name} has died.`;
+
 /** The body every refusal to play a dead character answers with. */
 export const deadCharacterBody = (dead) => ({ error: deathNotice(dead), code: 'CHARACTER_DEAD', characterDead: true });

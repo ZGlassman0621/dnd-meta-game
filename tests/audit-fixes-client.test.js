@@ -138,18 +138,22 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   const back = await mount(screen, { character: HERO }, play({ ...SESSION, status: 'paused', characterDead: words }))
   check(await back.until(() => back.$('.dm-ending')) && !back.$('.dm-input-form'), 'coming back to the session shows the same ending')
 
-  // A companion can still cast Revivify (Zach, 2026-12-21).
-  const offer = 'Tamsin has died. Lyra can still bring them back.'
+  // Dead in a fight the companions are still in: it plays on, and nothing on
+  // the page says or asks whether anybody will bring them back.
   let updated = null
-  const saved = await mount(screen, { character: HERO, onCharacterUpdated: (c) => { updated = c } }, play({ ...SESSION, characterDead: offer, revival: { caster: 'Lyra' } }, (c) => {
-    if (turn(c)) return { narrative: 'You breathe again.' }
+  let round = 0
+  const on = await mount(screen, { character: HERO, onCharacterUpdated: (c) => { updated = c } }, play({ ...SESSION, characterDead: 'Tamsin has died.', goesOn: true }, (c) => {
+    if (turn(c)) return ++round === 1 ? { narrative: 'Lyra holds the wolf off.', characterDead: 'Tamsin has died.', goesOn: true } : { narrative: 'You breathe again.' }
     if (c.method === 'GET' && c.path.endsWith('/character/7')) return { ...HERO, current_hp: 1, is_dead: 0 }
     return undefined
   }))
-  check(await saved.sees(offer) && !saved.$('.dm-input-form'), 'with a companion who can cast Revivify, the page offers it')
-  await saved.click('Lyra casts Revivify')
-  check(await saved.until(() => saved.$('.dm-input-form')) && !saved.$('.dm-ending') && await saved.sees('You breathe again.'), 'and once cast, the player can type again')
-  check(saved.sent('POST', '/message')[0]?.body?.revive === true && await saved.until(() => updated?.current_hp === 1), 'the sheet shows 1 HP')
+  check(await on.sees('Tamsin has died.') && !on.$('.dm-input-form') && !/revivif/i.test(on.text()), 'the page tells of the death and offers no spell')
+  await on.click('Continue')
+  check(await on.sees('Lyra holds the wolf off.') && !on.$('.dm-input-form'), 'Continue plays the next round')
+  await on.until(() => on.button('Continue') && !on.button('Continue').disabled)
+  await on.click('Continue')
+  check(await on.until(() => on.$('.dm-input-form')) && !on.$('.dm-ending') && await on.sees('You breathe again.'), 'brought back in the story, the player can type again')
+  check(on.sent('POST', '/message')[0]?.body?.goOn === true && await on.until(() => updated?.current_hp === 1), 'and the sheet shows 1 HP')
 
   const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
   check(await setup.sees(words) && (await setup.until(() => setup.button('Begin Adventure')))?.disabled, 'no new adventure can be begun')
@@ -232,7 +236,11 @@ for (const step of ['create', 'assign', 'build']) {
 
 await group('C1, C2. The sheet\'s experience', async (mount) => {
   for (const [level, xp, stored, want] of [[1, 45, 0, '45/30015% to Level 2'], [2, 450, 600, '450/90050% to Level 3'], [20, 400000, 0, '400000Highest level reached']]) {
-    const app = await mount('components/CharacterSheet.jsx', { character: { ...HERO, level, experience: xp, experience_to_next_level: stored, ability_scores: '{"str":10,"dex":10,"con":10,"int":10,"wis":14,"cha":10}', skills: '[]', equipment: '{}', speed: 30 }, onBack: () => {} }, async () => ({}))
+    const character = { ...HERO, level, experience: xp, experience_to_next_level: stored, ability_scores: '{"str":10,"dex":10,"con":10,"int":10,"wis":14,"cha":10}', skills: '[]', equipment: '{}', speed: 30 }
+    // The sheet reads the character again as it opens.
+    const again = (c) => c.method === 'GET' && c.path.endsWith('/character/7')
+    const app = await mount('components/CharacterSheet.jsx', { character, onBack: () => {} }, async (c) => (again(c) ? character : {}))
+    await app.until(() => app.calls.some(again))
     const block = await app.until(() => app.$('.xp-display'))
     check(block?.textContent.replace(/\s+/g, ' ').trim() === want, `level ${level} with ${xp} XP reads "${block?.textContent}"`)
     check(!app.button('+500'), 'no button hands out experience')

@@ -3,14 +3,17 @@
  * 2024 PHB). A companion touches a creature that died within the last minute
  * and spends a diamond worth 300+ GP; it returns to life with 1 Hit Point.
  *
- * While a companion can still do that, death is not the end: the player is
- * offered the cast. It runs through SPELL_CAST like any other, so turn order,
- * silence, hands, slots, Counterspell and the diamond are judged where every
- * cast is judged. In a fight it is the companion's own turn that casts it.
+ * Whether they do is the companion's choice, and the DM plays the companions:
+ * the player is never asked, and never told it is possible. While somebody
+ * could still cast it, the DM is told so on that companion's turn in the fight,
+ * or in the moment after a death outside one, and either writes the cast or
+ * does not. It runs through SPELL_CAST like any other, so turn order, silence,
+ * hands, slots, Counterspell and the diamond are judged where every cast is.
  *
  * The moment of death is session_config.death = { seq, round, hour }, written
  * by the turn the character died in. No stamp means the death was not in play
- * (or is long past), and nothing is offered.
+ * (or is long past), and nobody is asked. `asked` lists the companions who made
+ * their choice after a death outside a fight; they make it once.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -19,7 +22,7 @@ import { lookupSpell } from '../data/spellCatalog.js';
 import { deadCharacter } from './characterDeathService.js';
 import { getCurrentEncounterSeq } from './enemyCombatService.js';
 import { getTurnState } from './combatTurnService.js';
-import { PLAYER_ROLL_KEYS, combatantCanAct } from './combatLoopService.js';
+import { PLAYER_ROLL_KEYS } from './combatLoopService.js';
 import { hasIncapacitatingCondition, reduceExhaustion, removeCondition } from './conditionService.js';
 import { absoluteHour, clockFor } from './healersKitService.js';
 import { checkSpellComponents } from './spellComponentService.js';
@@ -90,33 +93,56 @@ function slotFor(companion) {
 }
 
 /**
- * Who can bring the character back now: { caster, level, inFight, text }, or
- * null when they are alive, it is too late, or nobody can cast it.
+ * The companions who could cast it now: [{ name, level }]. Empty when the
+ * character is alive, it is too late, or nobody has what it takes.
  */
-export async function revivalOffer(sessionId, characterId) {
+export async function possibleRevivers(sessionId, characterId) {
   const dead = await deadCharacter(characterId);
   const death = dead ? (await readCfg(sessionId)).death : null;
-  if (!death || !(await withinTheMinute(death, sessionId, characterId))) return null;
-  if (!(await checkSpellMaterial(characterId, REVIVIFY)).ok) return null;
-  const inFight = !!(await runningFight(sessionId));
+  if (!death || !(await withinTheMinute(death, sessionId, characterId))) return [];
+  if (!(await checkSpellMaterial(characterId, REVIVIFY)).ok) return [];
   const companions = await dbAll(
     `SELECT c.*, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id
       WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND c.progression_type = 'class_based'
         AND COALESCE(c.companion_current_hp, 0) > 0 ORDER BY c.id`, [characterId]);
+  const able = [];
   for (const c of companions) {
-    const level = hasRevivify(c) ? slotFor(c) : null;
+    const level = hasRevivify(c) && !(death.asked || []).includes(c.name) ? slotFor(c) : null;
     if (!level || await hasIncapacitatingCondition('companion', c.id)) continue;
     if (!(await checkSpellComponents(characterId, REVIVIFY, { casterKind: 'companion', casterId: c.id })).ok) continue;
-    if (inFight && !(await combatantCanAct(sessionId, { type: 'companion', name: c.name }))) continue;
-    return {
-      caster: c.name, level, inFight,
-      text: `${dead.name} has died. ${c.name} can still bring them back: Revivify, cast within a minute of the death, uses up a diamond worth 300 GP or more.`,
-    };
+    able.push({ name: c.name, level });
   }
-  return null;
+  return able;
 }
 
-export const revivifyMarker = (offer) => `[SPELL_CAST: Spell="${REVIVIFY}" Level=${offer.level} Caster="${offer.caster}" Target="Player"]`;
+/** This companion has made their choice after a death outside a fight. */
+export async function noteAsked(sessionId, name) {
+  const cfg = await readCfg(sessionId);
+  if (!cfg.death) return;
+  cfg.death.asked = [...(cfg.death.asked || []), name];
+  await writeCfg(sessionId, cfg);
+}
+
+const markerFor = ({ name, level }) => `[SPELL_CAST: Spell="${REVIVIFY}" Level=${level} Caster="${name}" Target="Player"]`;
+
+/** What the DM is told when it plays a companion who could cast it. A choice, never an order. */
+export function reviverCue(reviver, playerName) {
+  return ` ${playerName} is DEAD, killed less than a minute ago. ${reviver.name} is able to cast Revivify: a touch that returns them to life with 1 HP, for a level ${reviver.level} slot and the party's diamond. ` +
+    `Whether ${reviver.name} does it, does something else first, or does not do it at all is ${reviver.name}'s own choice: decide it from who they are and what is happening. ` +
+    `If they cast it, emit ${markerFor(reviver)}; the engine says whether it works. Without that marker nothing is cast.`;
+}
+
+/** The DM's instruction for the moment after a death with no fight going on. */
+export const afterDeathDirective = (reviver, playerName) =>
+  `[SYSTEM — THE MOMENT AFTER A DEATH: You control ${reviver.name}: choose what ${reviver.name} does now.${reviverCue(reviver, playerName)} ` +
+  `Write one to three sentences for ${reviver.name} only, then stop. This is the one chance: the minute passes after it. Do not act or speak for ${playerName}.]`;
+
+/** A reply that tells of the cast but forgot its marker gets the marker; anything else is left alone. */
+export function withRevivifyMarker(reply, reviver) {
+  const text = String(reply || '');
+  if (/\[SPELL_CAST\s*:/i.test(text) || !/\b(casts|is casting|speaks the words of) Revivify\b/i.test(text)) return text;
+  return `${text} ${markerFor(reviver)}`;
+}
 
 /** Why Revivify cannot be cast on the player character, or null when it can. */
 export async function revivifyRefusal(sessionId, characterId, { casterIsPlayer = false } = {}) {

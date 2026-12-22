@@ -143,8 +143,8 @@ import { formatLightBlock, lightActionDirective } from '../services/lightService
 // Player-rolls-out-of-combat (2026-11-23): Hit Dice and cold saves.
 import { settleOutOfCombatRoll, reportedNumberList } from '../services/playerRollService.js';
 import { pendingRollPrompts, liveTurnState, signedNum } from '../services/rollPromptService.js';
-import { deadCharacter, deadCharacterBody, deathNotice } from '../services/characterDeathService.js';
-import { noteDeath, revivalOffer, revivifyMarker, revivifyResultText } from '../services/revivalService.js';
+import { deadCharacter, deadCharacterBody, deathNotice, fallenNotice } from '../services/characterDeathService.js';
+import { afterDeathDirective, noteAsked, noteDeath, possibleRevivers, reviverCue, revivifyResultText, withRevivifyMarker } from '../services/revivalService.js';
 import { appendPlayLog, displayMessages, ensurePlayLog } from '../services/playLogService.js';
 import { deleteSession } from '../services/sessionDeletionService.js';
 import { withLiveBuildState } from '../services/buildsInProgress.js';
@@ -412,9 +412,10 @@ router.get('/active/:characterId', async (req, res) => {
       if (unseen.length) shown.display_messages.push({ role: 'assistant', content: unseen.join('\n') });
       shown.turnState = await liveTurnState(session.id, cfg);
       shown.captive = (await captivity(session.character_id)) ? true : undefined;
-      const revival = dead ? await revivalOffer(session.id, req.params.characterId) : null;
-      if (revival) shown.revival = { caster: revival.caster };
-      if (dead) shown.characterDead = revival?.text || deathNotice(dead);
+      if (dead) {
+        shown.goesOn = (await possibleRevivers(session.id, req.params.characterId)).length > 0 || undefined;
+        shown.characterDead = shown.goesOn ? fallenNotice(dead) : deathNotice(dead);
+      }
     }
 
     res.json({ session: shown });
@@ -1649,24 +1650,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     }
 
     // A dead character takes no more turns (audit W5); the session can still be
-    // ended. The one thing left to ask for is a companion's Revivify.
+    // ended. While a companion could yet cast Revivify the story goes on without
+    // them, a round at a time (`goOn`): the player acts for nobody in it.
     const deadAlready = await deadCharacter(session.character_id);
-    const revival = deadAlready && req.body.revive === true ? await revivalOffer(session.id, session.character_id) : null;
-    if (deadAlready && !revival) return res.status(409).json(deadCharacterBody(deadAlready));
-    let revivifyLine = null;
-    if (revival) {
-      action = `${revival.caster} casts Revivify.`;
-      actionForLlm = action;
-      if (revival.inFight) {
-        actionForLlm += `\n\n[SYSTEM FACT: ${deadAlready.name} is DEAD and takes no action. ${revival.caster} will try to cast Revivify on their own turn; the engine runs it. Describe this moment around the body in one or two sentences, then stop. Resolve nothing and write no markers.]`;
-      } else {
-        const cast = await dispatchEngineMarkers(session.id, session.character_id, revivifyMarker(revival));
-        const told = revivifyResultText(cast.handlerResults.find((h) => h.schemaKey === 'SPELL_CAST')?.result, deadAlready.name);
-        if (!told || await deadCharacter(session.character_id)) return res.status(409).json(deadCharacterBody(deadAlready));
-        revivifyLine = told.line;
-        actionForLlm += `\n\n[SYSTEM FACT: ${revival.caster} cast Revivify and it worked. ${deadAlready.name} is alive again at 1 HP. Narrate the return to life. Do not write a SPELL_CAST marker for it.]`;
+    if (deadAlready) {
+      if (req.body.goOn !== true || !(await possibleRevivers(session.id, session.character_id)).length) {
+        return res.status(409).json(deadCharacterBody(deadAlready));
       }
-      session.session_config = (await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId])).session_config;
+      action = 'The story goes on without me.';
+      actionForLlm = `${action}\n\n[SYSTEM FACT: ${deadAlready.name} is DEAD, takes no action and says nothing. In one or two sentences describe the scene around the body, then stop. Act for nobody, resolve nothing and write no markers: every other combatant's turn is played next.]`;
     }
 
     // The player's words and dice as they sent them, for the play log (audit B1).
@@ -3386,7 +3378,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let npcTurnLog = [];
     let turnStateOut = null;
     let deadPlayer = null;
-    let revivalNow = null; // who can still bring them back
+    let goesOn = false; // dead, but the story is not finished with them
     const rollPrompts = [];
     try {
       if (attackOutcome) {
@@ -3399,10 +3391,57 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       engineLines.push(...mainLines.lines);
       rollMath.push(...mainLines.math);
       for (const n of mainLines.notes) result.messages.push({ role: 'user', content: n });
-      if (revivifyLine) engineLines.unshift(revivifyLine);
       if (engineLines.length) cleanNarrative += `\n\n${engineLines.join('\n')}`;
 
       const loopSeq = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
+      const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
+      const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
+      const npcHistory = result.messages.filter((m) => m.role !== 'system');
+      // One DM call for one NPC: the DM chooses what they do.
+      const askNpc = async (directive, fullPrompt, combatant) => {
+        // A dead player, and a companion who could cast Revivify: the DM is told, and chooses.
+        let reviver = null;
+        if (combatant?.type === 'companion' && await deadCharacter(session.character_id)) {
+          await noteDeath(sidN, session.character_id);
+          reviver = (await possibleRevivers(sidN, session.character_id)).find((c) => c.name === combatant.name) || null;
+          if (reviver && !combatant.afterDeath) directive = directive.replace(/\]$/, () => `${reviverCue(reviver, pcName)}]`);
+        }
+        // Each acts on what they know: a person of the chapter or a companion on theirs, anybody else on what is public.
+        let sysPrompt = fullPrompt;
+        let history = npcHistory;
+        if (rowCampaign) {
+          const around = await presence(playCampaignId);
+          const name = String(combatant?.name || '').toLowerCase();
+          const voices = [[...around.people, ...around.company].find((p) => p.name.toLowerCase() === name)?.npcId ?? 0];
+          sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
+          history = await heardBy(playCampaignId, npcHistory, voices);
+        }
+        // A boss fight thinks harder on every turn of it (voiceTurnService).
+        let npcVoice = null;
+        const npcEffort = voiceFor('dm') === 'kimi' ? await turnEffort({ action: '', sessionId: sidN, encounterSeq: loopSeq }) : null;
+        const w = await wrapLlmCallWithId(
+          {
+            character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
+            prompt_builder: 'combatLoopService', call_purpose: 'combat_npc_turn',
+            system_prompt: sysPrompt, user_message: directive,
+            conversation_history: history, metadata: { lean_prompt: !!leanPrompt },
+          },
+          (chatOptions) => llm.continueSession(sysPrompt, history, directive, 'dm', {
+            ...chatOptions, sessionId, purpose: 'combat_npc_turn',
+            ...(npcEffort ? { effort: npcEffort } : {}),
+            onVoice: (v) => { npcVoice = v.voice; },
+          })
+        );
+        let reply = w.result?.response || '';
+        // kimi-integration: the same one marker-only repair as the player's turn.
+        if (npcVoice === 'kimi' && reply) {
+          try { reply = (await repairMarkers(reply, { sessionId: sidN })).text; }
+          catch (err) { console.warn('[marker-repair] NPC turn failed (non-fatal):', err.message); }
+        }
+        if (reviver) reply = withRevivifyMarker(reply, reviver);
+        npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
+        return reply;
+      };
       // mechanical-reactions: the loop waits while the player is being asked
       // about a reaction, and while an accepted reaction waits on their dice
       // (an opportunity attack's d20) on someone else's turn.
@@ -3425,9 +3464,6 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         // Settling a concentration save (a reaction to damage) or a bonus-action
         // heal (Second Wind) leaves the player's turn open: their action is still to come.
         const playerTurnDone = !hideOutcome?.turnStaysOpen && !initiativeRes && !concentrationRes && !healRes && !rechargeRes && !(reactionDie && !reactionDie.endsTurn) && !intentHolds && !(intentOutcome?.started) && (await pendingPlayerRolls(sidN)).length === 0;
-        const npcBaseRaw = messages.find((m) => m.role === 'system')?.content || result.messages.find((m) => m.role === 'system')?.content || '';
-        const npcBase = leanPrompt ? applyLeanTransforms(npcBaseRaw) : npcBaseRaw;
-        const npcHistory = result.messages.filter((m) => m.role !== 'system');
         const loop = await runNpcTurns({
           sessionId: sidN, encounterSeq: loopSeq, playerTurnDone,
           playerName: pcName,
@@ -3438,46 +3474,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             // A turn that paused for a reaction already ran: skip it on resume.
             ...(await takeResumeActed(sidN))],
           shouldPause: async () => !!(await getReactionOffer(sidN)),
-          callDm: async (directive, fullPrompt, combatant) => {
-            // The player asked for Revivify: this companion's turn is that cast.
-            if (revival && combatant?.name === revival.caster && await deadCharacter(session.character_id)) {
-              return `${revival.caster} kneels by ${pcName}, sets a diamond over the still heart and speaks the words of Revivify. ${revivifyMarker(revival)}`;
-            }
-            // Each acts on what they know: a person of the chapter or a companion on theirs, anybody else on what is public.
-            let sysPrompt = fullPrompt;
-            let history = npcHistory;
-            if (rowCampaign) {
-              const around = await presence(playCampaignId);
-              const name = String(combatant?.name || '').toLowerCase();
-              const voices = [[...around.people, ...around.company].find((p) => p.name.toLowerCase() === name)?.npcId ?? 0];
-              sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
-              history = await heardBy(playCampaignId, npcHistory, voices);
-            }
-            // A boss fight thinks harder on every turn of it (voiceTurnService).
-            let npcVoice = null;
-            const npcEffort = voiceFor('dm') === 'kimi' ? await turnEffort({ action: '', sessionId: sidN, encounterSeq: loopSeq }) : null;
-            const w = await wrapLlmCallWithId(
-              {
-                character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
-                prompt_builder: 'combatLoopService', call_purpose: 'combat_npc_turn',
-                system_prompt: sysPrompt, user_message: directive,
-                conversation_history: history, metadata: { lean_prompt: !!leanPrompt },
-              },
-              (chatOptions) => llm.continueSession(sysPrompt, history, directive, 'dm', {
-                ...chatOptions, sessionId, purpose: 'combat_npc_turn',
-                ...(npcEffort ? { effort: npcEffort } : {}),
-                onVoice: (v) => { npcVoice = v.voice; },
-              })
-            );
-            let reply = w.result?.response || '';
-            // kimi-integration: the same one marker-only repair as the player's turn.
-            if (npcVoice === 'kimi' && reply) {
-              try { reply = (await repairMarkers(reply, { sessionId: sidN })).text; }
-              catch (err) { console.warn('[marker-repair] NPC turn failed (non-fatal):', err.message); }
-            }
-            npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
-            return reply;
-          },
+          callDm: askNpc,
           // mechanical-reactions: a player reaction the DM wrote in an NPC's
           // reply never runs unasked — it becomes the question to the player.
           dispatch: async (raw) => {
@@ -3524,6 +3521,27 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         }
         if (combatEnd) {
           await dbRun('DELETE FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, loopSeq]).catch(() => {});
+        }
+      }
+      // A death with no fight going on (or the fight just won): each companion
+      // who could cast Revivify has the moment after it, and chooses once.
+      if (await deadCharacter(session.character_id)) {
+        await noteDeath(sidN, session.character_id);
+        const seqNow = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
+        const fighting = !!(seqNow && await getTurnState(sidN, seqNow).catch(() => null));
+        for (const reviver of fighting ? [] : await possibleRevivers(sidN, session.character_id)) {
+          if (!(await deadCharacter(session.character_id))) break;
+          const raw = await askNpc(afterDeathDirective(reviver, pcName), npcBase, { name: reviver.name, type: 'companion', afterDeath: true });
+          if (!raw.trim()) break; // no answer is not a choice: the player can go on and it is asked again
+          await noteAsked(sidN, reviver.name);
+          const pr = await dispatchEngineMarkers(sidN, session.character_id, raw);
+          const told = combatResultLines(pr.handlerResults, pcName);
+          cleanNarrative += `\n\n${[stripMarkers(raw).trim(), ...told.lines].filter(Boolean).join('\n')}`;
+          for (const note of told.notes) result.messages.push({ role: 'user', content: note });
+          const said = [...result.messages].reverse().find((m) => m.role === 'assistant');
+          if (said) said.content = `${said.content || ''}\n\n${raw}`;
+          pipelineResult.handlerResults.push(...pr.handlerResults);
+          appendToTranscript(sidN, [{ role: 'assistant', content: raw }]).catch(() => {});
         }
       }
       // mechanical-reactions: a waiting reaction question is the player's
@@ -3623,14 +3641,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         recharge: () => offerBreathRecharge(sidN, session.character_id),
       });
       // Nothing is asked of the dead (audit W5): the turn says so, and play
-      // stops unless a companion can still cast Revivify.
+      // stops unless a companion could yet cast Revivify.
       deadPlayer = await deadCharacter(session.character_id);
       if (deadPlayer) {
         await noteDeath(sidN, session.character_id);
-        revivalNow = await revivalOffer(sidN, session.character_id);
+        goesOn = (await possibleRevivers(sidN, session.character_id)).length > 0;
       }
       rollPrompts.splice(0, rollPrompts.length, ...(deadPlayer ? [] : waiting));
-      if (deadPlayer) cleanNarrative += `\n\n⚙ ${revivalNow?.text || deathNotice(deadPlayer)}`;
+      if (deadPlayer) cleanNarrative += `\n\n⚙ ${goesOn ? fallenNotice(deadPlayer) : deathNotice(deadPlayer)}`;
       if (rollPrompts.length) cleanNarrative += `\n\n${rollPrompts.join('\n')}`;
       turnStateOut = combatEnd ? null : await liveTurnState(sidN, pcfg);
     } catch (err) {
@@ -3873,8 +3891,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       fightEnding: combatEnd ? (fightEnding?.ending || undefined) : undefined,
       captive: (await captivity(session.character_id)) ? true : undefined,
       chapter: rowCampaign ? (await chapterView(playCampaignId)) : undefined,
-      characterDead: deadPlayer ? (revivalNow?.text || deathNotice(deadPlayer)) : undefined,
-      revival: revivalNow ? { caster: revivalNow.caster } : undefined,
+      characterDead: deadPlayer ? (goesOn ? fallenNotice(deadPlayer) : deathNotice(deadPlayer)) : undefined,
+      goesOn: goesOn || undefined,
       voiceNotes: voiceNotes.length ? voiceNotes : undefined
     });
   } catch (error) {
