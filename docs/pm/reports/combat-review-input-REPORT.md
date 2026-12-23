@@ -7,7 +7,7 @@
 - Two live brewery fights on 2026-12-23 worked mechanically: turn order, typed dice, hits, damage, fleeing and the end of the fight. **What the player reads often disagrees with what the engine did.**
 - The worst problem now has a proven cause. **The Dungeon Master is never told how hurt an enemy is, or that it died.** One wrong field name drops that line.
 - **My recommendation: one brief, two stages.** Stage 1 fixes the two proven faults in what the Dungeon Master is told (findings 1 and 2). Stage 2 plays a set of scripted fights and reports, without fixing. If stage 1 is skipped, those two faults will muddy every fight in stage 2.
-- Four questions need Zach first. The loot question matters most.
+- Zach ruled on morale, wounded enemies and resting on 2026-12-23. **Loot from kills is still open**, and so is one detail of resting. See Zach's rulings.
 
 ## Where this comes from
 
@@ -109,7 +109,7 @@ In both fights: initiative from the player's die, one turn per enemy, attack the
 | 9 | Eight enemies of two kinds | Waiting time, mix-ups over names |
 | 10 | Leaving a fight midway and returning | The fight resumes as it was |
 
-**Do not touch.** The creator; Companions pages; Session 0; prices; the rules themselves. Loot, morale and rest stay as they are unless Zach rules below. No new prompt wording in stage 1 beyond marking the dead.
+**Do not touch.** The creator; Companions pages; Session 0; prices; the rules themselves. Loot from kills stays as it is until Zach rules. Morale, wounded enemies and rest follow Zach's rulings below. No new prompt wording in stage 1 beyond marking the dead.
 
 **Acceptance**
 
@@ -129,12 +129,33 @@ In both fights: initiative from the player's die, one turn per enemy, attack the
 1. **One brief or two?** I suggest one. If you would rather see stage 1 land first, it is small enough to stand alone.
 2. **Does stage 1 need the leak check?** It changes no wording except the marks on the dead, but it does change what the Dungeon Master is sent. I would run it once to be safe.
 
+## Zach's rulings (2026-12-23)
+
+1. **Morale: keep it, with the +1 to attack.** Whether the player is told when the +1 applies was not ruled. I recommend saying so in the engine's line.
+2. **Wounded enemies: show a word such as "bloodied", no numbers.**
+3. **Resting:** in Zach's words, "you can freely rest so long as there are watch shifts, though rest can be interrupted by enemies arriving, and so long as rest makes sense". None of the three conditions is in the engine's rest code today.
+
+## Still open: loot from kills
+
+Zach believed loot and magic items were settled. I searched the briefs, reports, archive, code, commit messages and the chat transcripts on this PC. **Parts are settled; whether a kill gives loot is not recorded anywhere I could find.** Muse should check its own notes, which I cannot see.
+
+**Settled:**
+- Commons heaviest in loot tiers (Zach, 2026-11-08; quoted in `campaign-skeleton-validators/BRIEF.md`).
+- Magic items arrive unidentified: described, never named, until used or studied (rule "R-02", `magicItemDiscoveryService.js`). I found no date or ruling by Zach attached to it.
+- What the brewery holds: two Potions of Healing, a Potion of Invisibility and a Potion of Vitality in the storeroom (`campaign-play-slice/BRIEF.md`).
+
+**What kills do instead:**
+- Every kill deals one or two items from `EQUIPMENT_BY_LEVEL` (`server/config/rewards.js:285`), a separate list from the weighted catalogue. It dates from the 2026-10-19 combat pipeline, before the ruling.
+- **Every item on that list is magic.** Levels 1 to 4 deal only commons, 5 to 9 only uncommons, 10 to 14 rare or better, 15 and up very rare or better. From level 5 that breaks "commons heaviest".
+- The Dungeon Master is separately told to give one or two items per significant fight with `LOOT_DROP`, so one fight can pay twice.
+- The inventory panel shows the real name, which defeats R-02.
+
+**My recommendation:** remove the automatic loot on each kill. Loot then comes from what the adventure places and what the Dungeon Master gives after a fight, always announced and with commons heaviest.
+
 ## Needs Zach's decision
 
-1. **Should killing something give magic items at all?** Today every kill gives one or two, even a rat, and nobody is told. Options: only from enemies that would carry things; only what the adventure places; or keep it and announce it. My recommendation: only from enemies that would carry things, always announced, and rarely magic.
-2. **Do you want the morale house rule?** At half their number dead, enemies may flee and your side may gain +1 to attacks. It is not in the 2024 rules. Keep it and announce it, keep only the fleeing, or drop it? My recommendation: keep the fleeing, drop the +1.
-3. **Should you see how hurt an enemy is?** Today the page shows only dead or fled. A word such as "bloodied" would tell you without giving numbers. My recommendation: yes, the word only.
-4. **Can you rest for an hour when more enemies are on the way?** Today you can, and nothing comes. My recommendation: they arrive and interrupt it.
+1. **Remove the automatic loot on each kill?** Recommendation above.
+2. **Can a hero with no companions take a long rest in a dangerous place?** They have nobody to share a watch with. My recommendation: yes, with a higher chance of being interrupted.
 
 ## Verification
 
