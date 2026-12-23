@@ -1,6 +1,6 @@
 # Every shop price this job changed
 
-212 of 474 items. "Rarity" is filled in where the 2024 rules give a different one. The two values come from the price tables before and after the change.
+221 of 474 items. "Rarity" is filled in where the 2024 rules give a different one. The two values come from the price tables before and after the change.
 
 | Item | Was | Now | Rarity | Source |
 |---|---|---|---|---|
@@ -216,8 +216,17 @@
 | Spell Scroll (7th Level) | 5,000 gp | 25,000 gp |  | 2024 rules: a scroll is worth twice its scribing |
 | Spell Scroll (8th Level) | 10,000 gp | 30,000 gp | legendary to very rare | 2024 rules: a scroll is worth twice its scribing |
 | Spell Scroll (9th Level) | 25,000 gp | 100,000 gp |  | 2024 rules: a scroll is worth twice its scribing |
+| Leather Belt | 5 sp | 3 sp |  | Aurora's Whole Realms Catalogue p. 81 |
+| Fur Cloak | 10 gp | 50 gp |  | Aurora's Whole Realms Catalogue p. 82 |
+| Hat, Wide-Brimmed | 5 sp | 1 sp |  | Aurora's Whole Realms Catalogue p. 82 |
+| Leather Gloves | 5 sp | 1 gp |  | Aurora's Whole Realms Catalogue p. 83 |
+| Scholar's Robes | 8 gp | 9 sp |  | Aurora's Whole Realms Catalogue p. 84 |
+| Silk Robes | 30 gp | 9 gp 5 sp |  | Aurora's Whole Realms Catalogue p. 84 |
+| Scarf, Wool | 2 sp | 1 sp |  | Aurora's Whole Realms Catalogue p. 85 |
+| Leather Boots | 1 gp | 2 gp |  | Aurora's Whole Realms Catalogue p. 88 (per pair) |
+| Silver Brooch | 50 gp | 25 gp |  | Aurora's Whole Realms Catalogue p. 95 |
 
-# Still without a source (20)
+# Still without a source (9)
 
 Prices unchanged. Each is marked `unbased` in the game and in the price log.
 
@@ -228,18 +237,7 @@ Prices unchanged. Each is marked `unbased` in the game and in the price log.
 | Silver Ring | 25 gp |
 | Gold Ring | 75 gp |
 | Gold Necklace | 150 gp |
-| Silver Brooch | 50 gp |
-| Gem-Studded Bracelet | 250 gp |
 | Platinum Signet Ring | 500 gp |
-| Leather Satchel | 1 gp |
-| Leather Gloves | 5 sp |
-| Leather Boots | 1 gp |
-| Leather Belt | 5 sp |
 | Cloak | 1 gp |
-| Fur Cloak | 10 gp |
-| Silk Robes | 30 gp |
 | Vestments | 5 gp |
-| Scholar's Robes | 8 gp |
 | Noble's Outfit | 75 gp |
-| Hat, Wide-Brimmed | 5 sp |
-| Scarf, Wool | 2 sp |

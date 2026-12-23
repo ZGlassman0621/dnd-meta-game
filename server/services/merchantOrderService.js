@@ -10,9 +10,8 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
-import { lookupItemByName } from '../data/merchantLootTables.js';
 import { logPrice } from './priceLogService.js';
-import { coinWords, itemCp, maxItemCp } from './campaignBuilder/serviceRules.js';
+import { coinWords, listedPrice, maxItemCp } from './campaignBuilder/serviceRules.js';
 import { openMerchant } from './merchantService.js';
 import { registerThresholdConsumer } from './timeBoundedState.js';
 import { getClock } from './scheduleService.js';
@@ -467,9 +466,8 @@ registerMarkerHandler('MERCHANT_COMMISSION', async (parsed, context) => {
   }
 
   // A thing with a price of its own costs that; the DM's figure is for what nothing prices (economy-basis).
-  const known = [undefined, null, '', 'standard'].includes(parsed.Quality) ? lookupItemByName(parsed.Item) : null;
-  const listed = known && known.basis !== 'unbased' ? known : null;
-  const quotedCp = listed ? itemCp(listed) : (parsed.Price_GP || 0) * 100 + (parsed.Price_SP || 0) * 10 + (parsed.Price_CP || 0);
+  const listed = [undefined, null, '', 'standard'].includes(parsed.Quality) ? listedPrice(parsed.Item) : null;
+  const quotedCp = listed ? listed.unitCp : (parsed.Price_GP || 0) * 100 + (parsed.Price_SP || 0) * 10 + (parsed.Price_CP || 0);
   const depositCp = Math.min(quotedCp, (parsed.Deposit_GP || 0) * 100 + (parsed.Deposit_SP || 0) * 10 + (parsed.Deposit_CP || 0));
   if (dbMerchant.place_location_id != null && quotedCp > maxItemCp(dbMerchant.place_size)) {
     return { type: 'merchant_commission', status: 'failed', line: `Nobody at ${dbMerchant.location} can make so dear a thing.`,

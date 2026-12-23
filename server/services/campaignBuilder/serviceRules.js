@@ -8,7 +8,8 @@
  * what the DM names, which is logged as `unbased`. Whatever is marked "Proposal" has no
  * source, and is for play and Zach to tune.
  */
-import { catalogueEntry, catalogueSource } from '../../data/aurorasCatalogue.js';
+import { catalogueEntry, catalogueSource, nameWords } from '../../data/aurorasCatalogue.js';
+import { chapterEntry, tradeGood } from '../../data/priceBasis.js';
 import { DRAWN_VEHICLES, FOCUSES, MOUNTS, SERVICES, SHIPS, TACK } from '../../data/equipment2024.js';
 import { lookupItemByName } from '../../data/merchantLootTables.js';
 import { lookupSpell } from '../../data/spellCatalog.js';
@@ -90,13 +91,18 @@ export function bookPrice(service, { count = 1, quality = 'modest', spell = null
 }
 
 const PLAIN = new Map([...food, ...MOUNTS, ...TACK, ...DRAWN_VEHICLES, ...SHIPS, ...Object.values(FOCUSES).flat()].map((r) => [r.name.toLowerCase(), r.costCp]));
+const PLAIN_WORDS = new Map([...PLAIN].map(([name, costCp]) => [nameWords(name), costCp]));
 /** Something the DM calls a service that has a price of its own: { unitCp, basis, source, goods }, or null. */
 export function listedPrice(what) {
   const key = String(what || '').toLowerCase().trim().replace(/^(?:an?|the|some) /, '');
-  const plain = PLAIN.get(key) ?? { bread: 2, 'loaf of bread': 2, cheese: 10, 'wedge of cheese': 10 }[key];
+  const plain = PLAIN.get(key) ?? PLAIN_WORDS.get(nameWords(key)) ?? { bread: 2, 'loaf of bread': 2, cheese: 10, 'wedge of cheese': 10 }[key];
   if (plain != null) return { unitCp: plain, basis: 'book', source: BOOK, goods: true };
-  const item = lookupItemByName(key);
+  const chapter = chapterEntry(key);
+  const item = lookupItemByName(key) ?? lookupItemByName(chapter?.name);
   if (item && item.basis !== 'unbased') return { unitCp: itemCp(item), basis: item.basis, source: item.source, goods: true, shelved: true };
+  if (chapter) return { unitCp: chapter.costCp, basis: 'book', source: BOOK, goods: true };
+  const trade = tradeGood(key);
+  if (trade) return { unitCp: trade.costCp, basis: 'book', source: trade.source, goods: true };
   const row = catalogueEntry(key);
   return row ? { unitCp: row.costCp, basis: 'catalogue', source: catalogueSource(row), goods: row.kind !== 'service' } : null;
 }

@@ -17,7 +17,7 @@ const { purgeFixtures } = await import('./helpers/purgeFixtures.js');
 const { recallFixtures } = await import('./helpers/recallFixtures.js');
 const S = await import('../server/services/campaignBuilder/serviceRules.js');
 const L = await import('../server/data/merchantLootTables.js');
-const { AURORAS_CATALOGUE } = await import('../server/data/aurorasCatalogue.js');
+const { AURORAS_CATALOGUE, catalogueEntry } = await import('../server/data/aurorasCatalogue.js');
 const E = await import('../server/data/equipment2024.js');
 
 let passed = 0;
@@ -81,8 +81,18 @@ try {
     check(all.length > 100 && all.every((i) => ['book', 'catalogue', 'unbased'].includes(i.basis) && i.source), 'nothing is stocked without a basis and a source');
     const same = all.every((i) => { const k = L.lookupItemByName(i.name); return !k || i.cursed || S.itemCp(k) === S.itemCp(i); });
     check(same, 'a rich shop charges what a poor one does');
-    check(AURORAS_CATALOGUE.every((r) => r.name && Number.isInteger(r.costCp) && r.costCp > 0 && r.page), 'a catalogue row has a name, a price and a page');
-    check(L.lookupItemByName('Fur Cloak').basis === (AURORAS_CATALOGUE.some((r) => r.name === 'Fur Cloak') ? 'catalogue' : 'unbased'), 'what no book prices is called unbased, never passed off as sourced');
+    check(AURORAS_CATALOGUE.length === 2158 && AURORAS_CATALOGUE.every((r) => r.name && Number.isInteger(r.costCp) && r.costCp > 0 && r.page >= 7 && r.page <= 159 && ['goods', 'service'].includes(r.kind)), 'every catalogue row has a name, a price and a page');
+    const cat = (n) => { const r = catalogueEntry(n); return r && [r.costCp, r.unit, r.page].join('/'); };
+    check(cat('cloak, fur') === '5000//82' && cat('A Fur Cloak') === '5000//82' && cat('dinner bell, brass') === '50//97' && cat('silk rope, 1/2 in') === '1000/50 ft/74' && cat('low boots, soft') === '150/pair/88', 'rows read as printed, the words in any order, the one price in electrum included');
+    check(cat('eagle feathers') === null && cat('nutmeg') === null && cat('sword') === null && cat('boots') === null, 'two rows that disagree, and a name that fits only in part, give no price rather than a guess');
+    const now = Object.fromEntries(['Leather Satchel', 'Leather Gloves', 'Leather Boots', 'Leather Belt', 'Fur Cloak', 'Silk Robes', "Scholar's Robes", 'Hat, Wide-Brimmed', 'Scarf, Wool', 'Silver Brooch'].map((n) => [n, L.lookupItemByName(n)]));
+    check(Object.values(now).every((i) => i.basis === 'catalogue' && /Catalogue p\. \d+/.test(i.source)) && Object.values(now).map(S.itemCp).join() === '100,100,200,30,5000,950,90,10,10,2500', 'ten shop items take the catalogue\'s price, and name the page');
+    check(L.lookupItemByName('Gem-Studded Bracelet').basis === 'book' && cpOf('Gem-Studded Bracelet') === 25000, 'the 2024 art-object table comes before the catalogue');
+    check(['Smokestick', 'Tanglefoot Bag', 'Silver Ring', 'Gold Ring', 'Gold Necklace', 'Platinum Signet Ring', 'Cloak', 'Vestments', "Noble's Outfit"].every((n) => L.lookupItemByName(n).basis === 'unbased'), 'what neither has is still called unbased, never passed off as sourced');
+    const price = (n) => { const p = S.listedPrice(n); return p && `${p.unitCp} ${p.basis}`; };
+    check(price('hooded lantern') === '500 book' && price('a viol') === '3000 book' && price('lute') === '3500 book' && price('cart') === '1500 book' && price('riding saddle') === '1000 book', 'the book wins over the catalogue, however the thing is named, stocked in a shop or not');
+    check(price('saffron') === '1500 book' && price('wheat flour') === '2 book' && price('a gold bar') === '5000 book' && price('turmeric') === '2500 catalogue' && /per 1 lb/.test(S.listedPrice('saffron').source), 'the 2024 trade goods come before the catalogue\'s larder and metals, and the source names the measure');
+    check(price('yarting') === '4000 catalogue' && price('a wig') === '100 catalogue' && price('something nobody sells') === null, 'what only the catalogue has is at its price');
     const old = L.rebased({ name: 'Potion of Speed', price_gp: 400, price_sp: 0, price_cp: 0, quantity: 1 });
     check(old.price_gp === 20000 && old.basis === 'book', 'stock from before this is read at today\'s price');
   });
@@ -151,6 +161,9 @@ try {
     const loaf = await f.purse();
     await f.turn('I buy bread.', 'Warm. [SERVICE_BOUGHT: Service="other" What="a loaf of bread" From="the baker" Price_SP=5]');
     check(loaf - await f.purse() === 2 && (await f.log()).at(-1).basis === 'book', 'a loaf is 2 cp by the book, though the DM asks 5 sp');
+    await f.turn('I buy a wig.', 'She fits it. [SERVICE_BOUGHT: Service="other" What="a wig" From="the wigmaker" Price_GP=12]');
+    const wig = (await dbAll("SELECT unit_cp, charged_cp, basis, source FROM price_log WHERE what LIKE '%wig%'"))[0];
+    check(wig?.charged_cp === 100 && wig.basis === 'catalogue' && /p\. 101/.test(wig.source), 'what only the catalogue lists is charged at its price, not the DM\'s, and the log names the page');
   });
 
   await group('6. The shop counter is on the log too', async () => {

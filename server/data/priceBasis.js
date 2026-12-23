@@ -7,7 +7,7 @@
  *   unbased    none of these has it: the number is the game's or the DM's own, and says so
  */
 import { ADVENTURING_GEAR, AMMUNITION, ARMOR, CRAFTING, SHIELD, TOOLS, WEAPONS } from './equipment2024.js';
-import { catalogueEntry, catalogueSource } from './aurorasCatalogue.js';
+import { catalogueEntry, catalogueSource, nameWords } from './aurorasCatalogue.js';
 
 export const BASES = ['book', 'catalogue', 'wage', 'unbased'];
 
@@ -21,6 +21,30 @@ const SAME_AS = {
   'holy water (flask)': 'holy water', 'basic poison (vial)': 'poison, basic',
 };
 const PACKS = new Set(["burglar's pack", "diplomat's pack", "dungeoneer's pack", "entertainer's pack", "explorer's pack", "priest's pack", "scholar's pack"]);
+const CHAPTER_WORDS = new Map([...CHAPTER.keys()].map((k) => [nameWords(k), k]));
+/** The equipment chapter's row for a thing, its words in any order ("hooded lantern"), whether or not a shop stocks it: { name, costCp }, or null. */
+export function chapterEntry(name) {
+  const key = CHAPTER_WORDS.get(nameWords(name));
+  return key && !SETTING[key] ? { name: key, costCp: CHAPTER.get(key) } : null;
+}
+/** The 2024 Dungeon Master's Guide, Trade Goods: what each measure is worth. */
+const TRADE_GOODS = [
+  [1, '1 lb', 'wheat'], [2, '2 lb', 'flour', 'wheat flour'], [2, null, 'chicken'], [5, '1 lb', 'salt'], [10, '1 lb', 'iron', 'iron bar', 'iron ingot'], [10, 'sq yd', 'canvas', 'canvas cloth'],
+  [50, '1 lb', 'copper', 'copper bar', 'copper ingot'], [50, 'sq yd', 'cotton', 'cotton cloth'], [100, '1 lb', 'ginger'], [100, null, 'goat'], [200, '1 lb', 'cinnamon'], [200, '1 lb', 'pepper', 'black pepper'], [200, null, 'sheep'],
+  [300, '1 lb', 'cloves'], [300, null, 'pig'], [500, '1 lb', 'silver', 'silver bar', 'silver ingot'], [500, 'sq yd', 'linen', 'linen cloth'], [1000, '1 lb', 'silk', 'silk cloth'], [1000, null, 'cow'],
+  [1500, '1 lb', 'saffron'], [1500, null, 'ox'], [5000, '1 lb', 'gold', 'gold bar', 'gold ingot'], [50000, '1 lb', 'platinum', 'platinum bar', 'platinum ingot'],
+];
+const TRADE_WORDS = new Map(TRADE_GOODS.flatMap(([costCp, unit, ...names]) => names.map((n) => [nameWords(n), { costCp, unit }])));
+/** That table's row for a thing: { costCp, source }, or null. */
+export function tradeGood(name) {
+  const row = TRADE_WORDS.get(nameWords(name));
+  return row ? { costCp: row.costCp, source: `2024 Dungeon Master's Guide trade goods${row.unit ? ` (per ${row.unit})` : ''}` } : null;
+}
+/** What the shop tables sell under a name the catalogue does not use: its row for the same thing. */
+const IN_CATALOGUE = {
+  'leather satchel': 'rucksack, leather', 'leather gloves': 'gloves, working', 'leather boots': 'low boots, hard', 'silk robes': 'robe, silk',
+  "scholar's robes": 'robe, wool', 'hat, wide-brimmed': 'hat', 'scarf, wool': 'scarf',
+};
 /** Printed in the 2014 Player's Handbook and not in the 2024 one (equipment.json _meta.extras_2014). */
 const FROM_2014 = new Set(['abacus', 'chalk (1 piece)', 'clothes, common', 'common clothes', 'fishing tackle', 'hammer', 'hammer, sledge', 'hourglass', 'mess kit',
   "pick, miner's", 'piton', 'rope, silk (50 feet)', "scale, merchant's", 'sealing wax', 'signet ring', 'soap', 'spellbook', 'whetstone', 'wooden shield', 'saddlebags']);
@@ -56,9 +80,10 @@ function find(item) {
   // The Resurrection spell names a diamond worth this much; the gem table's own is the flawless one.
   if (key === 'diamond') return { cp: 100000, basis: 'book', source: "2024 Player's Handbook: the diamond Resurrection asks for" };
   if (GEMS_GP[key]) return { cp: GEMS_GP[key] * 100, basis: 'book', source: "2024 Dungeon Master's Guide gemstones" };
+  if (key === 'gem-studded bracelet') return { cp: 25000, basis: 'book', source: "2024 Dungeon Master's Guide art objects: a bejeweled gold bracelet" };
   if (PACKS.has(key)) return { basis: 'book', source: "2024 Player's Handbook ch. 6" };
   if (FROM_2014.has(key)) return { basis: 'book', source: "2014 Player's Handbook (not in the 2024 book)" };
-  const row = catalogueEntry(item.name);
+  const row = catalogueEntry(IN_CATALOGUE[key] ?? item.name);
   return row ? { cp: row.costCp, basis: 'catalogue', source: catalogueSource(row) } : null;
 }
 
