@@ -132,7 +132,11 @@ Live play: **$0.79** of the $3 cap ($0.3949 + $0.3967), matching the game's own 
 
 1. **Should there be a real conversation with the Dungeon Master before play?** The design shows one, but the game cannot hold it today. It would need its own instructions for the Dungeon Master (a prompt change, so the secret-leak checks apply) and would cost a little per session. The other choice is to keep the page as it is now. Unclear: whether what you say there should change the first scene. My recommendation: make it a small job of its own, after Companions.
 
+   **Zach, 2026-12-23: yes. This conversation is Session 0.** Not built; it needs its own brief. An earlier answer (`codebase-audit-REPORT.md`) has Session 0 setting the campaign's setting *after* the MVP, so the brief should say whether it is now part of the MVP, and whether it happens once per campaign or before every session.
+
 2. **Should the "dead enemy still standing" problem be fixed next, before Companions?** When you kill an enemy, the story says it is still up, and your next attack on it is wasted. It cost the player three turns in two short fights. I have not traced the cause. It probably needs a change to what the Dungeon Master is told after a hit, which this brief did not allow. My recommendation: yes, before you play much more combat.
+
+   **Zach, 2026-12-23: it is an issue, and combat will have to be reviewed.** Not started; the scope of the review is still to be set.
 
 ## Verification
 
