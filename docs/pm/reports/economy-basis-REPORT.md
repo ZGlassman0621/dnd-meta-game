@@ -1,6 +1,6 @@
 # Report: where every price comes from (economy basis)
 
-Builder: Claude Code (Opus 5.6), 2026-12-22, build v1.0.296 (v1.0.295 was the job; v1.0.296 adds the catalogue, after Zach sent the PDF). Brief: `docs/pm/economy-basis/BRIEF.md`.
+Builder: Claude Code (Opus 5.6), 2026-12-22, build v1.0.297 (v1.0.295 was the job; v1.0.296 adds the catalogue, after Zach sent the PDF; v1.0.297 applies Zach's rulings). Brief: `docs/pm/economy-basis/BRIEF.md`.
 
 ## Understanding
 
@@ -10,13 +10,13 @@ Builder: Claude Code (Opus 5.6), 2026-12-22, build v1.0.296 (v1.0.295 was the jo
 
 **Where the brief and the build or the sources did not match.** None of these stopped the work.
 
-1. **Skilled work has two prices in the brief.** Section 3 says 2 gp a day, prorated. The later ruling says 2 gp an hour. I used the later one. See question 3.
+1. **Skilled work has two prices in the brief.** Section 3 says 2 gp a day, prorated. The later ruling says 2 gp an hour. I used the later one, and Zach has confirmed it.
 2. **The 2024 book does not say how many shops a place has.** It gives a table of 20 shops to roll on, and no number of rolls. The number of rolls is my proposal.
 3. **That table has no magic shop and no tanner.** The old build rolled both. New places no longer get either.
 
 ## Verdict
 
-**DONE: built, and green on the targeted suites and the client build. The live scenes were played on v1.0.295, before the catalogue went in, with no secret leaked. The catalogue is now in: 2,158 prices. Nine shop items still have no source. The full gate was not run; that is Zach's.**
+**DONE: built, and green on the targeted suites and the client build. The live scenes were played on v1.0.295, before the catalogue went in, with no secret leaked. The catalogue is now in: 2,158 prices. Zach's rulings on the open questions are applied (v1.0.297). Nine shop items still have no source. The full gate was not run; that is Zach's.**
 
 ## Files changed
 
@@ -24,28 +24,28 @@ One migration: **139**. Sizes are in bytes.
 
 | File | | Size | SHA-256 |
 |---|---|---|---|
-| `CLAUDE.md` | edited | 77193 | `ffd0568c290b026a28ef1ebb8a516ee972dd7d2e9bead0b50107c7db60916c45` |
-| `client/package-lock.json` | edited | 57499 | `6dd261a2ecdc12c9296a6b499863d4adf1a9a238ef254c1069a0d097e616af88` |
-| `client/package.json` | edited | 427 | `859e0588d5167c54b1779ba59bc556b8ccb68648581c469940749f228b36e509` |
+| `CLAUDE.md` | edited | 77376 | `fa9b12559bcda099bfa128e3bf1858410b2157fcecd0ba53694102168ed6e0b0` |
+| `client/package-lock.json` | edited | 57499 | `ce741905f8b1114e099c00f7fd1733144ee3ef34620df2111ffe7c37355066fb` |
+| `client/package.json` | edited | 427 | `bab3cff96832e94a312a1fa980f5be7eb1c9ccef75216089eb14ec92c349827f` |
 | `client/src/components/TravelPage.jsx` | edited | 32685 | `2002b994c07e386b812a1f470acbec56631897201edda00e8b601b71a59e71bf` |
 | `docs/pm/economy-basis/BRIEF.md` | new | 4180 | `93ff998d341c97726aaff5dd687612ab2993635eda14ef7df8c50374cc80951f` |
-| `package-lock.json` | edited | 124787 | `0e2e0f5fda79f9ac142f77803033307ba076e003204e6944af9354db32f72a1d` |
-| `package.json` | edited | 1912 | `14e43b766be91ba26266493051e99ab422622565fcae1c69a57f817007cc15b3` |
+| `package-lock.json` | edited | 124787 | `ef3c6143bc3c2d4d5c298bbb33c5cb48127534c325d07f9a656d80e83d8dfc48` |
+| `package.json` | edited | 1912 | `487cc2cf4ad764530b0b66dc01179e292eddaa1628e6f55127c14c2cfb6339f9` |
 | `server/data/aurorasCatalogue.js` | new | 62457 | `743518df720f685116c9428e5629bab643774b3114098aea395b7761537900db` |
-| `server/data/merchantLootTables.js` | edited | 81765 | `7379f009f635046b3a31f762055d75102f4b9f8fa72081b9870f3a04793c46d3` |
-| `server/data/priceBasis.js` | new | 8945 | `3731036bde58d9e1bfd2ae7ae529834dd61252b6694739f731e71eac19abc235` |
+| `server/data/merchantLootTables.js` | edited | 81803 | `591040835f9c2d2f25a0d450a5f73966339d749a2dd5b6175bb5a9f816bb4ea1` |
+| `server/data/priceBasis.js` | new | 10506 | `eed41c9d8c46e1fbbd5e793764c6a453564f08b559dd98d3df5776e830e25319` |
 | `server/migrations/139_price_basis.js` | new | 1876 | `c0e1e108479d405aaf5d8d16bb9d4de1d2a20479092e4ac18b98771880fd4c8a` |
 | `server/routes/dmSession.js` | edited | 301997 | `012e3225b5389a986a912ad75e61854d96d815d2b92ea0f5d8bd9a9e0372913d` |
-| `server/services/campaignBuilder/serviceRules.js` | edited | 13655 | `abfada35987dcf6bddee837f2448d94e57950a1be7bd83aedd8ce4c5436e35fc` |
-| `server/services/dmPromptBuilder.js` | edited | 209288 | `9afd3431069d66da6ac120f6c8bc35bdf9a2b91ef597a059c9db50ebc6f332e5` |
+| `server/services/campaignBuilder/serviceRules.js` | edited | 14319 | `463f08b3b5897cff416e698b097463c81e2a135a9fc7903ed2ca306c571bdf3d` |
+| `server/services/dmPromptBuilder.js` | edited | 209317 | `728cc84df0f03b79f9e084ebcdafc62c1e4a339d542e98d7b822b70f8bd26210` |
 | `server/services/markerSchemas.js` | edited | 74339 | `bdeb9de5a847cd4d7f0f5a13f727056b952327f445751d56a60599ce95cdcaea` |
 | `server/services/merchantOrderService.js` | edited | 21057 | `8142940e17130e18205bb7d3da16eebbad2fb909fc131baa0b2654eb67753873` |
-| `server/services/merchantService.js` | edited | 19193 | `bd77fba5caf61c9888d165a6a754f1c0f2b691e17ff35c1ae4ddb14c9fce3c3f` |
+| `server/services/merchantService.js` | edited | 19217 | `d39ac1b16eda6da33db4b86a9eef95b00be6363d9c87b7f97fd98740900adb95` |
 | `server/services/paidServiceService.js` | edited | 17796 | `ea53e5ebabe76a26fa86e718d960f189735343c11fe20c3a01240ddb07bf2e01` |
-| `server/services/placeShopService.js` | edited | 10998 | `f087187d87fb7724953f900bbbad4fa3ad295f0edda27eed9d836a4745ca6a76` |
+| `server/services/placeShopService.js` | edited | 11211 | `a1168e9fa8c6d66bb9df1f837e01e6e5bc900abe7e8c33f195a279123da58b0f` |
 | `server/services/priceLogService.js` | new | 1372 | `3d1872ae291dfb4c3c5b4e15ca02fff6bf3d301b7d1c3ff627183536adc15929` |
 | `server/services/travelService.js` | edited | 16459 | `6db8f37d917bdcdb6a4a4ff6f464493383651dd750ade3c249b1b807348551a9` |
-| `tests/economy-basis.test.js` | new | 21749 | `556768edd51680ed9be27961c291cde3c7523e8ff1919cf77a0d13be0f29f41f` |
+| `tests/economy-basis.test.js` | new | 24014 | `e42ebd9b74ab1016a3517c8c6d9b170d597bfa3291b58e53436bcf046cf0e0b0` |
 | `tests/live/prompt-cleanup-live.mjs` | edited | 15045 | `227fee032f9190c95bd0b6c4610cbf6eccca65caf0ee68f3d1e33614b2380dd1` |
 | `docs/pm/economy-basis/PRICE-CHANGES.md` | new | 19559 | `a26a68b82b045328e3c104b61c42673919cd5260b02931b79ff1c28774eacd0d` |
 | `docs/pm/economy-basis/transcripts/` | new, 15 files | 677421 in all | each in its `SHA256SUMS`, itself `8d8885e783ba8db8cb5eaaf708bae7fb0729b03a4c0e09392d2a6cdbaa7f2953` |
@@ -56,7 +56,7 @@ This report is new too.
 
 1. **Shops charge the book's prices.** Weapons, armor and gear already did. Potions, scrolls, magic items and gems now do too. A rich shop no longer charges more than a poor one.
 2. **Spells for hire** cost the 2024 price, plus any costly component. A village casts up to 2nd level, a town up to 5th, a city any.
-3. **Size limits what is sold.** Nothing over 20 gp in a village, 2,000 gp in a town, 200,000 gp in a city. The DM is told the limit before it speaks.
+3. **Size limits what is sold.** Nothing over 20 gp in a village (except an apothecary's Potion of Healing), 2,000 gp in a town, 200,000 gp in a city. The DM is told the limit before it speaks.
 4. **Work is paid by the hour.** Three hours of a scribe's time is 6 gp, whatever the DM writes.
 5. **Other trades are on record.** A town may have a baker, a mason or a mapmaker. They have no shelf to open, but can be hired.
 6. **A price only the DM names** is charged, flagged, and stays the same in that place.
@@ -78,6 +78,8 @@ This report is new too.
 | Shop wealth | 20% cheaper to 20% dearer | No effect on price | No source, so removed |
 | Hired spell | No component cost; 6th level and up not told to the DM | Component cost added; every level told | 2024 rules |
 | Skilled work not on the list | Whatever the DM named | 2 gp an hour | Zach's ruling |
+| A skilled hireling for a day | 2 gp | 16 gp | Zach's ruling: 2 gp an hour, for eight hours |
+| Poisons bought in words; sleep gas | Whatever the DM named; 10 gp | 150 to 2,000 gp; 300 gp | 2024 rules, sample poisons |
 | Untrained work | Whatever the DM named | 2 sp for an 8-hour day, prorated | 2024 rules |
 | Carriage, boat and ship on the travel page | 0.3, 0.2 and 0.5 gp a mile | 3 cp, 1 sp and 1 sp a mile | 2024 rules |
 | Riding your own horse, on that page | 0.1 to 0.2 gp a mile | Free | No fare exists for it |
@@ -149,6 +151,7 @@ Each was played three times on the finished build.
 
 ## Test results
 
+- **After the rulings (v1.0.297):** `economy-basis` 69 passed, 0 failed. 73 other suites that touch prices or the prompt, `integration` among them, and `vite build`: green. Three suites hit the known Windows database crash, and `integration` clashed with another suite over a port; all four passed when run again. `local.db` had the same SHA-256 before and after. Not played live.
 - **After the catalogue went in (v1.0.296):** `economy-basis` 63 passed, 0 failed. 72 suites that touch prices or the prompt, `integration` (498) and `vite build`: green. In each of the two batches, two suites hit the known Windows database crash and passed when run again. `local.db` had the same SHA-256 before and after. The lines below are for v1.0.295.
 - **`economy-basis` (new): 55 passed, 0 failed.** It covers all five proofs the brief asked for. I did not run it against the old code.
 - **40 other suites that touch the changed code: green.** Among them `engine-gaps` 59, `campaign-builder-skeleton` 551, `integration` 498, `audit-fixes-server` 70, `turn-e2e` 51.
@@ -176,6 +179,7 @@ Claude Code use against the monthly cap cannot be measured from inside the sessi
 - **The catalogue was not played live.** It is tested by script, through the real turn code.
 - **Catalogue amounts:** the price is for the amount printed (an ounce, a dozen). The log names that amount, but the DM is not told it.
 - **Older campaigns have no place sizes,** so the size limits do not apply there. Book prices do.
+- **A village whose shops were already rolled** does not gain the apothecary's shelf; new ones do.
 - **A shop already rolled keeps its stock,** at today's prices and without anything over its limit.
 - **Sessions already open keep their old instructions** until a new session starts.
 - **The shop page trusts the price the page sends,** as before. The log records both that and the shelf price.
@@ -198,18 +202,25 @@ Claude Code use against the monthly cap cannot be measured from inside the sessi
 | Basic stock and shop wealth by size: unchanged, still proposals | Small |
 | The whole change | Medium: undo one commit. Migration 139 only adds, and can stay |
 
-## Needs Zach's decision
+## Zach's rulings, and what changed (v1.0.297)
 
-1. **Where the 2014 book and the catalogue disagree, which wins?** Your ruling names the 2024 book, then Aurora's. A few things are not in the 2024 book, and the other two disagree: a mess kit is 2 sp in the 2014 book and 8 gp in Aurora's, fishing tackle 1 gp and 10 gp, a hammer 1 gp and 3 gp, soap 2 cp and 8 cp. I kept the 2014 prices. To the letter, your ruling would give Aurora's.
-2. **May a village herbalist sell a Potion of Healing?** It costs 50 gp, over the village limit of 20. The 2024 guide says most villages cannot stock one, but one with an alchemist or herbalist might. Right now none does. A town sells it, but not the stronger ones, which are for cities.
-3. **Is a skilled worker 2 gp for a day or for an hour?** Both are now true: a hireling kept for a day costs 2 gp, and one hour of a craftsman's work also costs 2 gp. That follows your ruling, but a player could hire by the day to save money.
-4. **Should the unsourced price movers stay?** Reputation, events, region, loyalty, bulk and haggling all change prices by amounts no book gives. I left them as they were.
-5. **May sleep gas stay at Aurora's price?** It is 10 gp a flask (p. 15), and the catalogue says it instantly drops one man-sized creature. That is very cheap for what it does. It is on no shelf, but a DM could sell it. I changed nothing.
-6. **The gate.** Please run the full `npm test`.
+Zach answered the open questions on 2026-12-22.
+
+| Ruling | What the game does now |
+|---|---|
+| Aurora's prices are from an old edition, "a guide for things the sourcebooks don't cover" | The 2014 book also comes before the catalogue, so a mess kit stays 2 sp. That was already so for most names, but "chalk" or "a bar of soap" could still get the catalogue's price; fixed |
+| A village herbalist can sell a Potion of Healing | A village or hamlet whose shop roll gives an apothecary now has that shelf open, with the Potion of Healing at 50 gp and nothing else. Everything else there still stops at 20 gp |
+| A skilled worker's 2 gp covers an hour | Hiring one by the day now costs 16 gp (eight hours). It was 2 gp |
+| Reputation and haggling stay | No change. Events, region, loyalty and bulk were in the same question and stay too |
+
+**Sleep gas** was not answered by name. I applied the first ruling: the 2024 rules price an inhaled knockout, Essence of Ether, at 300 gp a dose, so sleep gas costs that instead of 10 gp. The other 2024 sample poisons now have their book prices too (SRD 5.2.1 p. 197-198).
+
+**Still open:** the full `npm test`, which is Zach's to run.
 
 ## Verification evidence
 
-- **Catalogue commit:** the latest commit on the branch, v1.0.296. It holds the code, this report and the price list.
+- **Rulings commit:** the latest commit on the branch, v1.0.297.
+- **Catalogue commit:** `c03b45a`, v1.0.296.
 - **First code commit:** `7bf0da9` on branch `phase-4-hybrid-combat`, built on `281dccf`. The first version of this report came right after it. PC path: `D:\DnD Meta Game\dnd-meta-game`.
 - **After the final live scenes and the 40-suite run, one game line changed:** the Unbreakable Arrow went from 50 to 100 gp, because it is not used up. `economy-basis`, `campaign-import` and `integration` were run again after that.
 - **Transcripts:** `docs/pm/economy-basis/transcripts/`. `final2-*` is the finished build. The others are earlier passes, kept because they were paid for.

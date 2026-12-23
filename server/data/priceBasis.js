@@ -2,7 +2,8 @@
  * Where an item's price comes from (docs/pm/economy-basis, 2026-12-22). In order:
  *   book       the 2024 books: the equipment chapter, the magic item values, the gem tables;
  *              then an earlier book, named as such, for a thing the 2024 books dropped
- *   catalogue  Aurora's Whole Realms Catalogue (aurorasCatalogue.js)
+ *   catalogue  Aurora's Whole Realms Catalogue (aurorasCatalogue.js): from an old edition, so only a
+ *              guide for what no sourcebook covers (Zach, 2026-12-22)
  *   wage       hours of work (services only: campaignBuilder/serviceRules.js)
  *   unbased    none of these has it: the number is the game's or the DM's own, and says so
  */
@@ -40,6 +41,18 @@ export function tradeGood(name) {
   const row = TRADE_WORDS.get(nameWords(name));
   return row ? { costCp: row.costCp, source: `2024 Dungeon Master's Guide trade goods${row.unit ? ` (per ${row.unit})` : ''}` } : null;
 }
+/** The 2024 rules' sample poisons (SRD 5.2.1 p. 197-198), in gold a dose. */
+const POISONS_GP = {
+  "assassin's blood": 150, 'burnt othur fumes': 500, 'crawler mucus': 200, 'carrion crawler mucus': 200, 'essence of ether': 300, malice: 250, 'midnight tears': 1500, 'oil of taggit': 400,
+  'pale tincture': 250, 'purple worm poison': 2000, "spider's sting": 200, "lolth's sting": 200, 'serpent venom': 200, torpor: 600, 'truth serum': 150, 'wyvern poison': 1200,
+};
+const POISON_WORDS = new Map(Object.entries(POISONS_GP).map(([n, gp]) => [nameWords(n), gp]));
+/** A poison's price from that list: { costCp, source }, or null. A gas that puts people to sleep is its Essence of Ether, whatever the catalogue asks. */
+export function poisonPrice(name) {
+  const gas = /\bsleep(?:ing)? gas\b/i.test(String(name));
+  const gp = POISON_WORDS.get(nameWords(gas ? 'essence of ether' : name));
+  return gp ? { costCp: gp * 100, source: `2024 rules, sample poisons${gas ? ': Essence of Ether' : ''} (per dose)` } : null;
+}
 /** What the shop tables sell under a name the catalogue does not use: its row for the same thing. */
 const IN_CATALOGUE = {
   'leather satchel': 'rucksack, leather', 'leather gloves': 'gloves, working', 'leather boots': 'low boots, hard', 'silk robes': 'robe, silk',
@@ -48,6 +61,9 @@ const IN_CATALOGUE = {
 /** Printed in the 2014 Player's Handbook and not in the 2024 one (equipment.json _meta.extras_2014). */
 const FROM_2014 = new Set(['abacus', 'chalk (1 piece)', 'clothes, common', 'common clothes', 'fishing tackle', 'hammer', 'hammer, sledge', 'hourglass', 'mess kit',
   "pick, miner's", 'piton', 'rope, silk (50 feet)', "scale, merchant's", 'sealing wax', 'signet ring', 'soap', 'spellbook', 'whetstone', 'wooden shield', 'saddlebags']);
+const OLDER_WORDS = new Map([...FROM_2014].map((n) => [nameWords(n.replace(/ \(.*\)/, '')), n]));
+/** The 2014 thing meant by these words in any order ("miner's pick", "a bar of soap"), under its shop name, or null. */
+export const olderBookName = (name) => OLDER_WORDS.get(nameWords(String(name).toLowerCase().replace(/\b(?:bars?|pieces?|sticks?|coils?) of |\b50 (?:feet|ft\.?) of /g, '').replace(/\bsledgehammer/, 'sledge hammer'))) ?? null;
 
 /** 2024 magic item values, in gold (SRD 5.2.1 p. 205-206). A consumable other than a scroll is half. */
 export const MAGIC_VALUE_GP = { common: 100, uncommon: 400, rare: 4000, very_rare: 40000, legendary: 200000 };

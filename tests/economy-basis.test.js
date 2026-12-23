@@ -92,6 +92,8 @@ try {
     const price = (n) => { const p = S.listedPrice(n); return p && `${p.unitCp} ${p.basis}`; };
     check(price('hooded lantern') === '500 book' && price('a viol') === '3000 book' && price('lute') === '3500 book' && price('cart') === '1500 book' && price('riding saddle') === '1000 book', 'the book wins over the catalogue, however the thing is named, stocked in a shop or not');
     check(price('saffron') === '1500 book' && price('wheat flour') === '2 book' && price('a gold bar') === '5000 book' && price('turmeric') === '2500 catalogue' && /per 1 lb/.test(S.listedPrice('saffron').source), 'the 2024 trade goods come before the catalogue\'s larder and metals, and the source names the measure');
+    check(price('sleep gas, man-size') === '30000 book' && price('a flask of sleep gas') === '30000 book' && price('wyvern poison') === '120000 book', 'a poison costs what the 2024 rules ask: sleep gas is Essence of Ether, 300 gp, not the catalogue\'s 10');
+    check(price('a bar of soap') === '2 book' && price('chalk') === '1 book' && price("miner's pick") === '200 book' && price('silk rope') === '1000 book' && price('mess kit') === '20 book' && price('fishing tackle') === '100 book', 'the 2014 book comes before the catalogue too, however the thing is named');
     check(price('yarting') === '4000 catalogue' && price('a wig') === '100 catalogue' && price('something nobody sells') === null, 'what only the catalogue has is at its price');
     const old = L.rebased({ name: 'Potion of Speed', price_gp: 400, price_sp: 0, price_cp: 0, quantity: 1 });
     check(old.price_gp === 20000 && old.basis === 'book', 'stock from before this is read at today\'s price');
@@ -100,8 +102,10 @@ try {
   await group('3. The size of a place decides what it has', async () => {
     check(S.maxItemCp('village') === 2000 && S.maxItemCp('hamlet') === 2000 && S.maxItemCp('small town') === 200000 && S.maxItemCp('city') === 20000000, '20 gp in a village, 2,000 in a town, 200,000 in a city');
     check(S.highestSpell('hamlet') === 2 && S.highestSpell('village') === 2 && S.highestSpell('town') === 5 && S.highestSpell('city') === 9, 'spells to 2nd in a village, 5th in a town, 9th in a city');
-    const stock = (size) => ['general', 'blacksmith', 'alchemist', 'jeweler', 'tailor'].flatMap((t) => Array.from({ length: 20 }, () => L.generateInventory(t, 'wealthy', 20, S.stockLimits(size))).flat());
-    check(stock('village').every((i) => S.itemCp(i) <= 2000 && !i.magic), 'no village shelf has anything over 20 gp, or magic');
+    const stock = (size) => ['general', 'blacksmith', 'alchemist', 'jeweler', 'tailor'].flatMap((t) => Array.from({ length: 20 }, () => L.generateInventory(t, 'wealthy', 20, S.stockLimits(size, t))).flat());
+    const village = stock('village');
+    check(village.every((i) => i.name === 'Potion of Healing' || (S.itemCp(i) <= 2000 && !i.magic)) && village.every((i) => !i.cursed), 'no village shelf has anything over 20 gp, or magic, but a Potion of Healing, and never a false one');
+    check(L.generateInventory('alchemist', 'modest', 1, S.stockLimits('village', 'alchemist')).some((i) => i.name === 'Potion of Healing' && S.itemCp(i) === 5000) && !L.generateInventory('general', 'modest', 1, S.stockLimits('village', 'general')).some((i) => i.name === 'Potion of Healing'), 'the apothecary has it, at 50 gp; the general shop does not');
     check(stock('town').every((i) => S.itemCp(i) <= 200000), 'no town shelf anything over 2,000 gp');
     check(stock('city').some((i) => S.itemCp(i) > 200000), 'a city has dearer things');
     check(S.RANDOM_SHOPS.length === 20, 'shops come from the book\'s table of twenty');
@@ -133,23 +137,36 @@ try {
     check(!/Holy Water/.test(await f.block()), 'nor told to the DM');
   });
 
+  await group('4b. A village with an apothecary', async () => {
+    const f = await start('TEST_EB_HERBALIST', 'village');
+    await f.gold(200);
+    Math.random = () => 0.06; // every roll on the shop table is a 2: the apothecary
+    await f.block();
+    Math.random = dice;
+    const shop = (await f.shops()).find((s) => s.merchant_type === 'alchemist');
+    check(shop?.stock.map((i) => i.name).join() === 'Potion of Healing', 'its shelf is open, and holds that one thing');
+    check(/Potion of Healing[^;.]* 50 gp/.test(await f.block()) && /nothing dearer than 20 gp is for sale, but for the Potion of Healing on the shelf above, and nobody casts/.test(await f.block()), 'the DM is told of it, and that nothing else is over the limit');
+    const r = await f.turn('I buy a healing potion.', 'She hands it over. [SERVICE_BOUGHT: Service="goods" What="Potion of Healing" From="Old Merrin"]');
+    check(await f.purse() === 15000 && /⚙ Paid 50 gp to Old Merrin/.test(r.narrative) && JSON.parse((await f.pc()).inventory).some((i) => i.name === 'Potion of Healing'), 'bought in words: 50 gp taken, the potion in the pack');
+  });
+
   await group('5. Work is paid by the hour; a price with no basis says so', async () => {
     const f = await start('TEST_EB_WAGE');
-    await f.gold(100);
+    await f.gold(150);
     await f.turn('I have the map copied.', 'She bends to it. [SERVICE_BOUGHT: Service="other" What="copying a map" Work="skilled" Hours=3 From="Ilse" Price_GP=40]');
-    check(await f.purse() === 9400, 'three skilled hours are 6 gp, not the 40 the DM names');
+    check(await f.purse() === 14400, 'three skilled hours are 6 gp, not the 40 the DM names');
     await f.turn('I pay a boy to carry my pack.', 'He grins. [SERVICE_BOUGHT: Service="other" What="carrying a pack" Work="untrained" Hours=4 From="Pim"]');
-    check(await f.purse() === 9390, 'half a day of untrained work is 1 sp');
+    check(await f.purse() === 14390, 'half a day of untrained work is 1 sp');
     await f.turn('I hire the master engraver.', 'He considers. [SERVICE_BOUGHT: Service="other" What="engraving a crest" Work="expert" Hours=2 From="Master Hule" Price_GP=9]');
-    check(await f.purse() === 8490, 'an expert may ask more than the wage');
+    check(await f.purse() === 13490, 'an expert may ask more than the wage');
     check((await f.log()).map((r) => r.basis).join() === 'wage,wage,unbased', 'the first two rest on the wage; the expert\'s own fee is flagged');
     const day = await f.purse();
     await f.turn('I have a letter copied.', 'She writes. [SERVICE_BOUGHT: Service="skilled work" Work="skilled" Hours=3 From="Madalena"]');
-    check(day - await f.purse() === 600 && (await f.log()).at(-1).basis === 'wage', 'hours on a day-hire are hours of work: 6 gp, as she quoted, not a day\'s 2 gp');
+    check(day - await f.purse() === 600 && (await f.log()).at(-1).basis === 'wage', 'hours on a day-hire are hours of work: 6 gp, as she quoted, not a whole day');
     await f.turn('I hire a guard for two days.', 'He nods. [SERVICE_BOUGHT: Service="skilled work" Count=2 From="Dorn"]');
-    check(day - await f.purse() === 1000 && (await f.log()).at(-1).basis === 'book', 'a hireling kept by the day is still the book\'s 2 gp a day');
+    check(day - await f.purse() === 600 + 3200 && (await f.log()).at(-1).basis === 'wage', 'a skilled hireling kept by the day is paid by the hour too: 16 gp a day');
     const none = await f.turn('I ask what it costs.', 'He shrugs. [SERVICE_BOUGHT: Service="other" What="a blessing" From="Hobb"]');
-    check(await f.purse() === 7490 && /⚙ Not bought/.test(none.narrative), 'with no hours and no price, nothing is sold');
+    check(await f.purse() === 9690 && /⚙ Not bought/.test(none.narrative), 'with no hours and no price, nothing is sold');
     await f.turn('I pay to use the ferry ground.', 'He holds out a palm. [SERVICE_BOUGHT: Service="other" What="a grazing fee" From="Reeve Tansy" Price_SP=3]');
     const [last] = (await f.log('unbased')).slice(-1);
     check(last?.what === 'a grazing fee' && last.charged_cp === 30 && last.source === 'named by the DM', 'a fee nothing prices is charged, and flagged unbased');
@@ -197,7 +214,7 @@ try {
   await group('7. The DM is taught it', async () => {
     const hero = { name: 'TEST_EB Hero', class: 'Fighter', level: 1, race: 'Human', ability_scores: '{"str":16,"dex":14,"con":14,"int":10,"wis":12,"cha":10}', current_hp: 8, max_hp: 12, inventory: '[]' };
     const prompt = createDMSystemPrompt(hero, {});
-    check(/Work="skilled\|untrained\|expert" Hours=N/.test(prompt) && /2 gp an hour/.test(prompt) && /20,000 gp for 6 to 8, 100,000 gp for 9/.test(prompt), 'work by the hour, and every spell price');
+    check(/Work="skilled\|untrained\|expert" Hours=N/.test(prompt) && /2 gp an hour/.test(prompt) && /skilled work 16 gp/.test(prompt) && /20,000 gp for 6 to 8, 100,000 gp for 9/.test(prompt), 'work by the hour, and every spell price');
     check(!validateDmMarkers('[SERVICE_BOUGHT: Service="other" What="copying a map" Work="skilled" Hours=3 From="Ilse"]').failures.length, 'and the marker takes both');
   });
 } finally {

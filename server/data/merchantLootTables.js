@@ -625,7 +625,7 @@ function getQuantityByRarity(rarity) {
  * @param {{ maxCp?: number, magicUpTo?: string|null }} limits - what a place of this size has for sale (serviceRules.stockLimits)
  * @returns {Array} Items with { name, price_gp, price_sp, price_cp, category, description, quantity, rarity, basis, source }
  */
-export function generateInventory(merchantType, prosperity, characterLevel = 1, { maxCp = Infinity, magicUpTo = 'legendary' } = {}) {
+export function generateInventory(merchantType, prosperity, characterLevel = 1, { maxCp = Infinity, magicUpTo = 'legendary', also = [] } = {}) {
   const config = PROSPERITY_CONFIG[prosperity] || PROSPERITY_CONFIG.comfortable;
   const poolKeys = MERCHANT_TYPE_POOLS[merchantType] || MERCHANT_TYPE_POOLS.general;
 
@@ -636,8 +636,8 @@ export function generateInventory(merchantType, prosperity, characterLevel = 1, 
     if (pool) allItems.push(...pool);
   }
 
-  allItems = allItems.filter(i => i.price_gp * 100 + i.price_sp * 10 + i.price_cp <= maxCp
-    && (!i.magic || (RARITY_ORDER[i.rarity] ?? 0) <= (RARITY_ORDER[magicUpTo] ?? -1)));
+  allItems = allItems.filter(i => also.includes(i.name) || (i.price_gp * 100 + i.price_sp * 10 + i.price_cp <= maxCp
+    && (!i.magic || (RARITY_ORDER[i.rarity] ?? 0) <= (RARITY_ORDER[magicUpTo] ?? -1))));
 
   // Separate cursed items — they get injected independently
   const cursedPool = allItems.filter(i => i.cursed);

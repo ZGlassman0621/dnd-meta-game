@@ -3,13 +3,14 @@
  * sale (docs/pm/engine-gaps and docs/pm/economy-basis, 2026-12-22).
  * Pure: no database, no model. The dice go through utils/rng.js.
  *
- * A price rests on the first of these that has it: the 2024 book (data/equipment2024.js),
- * Aurora's catalogue (data/aurorasCatalogue.js), a wage for the hours worked; and only then on
+ * A price rests on the first of these that has it: a sourcebook, the 2024 one first
+ * (data/equipment2024.js, data/priceBasis.js); Aurora's catalogue (data/aurorasCatalogue.js), a
+ * guide for what no sourcebook covers; a wage for the hours worked; and only then on
  * what the DM names, which is logged as `unbased`. Whatever is marked "Proposal" has no
  * source, and is for play and Zach to tune.
  */
 import { catalogueEntry, catalogueSource, nameWords } from '../../data/aurorasCatalogue.js';
-import { chapterEntry, tradeGood } from '../../data/priceBasis.js';
+import { chapterEntry, olderBookName, poisonPrice, tradeGood } from '../../data/priceBasis.js';
 import { DRAWN_VEHICLES, FOCUSES, MOUNTS, SERVICES, SHIPS, TACK } from '../../data/equipment2024.js';
 import { lookupItemByName } from '../../data/merchantLootTables.js';
 import { lookupSpell } from '../../data/spellCatalog.js';
@@ -29,17 +30,18 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const BOOK = "2024 Player's Handbook ch. 6";
 /**
- * Work the book does not price, by the hour. Skilled: 2 gp (Zach, 2026-12-22: a service is
- * priced by the hour; the book's 2 gp a day is what a hireling earns). Untrained: the book's
+ * Work, by the hour. Skilled: 2 gp an hour, for a day's hire too (Zach, 2026-12-22), over the
+ * book's 2 gp a day; a day is the book's eight hours of work. Untrained: the book's
  * 2 sp a day over a day's eight hours. An expert costs more (book), and it gives no figure:
  * the DM may name one, never under the skilled wage.
  */
 export const WORK = ['skilled', 'untrained', 'expert'];
 const SKILLED_HOUR_CP = 200;
+const WORKDAY_HOURS = 8;
 const UNTRAINED_DAY_CP = cp(SERVICES.hirelings, 'Untrained hireling');
 export function wagePrice(work, hours, askedCp = 0) {
   if (!WORK.includes(work) || !(hours > 0)) return null;
-  const unitCp = work === 'untrained' ? Math.ceil((UNTRAINED_DAY_CP * hours) / 8) : SKILLED_HOUR_CP * hours;
+  const unitCp = work === 'untrained' ? Math.ceil((UNTRAINED_DAY_CP * hours) / WORKDAY_HOURS) : SKILLED_HOUR_CP * hours;
   if (work === 'expert' && askedCp > unitCp) return { unitCp: askedCp, basis: 'unbased', source: `an expert's fee named by the DM, over the wage of ${coinWords(unitCp)}` };
   return { unitCp, basis: 'wage', source: `${plural(hours, 'hour')} of ${work === 'untrained' ? 'untrained' : 'skilled'} work` };
 }
@@ -70,10 +72,13 @@ const PRICED = {
   ship: (n) => ({ unitCp: cp(SERVICES.travel, "Ship's passage"), label: `passage by ship, ${plural(n, 'mile')}` }),
   toll: (n) => ({ unitCp: cp(SERVICES.travel, 'Road or gate toll'), label: n > 1 ? `${n} tolls` : 'the toll' }),
   messenger: (n) => ({ unitCp: cp(SERVICES.hirelings, 'Messenger'), label: `a messenger, ${plural(n, 'mile')}` }),
-  'skilled work': (n) => ({ unitCp: cp(SERVICES.hirelings, 'Skilled hireling'), label: `skilled work, ${plural(n, 'day')}` }),
+  'skilled work': (n) => ({ unitCp: SKILLED_HOUR_CP * WORKDAY_HOURS, label: `skilled work, ${plural(n, 'day')}` }),
   'unskilled work': (n) => ({ unitCp: cp(SERVICES.hirelings, 'Untrained hireling'), label: `unskilled work, ${plural(n, 'day')}` }),
   tending: () => ({ unitCp: TENDING.costCp, label: "a healer's tending" }),
 };
+
+/** Those of them that rest on the wage and not on the book's table. */
+const BY_WAGE = { tending: '1 hour of skilled work', 'skilled work': `${WORKDAY_HOURS} hours of skilled work a day` };
 
 const SPELL_ROW = (level) => ['Cantrip', 'Level 1', 'Level 2', 'Level 3', 'Levels 4–5', 'Levels 4–5', 'Levels 6–8', 'Levels 6–8', 'Levels 6–8', 'Level 9'][level];
 
@@ -87,7 +92,7 @@ export function bookPrice(service, { count = 1, quality = 'modest', spell = null
     return { unitCp: cp(SERVICES.spellcasting, SPELL_ROW(known.level)) + partsCp, label: `a casting of ${String(spell).trim()}${partsCp ? `, its ${coinWords(partsCp)} of components included` : ''}`, level: known.level, basis: 'book', source: `${BOOK}, Spellcasting Services` };
   }
   if (!PRICED[service]) return null;
-  return { ...PRICED[service](count, QUALITIES.includes(quality) ? quality : 'modest'), ...(service === 'tending' ? { basis: 'wage', source: '1 hour of skilled work' } : { basis: 'book', source: BOOK }) };
+  return { ...PRICED[service](count, QUALITIES.includes(quality) ? quality : 'modest'), ...(BY_WAGE[service] ? { basis: 'wage', source: BY_WAGE[service] } : { basis: 'book', source: BOOK }) };
 }
 
 const PLAIN = new Map([...food, ...MOUNTS, ...TACK, ...DRAWN_VEHICLES, ...SHIPS, ...Object.values(FOCUSES).flat()].map((r) => [r.name.toLowerCase(), r.costCp]));
@@ -98,10 +103,10 @@ export function listedPrice(what) {
   const plain = PLAIN.get(key) ?? PLAIN_WORDS.get(nameWords(key)) ?? { bread: 2, 'loaf of bread': 2, cheese: 10, 'wedge of cheese': 10 }[key];
   if (plain != null) return { unitCp: plain, basis: 'book', source: BOOK, goods: true };
   const chapter = chapterEntry(key);
-  const item = lookupItemByName(key) ?? lookupItemByName(chapter?.name);
+  const item = lookupItemByName(key) ?? lookupItemByName(chapter?.name) ?? lookupItemByName(olderBookName(key));
   if (item && item.basis !== 'unbased') return { unitCp: itemCp(item), basis: item.basis, source: item.source, goods: true, shelved: true };
   if (chapter) return { unitCp: chapter.costCp, basis: 'book', source: BOOK, goods: true };
-  const trade = tradeGood(key);
+  const trade = tradeGood(key) ?? poisonPrice(key);
   if (trade) return { unitCp: trade.costCp, basis: 'book', source: trade.source, goods: true };
   const row = catalogueEntry(key);
   return row ? { unitCp: row.costCp, basis: 'catalogue', source: catalogueSource(row), goods: row.kind !== 'service' } : null;
@@ -123,7 +128,10 @@ const SETTLEMENT = {
 /** A hamlet, and a lone inn or shop on the road, are the book's village; a small town is its town. */
 const settlementOf = (size) => SETTLEMENT[size === 'city' ? 'city' : ['town', 'small town'].includes(size) ? 'town' : 'village'];
 export const maxItemCp = (size) => settlementOf(size).maxCp;
-export const stockLimits = (size) => { const { maxCp, magicUpTo } = settlementOf(size); return { maxCp, magicUpTo }; };
+/** Over its limit, a village's apothecary still sells this one thing (Zach, 2026-12-22). */
+export const HERBALIST_SELLS = 'Potion of Healing';
+/** What a shop of this kind may stock there: `also` is let past the two limits. */
+export const stockLimits = (size, shopType) => { const { maxCp, magicUpTo } = settlementOf(size); return { maxCp, magicUpTo, also: shopType === 'alchemist' ? [HERBALIST_SELLS] : [] }; };
 
 /** The highest spell anybody casts for pay in a place of this size. */
 export const highestSpell = (rank) => settlementOf(rank).spell;

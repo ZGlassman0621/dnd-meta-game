@@ -9,7 +9,7 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { generateInventory, lookupItemByName, PROSPERITY_CONFIG, rebased } from '../data/merchantLootTables.js';
-import { basicsFor, coinWords, highestSpell, itemCp, maxItemCp, PROSPERITY_BY_SIZE, rollShops, stockLimits } from './campaignBuilder/serviceRules.js';
+import { basicsFor, coinWords, HERBALIST_SELLS, highestSpell, itemCp, maxItemCp, PROSPERITY_BY_SIZE, rollShops, stockLimits } from './campaignBuilder/serviceRules.js';
 import { rankOf } from './campaignBuilder/worldRules.js';
 import { placeNow } from './worldAdditionService.js';
 
@@ -35,7 +35,7 @@ export function withBasics(inventory, size) {
 async function openShop(campaignId, holder, type, level) {
   const size = rankOf(holder);
   const prosperity = PROSPERITY_BY_SIZE[size] || 'modest';
-  const rolled = generateInventory(type, prosperity, level, stockLimits(size));
+  const rolled = generateInventory(type, prosperity, level, stockLimits(size, type));
   if (type !== 'general' && !rolled.length) return false;
   await dbRun(`INSERT INTO merchant_inventories (campaign_id, merchant_name, merchant_type, location, prosperity, inventory, gold_gp, last_restocked, place_location_id, place_size, keeper_named)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
@@ -136,7 +136,8 @@ export async function shopLines(campaignId, shown) {
     const trades = safeParse(here.find((s) => s.merchant_type === 'general')?.trades_json, []);
     if (trades.length) out.push(`- Also at work there, with no shelf to open: ${trades.join(', ')}. Work asked of one of them is a SERVICE_BOUGHT.`);
     const spell = highestSpell(at.rank);
-    out.push(`A PLACE THIS SIZE: nothing dearer than ${coinWords(maxItemCp(at.rank))} is for sale, and nobody casts a spell above level ${spell} for pay${spell < 9 ? `; for more, the party must go to ${spell < 5 ? 'a town or a city' : 'a city'}` : ''}.`);
+    const over = here.some((s) => s.inventory.some((i) => i.name === HERBALIST_SELLS && itemCp(i) > maxItemCp(at.rank)));
+    out.push(`A PLACE THIS SIZE: nothing dearer than ${coinWords(maxItemCp(at.rank))} is for sale${over ? `, but for the ${HERBALIST_SELLS} on the shelf above` : ''}, and nobody casts a spell above level ${spell} for pay${spell < 9 ? `; for more, the party must go to ${spell < 5 ? 'a town or a city' : 'a city'}` : ''}.`);
   }
   for (const p of at.places) {
     if (p.inside || p.id === at.holder?.id || !shown.some((x) => Number(x.id) === p.id) || !p.offers?.shop) continue;

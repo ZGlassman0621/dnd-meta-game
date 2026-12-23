@@ -174,7 +174,7 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   } catch (e) { /* ignore parse errors */ }
 
   // Generate fresh stock
-  const limits = merchant.place_location_id == null ? {} : stockLimits(merchant.place_size);
+  const limits = merchant.place_location_id == null ? {} : stockLimits(merchant.place_size, merchant.merchant_type);
   const freshStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits);
 
   // If there are popular categories, generate extra items from those categories
