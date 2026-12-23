@@ -1,6 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { STARTING_LOCATIONS } from '../data/forgottenRealms';
-import { adventureLabel } from './AdventureLibrary';
 
 // Presentation lives in `../styles/campaigns.css`, scoped under
 // `.campaigns-page`. The ~90-line inline `styles` object that used to sit
@@ -19,9 +17,10 @@ const PIPELINE_STEPS = [
   { key: 'done', label: 'Your world is ready!' }
 ];
 
-// The MVP starting adventure (A Most Potent Brew; Zach 2026-11-29). The New
-// Campaign form opens with it chosen; the other adventures stay selectable.
+// The one adventure a campaign is made from: the MVP's (Zach, 2026-11-29 and
+// 2026-12-23). The server still knows the others; no screen offers them.
 const MVP_OUTLINE = 'brewery';
+const MVP_TITLE = 'A Most Potent Brew';
 
 // `autoOpenCreate` — open the New Campaign form on mount instead of the
 // campaign list. Used by the post-creation handoff: a character who has just
@@ -36,18 +35,12 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const [loading, setLoading] = useState(true);
   const [showNewCampaign, setShowNewCampaign] = useState(autoOpenCreate);
   const [selectedCharacterToAssign, setSelectedCharacterToAssign] = useState('');
-  const [customLocation, setCustomLocation] = useState('');
-  const [backstoryLocation, setBackstoryLocation] = useState(null);
   const [pipelineStep, setPipelineStep] = useState(null);
   const [pipelineError, setPipelineError] = useState(null);
-  // Campaign play slice: a built-in chapter (no model call), or a written plan.
-  const [outlines, setOutlines] = useState([]);
-  const [outline, setOutline] = useState('');
-
   const [confirmDelete, setConfirmDelete] = useState(null);
 
   const [newCampaign, setNewCampaign] = useState({
-    name: '',
+    name: MVP_TITLE,
     description: '',
     setting: 'Forgotten Realms',
     tone: 'heroic fantasy',
@@ -55,65 +48,16 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     time_ratio: 'normal'
   });
 
-  // Auto-select starting location from parsed backstory
-  useEffect(() => {
-    if (showNewCampaign && character?.parsed_backstory) {
-      try {
-        const parsed = typeof character.parsed_backstory === 'string'
-          ? JSON.parse(character.parsed_backstory)
-          : character.parsed_backstory;
-        const locations = parsed?.locations || [];
-        const homeLocation = locations.find(l =>
-          ['hometown', 'birthplace', 'current'].includes(l.type?.toLowerCase())
-        );
-        if (homeLocation) {
-          const match = STARTING_LOCATIONS.find(sl =>
-            sl.name.toLowerCase() === homeLocation.name?.toLowerCase() ||
-            homeLocation.name?.toLowerCase().includes(sl.name.toLowerCase()) ||
-            sl.name.toLowerCase().includes(homeLocation.name?.toLowerCase())
-          );
-          if (match) {
-            setNewCampaign(prev => ({ ...prev, starting_location: match.id }));
-            setBackstoryLocation({ name: homeLocation.name, matched: true });
-          } else {
-            setNewCampaign(prev => ({ ...prev, starting_location: 'custom' }));
-            setCustomLocation(homeLocation.name || '');
-            setBackstoryLocation({ name: homeLocation.name, matched: false });
-          }
-        }
-      } catch (e) {
-        // ignore parse errors
-      }
-    } else if (showNewCampaign) {
-      setBackstoryLocation(null);
-    }
-  }, [showNewCampaign, character]);
-
   useEffect(() => {
     loadCampaigns();
-    loadOutlines();
   }, []);
 
-  const loadOutlines = () => fetch('/api/campaign/outlines').then(r => (r.ok ? r.json() : [])).then(list => {
-    setOutlines(list);
-    // An adventure that has been removed cannot stay chosen. With nothing
-    // chosen yet, the MVP adventure is (campaign-start-flow).
-    const mvp = list.find(o => o.key === MVP_OUTLINE);
-    setOutline(chosen => (list.some(o => o.key === chosen) ? chosen : (mvp ? mvp.key : '')));
-    if (mvp) setNewCampaign(prev => (prev.name ? prev : { ...prev, name: mvp.title }));
-  }).catch(() => {});
-
-  const chooseOutline = (chosen) => {
-    setOutline(chosen?.key || '');
-    if (chosen) setNewCampaign(prev => (prev.name ? prev : { ...prev, name: chosen.title }));
-  };
-
-  // The last step of setup: build the chosen adventure, or have the AI write a plan.
+  // The last step of setup: build the adventure.
   const buildWorld = async (campaign) => {
-    const res = await fetch(`/api/campaign/${campaign.id}/${outline ? 'build' : 'plan/generate'}`, {
+    const res = await fetch(`/api/campaign/${campaign.id}/build`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ character_id: character.id, ...(outline ? { outline } : {}) })
+      body: JSON.stringify({ character_id: character.id, outline: MVP_OUTLINE })
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -225,18 +169,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const handleCreateCampaign = (e) => {
     e.preventDefault();
 
-    // Resolve starting location — dropdown stores ID, but DB stores the display name
-    // so campaign plan generation can use it directly in prompts
-    const locId = newCampaign.starting_location;
-    const locMatch = STARTING_LOCATIONS.find(l => l.id === locId);
-    setupRef.current = {
-      details: {
-        ...newCampaign,
-        starting_location: locId === 'custom'
-          ? customLocation
-          : (locMatch ? locMatch.name : locId)
-      }
-    };
+    setupRef.current = { details: { ...newCampaign } };
     return runSetup();
   };
 
@@ -275,10 +208,8 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     setPipelineError(null);
     setupRef.current = null;
     setShowNewCampaign(false);
-    setCustomLocation('');
-    setBackstoryLocation(null);
     setNewCampaign({
-      name: '',
+      name: MVP_TITLE,
       description: '',
       setting: 'Forgotten Realms',
       tone: 'heroic fantasy',
@@ -405,19 +336,10 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
 
           {showNewCampaign && !pipelineStep && (
             <form className="form" onSubmit={handleCreateCampaign}>
-              {character && outlines.length > 0 && (
-                <div className="field">
-                  <label className="label">Adventure</label>
-                  <select
-                    className="select"
-                    value={outline}
-                    onChange={e => chooseOutline(outlines.find(o => o.key === e.target.value))}
-                  >
-                    <option value="">Written for your character</option>
-                    {outlines.map(o => <option key={o.key} value={o.key}>{adventureLabel(o)}</option>)}
-                  </select>
-                </div>
-              )}
+              <div className="field">
+                <label className="label">Adventure</label>
+                <p className="help">{MVP_TITLE}</p>
+              </div>
 
               <div className="field">
                 <label className="label">Campaign Name *</label>
@@ -470,49 +392,6 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
               </div>
 
               <div className="field-row">
-                {/* A built-in or library adventure sets its own starting place;
-                    the written plan and "your own adventure" ('vision') use this. */}
-                {(!outline || outline === 'vision') && (
-                <div className="field">
-                  <label className="label">
-                    Starting Location
-                    {backstoryLocation && (
-                      <span className="from-backstory">(from backstory)</span>
-                    )}
-                  </label>
-                  <select
-                    className="select"
-                    value={newCampaign.starting_location}
-                    onChange={e => {
-                      setNewCampaign({ ...newCampaign, starting_location: e.target.value });
-                      if (e.target.value !== 'custom') setCustomLocation('');
-                    }}
-                  >
-                    <option value="">Select a location...</option>
-                    <optgroup label="Major Cities">
-                      {STARTING_LOCATIONS.filter(l => l.type === 'city').map(loc => (
-                        <option key={loc.id} value={loc.id}>{loc.name} — {loc.region}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Regions">
-                      {STARTING_LOCATIONS.filter(l => l.type === 'region').map(loc => (
-                        <option key={loc.id} value={loc.id}>{loc.name} — {loc.region}</option>
-                      ))}
-                    </optgroup>
-                    <option value="custom">Custom Location...</option>
-                  </select>
-                  {newCampaign.starting_location === 'custom' && (
-                    <input
-                      className="input"
-                      type="text"
-                      value={customLocation}
-                      onChange={e => setCustomLocation(e.target.value)}
-                      placeholder="Enter custom location name"
-                    />
-                  )}
-                </div>
-                )}
-
                 <div className="field">
                   <label className="label">Time Ratio</label>
                   <select
@@ -782,8 +661,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                     {selectedCampaign.build_state === 'failed' ? 'This adventure could not be prepared' : 'This adventure is not prepared yet'}
                   </div>
                   <p className="help">
-                    Prepare it for {character.name} and Play opens when it is ready
-                    {outlines.find(o => o.key === outline) ? ` (${outlines.find(o => o.key === outline).title})` : ''}.
+                    Prepare it for {character.name} and Play opens when it is ready ({MVP_TITLE}).
                   </p>
                   {prepareError && <div className="alert">{prepareError}</div>}
                   <button type="button" className="btn primary" onClick={prepareSelected} disabled={preparing}>

@@ -8,7 +8,6 @@ import {
 import { SEASON_ICONS } from '../data/harptos';
 import { askDowntimeChoice, postSessionEnd } from './sessionEndDowntime.js';
 import InventoryPanel from './InventoryPanel';
-import MerchantRelationshipsPanel from './MerchantRelationshipsPanel';
 import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
 import ChapterPanel, { ChoiceButtons, PressControls } from './ChapterPanel';
@@ -127,7 +126,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [playerConditions, setPlayerConditions] = useState([]);
   const [companionConditions, setCompanionConditions] = useState({});
   const [showConditionPanel, setShowConditionPanel] = useState(false);
-  const [showMerchants, setShowMerchants] = useState(false);
 
   // Weather & Survival state
   const [weatherState, setWeatherState] = useState(null);
@@ -1710,21 +1708,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                 </span>
               )}
             </button>
-            <button
-              onClick={() => { setShowMerchants(!showMerchants); setShowQuickRef(false); setShowCompanionsRef(false); setShowInventory(false); setShowConditionPanel(false); }}
-              style={{
-                background: showMerchants ? 'rgba(212, 175, 55, 0.4)' : 'rgba(212, 175, 55, 0.2)',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
-                color: '#d4af37',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
-              }}
-              title="Those you have traded with"
-            >
-              Merchants
-            </button>
             <button className="end-session-btn" onClick={() => setShowEndOptions(true)} disabled={isLoading}>
               End Adventure
             </button>
@@ -1759,14 +1742,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
             onDiscard={discardItem}
             onClose={() => setShowInventory(false)}
             onRefreshCharacter={onCharacterUpdated}
-          />
-        )}
-
-        {showMerchants && (
-          <MerchantRelationshipsPanel
-            character={character}
-            currentGameDay={character.game_day}
-            onClose={() => setShowMerchants(false)}
           />
         )}
 

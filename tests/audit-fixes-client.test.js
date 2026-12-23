@@ -253,7 +253,7 @@ for (const step of ['create', 'assign', 'build']) {
       if (stepOf(c) === step && broken) { broken = false; return { status: 500, body: { error: `${step} failed` } } }
       return stepOf(c) === 'create' ? { id: 9, name: 'Brew', status: 'active' } : undefined
     }))
-    await app.until(() => app.calls.some((c) => c.path.endsWith('/outlines')))
+    await app.until(() => app.calls.some((c) => c.path === '/api/campaign'))
     await app.click('+')
     await app.until(() => app.$('form'))
     app.type('form input[type="text"]', 'Brew')

@@ -3,7 +3,9 @@
 // Every screen the player can reach belongs to the MVP. The whole app is
 // mounted and clicked through (tests/helpers/clientHarness.js), and the
 // client's import graph is read from the bundler to show that a removed screen
-// cannot be loaded at all. No database and no model.
+// cannot be loaded at all. Zach's seven rulings of 2026-12-23 on the unsure
+// list are held here too (docs/pm/reports/dead-screens-followup-REPORT.md).
+// No database and no model.
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -73,7 +75,7 @@ await group('1. A removed screen cannot be loaded', async () => {
     'BackstoryParserPage', 'CampaignPlanPage', 'PlayerJournalPage', 'Downtime', 'MetaGameDashboard', 'AdventureManager', 'AdventureHistory',
     'MythicProgressionPage', 'PartyBasePage', 'NPCGenerator', 'FactionsPage', 'WorldEventsPage', 'TravelPage', 'NPCRelationshipsPage',
     'LivingWorldPage', 'QuestsPage', 'LocationsPage', 'CompanionBackstoryPage', 'NarrativeQueuePage', 'CommissionsPanel',
-    'NicknameManagerPanel', 'PreludeSession', 'PreludeArcPreview', 'GenerationControlsPage', 'CharacterSettings',
+    'NicknameManagerPanel', 'MerchantRelationshipsPanel', 'AdventureLibrary', 'PreludeSession', 'PreludeArcPreview', 'GenerationControlsPage', 'CharacterSettings',
   ]) check(!loaded.has(`${gone}.jsx`), `${gone} is not in the app`)
   for (const kept of ['HomeFlow', 'CharacterSheet', 'LevelUpPage', 'CompanionsPage', 'CampaignsPage', 'DMSession', 'SettingsOverlay', 'CharacterActions']) {
     check(loaded.has(`${kept}.jsx`), `${kept} is in the app`)
@@ -90,6 +92,7 @@ await group('3. The character home and its four screens', async (mount) => {
   const app = await open(mount)
   check(await app.sees('Continue your adventure') || await app.sees('Start your adventure'), 'home offers Play')
   check(JSON.stringify(buttons(app, '.shell-nav')) === JSON.stringify(['Character', 'Companions', 'Campaign', 'Play']), `the nav is four screens (${buttons(app, '.shell-nav')})`)
+  check(!app.text().includes('Adventure awaits'), 'no tagline under the title')
   for (const tile of ['Backstory Parser', 'Campaign Plan', 'Player Journal', 'Downtime', 'Mythic', 'Stronghold', 'Manage your companion']) {
     check(!app.text().includes(tile), `no tile: ${tile}`)
   }
@@ -105,8 +108,10 @@ await group('3. The character home and its four screens', async (mount) => {
   check(await app.until(() => app.button('+ New')) && !crashed(app), 'Campaign opens')
   check(!has(app, 'Import'), 'no campaign import')
   await app.click('+ New')
-  check(await app.sees('A Most Potent Brew') && !app.text().includes('Import an adventure'), 'the New Campaign form has no library import')
-  check(app.text().includes('An Imported Tale'), 'an adventure already in the library can still be chosen')
+  check(await app.sees('A Most Potent Brew') && !app.text().includes('Import an adventure'), 'the New Campaign form names A Most Potent Brew and has no library upload')
+  const offered = [...app.document.querySelectorAll('form option')].map((o) => o.textContent)
+  check(!app.text().includes('Written for your character') && !app.text().includes('An Imported Tale') && !offered.some((o) => /Brew|Tale|Written/.test(o)), 'no other adventure is offered, and nothing to choose between')
+  check(!app.text().includes('Starting Location'), 'the adventure sets its own starting place')
 
   await nav(app, 'Play')
   check(await app.until(() => app.button('Begin Adventure')), 'Play opens the pre-session screen')
@@ -121,37 +126,37 @@ await group('4. The play screen', async (mount) => {
   const app = await open(mount, { session: SESSION })
   await nav(app, 'Play')
   check(await app.sees('Rain drums'), 'the running session is on the page')
-  for (const label of ['Character', 'Notes', 'Inventory', 'Conditions', 'Merchants', 'End Adventure', 'Short Rest', 'Long Rest']) {
+  for (const label of ['Character', 'Notes', 'Inventory', 'Conditions', 'End Adventure', 'Short Rest', 'Long Rest']) {
     check(has(app, label), `still there: ${label}`)
   }
-  check(!has(app, 'Commissions') && !has(app, 'Downtime') && !buttons(app).includes('Stats'), 'no Commissions, Downtime or Stats')
+  check(!has(app, 'Commissions') && !has(app, 'Downtime') && !buttons(app).includes('Stats') && !has(app, 'Merchants'), 'no Commissions, Downtime, Stats or Merchants')
   await app.click('Party (')
   check(await app.until(() => app.text().includes('Wren')) && !has(app, 'Send on Mission'), 'the party panel cannot send anyone away')
 
   await app.click('Settings')
-  check(await app.sees('House rules') && !app.text().includes('Delete Character'), 'Settings in play changes house rules only')
+  check(await app.sees('Storytelling') && !app.text().includes('Delete Character'), 'Settings in play cannot delete')
 })
 
 await group('5. One Settings', async (mount) => {
+  /** Nothing the rulings removed: the other actions, both dials, the planned line. */
+  const trimmed = (app) => !['Clear History', 'Reset XP', 'Full Reset', 'Full Character Reset', 'Survival', 'Combat difficulty', 'Also planned', 'House rules', 'Coming soon']
+    .some((w) => app.$('[role="dialog"]').textContent.includes(w)) && app.document.querySelectorAll('[role="radio"]').length === 0
+
   const app = await mount(APP, {}, server())
   await app.sees('Tamsin')
   await app.click('Settings')
-  check(await app.sees('House rules') && !app.text().includes('Delete Character'), 'on the roster, which picks the character itself, nothing can be deleted')
+  check(await app.sees('Storytelling') && !app.text().includes('Delete Character'), 'on the roster, which picks the character itself, nothing can be deleted')
+  check(trimmed(app), 'and it has no dials or resets')
 
   const b = await open(mount)
   await b.click('Settings')
   check(await b.sees('Delete Character') && b.document.querySelectorAll('[role="dialog"]').length === 1, "on a character's home, the one Settings holds delete")
-  await b.click('Clear History')
-  check(await b.until(() => b.sent('DELETE', `/adventure/clear-history/${HERO.id}`).length), 'Clear History calls its route')
-  await b.click('Reset XP to 0')
-  check(await b.until(() => b.sent('POST', `/character/reset-xp/${HERO.id}`).length), 'Reset XP calls its route')
-  await b.click('Full Reset')
-  check(await b.until(() => b.sent('POST', `/character/full-reset/${HERO.id}`).length), 'Full Reset calls its route')
-  await b.until(() => !b.button('Delete Character')?.disabled)
+  check(trimmed(b), 'and delete is its only action: no resets, no dials, no planned line')
   await b.click('Delete Character')
   check(b.sent('DELETE', `/api/character/${HERO.id}`).length === 0, 'Delete asks before it deletes')
   await b.click('Delete Permanently')
   check(await b.until(() => b.sent('DELETE', `/api/character/${HERO.id}`).length), 'and then deletes')
+  check(!b.calls.some((c) => /clear-history|reset-xp|full-reset/.test(c.path) || c.method === 'PUT'), 'no reset or setting route is called')
 })
 
 await group('6. An old idle adventure can still be cleared', async (mount) => {
@@ -160,6 +165,27 @@ await group('6. An old idle adventure can still be cleared', async (mount) => {
   const none = await open(mount)
   await none.sees('adventure with Tamsin')
   check(!none.text().includes('The Long Walk') && !has(none, 'Claim'), 'and with none, nothing of it shows')
+})
+
+await group('7. A campaign is only ever built as A Most Potent Brew', async (mount) => {
+  const backstory = { ...HERO, parsed_backstory: JSON.stringify({ locations: [{ type: 'hometown', name: 'Waterdeep' }] }) }
+  const answer = (campaigns) => async (call) => {
+    if (call.method === 'POST' && call.path === '/api/campaign') return { id: 9, name: 'A Most Potent Brew', status: 'active' }
+    if (call.path === '/api/campaign') return campaigns
+    return {}
+  }
+  const app = await mount('components/CampaignsPage.jsx', { character: backstory, allCharacters: [backstory], autoOpenCreate: true }, answer([]))
+  await app.until(() => app.$('form'))
+  app.$('form').dispatchEvent(new app.window.Event('submit', { bubbles: true, cancelable: true }))
+  check(await app.until(() => app.sent('POST', '/build').length), 'Create Campaign builds')
+  check(app.sent('POST', '/build')[0]?.body?.outline === 'brewery' && app.sent('POST', '/plan/generate').length === 0, 'the brewery, never a written plan')
+  const made = app.calls.find((c) => c.method === 'POST' && c.path === '/api/campaign').body
+  check(made.name === 'A Most Potent Brew' && made.starting_location === '', `named for it, with no starting place taken from the backstory (${made.name} / "${made.starting_location}")`)
+
+  const b = await mount('components/CampaignsPage.jsx', { character: HERO, allCharacters: [HERO] }, answer([{ id: 3, name: 'Left Half Made', status: 'active' }]))
+  ;(await b.until(() => [...b.document.querySelectorAll('.list > div')].find((d) => d.textContent.includes('Left Half Made')))).click()
+  await b.click('Prepare this adventure')
+  check(await b.until(() => b.sent('POST', '/build').length) && b.sent('POST', '/build')[0].body.outline === 'brewery', 'Prepare this adventure builds the brewery too')
 })
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`)

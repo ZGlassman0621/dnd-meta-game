@@ -55,15 +55,6 @@
   margin: 0;
 }
 
-.shell-header .subtitle {
-  font-family: var(--sans);
-  font-size: 0.78rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  margin-top: 0.35rem;
-}
-
 /* --- Appbar row (back-to-roster, AI Behavior, Settings) ------------------ */
 
 .shell-appbar {

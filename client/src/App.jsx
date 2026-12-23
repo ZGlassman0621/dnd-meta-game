@@ -233,11 +233,6 @@ function App() {
     loadCharacters()
   }
 
-  const handleSettingsChanged = () => {
-    loadCharacters()
-    checkActiveAdventure()
-  }
-
   const handleShowLevelUp = (character) => {
     // Accept an optional character — if the caller is the character list, it
     // passes the character explicitly. If called from the sheet, selectedCharacter
@@ -348,7 +343,6 @@ function App() {
           </div>
         )}
         <h1>D&D Meta Game</h1>
-        <p className="subtitle">Adventure awaits while you're away</p>
         {llmStatus && (() => {
           // Dungeon Master status pill: whether the DM is ready. No model
           // name or server error reaches the player (immersion rule).
@@ -477,7 +471,7 @@ function App() {
                   : 'Finish setting up your campaign'}
               </div>
               <div style={{ fontSize: '0.85rem', color: '#d7bde2' }}>
-                {playLocked ? `Choose an adventure for ${selectedCharacter.name}. Play opens as soon as it is ready.`
+                {playLocked ? `Set up A Most Potent Brew for ${selectedCharacter.name}. Play opens as soon as it is ready.`
                   : campaignNotReady === 'building' ? 'Play opens here when it is ready. This can take a few minutes.'
                   : campaignNotReady === 'failed' ? 'It could not be prepared. Open Campaigns, choose it, and press Prepare this adventure.'
                   : 'Its story has not been prepared yet. Open Campaigns, choose it, and press Prepare this adventure.'}
@@ -532,16 +526,7 @@ function App() {
           character={selectedCharacter}
           context={activeView === 'showDMSession' ? 'session' : 'home'}
           onClose={() => setSettingsOpen(false)}
-          onCharacterChanged={handleSettingsChanged}
-          onSaved={(updated) => {
-            // Patch the locally-tracked character so subsequent reads
-            // (status displays, future per-character settings) reflect
-            // the saved value without a refetch round-trip.
-            if (updated?.id) {
-              setSelectedCharacter(prev => prev && prev.id === updated.id ? { ...prev, ...updated } : prev)
-              setCharacters(prev => prev.map(c => c.id === updated.id ? { ...c, ...updated } : c))
-            }
-          }}
+          canDelete
         />
       )}
     </div>

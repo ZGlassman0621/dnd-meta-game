@@ -203,9 +203,9 @@ try {
     check(/onClick=\{openCampaignSetup\}>Begin a campaign</.test(app), 'the closed Play screen opens campaign setup directly')
 
     const page = read('client/src/components/CampaignsPage.jsx')
-    check(/const MVP_OUTLINE = 'brewery'/.test(page) && /list\.find\(o => o\.key === MVP_OUTLINE\)/.test(page),
-      'the New Campaign form opens with A Most Potent Brew chosen')
-    check(/\(!outline \|\| outline === 'vision'\) && \(/.test(page), 'a built-in adventure hides the starting-location field it does not use')
+    check(/const MVP_OUTLINE = 'brewery'/.test(page) && /outline: MVP_OUTLINE/.test(page),
+      'the New Campaign form builds A Most Potent Brew')
+    check(!page.includes('plan/generate') && !page.includes('backstoryLocation') && !page.includes('customLocation'), 'and offers no other adventure or starting place (Zach, 2026-12-23)')
     check(page.includes('Prepare this adventure') && /const needsPreparing/.test(page),
       'a campaign left without a world can be prepared from its details')
     // The setup's order (assign, build, then refresh the character list) is run, not read,

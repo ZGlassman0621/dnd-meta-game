@@ -174,13 +174,6 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
     return [...characters].sort(byUpdated)[0] || null
   }, [characters])
 
-  const handleSettingsSaved = useCallback((updated) => {
-    // Patch the character into the local list so subsequent home renders
-    // reflect the new survival_intensity (status-display, future use).
-    if (!updated?.id) return
-    setCharacters(prev => prev.map(c => c.id === updated.id ? { ...c, ...updated } : c))
-  }, [])
-
   // --- Render ---------------------------------------------------------------
 
   // Phase 4a SC-4a.4 — AI Behavior debug page takes over full-screen when
@@ -276,7 +269,6 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
           character={settingsCharacter}
           context="home"
           onClose={() => setSettingsOpen(false)}
-          onSaved={handleSettingsSaved}
         />
       )}
     </div>

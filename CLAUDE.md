@@ -117,7 +117,7 @@ All defaults live in `server/config/featureFlags.js`.
 
 ### Which screens exist (dead-screens, 2026-12-23)
 
-The player reaches the roster, the creator, and four screens: Character, Companions, Campaign, Play (plus level up and the one Settings overlay). The other components in `client/src/components/` are **post-MVP and deliberately not imported** (journal, downtime, stronghold, Mythic, Prelude, nicknames, commissions, library import and so on): their server routes and data are kept. Don't wire one back without a ruling. `tests/dead-screens.test.js` holds this from the bundler's import graph.
+The player reaches the roster, the creator, and four screens: Character, Companions, Campaign, Play (plus level up and the one Settings overlay). The other components in `client/src/components/` are **post-MVP and deliberately not imported** (journal, downtime, stronghold, Mythic, Prelude, nicknames, commissions, library import and so on): their server routes and data are kept. The Merchants panel in play is parked the same way, the one Settings overlay holds storytelling cost and Delete Character only, and New Campaign makes *A Most Potent Brew* and nothing else (Zach, 2026-12-23). Don't wire any of it back without a ruling. `tests/dead-screens.test.js` holds this, the import part from the bundler's graph.
 
 ### The turn loop — `server/routes/dmSession.js`
 
