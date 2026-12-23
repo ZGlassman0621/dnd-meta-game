@@ -167,6 +167,10 @@ Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection 
 - **`HP_CHANGE` is for what no other marker carries**: a potion, a healer outside the party, harm outside a fight.
 - Examples in the prompt use no name from its own overused list and no real place name. `tests/prompt-cleanup.test.js` holds all of this; run it after any prompt edit.
 
+### How a scene is run (dming-guidance, 2026-12-22)
+
+`SCENE_CRAFT` in `dmPromptBuilder.js` (RUNNING THE SCENE, after the craft principles) is positive guidance on pacing, wants, stakes, how a reply ends, detail and refusal. It yields to every rule, is sent on every call (never in `GATED_RULES`), and must not name a price, a command or a "never", nor ask the DM to add anything. `tests/dming-guidance.test.js` holds that. Changing its wording changes play: replay the `craft-*` scenes in `tests/live/prompt-cleanup-live.mjs` against `docs/pm/dming-guidance/RUBRIC.md`.
+
 ### HP and death — `server/services/characterHpService.js`
 
 HP is **authoritative in the database**. `[HP_CHANGE: delta=-7 reason="..."]` applies via a single atomic clamped `UPDATE` (no transaction needed). At 0 HP the player falls unconscious; the engine asks for each death save and judges the **player's reported d20** (`rollDeathSave(characterId, d20)` rolls nothing itself). The AI narrates and stops. Three failures kill; `is_dead` is terminal: `characterDeathService.js` refuses the dead a turn or a new session (409 `CHARACTER_DEAD`), and their open session can only be ended. The exception is a companion who could still cast Revivify (`revivalService.js`: within ten rounds of `session_config.death`, a 300+ GP diamond, a slot). **Whether they do is the DM's choice for that companion, never the player's**: the DM is told on the companion's turn, or in one call after a death outside a fight, and writes an ordinary `[SPELL_CAST]` or does not. While it is open in a fight, `goOn` plays the next round without the player. `returnToLife` is the only thing that clears `is_dead`.
