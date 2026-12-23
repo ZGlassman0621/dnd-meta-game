@@ -7,7 +7,7 @@
 - Two live brewery fights on 2026-12-23 worked mechanically: turn order, typed dice, hits, damage, fleeing and the end of the fight. **What the player reads often disagrees with what the engine did.**
 - The worst problem now has a proven cause. **The Dungeon Master is never told how hurt an enemy is, or that it died.** One wrong field name drops that line.
 - **My recommendation: one brief, two stages.** Stage 1 fixes the two proven faults in what the Dungeon Master is told (findings 1 and 2). Stage 2 plays a set of scripted fights and reports, without fixing. If stage 1 is skipped, those two faults will muddy every fight in stage 2.
-- Zach ruled on morale, wounded enemies and resting on 2026-12-23. **Loot from kills is still open**, and so is one detail of resting. See Zach's rulings.
+- Zach ruled on morale, wounded enemies and resting on 2026-12-23. **Loot from kills is undecided on purpose**: Zach and Muse will decide it together from what the review finds.
 
 ## Where this comes from
 
@@ -109,7 +109,7 @@ In both fights: initiative from the player's die, one turn per enemy, attack the
 | 9 | Eight enemies of two kinds | Waiting time, mix-ups over names |
 | 10 | Leaving a fight midway and returning | The fight resumes as it was |
 
-**Do not touch.** The creator; Companions pages; Session 0; prices; the rules themselves. Loot from kills stays as it is until Zach rules. Morale, wounded enemies and rest follow Zach's rulings below. No new prompt wording in stage 1 beyond marking the dead.
+**Do not touch.** The creator; Companions pages; Session 0; prices; the rules themselves. Loot from kills stays as it is during the review, which reports on it. Morale, wounded enemies and rest follow Zach's rulings below. No new prompt wording in stage 1 beyond marking the dead.
 
 **Acceptance**
 
@@ -134,6 +134,7 @@ In both fights: initiative from the player's die, one turn per enemy, attack the
 1. **Morale: keep it, with the +1 to attack.** Whether the player is told when the +1 applies was not ruled. I recommend saying so in the engine's line.
 2. **Wounded enemies: show a word such as "bloodied", no numbers.**
 3. **Resting:** in Zach's words, "you can freely rest so long as there are watch shifts, though rest can be interrupted by enemies arriving, and so long as rest makes sense". None of the three conditions is in the engine's rest code today.
+4. **A hero alone** can take a long rest somewhere dangerous, "but it'll definitely require planning and risk". What counts as planning, and how big the risk is, are not set. The brief should propose both for Zach.
 
 ## Still open: loot from kills
 
@@ -152,10 +153,16 @@ Zach believed loot and magic items were settled. I searched the briefs, reports,
 
 **My recommendation:** remove the automatic loot on each kill. Loot then comes from what the adventure places and what the Dungeon Master gives after a fight, always announced and with commons heaviest.
 
-## Needs Zach's decision
+## What the review should report about loot
 
-1. **Remove the automatic loot on each kill?** Recommendation above.
-2. **Can a hero with no companions take a long rest in a dangerous place?** They have nobody to share a watch with. My recommendation: yes, with a higher chance of being interrupted.
+Zach (2026-12-23) is undecided on removing the automatic loot on each kill, and will decide with Muse once the review is in. So the review should change nothing about loot, and list for every scripted fight:
+
+- each item gained, its rarity, and which enemy or place it came from
+- whether the automatic loot or the Dungeon Master's `LOOT_DROP` gave it, and whether one fight paid twice
+- whether the player was told, and whether the real name was showing
+- whether the enemy would plausibly have carried it
+
+At least one scene should be at level 5 or above, where the automatic list has no commons.
 
 ## Verification
 
