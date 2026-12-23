@@ -426,23 +426,25 @@ export function calculateRationsNeeded(travelHours, partySize = 1) {
 }
 
 /**
- * Estimate travel cost (for hiring transport)
+ * What hired transport costs, in gold, at the 2024 book's rates by the mile (Travel table);
+ * null for a way of going the book does not price. Going on one's own legs or mount is free.
  */
 export function estimateTravelCost(distanceMiles, travelMethod) {
   if (!distanceMiles || distanceMiles <= 0 || !Number.isFinite(distanceMiles)) return 0;
   const costPerMile = {
     walking: 0,
     forced_march: 0,
-    riding: 0.1,  // Horse care
-    fast_riding: 0.2,
-    carriage: 0.3,
-    boat: 0.2,
-    ship: 0.5,
-    flying: 2,
-    teleportation: 50
+    riding: 0,
+    fast_riding: 0,
+    carriage: 0.03,
+    boat: 0.1,
+    ship: 0.1,
+    flying: null,
+    teleportation: null
   };
+  const rate = costPerMile[travelMethod];
 
-  return Math.ceil(distanceMiles * (costPerMile[travelMethod] || 0));
+  return rate === null ? null : Math.ceil(distanceMiles * (rate || 0) * 100) / 100;
 }
 
 // ============================================================

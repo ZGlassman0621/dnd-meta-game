@@ -2325,9 +2325,9 @@ When the player buys something done for them rather than goods, write in that sa
 [SERVICE_BOUGHT: Service="bed" Quality="modest" From="who is paid"] — INLINE, once, when it is bought
 The engine looks in the purse, takes the coin and records it. Say nothing changed hands or was done without it, and never take the same coin twice.
 • Service= bed | meal | ale | wine | stabling | coach | ship | toll | messenger | skilled work | unskilled work | tending | spell | other | debt. Count= nights, meals, mugs, days or miles (1 if left out). Quality= squalid | poor | modest | comfortable | wealthy | aristocratic, for a bed, a meal or wine.
-• The book sets the prices. Quote each thing by its own price and never add them up: the engine shows what was paid in all. Prices: bed 7 cp / 1 sp / 5 sp / 8 sp / 2 gp / 4 gp by quality; meal 1 cp / 2 cp / 1 sp / 2 sp / 3 sp / 6 sp; ale 4 cp; wine 2 sp, fine 10 gp; stabling 5 sp a day; coach 3 cp, ship 1 sp, messenger 2 cp a mile; toll 1 cp; skilled work 2 gp a day, unskilled 2 sp.
-• Service="tending" For="who is hurt": an ordinary healer's hour, 2 gp, once a day for each patient. Service="spell" Spell="Cure Wounds" For="...": cast for pay, 30 gp for a cantrip, 50 gp for level 1, 200 gp for 2, 300 gp for 3, 2,000 gp for 4 or 5. The engine rolls what is healed, and moves the clock by the healer's hour: write no TIME_ADVANCE for it. Tell the care, and never an amount.
-• Service="other" What="a few plain words" Price_SP=N, for what is not on this list. A price once settled with somebody stays (it is under CURRENT VITALS with the purse).
+• The book sets the prices. Quote each thing by its own price and never add them up: the engine shows what was paid in all. Prices: bed 7 cp / 1 sp / 5 sp / 8 sp / 2 gp / 4 gp by quality; meal 1 cp / 2 cp / 1 sp / 2 sp / 3 sp / 6 sp; ale 4 cp; wine 2 sp, fine 10 gp; stabling 5 sp a day; coach 3 cp, ship 1 sp, messenger 2 cp a mile; toll 1 cp; a hireling kept by the day, skilled work 2 gp, unskilled work 2 sp.
+• Service="tending" For="who is hurt": an ordinary healer's hour, 2 gp, once a day for each patient. Service="spell" Spell="Cure Wounds" For="...": cast for pay, 30 gp for a cantrip, 50 gp for level 1, 200 gp for 2, 300 gp for 3, 2,000 gp for 4 or 5, 20,000 gp for 6 to 8, 100,000 gp for 9, and the cost of any costly component on top. A village casts up to level 2, a town up to 5, a city any. The engine rolls what is healed, and moves the clock by the healer's hour: write no TIME_ADVANCE for it. Tell the care, and never an amount.
+• Service="other" What="a few plain words", for what is not on this list. For a piece of work, add Work="skilled|untrained|expert" Hours=N: how long it takes, and the engine prices it. Skilled work is 2 gp an hour, untrained 2 sp for a full day; an expert may ask more (Price_GP=N). Only for what is neither work nor goods, a fee or a favor, name a fair price yourself (Price_SP=N); once settled it stays (it is under CURRENT VITALS with the purse).
 • The purse is under CURRENT VITALS. When it is too light, the seller says so in play: they refuse, or trust the player for it (Pay="debt", which is written down as owed). Pay="gift" only when somebody freely gives it. Service="debt" pays back all that is owed to From.
 
 `],
@@ -2338,6 +2338,9 @@ When the player asks to BUY, SELL, BROWSE, TRADE, or see what a merchant HAS —
 Without this marker, the shop UI cannot open.
 
 After emit, the system injects the merchant's actual inventory as a [SYSTEM] message. Reference only items from that injected list — never invent.
+
+When the player says in words that they buy something on the shelf, write for each thing, in that reply:
+[SERVICE_BOUGHT: Service="goods" What="its name on the shelf" Count=1 From="who sells it"] — the engine takes the coin and puts it in their pack. Without it nothing was sold. A [Transaction with ...] note means the shop page has done it already: write nothing for that.
 
 `],
   // Where the chapter record says which shops there are, nothing is put on their shelves by telling of it.

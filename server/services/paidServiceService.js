@@ -11,13 +11,17 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { registerHandler } from './markerPipeline.js';
 import { getClock } from './scheduleService.js';
-import { placeNow } from './worldAdditionService.js';
+import { outerPlace, placeNow } from './worldAdditionService.js';
 import { revivalSpell } from './revivalService.js';
-import { bookPrice, coinWords, highestSpell, rollHiredSpell, rollTending, SERVICE_KINDS } from './campaignBuilder/serviceRules.js';
+import { safeParse } from '../utils/safeParse.js';
+import { logPrice } from './priceLogService.js';
+import { handOver, onShelf } from './placeShopService.js';
+import { bookPrice, coinWords, highestSpell, itemCp, listedPrice, maxItemCp, rollHiredSpell, rollTending, SERVICE_KINDS, wagePrice } from './campaignBuilder/serviceRules.js';
 
 const PURSE = 'CAST(COALESCE(gold_gp, 0) * 100 + COALESCE(gold_sp, 0) * 10 + COALESCE(gold_cp, 0) AS INTEGER)';
+const HIRED = { 'skilled work': 'skilled', 'unskilled work': 'untrained' };
 /** Bought again within the hour, these are bought again; anything else is the same purchase told twice. */
-const AGAIN = new Set(['ale', 'wine', 'meal', 'toll']);
+const AGAIN = new Set(['ale', 'wine', 'meal', 'toll', 'goods']);
 /** Bought once a day from the same hands. */
 const DAILY = new Set(['bed', 'tending', 'stabling']);
 const HEALS = /\b(?:heal|herb|physic|surgeon|midwife|apothecar|priest|cleric|acolyte|shrine|temple|druid|doctor|leech|barber)/i;
@@ -48,8 +52,8 @@ export async function purseLines(characterId) {
   const lines = [`Purse: ${coinWords(await purseOf(characterId))}.`];
   const owed = await owedRows(characterId);
   if (owed.length) lines.push(`Owed for services: ${owed.map((o) => `${coinWords(o.price_cp)} to ${o.provider} for ${o.label}`).join('; ')}. Paid back with [SERVICE_BOUGHT: Service="debt" From="..."].`);
-  const settled = await dbAll(`SELECT provider, label, unit_cp FROM service_records WHERE id IN (SELECT MIN(id) FROM service_records WHERE character_id = ? AND service = 'other' AND status IN ('paid', 'owed') GROUP BY LOWER(provider), LOWER(label)) ORDER BY id DESC LIMIT 6`, [characterId]);
-  if (settled.length) lines.push(`Prices settled, and the same next time: ${settled.map((s) => `${s.provider}, ${s.label}: ${coinWords(s.unit_cp)}`).join('; ')}.`);
+  const settled = await dbAll(`SELECT provider, label, place, unit_cp FROM service_records WHERE id IN (SELECT MIN(id) FROM service_records WHERE character_id = ? AND service = 'other' AND COALESCE(basis, 'unbased') = 'unbased' AND status IN ('paid', 'owed') GROUP BY LOWER(provider), LOWER(label), place) ORDER BY id DESC LIMIT 6`, [characterId]);
+  if (settled.length) lines.push(`Prices settled, and the same next time: ${settled.map((s) => `${s.provider}${s.place ? ` at ${s.place}` : ''}, ${s.label}: ${coinWords(s.unit_cp)}`).join('; ')}.`);
   return lines;
 }
 
@@ -85,20 +89,32 @@ export async function buyService(parsed, context) {
   const characterId = context?.characterId;
   const pc = characterId ? await dbGet('SELECT id, campaign_id FROM characters WHERE id = ?', [characterId]) : null;
   if (!pc) return null;
-  const service = parsed.Service;
+  // Goods come off a shelf that is there, at the shelf's price, whichever word the DM used.
+  const listed = ['goods', 'other'].includes(parsed.Service) ? listedPrice(parsed.What) : null;
+  const shelved = ['goods', 'other'].includes(parsed.Service) ? await onShelf(pc.campaign_id, parsed.From, parsed.What) : null;
+  const service = shelved || listed?.shelved ? 'goods' : parsed.Service;
   const provider = clean(parsed.From) || 'the seller';
-  const count = Math.max(1, Math.min(365, Number(parsed.Count) || 1));
+  // A hireling is kept by the day; the same words with hours on them are a piece of work.
+  const hours = Math.min(1000, Number(parsed.Hours) || 0);
+  const byHour = hours > 0 && HIRED[service];
+  const count = byHour ? 1 : Math.max(1, Math.min(365, Number(parsed.Count) || 1));
   const pay = parsed.Pay || 'coin';
   const at = await placeNow(pc.campaign_id);
   const clock = await getClock(pc.campaign_id, { characterId });
   const day = clock.day ?? clock.dayOfYear;
-  const book = bookPrice(service, { count, quality: parsed.Quality, spell: parsed.Spell });
-  const label = clean(service === 'other' || !book ? parsed.What || parsed.Spell || service : book.label);
-  const row = { service, label, unit: book?.unitCp ?? 0, price: 0, patient: null, healed: null };
+  const asked = (Number(parsed.Price_GP) || 0) * 100 + (Number(parsed.Price_SP) || 0) * 10 + (Number(parsed.Price_CP) || 0);
+  // The book's price, or the catalogue's; for work neither lists, the wage for its hours (economy-basis).
+  const book = (byHour && { ...wagePrice(parsed.Work || byHour, hours, asked), label: clean(parsed.What) || `${service}, ${hours} hour${hours === 1 ? '' : 's'}` })
+    || bookPrice(service, { count, quality: parsed.Quality, spell: parsed.Spell })
+    || (shelved && { unitCp: itemCp(shelved.item), label: shelved.item.name, basis: shelved.item.basis, source: shelved.item.source })
+    || (['goods', 'other'].includes(service) && listed)
+    || (service === 'other' && wagePrice(parsed.Work, hours, asked)) || null;
+  const label = clean(service === 'other' || !book?.label ? parsed.What || parsed.Spell || service : book.label);
+  const row = { service, label, unit: book?.unitCp ?? 0, price: 0, patient: null, healed: null, basis: book?.basis ?? null, source: book?.source ?? null };
 
-  const record = (status, reason = null) => dbRun(`INSERT INTO service_records (campaign_id, character_id, session_id, service, label, provider, place, count, unit_cp, price_cp, status, reason, patient, healed, game_day, game_hour)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  [pc.campaign_id ?? null, characterId, context.sessionId ?? null, row.service, row.label, provider, at?.here?.name ?? null, count, row.unit, row.price, status, reason, row.patient, row.healed, day, clock.hour]);
+  const record = (status, reason = null) => dbRun(`INSERT INTO service_records (campaign_id, character_id, session_id, service, label, provider, place, count, unit_cp, price_cp, status, reason, patient, healed, game_day, game_hour, basis)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  [pc.campaign_id ?? null, characterId, context.sessionId ?? null, row.service, row.label, provider, at?.here?.name ?? null, count, row.unit, row.price, status, reason, row.patient, row.healed, day, clock.hour, row.basis]);
   const refuse = async (reason, line = null) => {
     await record('refused', reason);
     return { type: 'service', success: false, status: 'refused', reason, line: `Not bought: ${line || `${label}. ${reason[0].toUpperCase()}${reason.slice(1)}`}.`,
@@ -122,6 +138,15 @@ export async function buyService(parsed, context) {
   if (service === 'spell' && revivalSpell(parsed.Spell)) return refuse('the engine plays a raising of the dead itself, when somebody has died');
   const missing = await lacking(service, { at, provider, spell: book });
   if (missing) return refuse(missing);
+  if (book?.goods && at && book.unitCp > maxItemCp(at.rank)) return refuse(`nothing so dear is for sale at ${at.holder?.name || 'a place like this'}`);
+
+  if (service === 'goods') {
+    if (!shelved) return refuse(`${clean(parsed.What) || 'it'} is on no shelf ${at ? `at ${at.holder?.name || 'this place'}` : `of ${provider}'s`}`);
+    if (count > (shelved.item.quantity ?? 1)) return refuse(`only ${shelved.item.quantity} in stock`);
+    // Bought on the shop's own page a moment ago: that sale is done, and its note is the last thing said.
+    const said = safeParse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [context.sessionId ?? -1]))?.messages, []).slice(-2).map((m) => String(m.content));
+    if (said.some((m) => m.includes('[Transaction with ') && m.includes(`x ${shelved.item.name}`))) return { type: 'service', success: false, status: 'already', line: null, note: `${shelved.item.name} was bought on the shop page already, and was not charged again.` };
+  }
 
   // Told twice is bought once.
   const before = AGAIN.has(service) ? null : await dbGet(`SELECT * FROM service_records WHERE character_id = ? AND service = ? AND LOWER(provider) = LOWER(?) AND status IN ('paid', 'owed', 'given')
@@ -146,12 +171,14 @@ export async function buyService(parsed, context) {
     if (seq && await getTurnState(context.sessionId, seq).catch(() => null)) return refuse('a fight is running');
   }
 
-  // The price: the book's; else what was settled before; else what the seller now asks.
-  if (!book) {
-    const settled = await dbGet("SELECT unit_cp FROM service_records WHERE character_id = ? AND service = 'other' AND LOWER(provider) = LOWER(?) AND LOWER(label) = LOWER(?) AND status IN ('paid', 'owed') ORDER BY id LIMIT 1", [characterId, provider, label]);
-    const asked = (Number(parsed.Price_GP) || 0) * 100 + (Number(parsed.Price_SP) || 0) * 10 + (Number(parsed.Price_CP) || 0);
-    if (!settled && !(asked > 0) && pay !== 'gift') return refuse('no price was named for it');
-    row.unit = settled ? Number(settled.unit_cp) : asked;
+  // Nothing lists it: what was settled before, with them or in this place; else what the seller now asks.
+  if (service === 'other' && (!book || book.basis === 'unbased')) {
+    const near = at?.holder ? at.places.filter((p) => Number(outerPlace(p, at.places).id) === Number(at.holder.id)).map((p) => p.name) : [];
+    const settled = await dbGet(`SELECT unit_cp FROM service_records WHERE character_id = ? AND service = 'other' AND COALESCE(basis, 'unbased') = 'unbased' AND (LOWER(provider) = LOWER(?)${near.map(() => ' OR place = ?').join('')}) AND LOWER(label) = LOWER(?) AND status IN ('paid', 'owed') ORDER BY id LIMIT 1`, [characterId, provider, ...near, label]);
+    if (!settled && !(asked > 0) && pay !== 'gift') return refuse('no price was named for it, nor the hours of work it takes');
+    if (settled || !book) row.unit = settled ? Number(settled.unit_cp) : asked;
+    row.basis = 'unbased';
+    row.source = settled ? 'named by the DM before, and settled' : book?.source ?? 'named by the DM';
   }
   row.price = pay === 'gift' ? 0 : row.unit * count;
   if (pay === 'coin' && !(await takeCoin(characterId, row.price))) {
@@ -167,8 +194,10 @@ export async function buyService(parsed, context) {
     row.healed = await applyHealing(patient, rolled.amount, service === 'spell' ? clean(parsed.Spell) : "a healer's tending");
     mended = ` ${patient.name}: ${rolled.dice} → ${rolled.amount}, +${row.healed} HP.`;
   }
+  if (service === 'goods') await handOver(characterId, shelved, count, pay === 'coin' ? row.price : 0);
   const status = pay === 'coin' ? 'paid' : pay === 'debt' ? 'owed' : 'given';
   await record(status);
+  if (status !== 'given') await logPrice({ campaignId: pc.campaign_id ?? null, characterId, kind: service === 'goods' ? 'goods' : 'service', what: label, seller: provider, place: at?.here?.name ?? null, count, unitCp: row.unit, chargedCp: row.price, basis: row.basis, source: row.source, note: status === 'owed' ? 'on trust' : null, day });
   if (service === 'tending') {
     const { advanceTimeForSession } = await import('./restTimeService.js');
     await advanceTimeForSession({ sessionId: context.sessionId ?? null, characterId, hours: 1, reason: `${provider} tending ${patient.name}` });
@@ -176,11 +205,11 @@ export async function buyService(parsed, context) {
   }
   const purse = coinWords(await purseOf(characterId));
   const what = {
-    paid: `Paid ${coinWords(row.price)} to ${provider}: ${label}. Purse: ${purse}.`,
+    paid: `Paid ${coinWords(row.price)} to ${provider}: ${service === 'goods' && count > 1 ? `${count} × ` : ''}${label}. Purse: ${purse}.`,
     owed: `Owed to ${provider}: ${coinWords(row.price)}, for ${label}.`,
     given: `Given freely by ${provider}: ${label}.`,
   }[status];
-  return { type: 'service', success: true, status, service, priceCp: row.price, healed: row.healed, patient: row.patient, line: `${what}${mended}`,
+  return { type: 'service', success: true, status, service, priceCp: row.price, basis: row.basis, healed: row.healed, patient: row.patient, line: `${what}${mended}`,
     note: `${what}${mended} It is done and on record; do not take the coin or heal the wound again.${service === 'tending' ? ' The hour it took has passed on the clock.' : ''}` };
 }
 

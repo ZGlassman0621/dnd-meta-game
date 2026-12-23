@@ -178,7 +178,9 @@ import {
   extractAndTrackUsedNames,
   emitSessionEvents, emitSessionEndedEvent
 } from '../services/dmSessionService.js';
-import { lookupItemByName } from '../data/merchantLootTables.js';
+import { lookupItemByName, rebased } from '../data/merchantLootTables.js';
+import { logPrice } from '../services/priceLogService.js';
+import { itemCp } from '../services/campaignBuilder/serviceRules.js';
 // SC-6.4b: getLootTableForLevel moved into lootDropService.js with the
 // LOOT_DROP handler. No remaining usage in this file.
 import { detectConditionChanges, formatConditionsForAI } from '../data/conditions.js';
@@ -4191,10 +4193,14 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
 
     // Precompute merchant-side mutations (no DB writes yet)
     let merchantWrite = null;
+    let shelf = [];
+    let shopPlace = null;
     if (merchantId) {
       const merchant = await dbGet('SELECT * FROM merchant_inventories WHERE id = ?', [merchantId]);
       if (merchant) {
         let merchInv = safeParse(merchant.inventory, []);
+        shelf = merchInv.map(rebased);
+        shopPlace = merchant.location;
         for (const item of (bought || [])) {
           const idx = merchInv.findIndex(i => i.name.toLowerCase() === item.name.toLowerCase());
           if (idx !== -1) {
@@ -4207,15 +4213,19 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
           if (existing) {
             existing.quantity = (existing.quantity || 1) + item.quantity;
           } else {
+            // Sold on at its own price; a thing nothing prices, at twice what the shop gave.
+            const known = lookupItemByName(item.name);
             merchInv.push({
               name: item.name,
-              price_gp: (item.price_gp || 0) * 2,
-              price_sp: (item.price_sp || 0) * 2,
-              price_cp: (item.price_cp || 0) * 2,
-              category: 'misc',
+              price_gp: known ? known.price_gp : (item.price_gp || 0) * 2,
+              price_sp: known ? known.price_sp : (item.price_sp || 0) * 2,
+              price_cp: known ? known.price_cp : (item.price_cp || 0) * 2,
+              basis: known?.basis ?? 'unbased',
+              source: known?.source ?? 'twice what the shop paid',
+              category: known?.category ?? 'misc',
               description: 'Acquired from adventurer',
               quantity: item.quantity,
-              rarity: 'common'
+              rarity: known?.rarity ?? 'common'
             });
           }
         }
@@ -4273,6 +4283,17 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
         return res.status(409).json({ error: txErr.message });
       }
       throw txErr;
+    }
+
+    // What each price rested on (economy-basis): the shelf's own price, and what was taken
+    // after standing, events, loyalty, bulk and haggling had moved it.
+    const listedCp = (bought || []).reduce((n, i) => n + itemCp(i) * i.quantity, 0);
+    for (const item of (bought || [])) {
+      const from = shelf.find((i) => i.name.toLowerCase() === item.name.toLowerCase()) || rebased({ ...item, basis: undefined });
+      const unitCp = itemCp(from);
+      const chargedCp = listedCp > 0 ? Math.round(itemCp(item) * item.quantity * (totalSpentCp / listedCp)) : 0;
+      await logPrice({ campaignId: character.campaign_id, characterId: character.id, kind: 'goods', what: item.name, seller: merchantName || null, place: shopPlace, count: item.quantity, unitCp, chargedCp,
+        basis: from.basis, source: from.source, note: chargedCp === Math.round(unitCp * item.quantity) ? null : 'moved by standing, events, loyalty, bulk or haggling', day: character.game_day ?? null });
     }
 
     // Reputation: prefer merchant's linked NPC id; fall back to scoped lookup

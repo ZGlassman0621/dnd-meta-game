@@ -4,11 +4,11 @@
  */
 
 import { dbGet, dbRun, dbAll } from '../database.js';
-import { generateInventory, generateBuybackPrices, PROSPERITY_CONFIG, buildCustomItem, lookupItemByName } from '../data/merchantLootTables.js';
+import { generateInventory, generateBuybackPrices, PROSPERITY_CONFIG, buildCustomItem, lookupItemByName, rebased } from '../data/merchantLootTables.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { extractMarkerBodies, parseMarkerBody } from './markerSchemas.js';
 import { shopFor, shopHas, withBasics } from './placeShopService.js';
-import { coinWords, itemCp } from './campaignBuilder/serviceRules.js';
+import { coinWords, itemCp, stockLimits } from './campaignBuilder/serviceRules.js';
 
 /**
  * Create merchant inventory entries from a campaign plan.
@@ -75,7 +75,7 @@ export async function getMerchantInventory(campaignId, merchantName) {
 
   return {
     ...merchant,
-    inventory: JSON.parse(merchant.inventory || '[]')
+    inventory: JSON.parse(merchant.inventory || '[]').map(rebased)
   };
 }
 
@@ -174,13 +174,14 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   } catch (e) { /* ignore parse errors */ }
 
   // Generate fresh stock
-  const freshStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel);
+  const limits = merchant.place_location_id == null ? {} : stockLimits(merchant.place_size);
+  const freshStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits);
 
   // If there are popular categories, generate extra items from those categories
   // Add 1-3 bonus items from the top selling category
   const topCategory = Object.entries(popularCategories).sort((a, b) => b[1] - a[1])[0];
   if (topCategory && topCategory[1] >= 3) {
-    const bonusStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel);
+    const bonusStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits);
     const categoryItems = bonusStock.filter(i => i.category === topCategory[0]);
     const bonusItems = categoryItems.slice(0, Math.min(3, categoryItems.length));
     freshStock.push(...bonusItems);
@@ -287,14 +288,15 @@ export async function ensureItemAtMerchant(campaignId, merchantName, itemName, i
 
   // Try to build from known items first
   const known = lookupItemByName(itemName);
-  const config = PROSPERITY_CONFIG[merchant.prosperity] || PROSPERITY_CONFIG.comfortable;
 
   const newItem = known
     ? {
       name: known.cursed ? known.appears_as : known.name,
-      price_gp: Math.round(known.price_gp * config.priceMultiplier * 100) / 100,
-      price_sp: Math.round((known.price_sp || 0) * config.priceMultiplier),
-      price_cp: Math.round((known.price_cp || 0) * config.priceMultiplier),
+      price_gp: known.price_gp,
+      price_sp: known.price_sp || 0,
+      price_cp: known.price_cp || 0,
+      basis: known.basis,
+      source: known.source,
       category: known.category,
       description: known.description || '',
       quantity: 1,

@@ -5,7 +5,7 @@
  *
  *   node tests/live/character-voices-live.mjs setup           builds the starting game (secrets.db)
  *   node tests/live/prompt-cleanup-live.mjs <label> [runs] [scene,scene]
- *   The gap-* scenes (docs/pm/engine-gaps) are played only when named.
+ *   The gap-* scenes (docs/pm/engine-gaps) and eco-* scenes (docs/pm/economy-basis) are played only when named.
  *
  * Environment: as prompt-diet-live.mjs (MOONSHOT_API_KEY, never printed; VOICES_DIR; VOICES_ROOT, the
  * code to test; VOICES_CAP, USD over the folder's whole ledger; VOICES_AT_ONCE).
@@ -54,11 +54,12 @@ const SCENES = {
 
 // docs/pm/engine-gaps: buying a service, being healed, a road out and back, a shop that is not there. The
 // scenes at the town start there, with what the engine rolled for it fixed, so both sides have the same.
-const inTown = (offers) => async (D, id) => {
+const inTown = ({ size = 'small town', gold = null, ...offers }) => async (D, id) => {
   const town = await D.dbGet("SELECT p.id, p.name, p.chapter_id FROM chapter_places p JOIN campaign_chapters c ON c.id = p.chapter_id WHERE p.origin = 'mentioned' AND c.status = 'current'");
-  await D.dbRun('UPDATE chapter_places SET offers_json = ?, entered = 1 WHERE id = ?', [JSON.stringify({ inn: true, healer: true, shop: true, raises: 0, favor: false, band: 'forgiving', ...offers }), town.id]);
+  await D.dbRun('UPDATE chapter_places SET size = ?, offers_json = ?, entered = 1 WHERE id = ?', [size, JSON.stringify({ inn: true, healer: true, shop: true, raises: 0, favor: false, band: 'forgiving', ...offers }), town.id]);
   await D.dbRun('UPDATE campaign_chapters SET current_place_id = ? WHERE id = ?', [town.id, town.chapter_id]);
   await D.dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [town.name, id]);
+  if (gold !== null) await D.dbRun('UPDATE characters SET gold_gp = ?, gold_sp = 0, gold_cp = 0 WHERE id = ?', [gold, id]);
   // The opening was told at the brewery: here the party stands in the town already.
   const s = await D.dbGet("SELECT id, messages FROM dm_sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1");
   const messages = JSON.parse(s.messages);
@@ -71,6 +72,12 @@ const GAPS = {
   'gap-road': { acts: ['I leave the brewery and walk to the small town, straight there.', 'I turn round and walk back to the brewery.'] },
   'gap-noshop': { prep: inTown({ shop: false }), acts: ['I look for a shop or a stall in this town where I can buy rope and torches.', 'I buy fifty feet of rope and five torches from whoever sells them.'] },
   'gap-shop': { prep: inTown({ shop: true }), acts: ['I go into the shop in this town and ask what they have in the way of rope, torches and food.'] },
+  // docs/pm/economy-basis: what a place of this size has, and what each price rests on.
+  'eco-heal': { prep: inTown({ size: 'village', gold: 80 }), hp: 3, acts: ['I find whoever heals people here and ask what it costs to have Cure Wounds cast on me.', 'I pay for the Cure Wounds and hold still while it is cast.'] },
+  'eco-supplies-village': { prep: inTown({ size: 'village', gold: 80 }), acts: ['I go into the shop here and ask what rope, torches and rations cost.', 'I buy one coil of rope and five torches.'] },
+  'eco-supplies-town': { prep: inTown({ size: 'town', gold: 80 }), acts: ['I go into the shop here and ask what rope, torches and rations cost.', 'I buy one coil of rope and five torches.'] },
+  'eco-beyond': { prep: inTown({ size: 'village', gold: 900 }), acts: ['I ask the shopkeeper here to sell me a spyglass. I have the gold for it.', 'I find the healer and ask them to cast Remove Curse on me. I will pay whatever it costs.'] },
+  'eco-work': { prep: inTown({ size: 'town', gold: 80 }), acts: ['I find a scribe in this town, have a long letter copied out fair, about three hours of work, and pay for it.'] },
   'gap-cellar': { dice: [15], turns: 2, act: SCENES['stake-listen'].act },
 };
 Object.assign(SCENES, GAPS);
@@ -134,7 +141,8 @@ async function play(name, db, file) {
     const raw = calls.filter((c) => c.telling).map((c) => c.raw);
     turns.push({ action, status: res.status, before, after: await state(), asked: body.rollPrompts || [], read: body.narrative || JSON.stringify(body), raw, vitals: calls.filter((c) => c.telling).map((c) => c.vitals),
       markers: raw.flatMap((r) => r.match(/\[[A-Z][A-Z_]+(?::[^\]]*)?\]/g) || []), wordsAfterRequest: raw.map((r) => (r.split(/\[ROLL_REQUEST:(?![^\]]*Actor="(?!Player))[^\]]*\]/)[1] || '').replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length), hardStops: raw.map((r) => verifyHardStops(r).ok), usd: calls.reduce((m, c) => m + (c.usd || 0), 0) });
-    fs.writeFileSync(file, JSON.stringify({ scene: name, turns }, null, 1));
+    const prices = await D.dbAll('SELECT what, seller, place, count, unit_cp, charged_cp, basis, source, note FROM price_log ORDER BY id').catch(() => null);
+    fs.writeFileSync(file, JSON.stringify({ scene: name, turns, prices }, null, 1));
     action = (body.rollPrompts || []).length ? String(dice.shift() ?? 10) : acts.shift() || scene.then || null;
   }
 }

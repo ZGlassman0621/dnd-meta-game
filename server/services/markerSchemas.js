@@ -107,13 +107,15 @@ export const MARKER_SCHEMAS = {
   SERVICE_BOUGHT: {
     position: 'inline',
     fields: {
-      Service: { type: 'enum', enum: ['bed', 'meal', 'ale', 'wine', 'stabling', 'coach', 'ship', 'toll', 'messenger', 'skilled work', 'unskilled work', 'tending', 'spell', 'other', 'debt'], required: true },
+      Service: { type: 'enum', enum: ['bed', 'meal', 'ale', 'wine', 'stabling', 'coach', 'ship', 'toll', 'messenger', 'skilled work', 'unskilled work', 'tending', 'spell', 'goods', 'other', 'debt'], required: true },
       From: { type: 'string', required: true },
       Quality: { type: 'enum', enum: ['squalid', 'poor', 'modest', 'comfortable', 'wealthy', 'aristocratic'], required: false },
       Count: { type: 'int', required: false, min: 1 },
       For: { type: 'string', required: false },
       Spell: { type: 'string', required: false },
       What: { type: 'string', required: false },
+      Work: { type: 'enum', enum: ['skilled', 'untrained', 'expert'], required: false },
+      Hours: { type: 'int', required: false, min: 1 },
       Price_GP: { type: 'int', required: false, min: 0 },
       Price_SP: { type: 'int', required: false, min: 0 },
       Price_CP: { type: 'int', required: false, min: 0 },

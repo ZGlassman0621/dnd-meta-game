@@ -10,6 +10,9 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { lookupItemByName } from '../data/merchantLootTables.js';
+import { logPrice } from './priceLogService.js';
+import { coinWords, itemCp, maxItemCp } from './campaignBuilder/serviceRules.js';
 import { openMerchant } from './merchantService.js';
 import { registerThresholdConsumer } from './timeBoundedState.js';
 import { getClock } from './scheduleService.js';
@@ -463,8 +466,15 @@ registerMarkerHandler('MERCHANT_COMMISSION', async (parsed, context) => {
     };
   }
 
-  const quotedCp = (parsed.Price_GP || 0) * 100 + (parsed.Price_SP || 0) * 10 + (parsed.Price_CP || 0);
-  const depositCp = (parsed.Deposit_GP || 0) * 100 + (parsed.Deposit_SP || 0) * 10 + (parsed.Deposit_CP || 0);
+  // A thing with a price of its own costs that; the DM's figure is for what nothing prices (economy-basis).
+  const known = [undefined, null, '', 'standard'].includes(parsed.Quality) ? lookupItemByName(parsed.Item) : null;
+  const listed = known && known.basis !== 'unbased' ? known : null;
+  const quotedCp = listed ? itemCp(listed) : (parsed.Price_GP || 0) * 100 + (parsed.Price_SP || 0) * 10 + (parsed.Price_CP || 0);
+  const depositCp = Math.min(quotedCp, (parsed.Deposit_GP || 0) * 100 + (parsed.Deposit_SP || 0) * 10 + (parsed.Deposit_CP || 0));
+  if (dbMerchant.place_location_id != null && quotedCp > maxItemCp(dbMerchant.place_size)) {
+    return { type: 'merchant_commission', status: 'failed', line: `Nobody at ${dbMerchant.location} can make so dear a thing.`,
+      systemNote: `[SYSTEM: MERCHANT_COMMISSION refused — a place the size of ${dbMerchant.location} sells nothing dearer than ${coinWords(maxItemCp(dbMerchant.place_size))}. No order was placed and no deposit was taken.]` };
+  }
 
   const placeResult = await placeCommission({
     merchantId: dbMerchant.id,
@@ -486,6 +496,9 @@ registerMarkerHandler('MERCHANT_COMMISSION', async (parsed, context) => {
       systemNote: `[SYSTEM: MERCHANT_COMMISSION failed — ${placeResult.error}. Narrate the merchant withdrawing the offer or the player lacking funds. Do NOT tell the player the order was placed.]`
     };
   }
+
+  await logPrice({ campaignId: character.campaign_id, characterId: context.characterId, kind: 'commission', what: parsed.Item, seller: parsed.Merchant, place: dbMerchant.location ?? null, unitCp: quotedCp, chargedCp: depositCp,
+    basis: listed ? listed.basis : 'unbased', source: listed ? listed.source : 'named by the DM', note: 'an order: the deposit taken now', day: character.game_day ?? null });
 
   return {
     type: 'merchant_commission',

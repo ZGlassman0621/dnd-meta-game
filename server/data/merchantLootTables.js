@@ -1,12 +1,14 @@
 /**
  * Merchant Loot Tables — D&D 5e PHB-based item pools for procedural merchant inventory generation.
  * Items are sourced from client/src/data/equipment.json where possible, with additional
- * potions, magic items, gems, and specialty goods defined here.
+ * potions, magic items, gems, and specialty goods defined here. The prices written in those
+ * tables stand only where priceBasis.js finds no book or catalogue price (`basis: 'unbased'`).
  */
 
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { priced, pricedMagic } from './priceBasis.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -51,7 +53,7 @@ const ALL_WEAPONS = [
   description: `${w.damage} ${w.damageType}${w.properties?.length ? ' (' + w.properties.join(', ') + ')' : ''}`,
   rarity: w.costGp >= 50 ? 'uncommon' : 'common',
   weight: w.weight || 0
-}));
+})).map(priced);
 
 const ALL_ARMOR = [
   ...equipmentData.armor.light,
@@ -67,7 +69,7 @@ const ALL_ARMOR = [
   description: a.acBonus ? `+${a.acBonus} AC` : `AC ${a.baseAC} (${a.armorType})`,
   rarity: a.costGp >= 200 ? 'uncommon' : 'common',
   weight: a.weight || 0
-}));
+})).map(priced);
 
 const ADVENTURING_GEAR = equipmentData.adventuringGear.map(g => {
   const cost = parseCostString(g.cost);
@@ -81,7 +83,7 @@ const ADVENTURING_GEAR = equipmentData.adventuringGear.map(g => {
     rarity: 'common',
     weight: parseFloat(g.weight) || 0
   };
-});
+}).map(priced);
 
 const AMMUNITION = equipmentData.ammunition.map(a => {
   const cost = parseCostString(a.cost);
@@ -95,7 +97,7 @@ const AMMUNITION = equipmentData.ammunition.map(a => {
     rarity: 'common',
     weight: parseFloat(a.weight) || 0
   };
-});
+}).map(priced);
 
 const TOOLS = [
   ...(equipmentData.tools.artisansTools || []),
@@ -113,7 +115,7 @@ const TOOLS = [
     rarity: 'common',
     weight: parseFloat(t.weight) || 0
   };
-});
+}).map(priced);
 
 // ============================================================
 // CUSTOM ITEM POOLS (not in equipment.json)
@@ -131,18 +133,18 @@ const POTIONS_CONSUMABLES = [
   { name: 'Oil of Slipperiness', price_gp: 200, price_sp: 0, price_cp: 0, category: 'potion', description: 'Freedom of Movement for 8 hours', rarity: 'uncommon' },
   { name: 'Potion of Animal Friendship', price_gp: 100, price_sp: 0, price_cp: 0, category: 'potion', description: 'Cast Animal Friendship (save DC 13) for 1 hour', rarity: 'uncommon' },
   { name: 'Potion of Growth', price_gp: 250, price_sp: 0, price_cp: 0, category: 'potion', description: 'Enlarge effect for 1d4 hours', rarity: 'uncommon' },
-  { name: 'Potion of Heroism', price_gp: 300, price_sp: 0, price_cp: 0, category: 'potion', description: '10 temporary HP and Bless effect (1d4 to attacks/saves) for 1 hour', rarity: 'uncommon' },
+  { name: 'Potion of Heroism', price_gp: 300, price_sp: 0, price_cp: 0, category: 'potion', description: '10 temporary HP and Bless effect (1d4 to attacks/saves) for 1 hour', rarity: 'rare' },
   { name: 'Philter of Love', price_gp: 200, price_sp: 0, price_cp: 0, category: 'potion', description: 'Charmed by the next creature you see for 1 hour; regard them as your true love', rarity: 'uncommon' },
-  { name: 'Elixir of Health', price_gp: 250, price_sp: 0, price_cp: 0, category: 'potion', description: 'Cures any disease, removes blinded, deafened, paralyzed, and poisoned conditions', rarity: 'uncommon' },
+  { name: 'Elixir of Health', price_gp: 250, price_sp: 0, price_cp: 0, category: 'potion', description: 'Cures any disease, removes blinded, deafened, paralyzed, and poisoned conditions', rarity: 'rare' },
   // Rare potions
   { name: 'Potion of Invisibility', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Invisible for 1 hour; ends early if you attack or cast a spell', rarity: 'rare' },
-  { name: 'Potion of Speed', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Haste effect for 1 minute — doubled speed, +2 AC, extra action each turn', rarity: 'rare' },
-  { name: 'Potion of Flying', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Gain flying speed equal to walking speed for 1 hour', rarity: 'rare' },
+  { name: 'Potion of Speed', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Haste effect for 1 minute — doubled speed, +2 AC, extra action each turn', rarity: 'very_rare' },
+  { name: 'Potion of Flying', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Gain flying speed equal to walking speed for 1 hour', rarity: 'very_rare' },
   { name: 'Oil of Etherealness', price_gp: 1000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Coat yourself to enter the Ethereal Plane for 1 hour; see into the Material Plane', rarity: 'rare' },
   { name: 'Potion of Clairvoyance', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Cast Clairvoyance — create invisible sensor at a familiar location within 1 mile', rarity: 'rare' },
   { name: 'Potion of Diminution', price_gp: 400, price_sp: 0, price_cp: 0, category: 'potion', description: 'Reduce effect for 1d4 hours — shrink to half size, disadvantage on STR checks', rarity: 'rare' },
   { name: 'Potion of Gaseous Form', price_gp: 300, price_sp: 0, price_cp: 0, category: 'potion', description: 'Become a misty cloud for 1 hour — fly 10ft, pass through tiny cracks, resistance to nonmagical damage', rarity: 'rare' },
-  { name: 'Potion of Giant Strength (Hill)', price_gp: 300, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 21 for 1 hour', rarity: 'rare' },
+  { name: 'Potion of Giant Strength (Hill)', price_gp: 300, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 21 for 1 hour', rarity: 'uncommon' },
   { name: 'Potion of Giant Strength (Frost)', price_gp: 500, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 23 for 1 hour', rarity: 'rare' },
   { name: 'Potion of Giant Strength (Fire)', price_gp: 1000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 25 for 1 hour', rarity: 'rare' },
   { name: 'Potion of Invulnerability', price_gp: 1000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Resistance to all damage for 1 minute', rarity: 'rare' },
@@ -150,7 +152,7 @@ const POTIONS_CONSUMABLES = [
   // Very Rare potions
   { name: 'Oil of Sharpness', price_gp: 3000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Coat one weapon or 5 ammo — +3 to attack/damage for 1 hour', rarity: 'very_rare' },
   { name: 'Potion of Longevity', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Your physical age is reduced by 1d6+6 years; 10% cumulative chance of aging 1d6+6 instead', rarity: 'very_rare' },
-  { name: 'Potion of Giant Strength (Storm)', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 29 for 1 hour', rarity: 'very_rare' },
+  { name: 'Potion of Giant Strength (Storm)', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'potion', description: 'Strength becomes 29 for 1 hour', rarity: 'legendary' },
   // Cursed potion
   { name: 'Potion of Poison', price_gp: 50, price_sp: 0, price_cp: 0, category: 'potion', description: 'Heals 2d4+2 HP', rarity: 'common',
     cursed: true, appears_as: 'Potion of Healing', curse_description: 'Looks, smells, and even tastes like a Potion of Healing. Actually deals 3d6 poison damage and inflicts the poisoned condition. DC 13 CON save for half damage.' },
@@ -161,7 +163,7 @@ const POTIONS_CONSUMABLES = [
   { name: 'Basic Poison (vial)', price_gp: 100, price_sp: 0, price_cp: 0, category: 'alchemical', description: '1d4 extra poison damage, coat one weapon', rarity: 'common' },
   { name: 'Smokestick', price_gp: 25, price_sp: 0, price_cp: 0, category: 'alchemical', description: 'Creates 10ft cube of smoke for 1 round', rarity: 'common' },
   { name: 'Tanglefoot Bag', price_gp: 50, price_sp: 0, price_cp: 0, category: 'alchemical', description: 'Target restrained, DC 11 STR to escape', rarity: 'common' },
-];
+].map((i) => (i.category === 'potion' && i.name !== 'Antitoxin' ? pricedMagic(i) : priced(i)));
 
 const MAGIC_ITEMS = [
   // ========================================
@@ -180,7 +182,7 @@ const MAGIC_ITEMS = [
   { name: 'Spell Scroll (6th Level)', price_gp: 2500, price_sp: 0, price_cp: 0, category: 'scroll', description: 'Single-use 6th level spell', rarity: 'very_rare' },
   { name: 'Spell Scroll (7th Level)', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'scroll', description: 'Single-use 7th level spell', rarity: 'very_rare' },
   // Legendary
-  { name: 'Spell Scroll (8th Level)', price_gp: 10000, price_sp: 0, price_cp: 0, category: 'scroll', description: 'Single-use 8th level spell', rarity: 'legendary' },
+  { name: 'Spell Scroll (8th Level)', price_gp: 10000, price_sp: 0, price_cp: 0, category: 'scroll', description: 'Single-use 8th level spell', rarity: 'very_rare' },
   { name: 'Spell Scroll (9th Level)', price_gp: 25000, price_sp: 0, price_cp: 0, category: 'scroll', description: 'Single-use 9th level spell — Wish, Meteor Swarm, True Resurrection...', rarity: 'legendary' },
 
   // ========================================
@@ -198,7 +200,7 @@ const MAGIC_ITEMS = [
   // Rare
   { name: '+2 Weapon (any)', price_gp: 4000, price_sp: 0, price_cp: 0, category: 'weapon', description: '+2 to attack and damage rolls', rarity: 'rare' },
   { name: 'Flame Tongue', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'weapon', description: 'Command word ignites blade — deals extra 2d6 fire damage; sheds bright light 40ft, dim 40ft more', rarity: 'rare' },
-  { name: 'Frost Brand', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'weapon', description: 'Deals extra 1d6 cold damage; resistance to fire damage while drawn; sheds bright light in freezing temperatures', rarity: 'rare' },
+  { name: 'Frost Brand', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'weapon', description: 'Deals extra 1d6 cold damage; resistance to fire damage while drawn; sheds bright light in freezing temperatures', rarity: 'very_rare' },
   { name: 'Sun Blade', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'weapon', description: '+2 to attack/damage; blade of pure radiance deals extra 1d8 radiant vs undead; sheds sunlight 15ft', rarity: 'rare' },
   { name: 'Dragon Slayer', price_gp: 4000, price_sp: 0, price_cp: 0, category: 'weapon', description: '+1 to attack/damage; deals extra 3d6 damage to dragons', rarity: 'rare' },
   { name: 'Giant Slayer', price_gp: 4000, price_sp: 0, price_cp: 0, category: 'weapon', description: '+1 to attack/damage; deals extra 2d6 damage to giants and knocks prone on hit', rarity: 'rare' },
@@ -230,18 +232,18 @@ const MAGIC_ITEMS = [
   { name: 'Smoldering Armor', price_gp: 75, price_sp: 0, price_cp: 0, category: 'armor', description: 'Wisps of harmless, odorless smoke rise from this armor while worn', rarity: 'common' },
   { name: 'Shield of Expression', price_gp: 50, price_sp: 0, price_cp: 0, category: 'shield', description: 'Front of this shield is shaped like a face; as a bonus action, alter the face\'s expression', rarity: 'common' },
   // Uncommon
-  { name: '+1 Armor (any)', price_gp: 1500, price_sp: 0, price_cp: 0, category: 'armor', description: '+1 AC on top of armor base', rarity: 'uncommon' },
+  { name: '+1 Armor (any)', price_gp: 1500, price_sp: 0, price_cp: 0, category: 'armor', description: '+1 AC on top of armor base', rarity: 'rare' },
   { name: '+1 Shield', price_gp: 1500, price_sp: 0, price_cp: 0, category: 'shield', description: '+1 AC on top of shield bonus', rarity: 'uncommon' },
   { name: 'Mithral Armor', price_gp: 800, price_sp: 0, price_cp: 0, category: 'armor', description: 'No Strength requirement, no stealth disadvantage; looks like a fine silvery garment', rarity: 'uncommon' },
   { name: 'Adamantine Armor', price_gp: 1000, price_sp: 0, price_cp: 0, category: 'armor', description: 'Any critical hit against you becomes a normal hit', rarity: 'uncommon' },
   // Rare
-  { name: '+2 Armor (any)', price_gp: 6000, price_sp: 0, price_cp: 0, category: 'armor', description: '+2 AC on top of armor base', rarity: 'rare' },
+  { name: '+2 Armor (any)', price_gp: 6000, price_sp: 0, price_cp: 0, category: 'armor', description: '+2 AC on top of armor base', rarity: 'very_rare' },
   { name: '+2 Shield', price_gp: 6000, price_sp: 0, price_cp: 0, category: 'shield', description: '+2 AC on top of shield bonus', rarity: 'rare' },
   { name: 'Armor of Resistance', price_gp: 6000, price_sp: 0, price_cp: 0, category: 'armor', description: 'Resistance to one type of damage (determined when found)', rarity: 'rare' },
   { name: 'Elven Chain', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'armor', description: 'Chain shirt +1; can be worn under normal clothes; proficiency not required', rarity: 'rare' },
   { name: 'Glamoured Studded Leather', price_gp: 2000, price_sp: 0, price_cp: 0, category: 'armor', description: 'Studded leather +1; use bonus action to make it look like any clothing or armor', rarity: 'rare' },
   // Very Rare
-  { name: '+3 Armor (any)', price_gp: 24000, price_sp: 0, price_cp: 0, category: 'armor', description: '+3 AC on top of armor base', rarity: 'very_rare' },
+  { name: '+3 Armor (any)', price_gp: 24000, price_sp: 0, price_cp: 0, category: 'armor', description: '+3 AC on top of armor base', rarity: 'legendary' },
   { name: '+3 Shield', price_gp: 24000, price_sp: 0, price_cp: 0, category: 'shield', description: '+3 AC on top of shield bonus', rarity: 'very_rare' },
   { name: 'Animated Shield', price_gp: 12000, price_sp: 0, price_cp: 0, category: 'shield', description: 'Bonus action to animate — floats and protects you, freeing both hands for 1 minute', rarity: 'very_rare' },
   { name: 'Spellguard Shield', price_gp: 15000, price_sp: 0, price_cp: 0, category: 'shield', description: 'Advantage on saves vs spells and magical effects; spell attacks have disadvantage against you', rarity: 'very_rare' },
@@ -352,7 +354,7 @@ const MAGIC_ITEMS = [
   { name: 'Figurine of Wondrous Power (Onyx Dog)', price_gp: 3000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Transforms into a mastiff for 6 hours; has darkvision 60ft, +4 Perception; can be used once per week', rarity: 'rare' },
   { name: 'Gem of Seeing', price_gp: 6000, price_sp: 0, price_cp: 0, category: 'wondrous', description: '3 charges; gain truesight 120ft for 10 minutes; see through illusions, shapechangers, into the Ethereal Plane', rarity: 'rare' },
   { name: 'Handy Haversack', price_gp: 2000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Like a Bag of Holding but organized — item you want is always on top; weighs 5 lbs regardless of contents', rarity: 'rare' },
-  { name: 'Helm of Telepathy', price_gp: 4000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Cast Detect Thoughts at will (DC 13); focus on one creature to cast Suggestion (DC 13) once per day', rarity: 'rare' },
+  { name: 'Helm of Telepathy', price_gp: 4000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Cast Detect Thoughts at will (DC 13); focus on one creature to cast Suggestion (DC 13) once per day', rarity: 'uncommon' },
   { name: 'Necklace of Fireballs', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Detach a bead and throw — casts Fireball (5d6 fire, 20ft radius, DEX save DC 15); comes with 1d6+3 beads', rarity: 'rare' },
   { name: 'Periapt of Proof Against Poison', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Immune to poison damage and the poisoned condition', rarity: 'rare' },
   { name: 'Portable Hole', price_gp: 8000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Unfold 6ft circle of black cloth — creates an extradimensional hole 10ft deep; placing inside a Bag of Holding destroys both', rarity: 'rare' },
@@ -397,7 +399,7 @@ const MAGIC_ITEMS = [
   { name: 'Apparatus of Kwalish', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'A barrel-shaped iron vehicle that unfolds into a giant mechanical lobster; swims, walks, and has pincers', rarity: 'legendary' },
   { name: 'Cloak of Invisibility', price_gp: 75000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Pull hood up to become invisible (2 hours total use, recharges at dawn); one of the fabled Deathly Hallows', rarity: 'legendary' },
   { name: 'Deck of Many Things', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Draw cards to receive powerful boons or devastating curses — gain wealth, lose your soul, summon Death itself', rarity: 'legendary' },
-  { name: 'Efreeti Bottle', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Open to release an efreeti — 10% serves you, 80% grants 3 wishes, 10% attacks you', rarity: 'legendary' },
+  { name: 'Efreeti Bottle', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Open to release an efreeti — 10% serves you, 80% grants 3 wishes, 10% attacks you', rarity: 'very_rare' },
   { name: 'Iron Flask', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'Trap an extraplanar creature inside (WIS save); already contains a captured creature (GM determines)', rarity: 'legendary' },
   { name: 'Sphere of Annihilation', price_gp: 60000, price_sp: 0, price_cp: 0, category: 'wondrous', description: '2ft black sphere that destroys all matter it touches; control with DC 25 Arcana; compete for control with opposed checks', rarity: 'legendary' },
   { name: 'Talisman of Pure Good', price_gp: 50000, price_sp: 0, price_cp: 0, category: 'wondrous', description: '7 charges; hurl at evil creature — it opens a flaming fissure beneath them (good-aligned attunement only)', rarity: 'legendary' },
@@ -437,7 +439,7 @@ const MAGIC_ITEMS = [
     cursed: true, appears_as: 'Ring of Free Action', curse_description: 'Actually makes you clumsy — disadvantage on DEX checks and saves, and your speed is halved. Can\'t remove without Remove Curse.' },
   { name: 'Deck of Illusions', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'A deck of cards with powerful magical effects...', rarity: 'rare',
     cursed: true, appears_as: 'Deck of Many Things', curse_description: 'Cards create only illusions, not real effects. The "castle" is an illusion, the "gold" vanishes, and the wielder looks foolish. Not technically dangerous, but deeply disappointing.' },
-];
+].map(pricedMagic);
 
 const GEMS_JEWELRY = [
   // 10gp gems
@@ -473,7 +475,7 @@ const GEMS_JEWELRY = [
   { name: 'Silver Brooch', price_gp: 50, price_sp: 0, price_cp: 0, category: 'jewelry', description: 'Ornate silver pin with filigree', rarity: 'common' },
   { name: 'Gem-Studded Bracelet', price_gp: 250, price_sp: 0, price_cp: 0, category: 'jewelry', description: 'Gold bracelet set with small gems', rarity: 'uncommon' },
   { name: 'Platinum Signet Ring', price_gp: 500, price_sp: 0, price_cp: 0, category: 'jewelry', description: 'Engraved platinum ring of office', rarity: 'rare' },
-];
+].map(priced);
 
 const LEATHER_GOODS = [
   // Leather armor from equipment.json
@@ -488,7 +490,7 @@ const LEATHER_GOODS = [
   { name: 'Saddlebags', price_gp: 4, price_sp: 0, price_cp: 0, category: 'leather', description: 'Leather bags that drape over a mount', rarity: 'common' },
   { name: 'Scroll Case (leather)', price_gp: 1, price_sp: 0, price_cp: 0, category: 'leather', description: 'Waterproof tube for maps and scrolls', rarity: 'common' },
   { name: 'Waterskin', price_gp: 0, price_sp: 2, price_cp: 0, category: 'leather', description: 'Holds 4 pints of liquid', rarity: 'common' },
-];
+].map(priced);
 
 const CLOTHING = [
   { name: "Traveler's Clothes", price_gp: 2, price_sp: 0, price_cp: 0, category: 'clothing', description: 'Practical road-worn attire', rarity: 'common' },
@@ -504,7 +506,7 @@ const CLOTHING = [
   { name: "Winter Blanket", price_gp: 0, price_sp: 5, price_cp: 0, category: 'clothing', description: 'Heavy wool blanket', rarity: 'common' },
   { name: "Hat, Wide-Brimmed", price_gp: 0, price_sp: 5, price_cp: 0, category: 'clothing', description: 'Keeps sun and rain off your face', rarity: 'common' },
   { name: "Scarf, Wool", price_gp: 0, price_sp: 2, price_cp: 0, category: 'clothing', description: 'Warm knitted scarf', rarity: 'common' },
-];
+].map(priced);
 
 // ============================================================
 // MERCHANT TYPE → ITEM POOL MAPPINGS
@@ -543,16 +545,17 @@ const MERCHANT_TYPE_POOLS = {
 // PROSPERITY CONFIGURATION
 // ============================================================
 
+/** How much a shop keeps and how rare; never what it charges: a price is the book's everywhere (economy-basis). */
 export const PROSPERITY_CONFIG = {
-  poor:          { priceMultiplier: 0.80, maxRarity: 'uncommon',   itemRange: [5, 8],   goldPurse: 200,
+  poor:          { maxRarity: 'uncommon',   itemRange: [5, 8],   goldPurse: 200,
                    magicCaps: { uncommon: 1, rare: 0, very_rare: 0, legendary: 0 }, cursedChance: 0.15 },
-  modest:        { priceMultiplier: 0.90, maxRarity: 'rare',       itemRange: [8, 12],  goldPurse: 350,
+  modest:        { maxRarity: 'rare',       itemRange: [8, 12],  goldPurse: 350,
                    magicCaps: { uncommon: 3, rare: 1, very_rare: 0, legendary: 0 }, cursedChance: 0.08 },
-  comfortable:   { priceMultiplier: 1.00, maxRarity: 'rare',       itemRange: [10, 15], goldPurse: 500,
+  comfortable:   { maxRarity: 'rare',       itemRange: [10, 15], goldPurse: 500,
                    magicCaps: { uncommon: 5, rare: 2, very_rare: 0, legendary: 0 }, cursedChance: 0.05 },
-  wealthy:       { priceMultiplier: 1.10, maxRarity: 'very_rare',  itemRange: [12, 18], goldPurse: 1200,
+  wealthy:       { maxRarity: 'very_rare',  itemRange: [12, 18], goldPurse: 1200,
                    magicCaps: { uncommon: 8, rare: 3, very_rare: 1, legendary: 0 }, cursedChance: 0.03 },
-  aristocratic:  { priceMultiplier: 1.20, maxRarity: 'legendary',  itemRange: [15, 22], goldPurse: 2500,
+  aristocratic:  { maxRarity: 'legendary',  itemRange: [15, 22], goldPurse: 2500,
                    magicCaps: { uncommon: 10, rare: 4, very_rare: 2, legendary: 1 }, cursedChance: 0.02 },
 };
 
@@ -619,9 +622,10 @@ function getQuantityByRarity(rarity) {
  * @param {string} merchantType - general|blacksmith|alchemist|magic|jeweler|tanner|tailor
  * @param {string} prosperity - poor|modest|comfortable|wealthy|aristocratic
  * @param {number} characterLevel - Player level for scaling item availability
- * @returns {Array} Items with { name, price_gp, price_sp, price_cp, category, description, quantity, rarity }
+ * @param {{ maxCp?: number, magicUpTo?: string|null }} limits - what a place of this size has for sale (serviceRules.stockLimits)
+ * @returns {Array} Items with { name, price_gp, price_sp, price_cp, category, description, quantity, rarity, basis, source }
  */
-export function generateInventory(merchantType, prosperity, characterLevel = 1) {
+export function generateInventory(merchantType, prosperity, characterLevel = 1, { maxCp = Infinity, magicUpTo = 'legendary' } = {}) {
   const config = PROSPERITY_CONFIG[prosperity] || PROSPERITY_CONFIG.comfortable;
   const poolKeys = MERCHANT_TYPE_POOLS[merchantType] || MERCHANT_TYPE_POOLS.general;
 
@@ -631,6 +635,9 @@ export function generateInventory(merchantType, prosperity, characterLevel = 1) 
     const pool = POOL_MAP[key];
     if (pool) allItems.push(...pool);
   }
+
+  allItems = allItems.filter(i => i.price_gp * 100 + i.price_sp * 10 + i.price_cp <= maxCp
+    && (!i.magic || (RARITY_ORDER[i.rarity] ?? 0) <= (RARITY_ORDER[magicUpTo] ?? -1)));
 
   // Separate cursed items — they get injected independently
   const cursedPool = allItems.filter(i => i.cursed);
@@ -680,12 +687,14 @@ export function generateInventory(merchantType, prosperity, characterLevel = 1) 
     }
   }
 
-  // Apply prosperity price modifier and randomize quantities
+  // Randomize quantities
   return selected.map(item => ({
     name: item.cursed ? item.appears_as : item.name,
-    price_gp: Math.round(item.price_gp * config.priceMultiplier * 100) / 100,
-    price_sp: Math.round(item.price_sp * config.priceMultiplier),
-    price_cp: Math.round(item.price_cp * config.priceMultiplier),
+    price_gp: item.price_gp,
+    price_sp: item.price_sp,
+    price_cp: item.price_cp,
+    basis: item.basis,
+    source: item.source,
     category: item.category,
     description: item.description || '',
     quantity: getQuantityByRarity(item.rarity),
@@ -716,20 +725,21 @@ for (const item of ALL_KNOWN_ITEMS) {
 }
 
 /**
- * Calculate buyback price (50% of base price) for an item.
+ * What a shop pays for an item (2024 rules, Selling Equipment): half its cost; gems and
+ * art objects keep their full value.
  */
 export function calculateBuybackPrice(itemName) {
   const known = ITEM_PRICE_LOOKUP[itemName.toLowerCase()];
   if (known) {
     const totalCp = (known.price_gp || 0) * 100 + (known.price_sp || 0) * 10 + (known.price_cp || 0);
-    const halfCp = Math.floor(totalCp / 2);
+    const halfCp = ['gem', 'jewelry'].includes(known.category) ? totalCp : Math.floor(totalCp / 2);
     return {
       sell_price_gp: Math.floor(halfCp / 100),
       sell_price_sp: Math.floor((halfCp % 100) / 10),
       sell_price_cp: halfCp % 10
     };
   }
-  // Unknown item — flat 1gp buyback
+  // Unknown item — flat 1gp buyback (unbased: no book prices a thing it does not name)
   return { sell_price_gp: 1, sell_price_sp: 0, sell_price_cp: 0 };
 }
 
@@ -773,6 +783,15 @@ export function lookupItemByName(itemName) {
   return null;
 }
 
+/** A thing on a shelf since before prices had a basis: today's price for it, and what that rests on. */
+export function rebased(item) {
+  if (item.basis) return item;
+  const known = item.quality ? null : lookupItemByName(item.true_name || item.name);
+  if (!known) return { ...item, basis: 'unbased', source: 'on the shelf from before prices had a basis' };
+  const { price_gp, price_sp, price_cp, rarity, basis, source } = known;
+  return { ...item, price_gp, price_sp, price_cp, rarity, basis, source };
+}
+
 /**
  * Find items similar to a description within a merchant's type pools.
  * Returns up to `limit` items sorted by relevance.
@@ -807,12 +826,7 @@ export function findSimilarItems(searchTerm, merchantType, prosperity, limit = 3
     .filter(s => s.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map(s => ({
-      ...s.item,
-      price_gp: Math.round(s.item.price_gp * config.priceMultiplier * 100) / 100,
-      price_sp: Math.round(s.item.price_sp * config.priceMultiplier),
-      price_cp: Math.round(s.item.price_cp * config.priceMultiplier),
-    }));
+    .map(s => ({ ...s.item }));
 }
 
 /**
@@ -838,6 +852,8 @@ export function buildCustomItem({ name, price_gp = 0, quality = 'standard', cate
     description: description || (known ? known.description : ''),
     quantity: 1,
     rarity: known ? known.rarity : (tier.multiplier >= 2 ? 'uncommon' : 'common'),
+    basis: known && tier.multiplier === 1 ? known.basis : 'unbased',
+    source: known && tier.multiplier === 1 ? known.source : known ? 'the game\'s own multiplier for quality' : 'named by the DM',
     quality: quality !== 'standard' ? tier.label : undefined,
   };
 }

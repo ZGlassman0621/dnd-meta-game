@@ -781,7 +781,7 @@ const TravelPage = ({ campaignId, characters, locations }) => {
                 </div>
                 <div style={styles.resultRow}>
                   <span>Estimated Cost:</span>
-                  <strong>{calcResult.estimated_cost_gp} gp</strong>
+                  <strong>{calcResult.estimated_cost_gp === null ? 'no set price' : `${calcResult.estimated_cost_gp} gp`}</strong>
                 </div>
               </div>
             )}
