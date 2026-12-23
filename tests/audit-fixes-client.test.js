@@ -89,15 +89,15 @@ await group('B7. Clear History and Abort say when they fail', async (mount) => {
   check(await b.sees('could not abort') && b.text().includes(OPENING), 'a refused abort says so and the adventure is still there')
 })
 
-await group('B9. The downtime box starts the activity it names', async (mount) => {
+// B9 was the "Downtime Activity Detected" box. The box is gone (dead-screens,
+// job 1); what is left to hold is that a reply naming downtime opens nothing.
+await group('B9. A reply that names downtime opens no box', async (mount) => {
   const app = await mount(screen, { character: HERO }, play(SESSION, (c) => (turn(c) ? { narrative: 'You find a quiet yard.', downtime: { type: 'training', duration: 3 } } : undefined)))
   await app.sees(OPENING)
   app.type('.dm-input-form textarea', 'I train for 3 hours')
   await app.click('Send')
-  await app.click('Start Downtime')
-  await app.until(() => app.sent('POST', '/downtime/start').length)
-  const body = app.sent('POST', '/downtime/start')[0]?.body
-  check(body?.characterId === 7 && body?.activityType === 'train' && body?.durationHours === 3, `the downtime system gets the names it reads (${JSON.stringify(body)})`)
+  check(await app.sees('You find a quiet yard.') && !app.button('Start Downtime') && !app.text().includes('Downtime Activity Detected'), 'the reply shows and no box asks about downtime')
+  check(app.sent('POST', '/downtime/start').length === 0, 'nothing is started')
 })
 
 const GAINED = { consumed: [], gained: ['Silver Ring'], goldSpent: { gp: 0, sp: 0, cp: 0 } }

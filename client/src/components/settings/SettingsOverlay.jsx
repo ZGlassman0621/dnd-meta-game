@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import StorytellingCost from '../StorytellingCost.jsx'
+import CharacterActions from './CharacterActions.jsx'
 
 /**
  * Phase 3.5 — Settings overlay.
@@ -31,6 +32,10 @@ import StorytellingCost from '../StorytellingCost.jsx'
  *   context      — 'home' | 'session'  (drives exit-button label)
  *   onClose      — () => void
  *   onSaved      — optional, called after successful PUT with the updated character row
+ *   onCharacterChanged — optional. Given only where the player has opened a
+ *                  character: it adds the history, reset and delete actions.
+ *                  The roster's Settings picks a character by itself, so it
+ *                  never gets them, and neither does the Play screen.
  */
 
 const SURVIVAL_POSITIONS = [
@@ -117,7 +122,7 @@ function relativeSavedLabel(savedAt, now) {
   return 'earlier today'
 }
 
-export default function SettingsOverlay({ character, context = 'home', onClose, onSaved }) {
+export default function SettingsOverlay({ character, context = 'home', onClose, onSaved, onCharacterChanged }) {
   // Local optimistic state — dial click updates the value immediately, the
   // PUT chases. Initial value falls back to 'standard' to match the
   // server-side default (migration 052).
@@ -266,6 +271,10 @@ export default function SettingsOverlay({ character, context = 'home', onClose, 
           </div>
           <StorytellingCost characterId={character?.id ?? null} />
         </div>
+
+        {onCharacterChanged && context !== 'session' && character?.id && (
+          <CharacterActions character={character} onSettingsChanged={onCharacterChanged} />
+        )}
 
         <div className="future-list">
           <div className="lbl">Also planned</div>

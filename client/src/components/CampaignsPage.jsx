@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { STARTING_LOCATIONS } from '../data/forgottenRealms';
-import AdventureLibrary, { adventureLabel } from './AdventureLibrary';
+import { adventureLabel } from './AdventureLibrary';
 
 // Presentation lives in `../styles/campaigns.css`, scoped under
 // `.campaigns-page`. The ~90-line inline `styles` object that used to sit
@@ -22,12 +22,6 @@ const PIPELINE_STEPS = [
 // The MVP starting adventure (A Most Potent Brew; Zach 2026-11-29). The New
 // Campaign form opens with it chosen; the other adventures stay selectable.
 const MVP_OUTLINE = 'brewery';
-
-const IMPORT_STEPS = [
-  { key: 'validating', label: 'Validating JSON' },
-  { key: 'importing', label: 'Importing campaign data' },
-  { key: 'done', label: 'Campaign imported!' }
-];
 
 // `autoOpenCreate` — open the New Campaign form on mount instead of the
 // campaign list. Used by the post-creation handoff: a character who has just
@@ -51,13 +45,6 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
   const [outline, setOutline] = useState('');
 
   const [confirmDelete, setConfirmDelete] = useState(null);
-
-  // Import state
-  const [showImport, setShowImport] = useState(false);
-  const [importJSON, setImportJSON] = useState('');
-  const [importError, setImportError] = useState(null);
-  const [importStep, setImportStep] = useState(null);
-  const [importResult, setImportResult] = useState(null);
 
   const [newCampaign, setNewCampaign] = useState({
     name: '',
@@ -300,69 +287,6 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
     });
   };
 
-  const handleImportCampaign = async () => {
-    setImportError(null);
-    setImportStep('validating');
-
-    let parsed;
-    try {
-      parsed = JSON.parse(importJSON);
-    } catch (e) {
-      setImportError(`Invalid JSON: ${e.message}`);
-      setImportStep(null);
-      return;
-    }
-
-    if (!parsed.campaign) {
-      setImportError('JSON must contain a "campaign" section');
-      setImportStep(null);
-      return;
-    }
-
-    setImportStep('importing');
-
-    try {
-      const response = await fetch('/api/campaign/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: importJSON
-      });
-
-      // Handle non-JSON responses (server errors, HTML error pages, empty bodies)
-      let result;
-      try {
-        const text = await response.text();
-        if (!text) throw new Error(`Server returned empty response (HTTP ${response.status})`);
-        result = JSON.parse(text);
-      } catch (parseErr) {
-        throw new Error(`Server error (HTTP ${response.status}): ${parseErr.message}`);
-      }
-
-      if (!response.ok) {
-        const errorMsg = result.details
-          ? result.details.join('; ')
-          : result.error;
-        throw new Error(errorMsg);
-      }
-
-      setImportResult(result);
-      setImportStep('done');
-      setCampaigns(prev => [result.campaign, ...prev]);
-      onCharacterUpdated?.();
-    } catch (error) {
-      setImportError(error.message);
-      setImportStep(null);
-    }
-  };
-
-  const resetImport = () => {
-    setShowImport(false);
-    setImportJSON('');
-    setImportError(null);
-    setImportStep(null);
-    setImportResult(null);
-  };
-
   const handleArchiveCampaign = async () => {
     if (!selectedCampaign) return;
     try {
@@ -459,16 +383,9 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
               <button
                 type="button"
                 className="btn primary"
-                onClick={() => { setShowImport(false); resetImport(); setShowNewCampaign(!showNewCampaign); }}
+                onClick={() => setShowNewCampaign(!showNewCampaign)}
               >
                 {showNewCampaign ? 'Cancel' : '+ New'}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => { setShowNewCampaign(false); resetPipeline(); setShowImport(!showImport); }}
-              >
-                {showImport ? 'Cancel' : 'Import'}
               </button>
             </div>
           </div>
@@ -501,7 +418,6 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
                   </select>
                 </div>
               )}
-              {character && <AdventureLibrary adventures={outlines.filter(o => o.library)} onChanged={loadOutlines} onAdded={chooseOutline} />}
 
               <div className="field">
                 <label className="label">Campaign Name *</label>
@@ -693,130 +609,7 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
             </div>
           )}
 
-          {showImport && !importStep && (
-            <div className="form">
-              <div className="field">
-                <label className="label">Import Campaign JSON</label>
-                <p className="help">
-                  Load a JSON file or paste campaign JSON below. Must contain a "campaign" section; "character" and "campaign_plan" are optional.
-                </p>
-                <div className="file-row">
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      const input = document.createElement('input');
-                      input.type = 'file';
-                      input.accept = '.json';
-                      input.onchange = (e) => {
-                        const file = e.target.files[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => setImportJSON(ev.target.result);
-                        reader.readAsText(file);
-                      };
-                      input.click();
-                    }}
-                  >
-                    Load from File
-                  </button>
-                  {importJSON && (
-                    <span className="loaded-note">
-                      {(importJSON.length / 1024).toFixed(1)} KB loaded
-                    </span>
-                  )}
-                </div>
-                <textarea
-                  className="textarea code"
-                  value={importJSON}
-                  onChange={e => setImportJSON(e.target.value)}
-                  placeholder={'{\n  "campaign": { "name": "..." },\n  "campaign_plan": { ... },\n  "character": { "name": "...", "class": "...", "race": "..." }\n}'}
-                />
-              </div>
-
-              {importError && (
-                <div className="alert">
-                  {importError}
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="btn primary"
-                onClick={handleImportCampaign}
-                disabled={!importJSON.trim()}
-              >
-                Import Campaign
-              </button>
-            </div>
-          )}
-
-          {importStep && (
-            <div className="pipeline">
-              <div className="head">
-                {importStep === 'done' ? 'Campaign Imported!' : 'Importing campaign...'}
-              </div>
-
-              {IMPORT_STEPS.map((step, i) => {
-                const stepIndex = IMPORT_STEPS.findIndex(s => s.key === importStep);
-                const isCompleted = i < stepIndex || importStep === 'done';
-                const isCurrent = step.key === importStep && importStep !== 'done';
-
-                return (
-                  <div
-                    key={step.key}
-                    className={`step${isCompleted ? ' done' : isCurrent ? ' now' : ''}`}
-                  >
-                    <span className="glyph">
-                      {isCompleted ? '✓' : isCurrent ? '●' : '○'}
-                    </span>
-                    <span className="txt">{step.label}</span>
-                  </div>
-                );
-              })}
-
-              {importStep === 'done' && importResult && (
-                <>
-                  <div className="pipeline-note">
-                    {importResult.characterId ? (
-                      <>
-                        Created {importResult.sessionsCreated} session record{importResult.sessionsCreated !== 1 ? 's' : ''}
-                        {importResult.companionsCreated > 0 && `, ${importResult.companionsCreated} companion${importResult.companionsCreated !== 1 ? 's' : ''}`}
-                      </>
-                    ) : (
-                      'Campaign and plan imported. Create a character and assign them from the campaign details panel.'
-                    )}
-                  </div>
-                  <div className="pipeline-foot">
-                    {importResult.characterId && (
-                      <button
-                        type="button"
-                        className="btn primary lg"
-                        onClick={() => {
-                          resetImport();
-                          onNavigateToPlay?.();
-                        }}
-                      >
-                        Play Now
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        setSelectedCampaign(importResult.campaign);
-                        resetImport();
-                      }}
-                    >
-                      View Campaign
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {!showNewCampaign && !showImport && !pipelineStep && !importStep && (
+          {!showNewCampaign && !pipelineStep && (
             <div className="list">
               {loading ? (
                 <div className="empty">Loading campaigns...</div>

@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react'
 import HomeScreenV2 from './HomeScreenV2.jsx'
 import CreatorNextShell from '../creator-next/CreatorNextShell.jsx'
-import PreludeArcPreview from '../PreludeArcPreview.jsx'
-import PreludeSession from '../PreludeSession.jsx'
 import SettingsOverlay from '../settings/SettingsOverlay.jsx'
 import { AI_BEHAVIOR_ENABLED } from '../../config/mvpFeatures.js'
 import { lastTouched, parseServerTime } from '../../utils/serverTime.js'
@@ -27,8 +25,6 @@ const AIBehaviorDebugPage = lazy(() => import('../AIBehaviorDebugPage.jsx'))
  *   route='wizard.next'           — CreatorNextShell (new creator);
  *                                  fresh create, or a 'creating' draft via
  *                                  resumeCharacterId (see below)
- *   route='prelude.arc'           — PreludeArcPreview (AI arc plan)
- *   route='prelude.session'       — PreludeSession (DM play loop)
  *
  * Card click routing per spec §3.5:
  *   - Active card → calls onSelectActive (App.jsx renders dashboard)
@@ -40,12 +36,9 @@ const AIBehaviorDebugPage = lazy(() => import('../AIBehaviorDebugPage.jsx'))
  *     only the local-only fields (fighting style, subclass choices,
  *     cantrips, generation method, base scores, choice picks) and the
  *     derived Stage 4 lists still need the local mirror.
- *   - 'ready_for_primary' card → Prelude handoff is not built in the
- *     new creator yet; the roster shows an honest message, the row is
- *     left untouched.
- *   - 'prelude_setup' card → Prelude setup is not available in the new
- *     creator yet; same honest message, row untouched.
- *   - 'prelude' card → resume PreludeSession on the existing character
+ *
+ * Prelude characters are not on the roster: the Prelude is post-MVP
+ * (dead-screens, job 1). Their rows are kept.
  */
 // onCharacterCreated is App's handler (auto-select + campaign-setup
 // landing). Stage 6 commit of a NEW character calls it, so a finished
@@ -64,7 +57,6 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   // (an active character opened for editing — same wizard, existing
   // row, Page 1 preservation rule on Review).
   const [creatorMode, setCreatorMode] = useState('manual')
-  const [preludeCharacter, setPreludeCharacter] = useState(null)
   const [error, setError] = useState(null)
   // Phase 3.5 — Settings overlay open state. Scoped per-character; the
   // home appbar's `Settings` link picks the most-recently-updated active
@@ -84,7 +76,7 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
       const res = await fetch('/api/character')
       if (!res.ok) throw new Error(`Could not load characters (HTTP ${res.status})`)
       const data = await res.json()
-      setCharacters(Array.isArray(data) ? data : [])
+      setCharacters(Array.isArray(data) ? data.filter(c => !PRELUDE_PHASES.includes(c.creation_phase)) : [])
     } catch (err) {
       setError(err.message || 'Could not load characters.')
     } finally {
@@ -113,27 +105,12 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
       if (!charRes.ok) throw new Error(`Could not load character #${uiCharacter.id}`)
       const character = await charRes.json()
 
-      if (uiCharacter.state === 'prelude_setup') {
-        // Prelude setup has no home in the new creator yet (no Prelude
-        // mode). Say so plainly and leave the row untouched — do not
-        // route anywhere a creator cannot finish.
-        setError('Prelude setup is not available in the new creator yet — this draft cannot be resumed until a Prelude mode is built.')
-      } else if (uiCharacter.state === 'prelude') {
-        // Resume the in-flight Prelude session on this character.
-        setPreludeCharacter(character)
-        setRoute('prelude.session')
-      } else if (uiCharacter.state === 'ready_for_primary') {
-        // Prelude handoff is not built in the new creator yet. Say so
-        // plainly and leave the row (and its handoff payload) untouched.
-        setError('Prelude handoff is not built in the new creator yet — this character cannot step forward until handoff mode lands.')
-      } else {
-        // 'creating' — open the new creator on this row. The shell
-        // rehydrates the local draft only when it belongs to this
-        // character; otherwise Stage 1 starts blank on the same row.
-        setResumeCharacterId(character.id)
-        setCreatorMode('manual')
-        setRoute('wizard.next')
-      }
+      // 'creating' — open the new creator on this row. The shell
+      // rehydrates the local draft only when it belongs to this
+      // character; otherwise Stage 1 starts blank on the same row.
+      setResumeCharacterId(character.id)
+      setCreatorMode('manual')
+      setRoute('wizard.next')
     } catch (err) {
       setError(err.message || 'Could not open character.')
     }
@@ -174,19 +151,6 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
     await loadCharacters()
     setRoute('home')
   }, [loadCharacters, creatorMode, onCharacterCreated])
-
-  const handlePreludeArcBegin = useCallback(() => {
-    setRoute('prelude.session')
-  }, [])
-
-  const handlePreludeReturn = useCallback(async () => {
-    // Player exited from arc preview / session. Refresh the roster so
-    // the new card (or the now-'ready_for_primary' card if [PRELUDE_END]
-    // fired) shows up, then return home.
-    setPreludeCharacter(null)
-    await loadCharacters()
-    setRoute('home')
-  }, [loadCharacters])
 
   const handleExitWizard = useCallback(() => {
     setResumeCharacterId(null)
@@ -247,24 +211,6 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
       />
     )
   }
-  if (route === 'prelude.arc' && preludeCharacter) {
-    return (
-      <PreludeArcPreview
-        character={preludeCharacter}
-        onBegin={handlePreludeArcBegin}
-        onReturn={handlePreludeReturn}
-      />
-    )
-  }
-  if (route === 'prelude.session' && preludeCharacter) {
-    return (
-      <PreludeSession
-        character={preludeCharacter}
-        onBack={handlePreludeReturn}
-      />
-    )
-  }
-
   // Home route (default)
   return (
     <div className="creator-v2">
@@ -336,6 +282,9 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
     </div>
   )
 }
+
+/** Creation phases that belong to the Prelude, which is post-MVP. */
+const PRELUDE_PHASES = ['prelude', 'prelude_setup', 'ready_for_primary']
 
 /**
  * Map an /api/character row into the shape HomeScreenV2 expects. The

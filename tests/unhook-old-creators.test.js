@@ -45,10 +45,10 @@ for (const s of ['CharacterCreatorV2', 'PreludeCreatorV2', 'PathChoiceScreen', '
 }
 ok(has(homeFlow, "setRoute('wizard.next')"), "HomeFlow routes 'creating' cards to wizard.next");
 ok(has(homeFlow, 'resumeCharacterId={resumeCharacterId}'), 'HomeFlow passes resumeCharacterId to the new creator shell');
-ok(has(homeFlow, 'Prelude handoff is not built in the new creator yet'), 'ready_for_primary cards get an honest error, not a route');
-ok(has(homeFlow, 'Prelude setup is not available in the new creator yet'), 'prelude_setup cards get an honest error, not a route');
-ok(has(homeFlow, "setRoute('prelude.session')"), 'in-flight Prelude sessions still route to PreludeSession');
-ok(has(homeFlow, "setRoute('prelude.arc')") || has(homeFlow, "'prelude.arc'"), 'Prelude arc preview route still exists');
+// The Prelude is post-MVP and out of reach (dead-screens, job 1): the roster
+// leaves its characters out, so no card leads there.
+ok(has(homeFlow, "const PRELUDE_PHASES = ['prelude', 'prelude_setup', 'ready_for_primary']"), 'the roster leaves Prelude-phase characters out');
+ok(lacks(homeFlow, 'PreludeSession') && lacks(homeFlow, 'PreludeArcPreview'), 'HomeFlow routes to no Prelude screen');
 
 group('HomeScreenV2 has one create card, the new creator');
 const home = read('client/src/components/creator/HomeScreenV2.jsx');

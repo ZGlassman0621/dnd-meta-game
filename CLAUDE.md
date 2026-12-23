@@ -115,6 +115,10 @@ All defaults live in `server/config/featureFlags.js`.
 
 ## Architecture
 
+### Which screens exist (dead-screens, 2026-12-23)
+
+The player reaches the roster, the creator, and four screens: Character, Companions, Campaign, Play (plus level up and the one Settings overlay). The other components in `client/src/components/` are **post-MVP and deliberately not imported** (journal, downtime, stronghold, Mythic, Prelude, nicknames, commissions, library import and so on): their server routes and data are kept. Don't wire one back without a ruling. `tests/dead-screens.test.js` holds this from the bundler's import graph.
+
 ### The turn loop — `server/routes/dmSession.js`
 
 `POST /:sessionId/message` is the core path, and its **ordering is load-bearing**:

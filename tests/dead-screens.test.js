@@ -1,0 +1,166 @@
+// tests/dead-screens.test.js — dead screens (docs/pm/dead-screens, 2026-12-23).
+//
+// Every screen the player can reach belongs to the MVP. The whole app is
+// mounted and clicked through (tests/helpers/clientHarness.js), and the
+// client's import graph is read from the bundler to show that a removed screen
+// cannot be loaded at all. No database and no model.
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { mountClient } from './helpers/clientHarness.js'
+
+const CLIENT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'client')
+let passed = 0
+let failed = 0
+const check = (ok, name) => { if (ok) { passed++; console.log(`  ✓ ${name}`) } else { failed++; console.log(`  ✗ ${name}`) } }
+async function group(name, fn) {
+  console.log(`\n== ${name}`)
+  let app = null
+  const mount = async (...args) => { app?.close(); app = await mountClient(...args); return app }
+  try { await fn(mount) } catch (e) { check(false, `ran to the end (${e.message})`) }
+  app?.close()
+}
+
+const HERO = { id: 7, name: 'Tamsin', first_name: 'Tamsin', level: 1, class: 'cleric', race: 'human', current_hp: 9, max_hp: 9, inventory: '[]', gold_gp: 20, gold_sp: 0, gold_cp: 0, experience: 0, campaign_id: 3, creation_phase: 'active', nickname: '' }
+const PRELUDE_ROWS = [
+  { id: 8, name: 'Oren', creation_phase: 'prelude' },
+  { id: 9, name: 'Ysolde', creation_phase: 'prelude_setup' },
+  { id: 10, name: 'Bram', creation_phase: 'ready_for_primary' },
+]
+const DRAFT = { id: 11, name: 'Perrin', creation_phase: 'creating' }
+const SESSION = { id: 40, status: 'active', title: 'The Inn', display_messages: [{ role: 'assistant', content: 'Rain drums on the roof of the inn.' }] }
+const COMPANION = { id: 5, name: 'Wren', status: 'active', level: 1, companion_class: 'fighter', companion_level: 1, progression_type: 'class_based', current_hp: 11, max_hp: 11 }
+
+/** The app's server. `state` is read at each call, so a test can change it. */
+const server = (state = {}) => async ({ method, path: p }) => {
+  if (p === '/api/character') return [HERO, ...PRELUDE_ROWS, DRAFT]
+  if (p === `/api/character/${HERO.id}` && method === 'GET') return HERO
+  if (p.includes('llm-status')) return { available: true }
+  if (p.includes('/adventure/status/')) return state.adventure || { status: 'none' }
+  if (p.includes('/dm-session/active/')) return { session: state.session || null }
+  if (p.includes('/dm-session/history/')) return { sessions: [] }
+  if (p.includes('campaign-context')) return { hasPreviousSessions: false, campaignPlan: { buildState: 'ready', buildKind: 'rows', campaignName: 'Brewery' } }
+  if (p.endsWith('/plan')) return {}
+  if (p.endsWith('/chapter')) return { buildKind: 'rows', buildState: 'ready', chapter: null, present: [] }
+  if (p === '/api/campaign') return [{ id: 3, name: 'Brewery', status: 'active', build_state: 'ready' }]
+  if (p === '/api/campaign/outlines') return [{ key: 'brewery', title: 'A Most Potent Brew' }, { key: 'library:1', title: 'An Imported Tale', library: true, levelBand: [1, 3], source: 'tale.txt' }]
+  if (p.includes('/companion/character/')) return [COMPANION]
+  if (p.includes('/companion/')) return []
+  return {}
+}
+
+const APP = 'App.jsx'
+const buttons = (app, within = 'body') => [...app.document.querySelectorAll(`${within} button`)].map((b) => b.textContent.replace(/\s+/g, ' ').trim())
+const has = (app, words) => buttons(app).some((b) => b.includes(words))
+const crashed = (app) => app.text().includes('Something went wrong')
+/** Pick Tamsin from the roster and wait for the character's home. */
+async function open(mount, state) {
+  const app = await mount(APP, {}, server(state))
+  ;(await app.until(() => [...app.document.querySelectorAll('.charcard:not(.create)')].find((c) => c.textContent.includes('Tamsin')))).click()
+  await app.until(() => app.$('.shell-nav'))
+  return app
+}
+const nav = async (app, label) => (await app.until(() => [...app.document.querySelectorAll('.shell-nav button')].find((b) => b.textContent === label))).click()
+
+await group('1. A removed screen cannot be loaded', async () => {
+  const esbuild = createRequire(path.join(CLIENT, 'package.json'))('esbuild')
+  const out = await esbuild.build({
+    entryPoints: [path.join(CLIENT, 'src', 'main.jsx')], absWorkingDir: CLIENT, bundle: true, write: false, metafile: true,
+    jsx: 'automatic', format: 'esm', loader: { '.css': 'empty' }, logLevel: 'silent',
+  })
+  const loaded = new Set(Object.keys(out.metafile.inputs).map((f) => f.split('/').pop()))
+  for (const gone of [
+    'BackstoryParserPage', 'CampaignPlanPage', 'PlayerJournalPage', 'Downtime', 'MetaGameDashboard', 'AdventureManager', 'AdventureHistory',
+    'MythicProgressionPage', 'PartyBasePage', 'NPCGenerator', 'FactionsPage', 'WorldEventsPage', 'TravelPage', 'NPCRelationshipsPage',
+    'LivingWorldPage', 'QuestsPage', 'LocationsPage', 'CompanionBackstoryPage', 'NarrativeQueuePage', 'CommissionsPanel',
+    'NicknameManagerPanel', 'PreludeSession', 'PreludeArcPreview', 'GenerationControlsPage', 'CharacterSettings',
+  ]) check(!loaded.has(`${gone}.jsx`), `${gone} is not in the app`)
+  for (const kept of ['HomeFlow', 'CharacterSheet', 'LevelUpPage', 'CompanionsPage', 'CampaignsPage', 'DMSession', 'SettingsOverlay', 'CharacterActions']) {
+    check(loaded.has(`${kept}.jsx`), `${kept} is in the app`)
+  }
+})
+
+await group('2. The roster leaves out Prelude characters', async (mount) => {
+  const app = await mount(APP, {}, server())
+  check(await app.sees('Tamsin') && app.text().includes('Perrin'), 'the finished character and the draft are there')
+  check(!['Oren', 'Ysolde', 'Bram'].some((n) => app.text().includes(n)) && !app.text().includes('Prelude'), 'no Prelude card, and no word of the Prelude')
+})
+
+await group('3. The character home and its four screens', async (mount) => {
+  const app = await open(mount)
+  check(await app.sees('Continue your adventure') || await app.sees('Start your adventure'), 'home offers Play')
+  check(JSON.stringify(buttons(app, '.shell-nav')) === JSON.stringify(['Character', 'Companions', 'Campaign', 'Play']), `the nav is four screens (${buttons(app, '.shell-nav')})`)
+  for (const tile of ['Backstory Parser', 'Campaign Plan', 'Player Journal', 'Downtime', 'Mythic', 'Stronghold', 'Manage your companion']) {
+    check(!app.text().includes(tile), `no tile: ${tile}`)
+  }
+
+  await nav(app, 'Character')
+  check(await app.until(() => app.button('Overview')), 'Character opens the sheet')
+  check(!has(app, 'names & nicknames') && !crashed(app), 'the sheet has no nickname manager')
+
+  await nav(app, 'Companions')
+  check(await app.sees('Wren') && !crashed(app), 'Companions lists the party')
+
+  await nav(app, 'Campaign')
+  check(await app.until(() => app.button('+ New')) && !crashed(app), 'Campaign opens')
+  check(!has(app, 'Import'), 'no campaign import')
+  await app.click('+ New')
+  check(await app.sees('A Most Potent Brew') && !app.text().includes('Import an adventure'), 'the New Campaign form has no library import')
+  check(app.text().includes('An Imported Tale'), 'an adventure already in the library can still be chosen')
+
+  await nav(app, 'Play')
+  check(await app.until(() => app.button('Begin Adventure')), 'Play opens the pre-session screen')
+  check(!app.text().includes('Where Are You Starting') && !app.text().includes('Campaign Length') && app.document.querySelectorAll('.session-setup select').length === 0, 'with no questionnaire')
+  check(!app.button('Begin Adventure').disabled, 'and Begin is open')
+
+  await app.click('Home')
+  check(await app.sees('adventure with Tamsin'), 'Home comes back')
+})
+
+await group('4. The play screen', async (mount) => {
+  const app = await open(mount, { session: SESSION })
+  await nav(app, 'Play')
+  check(await app.sees('Rain drums'), 'the running session is on the page')
+  for (const label of ['Character', 'Notes', 'Inventory', 'Conditions', 'Merchants', 'End Adventure', 'Short Rest', 'Long Rest']) {
+    check(has(app, label), `still there: ${label}`)
+  }
+  check(!has(app, 'Commissions') && !has(app, 'Downtime') && !buttons(app).includes('Stats'), 'no Commissions, Downtime or Stats')
+  await app.click('Party (')
+  check(await app.until(() => app.text().includes('Wren')) && !has(app, 'Send on Mission'), 'the party panel cannot send anyone away')
+
+  await app.click('Settings')
+  check(await app.sees('House rules') && !app.text().includes('Delete Character'), 'Settings in play changes house rules only')
+})
+
+await group('5. One Settings', async (mount) => {
+  const app = await mount(APP, {}, server())
+  await app.sees('Tamsin')
+  await app.click('Settings')
+  check(await app.sees('House rules') && !app.text().includes('Delete Character'), 'on the roster, which picks the character itself, nothing can be deleted')
+
+  const b = await open(mount)
+  await b.click('Settings')
+  check(await b.sees('Delete Character') && b.document.querySelectorAll('[role="dialog"]').length === 1, "on a character's home, the one Settings holds delete")
+  await b.click('Clear History')
+  check(await b.until(() => b.sent('DELETE', `/adventure/clear-history/${HERO.id}`).length), 'Clear History calls its route')
+  await b.click('Reset XP to 0')
+  check(await b.until(() => b.sent('POST', `/character/reset-xp/${HERO.id}`).length), 'Reset XP calls its route')
+  await b.click('Full Reset')
+  check(await b.until(() => b.sent('POST', `/character/full-reset/${HERO.id}`).length), 'Full Reset calls its route')
+  await b.until(() => !b.button('Delete Character')?.disabled)
+  await b.click('Delete Character')
+  check(b.sent('DELETE', `/api/character/${HERO.id}`).length === 0, 'Delete asks before it deletes')
+  await b.click('Delete Permanently')
+  check(await b.until(() => b.sent('DELETE', `/api/character/${HERO.id}`).length), 'and then deletes')
+})
+
+await group('6. An old idle adventure can still be cleared', async (mount) => {
+  const app = await open(mount, { adventure: { status: 'completed', adventure: { id: 2, title: 'The Long Walk' }, results: { success: true, message: 'Home again.', rewards: { xp: 0, gold: { gp: 0, sp: 0, cp: 0 }, loot: null }, consequences: null } } })
+  check(await app.sees('The Long Walk'), 'it is shown on the home screen, since Play is refused while it is unclaimed')
+  const none = await open(mount)
+  await none.sees('adventure with Tamsin')
+  check(!none.text().includes('The Long Walk') && !has(none, 'Claim'), 'and with none, nothing of it shows')
+})
+
+console.log(`\n=== Results: ${passed} passed, ${failed} failed ===`)
+process.exit(failed > 0 ? 1 : 0)

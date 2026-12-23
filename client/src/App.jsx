@@ -1,35 +1,14 @@
 import { useState, useEffect, lazy, Suspense, Component } from 'react'
-import AdventureManager from './components/AdventureManager'
 import ActiveAdventure from './components/ActiveAdventure'
-import AdventureHistory from './components/AdventureHistory'
-import CharacterSettings from './components/CharacterSettings'
 import CharacterSheet from './components/CharacterSheet'
-import Downtime from './components/Downtime'
 import LevelUpPage from './components/LevelUpPage'
-import MetaGameDashboard from './components/MetaGameDashboard'
 import CompanionsPage from './components/CompanionsPage'
 import CampaignsPage from './components/CampaignsPage'
-import BackstoryParserPage from './components/BackstoryParserPage'
 import NavigationMenu, { PLAY_LOCKED_REASON } from './components/NavigationMenu'
 import { AI_BEHAVIOR_ENABLED } from './config/mvpFeatures.js'
 
 // Lazy-loaded pages (loaded on demand to reduce initial bundle)
 const DMSession = lazy(() => import('./components/DMSession'))
-const CampaignPlanPage = lazy(() => import('./components/CampaignPlanPage'))
-const NPCGenerator = lazy(() => import('./components/NPCGenerator'))
-const FactionsPage = lazy(() => import('./components/FactionsPage'))
-const WorldEventsPage = lazy(() => import('./components/WorldEventsPage'))
-const TravelPage = lazy(() => import('./components/TravelPage'))
-const NPCRelationshipsPage = lazy(() => import('./components/NPCRelationshipsPage'))
-const LivingWorldPage = lazy(() => import('./components/LivingWorldPage'))
-const QuestsPage = lazy(() => import('./components/QuestsPage'))
-const LocationsPage = lazy(() => import('./components/LocationsPage'))
-const CompanionBackstoryPage = lazy(() => import('./components/CompanionBackstoryPage'))
-const NarrativeQueuePage = lazy(() => import('./components/NarrativeQueuePage'))
-const GenerationControlsPage = lazy(() => import('./components/GenerationControlsPage'))
-const PlayerJournalPage = lazy(() => import('./components/PlayerJournalPage'))
-const MythicProgressionPage = lazy(() => import('./components/MythicProgressionPage'))
-const PartyBasePage = lazy(() => import('./components/PartyBasePage'))
 // Phase 4a SC-4a.4 — diagnostic surface for AI behavior. Lazy-loaded;
 // only opens when user navigates to it via the dashboard.
 const AIBehaviorDebugPage = lazy(() => import('./components/AIBehaviorDebugPage'))
@@ -249,10 +228,6 @@ function App() {
     setSelectedCharacter(character)
   }
 
-  const handleAdventureStarted = () => {
-    checkActiveAdventure()
-  }
-
   const handleAdventureClaimed = () => {
     setActiveAdventure(null)
     loadCharacters()
@@ -411,12 +386,7 @@ function App() {
 
       <ErrorBoundary>
       <Suspense fallback={<div style={{ textAlign: 'center', padding: '3rem', color: '#999' }}>Loading...</div>}>
-      {activeView === 'showNPCGenerator' ? (
-        <NPCGenerator
-          onBack={goHome}
-          character={selectedCharacter}
-        />
-      ) : showLevelUp && selectedCharacter ? (
+      {showLevelUp && selectedCharacter ? (
         <LevelUpPage
           character={selectedCharacter}
           onLevelUp={handleLevelUpComplete}
@@ -454,77 +424,10 @@ function App() {
           onBack={goHome}
           defaultCharacterId={selectedCharacter?.id || null}
         />
-      ) : activeView === 'showDowntime' && selectedCharacter ? (
-        <div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
-            <div>
-              <Downtime
-                character={selectedCharacter}
-                onCharacterUpdated={handleCharacterUpdated}
-              />
-            </div>
-            <div>
-              {activeAdventure && activeAdventure.status !== 'none' ? (
-                <ActiveAdventure
-                  adventure={activeAdventure}
-                  character={selectedCharacter}
-                  onAdventureClaimed={handleAdventureClaimed}
-                  onAdventureComplete={checkActiveAdventure}
-                />
-              ) : (
-                <AdventureManager
-                  character={selectedCharacter}
-                  onAdventureStarted={handleAdventureStarted}
-                />
-              )}
-            </div>
-          </div>
-          <MetaGameDashboard
-            character={selectedCharacter}
-            onCharacterUpdated={() => loadCharacters()}
-          />
-          <div style={{ marginTop: '1.5rem' }}>
-            <AdventureHistory character={selectedCharacter} />
-          </div>
-        </div>
-      ) : activeView === 'showMetaGame' && selectedCharacter ? (
-        <MetaGameDashboard
-          character={selectedCharacter}
-          onCharacterUpdated={() => loadCharacters()}
-        />
       ) : activeView === 'showCompanions' && selectedCharacter ? (
         <CompanionsPage
           character={selectedCharacter}
           onCharacterUpdated={handleCharacterUpdated}
-        />
-      ) : activeView === 'showParsedBackstory' && selectedCharacter ? (
-        <BackstoryParserPage
-          character={selectedCharacter}
-          onCharacterUpdated={handleCharacterUpdated}
-        />
-      ) : activeView === 'showFactions' && selectedCharacter ? (
-        <FactionsPage
-          character={selectedCharacter}
-          onCharacterUpdated={() => loadCharacters()}
-        />
-      ) : activeView === 'showWorldEvents' && selectedCharacter ? (
-        <WorldEventsPage
-          character={selectedCharacter}
-          onCharacterUpdated={() => loadCharacters()}
-        />
-      ) : activeView === 'showTravel' && selectedCharacter ? (
-        <TravelPage
-          campaignId={selectedCharacter.campaign_id}
-          characters={characters}
-          locations={[]}
-        />
-      ) : activeView === 'showNPCRelationships' && selectedCharacter ? (
-        <NPCRelationshipsPage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showLivingWorld' && selectedCharacter ? (
-        <LivingWorldPage
-          character={selectedCharacter}
         />
       ) : activeView === 'showCampaigns' && selectedCharacter ? (
         <CampaignsPage
@@ -539,55 +442,19 @@ function App() {
             navigateTo('showDMSession')
           }}
         />
-      ) : activeView === 'showCampaignPlan' && selectedCharacter ? (
-        <CampaignPlanPage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showPlayerJournal' && selectedCharacter ? (
-        <PlayerJournalPage
-          character={selectedCharacter}
-          onBack={() => navigateTo('home')}
-        />
-      ) : activeView === 'showQuests' && selectedCharacter ? (
-        <QuestsPage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showLocations' && selectedCharacter ? (
-        <LocationsPage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showBackstories' && selectedCharacter ? (
-        <CompanionBackstoryPage
-          characterId={selectedCharacter.id}
-        />
-      ) : activeView === 'showNarrativeQueue' && selectedCharacter ? (
-        <NarrativeQueuePage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showMythicProgression' && selectedCharacter ? (
-        <MythicProgressionPage
-          character={selectedCharacter}
-          onCharacterUpdated={(char) => {
-            setSelectedCharacter(char)
-            loadCharacters()
-          }}
-        />
-      ) : activeView === 'showPartyBase' && selectedCharacter ? (
-        <PartyBasePage
-          characterId={selectedCharacter.id}
-          campaignId={selectedCharacter.campaign_id}
-        />
-      ) : activeView === 'showGeneration' && selectedCharacter ? (
-        <GenerationControlsPage
-          character={selectedCharacter}
-        />
-      ) : activeView === 'showSettings' && selectedCharacter ? (
-        <CharacterSettings
-          character={selectedCharacter}
-          onSettingsChanged={handleSettingsChanged}
-        />
       ) : (
         <>
+          {/* An idle adventure begun before dead-screens (job 1). Play is
+              refused while one is unclaimed, so it can still be claimed or
+              cancelled here. Nothing starts a new one. */}
+          {activeAdventure && (
+            <ActiveAdventure
+              adventure={activeAdventure}
+              character={selectedCharacter}
+              onAdventureClaimed={handleAdventureClaimed}
+              onAdventureComplete={checkActiveAdventure}
+            />
+          )}
           {/* campaign-start-flow: when Play is not ready, the home screen
               says what to do next instead of showing nothing. */}
           {selectedCharacter && !campaignPlanReady && (playLocked || campaignNotReady) && (
@@ -652,74 +519,6 @@ function App() {
             </div>
           )}
 
-          {/* 2026-11-05 unhook: the old creators are gone. There is no
-            edit path at all until the new creator grows edit mode — the
-            CharacterSheet "Edit in Wizard" button and the CharacterManager
-            render that served it were removed with them. */}
-
-          {selectedCharacter && (
-            <div style={{
-              marginTop: '2rem',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-              gap: '1rem'
-            }}>
-              {[
-                { key: 'showCharacterSheet', label: 'Character Sheet', desc: 'View stats, equipment, abilities, and level up', color: '#3498db' },
-                { key: 'showCompanions', label: 'Companions', desc: 'Manage your companion characters and their stories', color: '#1abc9c' },
-                { key: 'showParsedBackstory', label: 'Backstory Parser', desc: 'AI-parse your backstory into structured elements', color: '#e67e22' },
-                { key: 'showCampaigns', label: 'Campaigns', desc: 'Create campaigns with auto-generated world plans', color: '#9b59b6' },
-                { key: 'showCampaignPlan', label: 'Campaign Plan', desc: 'View your campaign world, NPCs, factions, and quests', color: '#e91e63' },
-                { key: 'showPlayerJournal', label: 'Player Journal', desc: 'NPCs met, places visited, faction standings, and quests', color: '#10b981' },
-                playLocked
-                  ? { key: 'showDMSession', label: 'Dungeon Master', desc: `${PLAY_LOCKED_REASON} — opens the Campaign page`, color: '#7f8c8d', target: 'showCampaigns', locked: true }
-                  : { key: 'showDMSession', label: 'Dungeon Master', desc: 'Play through your campaign', color: '#2ecc71' },
-                { key: 'showDowntime', label: 'Downtime & Stats', desc: 'Rest, train, generate adventures, and track progress', color: '#f39c12' },
-                { key: 'showMythicProgression', label: 'Mythic Progression', desc: 'Mythic tiers, paths, piety, epic boons, and legendary items', color: '#ff6b35' },
-                { key: 'showPartyBase', label: 'Stronghold', desc: 'Manage your base, upgrades, staff, projects, and notoriety', color: '#b45309' },
-                { key: 'showSettings', label: 'Settings', desc: 'Configure character preferences and options', color: '#95a5a6' },
-                // Phase 4a SC-4a.4 — AI Behavior debug page is reached via
-                // the appbar link (right side, beside Settings). Removed
-                // from the dashboard nav grid per PM 2026-05-06 review:
-                // "appbar near Settings, distinct from but parallel to
-                // Settings access pattern" — single canonical entry point.
-              ].map(card => (
-                <div
-                  key={card.key}
-                  onClick={() => navigateTo(card.target || card.key)}
-                  aria-disabled={card.locked ? 'true' : undefined}
-                  style={{
-                    padding: '1.25rem',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: `1px solid ${card.color}44`,
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    borderLeft: `3px solid ${card.color}`
-                  }}
-                  onMouseEnter={e => {
-                    e.currentTarget.style.background = `${card.color}1a`
-                    e.currentTarget.style.borderColor = `${card.color}88`
-                    e.currentTarget.style.transform = 'translateY(-2px)'
-                    e.currentTarget.style.boxShadow = `0 4px 12px ${card.color}22`
-                  }}
-                  onMouseLeave={e => {
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'
-                    e.currentTarget.style.borderColor = `${card.color}44`
-                    e.currentTarget.style.transform = 'translateY(0)'
-                    e.currentTarget.style.boxShadow = 'none'
-                  }}
-                >
-                  <div style={{ fontSize: '1rem', fontWeight: '600', color: card.color, marginBottom: '0.4rem' }}>
-                    {card.label}
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: '#999', lineHeight: '1.3' }}>
-                    {card.desc}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </>
       )}
       </Suspense>
@@ -733,6 +532,7 @@ function App() {
           character={selectedCharacter}
           context={activeView === 'showDMSession' ? 'session' : 'home'}
           onClose={() => setSettingsOpen(false)}
+          onCharacterChanged={handleSettingsChanged}
           onSaved={(updated) => {
             // Patch the locally-tracked character so subsequent reads
             // (status displays, future per-character settings) reflect

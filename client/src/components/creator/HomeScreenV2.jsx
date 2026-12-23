@@ -36,7 +36,7 @@ export default function HomeScreenV2({ characters = [], onNew, onOpenCharacter, 
           <p className="lede" style={{ marginTop: 12 }}>Pick a character to get started.</p>
         </div>
         <div className="help" style={{ maxWidth: 360, textAlign: 'right' }}>
-          Active characters, in-progress drafts, and Preludes ready to step forward — all here.
+          Active characters and in-progress drafts — all here.
         </div>
       </div>
 

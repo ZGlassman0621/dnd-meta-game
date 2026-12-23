@@ -6,11 +6,8 @@ import {
   CAMPAIGN_LENGTHS
 } from '../data/forgottenRealms';
 import { SEASON_ICONS } from '../data/harptos';
-import Downtime from './Downtime';
 import { askDowntimeChoice, postSessionEnd } from './sessionEndDowntime.js';
-import MetaGameDashboard from './MetaGameDashboard';
 import InventoryPanel from './InventoryPanel';
-import CommissionsPanel from './CommissionsPanel';
 import MerchantRelationshipsPanel from './MerchantRelationshipsPanel';
 import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
@@ -48,7 +45,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [selectedNpcIds, setSelectedNpcIds] = useState([]);
 
   const [activeSession, setActiveSession] = useState(null);
-  const [activeGameTab, setActiveGameTab] = useState('adventure');
   const [messages, setMessages] = useState([]);
   const [inputAction, setInputAction] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -109,9 +105,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [pendingRecruitment, setPendingRecruitment] = useState(null);
   const [recruitmentLoading, setRecruitmentLoading] = useState(false);
 
-  // Downtime detection state
-  const [pendingDowntime, setPendingDowntime] = useState(null);
-  const [downtimeLoading, setDowntimeLoading] = useState(false);
 
   // Inventory panel state
   const [showInventory, setShowInventory] = useState(false);
@@ -134,7 +127,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [playerConditions, setPlayerConditions] = useState([]);
   const [companionConditions, setCompanionConditions] = useState({});
   const [showConditionPanel, setShowConditionPanel] = useState(false);
-  const [showCommissions, setShowCommissions] = useState(false);
   const [showMerchants, setShowMerchants] = useState(false);
 
   // Weather & Survival state
@@ -209,22 +201,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       }
     } catch (error) {
       console.error('Error fetching away companions:', error);
-    }
-  };
-
-  const handleSendOnActivity = async (companionId, formData) => {
-    try {
-      const response = await fetch(`/api/companion/${companionId}/send-activity`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      if (response.ok) {
-        fetchCompanions();
-        fetchAwayCompanions();
-      }
-    } catch (error) {
-      console.error('Error sending companion on activity:', error);
     }
   };
 
@@ -688,7 +664,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       setSessionRewards(null);
       setSessionAchievements([]);
       setSessionRecap(null);
-      setActiveGameTab('adventure');
       setLastMerchantContext(null);
       setMerchantDbId(null);
       setMerchantPersonality(null);
@@ -826,11 +801,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // Check for recruitment detection
       if (data.recruitment?.detected) {
         setPendingRecruitment(data.recruitment);
-      }
-
-      // Check for downtime detection
-      if (data.downtime) {
-        setPendingDowntime(data.downtime);
       }
 
       // Track loot drops gained this session
@@ -1004,79 +974,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
   const dismissRecruitment = () => {
     setPendingRecruitment(null);
-  };
-
-  // Handle downtime activity
-  const startDowntimeActivity = async (activityType, duration) => {
-    setDowntimeLoading(true);
-    try {
-      const response = await fetch('/api/downtime/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          characterId: character.id,
-          // The box's names for the activities, in the downtime system's own.
-          activityType: { training: 'train', crafting: 'craft' }[activityType] || activityType,
-          durationHours: duration
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to start downtime');
-      }
-
-      // Show confirmation in chat
-      const activityNames = {
-        training: 'Training',
-        study: 'Study',
-        crafting: 'Crafting',
-        work: 'Work'
-      };
-
-      setMessages(prev => [...prev, {
-        type: 'narrative',
-        content: `*${character.name} begins ${duration} hour${duration !== 1 ? 's' : ''} of ${activityNames[activityType] || activityType}...*`
-      }]);
-
-      // Advance game time if we have a game date
-      if (gameDate && duration) {
-        const hoursToAdvance = duration;
-        const daysToAdvance = Math.floor(hoursToAdvance / 24);
-        if (daysToAdvance > 0) {
-          try {
-            await fetch(`/api/dm-session/${activeSession.id}/adjust-date`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ daysToAdd: daysToAdvance })
-            });
-          } catch (e) {
-            console.error('Failed to advance game time:', e);
-          }
-        }
-      }
-
-      setPendingDowntime(null);
-
-      // Refresh character data to show any benefits
-      if (onCharacterUpdated) {
-        const charResponse = await fetch(`/api/character/${character.id}`);
-        if (charResponse.ok) {
-          const updatedChar = await charResponse.json();
-          onCharacterUpdated(updatedChar);
-        }
-      }
-
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDowntimeLoading(false);
-    }
-  };
-
-  const dismissDowntime = () => {
-    setPendingDowntime(null);
   };
 
   const [showEndOptions, setShowEndOptions] = useState(false);
@@ -1814,22 +1711,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               )}
             </button>
             <button
-              onClick={() => { setShowCommissions(!showCommissions); setShowQuickRef(false); setShowCompanionsRef(false); setShowInventory(false); setShowConditionPanel(false); setShowMerchants(false); }}
-              style={{
-                background: showCommissions ? 'rgba(52, 211, 153, 0.4)' : 'rgba(52, 211, 153, 0.2)',
-                border: '1px solid rgba(52, 211, 153, 0.4)',
-                color: '#34d399',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
-              }}
-              title="Work you have ordered from merchants"
-            >
-              Commissions
-            </button>
-            <button
-              onClick={() => { setShowMerchants(!showMerchants); setShowQuickRef(false); setShowCompanionsRef(false); setShowInventory(false); setShowConditionPanel(false); setShowCommissions(false); }}
+              onClick={() => { setShowMerchants(!showMerchants); setShowQuickRef(false); setShowCompanionsRef(false); setShowInventory(false); setShowConditionPanel(false); }}
               style={{
                 background: showMerchants ? 'rgba(212, 175, 55, 0.4)' : 'rgba(212, 175, 55, 0.2)',
                 border: '1px solid rgba(212, 175, 55, 0.4)',
@@ -1849,77 +1731,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           </div>
         </div>
 
-        {/* Gameplay Tabs */}
-        <div style={{
-          display: 'flex',
-          gap: '0',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-          marginBottom: '0.5rem'
-        }}>
-          {[
-            { key: 'adventure', label: 'Adventure' },
-            { key: 'downtime', label: 'Downtime' },
-            { key: 'stats', label: 'Stats' }
-          ].map(tab => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveGameTab(tab.key)}
-              style={{
-                padding: '0.6rem 1.25rem',
-                background: activeGameTab === tab.key ? 'rgba(155, 89, 182, 0.2)' : 'transparent',
-                border: 'none',
-                borderBottom: activeGameTab === tab.key ? '2px solid #9b59b6' : '2px solid transparent',
-                color: activeGameTab === tab.key ? '#9b59b6' : '#888',
-                cursor: 'pointer',
-                fontSize: '0.9rem',
-                fontWeight: activeGameTab === tab.key ? '600' : '400',
-                transition: 'all 0.15s'
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {activeGameTab === 'downtime' && (
-          <div style={{ padding: '1rem 0' }}>
-            <Downtime character={character} onCharacterUpdated={(updatedChar) => {
-              // Inject downtime context into the AI session so it knows what happened
-              if (activeSession && updatedChar) {
-                const hpDiff = updatedChar.current_hp - character.current_hp;
-                const goldDiff = (updatedChar.gold || 0) - (character.gold || 0);
-                const parts = [];
-                if (hpDiff > 0) parts.push(`recovered ${hpDiff} HP (now ${updatedChar.current_hp}/${updatedChar.max_hp})`);
-                if (goldDiff > 0) parts.push(`earned ${goldDiff} gold`);
-                if (goldDiff < 0) parts.push(`spent ${Math.abs(goldDiff)} gold`);
-
-                if (parts.length > 0) {
-                  const contextMsg = `The party completed a downtime activity. ${updatedChar.name} ${parts.join(' and ')}.`;
-                  fetch(`/api/dm-session/${activeSession.id}/inject-context`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: contextMsg })
-                  }).catch(e => console.error('Failed to inject downtime context:', e));
-
-                  // Also show it in the chat visually
-                  setMessages(prev => [...prev, {
-                    type: 'narrative',
-                    content: `*${contextMsg}*`
-                  }]);
-                }
-              }
-              onCharacterUpdated && onCharacterUpdated(updatedChar);
-            }} />
-          </div>
-        )}
-
-        {activeGameTab === 'stats' && (
-          <div style={{ padding: '1rem 0' }}>
-            <MetaGameDashboard character={character} onCharacterUpdated={onCharacterUpdated} />
-          </div>
-        )}
-
-        {activeGameTab === 'adventure' && <>
         {/* Quick Reference Panel (Overlay) */}
         {showQuickRef && (
           <QuickReferencePanel
@@ -1935,7 +1746,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
             companions={companions}
             awayCompanions={awayCompanions}
             onClose={() => setShowCompanionsRef(false)}
-            onSendActivity={handleSendOnActivity}
             onRecallCompanion={handleRecallCompanion}
           />
         )}
@@ -1949,15 +1759,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
             onDiscard={discardItem}
             onClose={() => setShowInventory(false)}
             onRefreshCharacter={onCharacterUpdated}
-          />
-        )}
-
-        {showCommissions && (
-          <CommissionsPanel
-            character={character}
-            currentGameDay={character.game_day}
-            onClose={() => setShowCommissions(false)}
-            onCharacterUpdated={onCharacterUpdated}
           />
         )}
 
@@ -2394,122 +2195,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   Got It
                 </button>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* Downtime Activity Confirmation Modal */}
-        {pendingDowntime && (
-          <div className="modal-overlay" onClick={dismissDowntime}>
-            <div className="downtime-modal" onClick={(e) => e.stopPropagation()} style={{
-              background: 'linear-gradient(135deg, rgba(30, 30, 40, 0.98) 0%, rgba(20, 20, 30, 0.98) 100%)',
-              borderRadius: '12px',
-              padding: '1.5rem',
-              maxWidth: '450px',
-              width: '90%',
-              border: '1px solid rgba(46, 204, 113, 0.4)',
-              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-                <div style={{
-                  width: '50px',
-                  height: '50px',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #2ecc71 0%, #27ae60 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1.5rem'
-                }}>
-                  {pendingDowntime.type === 'training' && '⚔️'}
-                  {pendingDowntime.type === 'study' && '📚'}
-                  {pendingDowntime.type === 'crafting' && '🔨'}
-                  {pendingDowntime.type === 'work' && '💰'}
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, color: '#2ecc71' }}>Downtime Activity Detected</h3>
-                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem', color: '#bbb' }}>
-                    {pendingDowntime.type === 'training' && 'Training / Practice'}
-                    {pendingDowntime.type === 'study' && 'Study / Research'}
-                    {pendingDowntime.type === 'crafting' && 'Crafting'}
-                    {pendingDowntime.type === 'work' && 'Work for Pay'}
-                  </p>
-                </div>
-              </div>
-
-              <p style={{
-                background: 'rgba(0, 0, 0, 0.3)',
-                padding: '0.75rem',
-                borderRadius: '8px',
-                fontSize: '0.9rem',
-                margin: '1rem 0',
-                color: '#ccc'
-              }}>
-                Would you like to use the Downtime system for this activity? This will track time, apply benefits, and advance the in-game clock.
-              </p>
-
-              {/* Duration selector */}
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', marginBottom: '0.5rem', color: '#888', fontSize: '0.85rem' }}>
-                  Duration (hours):
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="24"
-                  defaultValue={pendingDowntime.duration || 4}
-                  id="downtime-duration-input"
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    background: 'rgba(0,0,0,0.3)',
-                    color: 'white',
-                    fontSize: '1rem'
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
-                <button
-                  onClick={() => {
-                    const duration = parseInt(document.getElementById('downtime-duration-input').value) || 4;
-                    startDowntimeActivity(pendingDowntime.type, duration);
-                  }}
-                  disabled={downtimeLoading}
-                  style={{
-                    flex: 1,
-                    padding: '0.75rem',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #2ecc71 0%, #27ae60 100%)',
-                    color: 'white',
-                    cursor: downtimeLoading ? 'wait' : 'pointer',
-                    fontWeight: 'bold'
-                  }}
-                >
-                  {downtimeLoading ? 'Starting...' : 'Start Downtime'}
-                </button>
-                <button
-                  onClick={dismissDowntime}
-                  disabled={downtimeLoading}
-                  style={{
-                    padding: '0.75rem 1.25rem',
-                    borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                    background: 'transparent',
-                    color: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Continue Narrative
-                </button>
-              </div>
-
-              <p style={{ fontSize: '0.75rem', color: '#666', marginTop: '1rem', textAlign: 'center' }}>
-                "Continue Narrative" lets the DM describe it without mechanics
-              </p>
             </div>
           </div>
         )}
@@ -3129,7 +2814,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           </button>
         </form>
         </>}
-        </>}
       </div>
     );
   }
@@ -3149,21 +2833,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       onContinueCampaignChange={setContinueCampaign}
       sessionHistory={sessionHistory}
       onShowHistory={() => setShowHistory(true)}
-      startingLocation={startingLocation}
-      onStartingLocationChange={setStartingLocation}
-      era={era}
-      onEraChange={setEra}
-      arrivalHook={arrivalHook}
-      onArrivalHookChange={setArrivalHook}
-      customArrivalHook={customArrivalHook}
-      onCustomArrivalHookChange={setCustomArrivalHook}
-      customConcepts={customConcepts}
-      onCustomConceptsChange={setCustomConcepts}
-      campaignLength={campaignLength}
-      onCampaignLengthChange={setCampaignLength}
-      availableNpcs={availableNpcs}
-      selectedNpcIds={selectedNpcIds}
-      onSelectedNpcIdsChange={setSelectedNpcIds}
       onStartSession={startSession}
       onOpenCampaignNotes={openCampaignNotes}
       onOpenCampaigns={onOpenCampaigns}

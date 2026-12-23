@@ -1232,6 +1232,16 @@
 }
 .settings-overlay-root .settings-foot .btn:hover { background: var(--accent); }
 
+/* Character actions (history, reset, delete) */
+.settings-overlay-root .setting .action-btn {
+  margin: 8px 8px 0 0;
+  padding: 7px 16px;
+  background: transparent;
+  border: 1px solid var(--ink);
+}
+.settings-overlay-root .setting .action-btn.danger { color: #a14040; border-color: #a14040; }
+.settings-overlay-root .setting .action-btn:disabled { opacity: 0.5; cursor: default; }
+
 /* Settings link in the editorial appbar (HomeFlow) -------------------- */
 
 .creator-v2 .appbar .nav-settings {

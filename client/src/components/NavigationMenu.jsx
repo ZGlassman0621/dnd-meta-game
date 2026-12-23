@@ -10,29 +10,10 @@
  * Character *select* is not here — it is the root surface (HomeFlow), reached
  * by the "← Your characters" button in the app header.
  *
- * ── Hidden from nav, code intact ─────────────────────────────────────────
- * Every view below still routes in App.jsx and still works; it just has no
- * menu entry. Restoring one means adding a line to NAV_ITEMS, nothing more.
- * Per the standing convention in this project: hide surfaces, keep the code.
- *
- *   Cut in the MVP pass (v1.0.175):
- *     showParsedBackstory  — Backstory Parser
- *     showDowntime         — Downtime & Stats
- *     showSettings         — per-character settings page. NOTE: the appbar
- *                            "Settings" link opens SettingsOverlay, which is a
- *                            different surface and is still available.
- *     showCampaignPlan     — Campaign Plan viewer (generated during campaign
- *                            creation; the plan is used, just not browsable)
- *     showPlayerJournal    — Player Journal
- *
- *   Cut earlier:
- *     showLocations, showFactions, showTravel, showWorldEvents, showLivingWorld,
- *     showNPCGenerator, showNPCRelationships, showNarrativeQueue, showQuests,
- *     showBackstories, showMetaGame (embedded as a DM Session tab),
- *     showGeneration (runs automatically via the campaign plan)
- *
- * `showAIBehavior` is deliberately not a nav item either — it is a diagnostic
- * surface reached from the appbar.
+ * ── These four are the screens ─────────────────────────────────────────────
+ * Dead-screens (job 1, 2026-12-23) removed every other view from App.jsx:
+ * post-MVP ones are no longer imported (their components stay on disk), and
+ * dead ones are deleted. `showAIBehavior` is a developer page, off by flag.
  */
 
 const NAV_ITEMS = [

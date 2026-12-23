@@ -188,14 +188,14 @@ group('(e) DMSession.jsx: local clearing untouched, takeRest still re-pointed, n
   check(!takeRest.includes('/api/companion/'),
     'takeRest never calls a companion route');
   // DMSession DOES fetch other companion routes (roster, away list,
-  // send-activity, recall, recruit) — none of them is the rest route.
+  // recall, recruit) — none of them is the rest route.
   // Pin them by name so a future rest call cannot hide among them.
   check(dmSrc.includes('`/api/companion/character/${character.id}`'),
     'DMSession still fetches the companion roster for the character');
   check(dmSrc.includes('`/api/companion/character/${character.id}/away`'),
     'DMSession still fetches the away-companion list');
-  check(dmSrc.includes('`/api/companion/${companionId}/send-activity`'),
-    'DMSession still sends companion activities');
+  check(!dmSrc.includes('/send-activity'),
+    'DMSession sends no companion away (dead-screens: the server refuses it while the flag is off)');
   check(dmSrc.includes('`/api/companion/activity/${activityId}/recall`'),
     'DMSession still recalls companion activities');
   check(dmSrc.includes("fetch('/api/companion/recruit'"),

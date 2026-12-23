@@ -224,7 +224,7 @@ try {
     check(/onClick=\{\(\) => onNavigate\('showCampaigns'\)\}/.test(nav) && nav.includes('{PLAY_LOCKED_REASON}'), 'the visible reason opens the Campaign page');
     check(/const playLocked = !!selectedCharacter && !selectedCharacter\.campaign_id/.test(app) && /playLocked=\{playLocked\}/.test(app), 'App locks Play from the selected character\'s campaign');
     check(/activeView === 'showDMSession' && selectedCharacter && playLocked \?/.test(app) && app.includes('data-testid="play-gate"'), 'the Play view itself shows the campaign gate instead of a session');
-    check(/target: 'showCampaigns', locked: true/.test(app), 'the home-screen AI Dungeon Master card points to Campaign while locked');
+    check(/playLocked \? openCampaignSetup : \(\) => navigateTo\('showCampaigns'\)/.test(app), 'the home screen next step points to Campaign while locked');
     check(/await loadCharacters\(\)\s*\n\s*navigateTo\('showDMSession'\)/.test(app), 'after joining a campaign, Play waits for the refreshed character');
   }
 } finally {

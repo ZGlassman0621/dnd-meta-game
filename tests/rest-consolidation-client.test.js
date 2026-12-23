@@ -9,8 +9,8 @@
 //     the rest. The deleted POST /api/character/rest/:id call, the
 //     server date bump, and the separate rest-narrative POST are all
 //     gone from takeRest — while the rest-narrative ROUTE still exists
-//     server-side (only the call went) and the adjust-date call
-//     survives in exactly one place, the downtime flow.
+//     server-side (only the call went) and DMSession
+//     calls adjust-date nowhere.
 //   - No client file under client/src still fetches the deleted route
 //     (recursive static scan).
 //   - The server strips [REST] / [TIME_ADVANCE] markers from the
@@ -91,10 +91,8 @@ group('(a) takeRest re-pointed: the buttons trigger the DM narration, not a rout
     'sendAction reports whether the turn completed, so takeRest knows');
   check(!dmSrc.includes('const adjustGameDate'),
     'the adjustGameDate helper is gone — its only caller was takeRest');
-  check((dmSrc.match(/\/adjust-date/g) || []).length === 1,
-    'adjust-date is called exactly once in DMSession (the downtime flow, untouched)');
-  check(dmSrc.includes('Failed to advance game time'),
-    'that one remaining adjust-date call is the downtime flow');
+  check(!dmSrc.includes('/adjust-date'),
+    'DMSession no longer calls adjust-date: its last caller was the downtime box (dead-screens, job 1)');
   check(dmRouteSrc.includes("router.post('/:sessionId/rest-narrative'"),
     'the rest-narrative ROUTE still exists server-side — only the takeRest call went');
   check(dmSrc.includes('Short Rest') && dmSrc.includes('Long Rest'),
