@@ -580,15 +580,15 @@ const CampaignsPage = ({ character, allCharacters, onCharacterUpdated, onNavigat
               {campaignStats && (
                 <div className="stats">
                   <div className="stat">
-                    <div className="n">{campaignStats.character_count || 0}</div>
+                    <div className="n">{campaignStats.characters || 0}</div>
                     <div className="k">Characters</div>
                   </div>
                   <div className="stat">
-                    <div className="n">{campaignStats.quest_count || 0}</div>
+                    <div className="n">{campaignStats.quests || 0}</div>
                     <div className="k">Quests</div>
                   </div>
                   <div className="stat">
-                    <div className="n">{campaignStats.location_count || 0}</div>
+                    <div className="n">{campaignStats.locations || 0}</div>
                     <div className="k">Locations</div>
                   </div>
                 </div>

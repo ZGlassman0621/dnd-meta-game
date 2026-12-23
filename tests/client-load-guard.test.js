@@ -104,7 +104,7 @@ try {
     logLevel: 'silent',
   })
   const html = createRequire(import.meta.url)(outFile).render()
-  check('HomeFlow renders the roster app bar', html.includes('The roster'))
+  check('HomeFlow renders the roster', html.includes('Gathering your characters'))
   check('the AI Behavior button is not shown to players', !html.includes('AI Behavior'))
 } catch (err) {
   check('HomeFlow renders on first load', false, `${err.name}: ${err.message}`)

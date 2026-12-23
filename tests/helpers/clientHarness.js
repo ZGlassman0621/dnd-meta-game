@@ -49,7 +49,8 @@ const show = (el) => (el?.textContent || '').replace(/\s+/g, ' ')
  * @param {(call: {method: string, path: string, body: any}) => any} server
  *   answers each request: a value (200), { status, body }, or a throw (the
  *   connection fails). undefined answers {} with 200.
- * @param {{ confirm?: boolean, prompt?: string|null }} [answers]
+ * @param {{ confirm?: boolean, prompt?: string|null, stored?: object }} [answers]
+ *   stored: what the browser's localStorage already holds
  */
 export async function mountClient(component, props, server, answers = {}) {
   const code = await bundle(component)
@@ -70,6 +71,7 @@ export async function mountClient(component, props, server, answers = {}) {
   window.confirm = () => answers.confirm ?? true
   window.prompt = () => answers.prompt ?? null
   window.alert = () => {}
+  for (const [k, v] of Object.entries(answers.stored || {})) window.localStorage.setItem(k, v)
   window.matchMedia ||= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
   window.eval(code)
   const root = window.__mount(props)

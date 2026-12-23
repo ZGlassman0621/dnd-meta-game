@@ -1,121 +1,39 @@
-import React from 'react';
-
-const TYPE_COLORS = {
-  player: '#60a5fa',
-  companion: '#9b59b6',
-  enemy: '#ef4444'
-};
-
-const TYPE_BG = {
-  player: 'rgba(96, 165, 250, 0.15)',
-  companion: 'rgba(155, 89, 182, 0.15)',
-  enemy: 'rgba(239, 68, 68, 0.15)'
-};
-
-// The ENGINE runs the turns (combat-loop fix, 2026-11-23): this tracker
-// only shows the server's order and whose turn it is; there is no
-// Next Turn button to drift it. The engine also ends the fight; there is
-// no button for that either (Zach, 2026-11-30).
-export default function CombatTracker({ combatState }) {
+// The ENGINE runs the turns (combat-loop fix, 2026-11-23): this strip only
+// shows the server's order and whose turn it is; there is no Next Turn button
+// to drift it. The engine also ends the fight; there is no button for that
+// either (Zach, 2026-11-30). Hit points are shown for the party alone: how
+// hurt an enemy is, the DM tells.
+export default function CombatTracker({ combatState, character, companions = [] }) {
   if (!combatState?.turnOrder?.length) return null;
-
   const { turnOrder, currentTurn, round, awaitingInitiative } = combatState;
 
+  const health = (c) => {
+    if (c.type === 'player') return { now: character?.current_hp, max: character?.max_hp };
+    if (c.type !== 'companion') return null;
+    const who = companions.find((x) => [x.name, x.nickname].includes(c.name));
+    return who ? { now: who.companion_current_hp, max: who.companion_max_hp } : null;
+  };
+
   return (
-    <div style={{
-      background: 'linear-gradient(135deg, rgba(20, 20, 35, 0.95) 0%, rgba(30, 25, 40, 0.95) 100%)',
-      borderBottom: '1px solid rgba(239, 68, 68, 0.3)',
-      padding: '0.5rem 1rem',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '0.75rem',
-      overflowX: 'auto',
-      flexShrink: 0
-    }}>
-      {/* Round Counter */}
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        minWidth: 'fit-content',
-        padding: '0.25rem 0.5rem',
-        background: 'rgba(239, 68, 68, 0.15)',
-        borderRadius: '4px',
-        border: '1px solid rgba(239, 68, 68, 0.3)'
-      }}>
-        <span style={{ fontSize: '0.65rem', color: '#888', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Round
-        </span>
-        <span style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#ef4444' }}>
-          {round}
-        </span>
+    <section className="turn-strip" aria-label="Turn order">
+      <div className="turn-head">
+        <h2>Round {round}</h2>
+        <span className="quiet">{awaitingInitiative ? `🎲 ${awaitingInitiative}: roll a d20 for initiative` : 'Turn order'}</span>
       </div>
-
-      {/* Divider */}
-      <div style={{ width: '1px', height: '2rem', background: 'rgba(255,255,255,0.1)' }} />
-
-      {/* Turn Order Chips */}
-      <div style={{
-        display: 'flex',
-        gap: '0.4rem',
-        flex: 1,
-        overflowX: 'auto',
-        paddingBottom: '2px'
-      }}>
-        {awaitingInitiative && (
-          <span style={{ color: '#fbbf24', fontSize: '0.8rem', whiteSpace: 'nowrap', alignSelf: 'center' }}>
-            🎲 {awaitingInitiative}: roll a d20 for initiative
-          </span>
-        )}
-        {turnOrder.map((combatant, idx) => {
-          const isActive = !awaitingInitiative && idx === currentTurn;
-          const color = TYPE_COLORS[combatant.type] || '#ccc';
-          const bg = TYPE_BG[combatant.type] || 'rgba(255,255,255,0.05)';
-
+      <div className="turns">
+        {turnOrder.map((c, idx) => {
+          const acting = !awaitingInitiative && idx === currentTurn;
+          const hp = health(c);
+          const share = hp?.max ? Math.max(0, Math.min(100, (hp.now / hp.max) * 100)) : null;
           return (
-            <div
-              key={idx}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '0.3rem 0.6rem',
-                background: isActive ? bg : 'rgba(255, 255, 255, 0.03)',
-                borderRadius: '4px',
-                border: isActive
-                  ? `2px solid #fbbf24`
-                  : `1px solid rgba(255, 255, 255, 0.08)`,
-                minWidth: 'fit-content',
-                transition: 'all 0.2s',
-                boxShadow: isActive ? '0 0 8px rgba(251, 191, 36, 0.3)' : 'none',
-                // Out of the fight (fled / surrendered / settled): kept in
-                // the order for the record, dimmed and labelled.
-                opacity: combatant.out ? 0.45 : 1
-              }}
-            >
-              {/* Active indicator */}
-              {isActive && (
-                <span style={{ color: '#fbbf24', fontSize: '0.7rem' }}>&#9654;</span>
-              )}
-              <span style={{
-                color: isActive ? '#fff' : color,
-                fontSize: '0.8rem',
-                fontWeight: isActive ? 'bold' : 'normal',
-                whiteSpace: 'nowrap'
-              }}>
-                {combatant.name}
-              </span>
-              <span style={{
-                color: '#666',
-                fontSize: '0.7rem',
-                fontWeight: 'normal'
-              }}>
-                {combatant.out ? combatant.out : combatant.initiative}
-              </span>
+            <div key={c.key || idx} className={`turn ${c.type}${acting ? ' acting' : ''}${c.out ? ' out' : ''}`} aria-current={acting ? 'true' : undefined}>
+              <div className="turn-name"><b>{c.name}</b><span className="quiet">{c.initiative}</span></div>
+              {share !== null && <div className="hp-bar"><i style={{ width: `${share}%` }} className={share <= 50 ? 'hurt' : ''} /></div>}
+              <span className="turn-note">{[hp?.max && `${hp.now} / ${hp.max}`, c.out || (acting && 'Acting now')].filter(Boolean).join(' · ')}</span>
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

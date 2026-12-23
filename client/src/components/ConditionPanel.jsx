@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CONDITIONS, CONDITION_CATEGORIES } from '../data/conditions.js';
 
-const ACCENT = '#f97316'; // Orange
+const ACCENT = 'var(--gold)'; // Orange
 
 export default function ConditionPanel({ playerConditions, companionConditions, companions, onToggleCondition, onClose }) {
   const [activeTab, setActiveTab] = useState('player');
@@ -56,50 +56,23 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
     .map(([key, cond]) => ({ key, ...cond }));
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      right: 0,
-      width: '380px',
-      maxWidth: '90vw',
-      height: '100vh',
-      background: 'linear-gradient(135deg, rgba(20, 20, 30, 0.98) 0%, rgba(30, 30, 45, 0.98) 100%)',
-      borderLeft: `1px solid ${ACCENT}44`,
-      boxShadow: '-5px 0 20px rgba(0, 0, 0, 0.5)',
-      zIndex: 1000,
-      display: 'flex',
-      flexDirection: 'column',
-      overflow: 'hidden'
-    }}>
+    <div className="side-panel">
       {/* Header */}
       <div style={{
         padding: '1rem',
-        borderBottom: '1px solid rgba(255,255,255,0.1)',
+        borderBottom: '1px solid var(--line)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center'
       }}>
         <h3 style={{ margin: 0, color: ACCENT }}>Conditions</h3>
-        <button
-          onClick={onClose}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: '#888',
-            fontSize: '1.5rem',
-            cursor: 'pointer',
-            padding: '0.25rem'
-          }}
-        >
-          ×
-        </button>
       </div>
 
       {/* Tabs (Player + Companions) */}
       {tabs.length > 1 && (
         <div style={{
           display: 'flex',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
+          borderBottom: '1px solid var(--line)',
           padding: '0 0.5rem',
           gap: '0.25rem',
           overflowX: 'auto'
@@ -110,10 +83,10 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
               onClick={() => setActiveTab(tab.key)}
               style={{
                 padding: '0.5rem 0.75rem',
-                background: activeTab === tab.key ? `${ACCENT}22` : 'transparent',
+                background: activeTab === tab.key ? 'var(--sel)' : 'transparent',
                 border: 'none',
                 borderBottom: activeTab === tab.key ? `2px solid ${ACCENT}` : '2px solid transparent',
-                color: activeTab === tab.key ? ACCENT : '#aaa',
+                color: activeTab === tab.key ? ACCENT : 'var(--muted)',
                 cursor: 'pointer',
                 fontSize: '0.85rem',
                 whiteSpace: 'nowrap'
@@ -131,7 +104,7 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
           <div key={catKey} style={{ marginBottom: '1rem' }}>
             <div style={{
               fontSize: '0.75rem',
-              color: CONDITION_CATEGORIES[catKey]?.color || '#888',
+              color: 'var(--muted)',
               textTransform: 'uppercase',
               letterSpacing: '0.05em',
               marginBottom: '0.4rem',
@@ -152,9 +125,9 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
                     style={{
                       padding: '0.35rem 0.6rem',
                       borderRadius: '4px',
-                      border: `1px solid ${active ? cond.color : 'rgba(255,255,255,0.15)'}`,
-                      background: active ? `${cond.color}33` : 'rgba(255,255,255,0.05)',
-                      color: active ? cond.color : '#aaa',
+                      border: `1px solid ${active ? 'var(--ink)' : 'var(--line)'}`,
+                      background: active ? 'var(--sel)' : 'var(--panel)',
+                      color: active ? 'var(--ink)' : 'var(--muted)',
                       cursor: 'pointer',
                       fontSize: '0.8rem',
                       fontWeight: active ? 'bold' : 'normal',
@@ -173,7 +146,7 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
         <div style={{ marginBottom: '1rem' }}>
           <div style={{
             fontSize: '0.75rem',
-            color: '#f59e0b',
+            color: 'var(--gold)',
             textTransform: 'uppercase',
             letterSpacing: '0.05em',
             marginBottom: '0.4rem',
@@ -196,9 +169,9 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
                     width: '36px',
                     height: '36px',
                     borderRadius: '50%',
-                    border: `2px solid ${active ? cond.color : 'rgba(255,255,255,0.15)'}`,
-                    background: active ? `${cond.color}33` : 'rgba(255,255,255,0.05)',
-                    color: active ? cond.color : '#aaa',
+                    border: `2px solid ${active ? 'var(--ink)' : 'var(--line)'}`,
+                    background: active ? 'var(--sel)' : 'var(--panel)',
+                    color: active ? 'var(--ink)' : 'var(--muted)',
                     cursor: 'pointer',
                     fontSize: '0.9rem',
                     fontWeight: 'bold',
@@ -220,19 +193,19 @@ export default function ConditionPanel({ playerConditions, companionConditions, 
           <div style={{
             marginTop: '0.5rem',
             padding: '0.75rem',
-            background: 'rgba(255,255,255,0.05)',
+            background: 'var(--panel)',
             borderRadius: '6px',
-            border: `1px solid ${CONDITIONS[hoveredCondition].color}44`
+            border: '1px solid var(--line)'
           }}>
             <div style={{
-              color: CONDITIONS[hoveredCondition].color,
+              color: 'var(--ink)',
               fontWeight: 'bold',
               marginBottom: '0.3rem',
               fontSize: '0.9rem'
             }}>
               {CONDITIONS[hoveredCondition].name}
             </div>
-            <div style={{ color: '#ccc', fontSize: '0.8rem', lineHeight: '1.4' }}>
+            <div style={{ color: 'var(--ink)', fontSize: '0.8rem', lineHeight: '1.4' }}>
               {CONDITIONS[hoveredCondition].description}
             </div>
           </div>

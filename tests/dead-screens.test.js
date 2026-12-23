@@ -91,20 +91,20 @@ await group('2. The roster leaves out Prelude characters', async (mount) => {
 await group('3. The character home and its four screens', async (mount) => {
   const app = await open(mount)
   check(await app.sees('Continue your adventure') || await app.sees('Start your adventure'), 'home offers Play')
-  check(JSON.stringify(buttons(app, '.shell-nav')) === JSON.stringify(['Character', 'Companions', 'Campaign', 'Play']), `the nav is four screens (${buttons(app, '.shell-nav')})`)
+  check(JSON.stringify(buttons(app, '.shell-nav')) === JSON.stringify(['Character Sheet', 'Companions', 'Campaigns', 'Play']), `the nav is four screens (${buttons(app, '.shell-nav')})`)
   check(!app.text().includes('Adventure awaits'), 'no tagline under the title')
   for (const tile of ['Backstory Parser', 'Campaign Plan', 'Player Journal', 'Downtime', 'Mythic', 'Stronghold', 'Manage your companion']) {
     check(!app.text().includes(tile), `no tile: ${tile}`)
   }
 
-  await nav(app, 'Character')
+  await nav(app, 'Character Sheet')
   check(await app.until(() => app.button('Overview')), 'Character opens the sheet')
   check(!has(app, 'names & nicknames') && !crashed(app), 'the sheet has no nickname manager')
 
   await nav(app, 'Companions')
   check(await app.sees('Wren') && !crashed(app), 'Companions lists the party')
 
-  await nav(app, 'Campaign')
+  await nav(app, 'Campaigns')
   check(await app.until(() => app.button('+ New')) && !crashed(app), 'Campaign opens')
   check(!has(app, 'Import'), 'no campaign import')
   await app.click('+ New')
@@ -114,9 +114,9 @@ await group('3. The character home and its four screens', async (mount) => {
   check(!app.text().includes('Starting Location'), 'the adventure sets its own starting place')
 
   await nav(app, 'Play')
-  check(await app.until(() => app.button('Begin Adventure')), 'Play opens the pre-session screen')
+  check(await app.until(() => app.button('Sounds good')), 'Play opens the pre-session screen')
   check(!app.text().includes('Where Are You Starting') && !app.text().includes('Campaign Length') && app.document.querySelectorAll('.session-setup select').length === 0, 'with no questionnaire')
-  check(!app.button('Begin Adventure').disabled, 'and Begin is open')
+  check(!app.button('Sounds good').disabled, 'and it can be begun')
 
   await app.click('Home')
   check(await app.sees('adventure with Tamsin'), 'Home comes back')
@@ -126,7 +126,7 @@ await group('4. The play screen', async (mount) => {
   const app = await open(mount, { session: SESSION })
   await nav(app, 'Play')
   check(await app.sees('Rain drums'), 'the running session is on the page')
-  for (const label of ['Character', 'Notes', 'Inventory', 'Conditions', 'End Adventure', 'Short Rest', 'Long Rest']) {
+  for (const label of ['Sheet', 'Inventory', 'Spells', 'Quests', 'Notes', 'Conditions', 'End Adventure', 'Rest']) {
     check(has(app, label), `still there: ${label}`)
   }
   check(!has(app, 'Commissions') && !has(app, 'Downtime') && !buttons(app).includes('Stats') && !has(app, 'Merchants'), 'no Commissions, Downtime, Stats or Merchants')

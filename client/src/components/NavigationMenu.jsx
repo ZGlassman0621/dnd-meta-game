@@ -17,22 +17,12 @@
  */
 
 const NAV_ITEMS = [
-  { key: 'showCharacterSheet', label: 'Character' },
+  { key: 'showCharacterSheet', label: 'Character Sheet' },
   { key: 'showCompanions', label: 'Companions' },
-  { key: 'showCampaigns', label: 'Campaign' },
+  { key: 'showCampaigns', label: 'Campaigns' },
   { key: 'showDMSession', label: 'Play' }
 ]
 
-/**
- * v1.0.177 — converted to the paper shell. The per-item accent colours are
- * gone: they were category tints from the dropdown era, and with four flat
- * links the active state carries the meaning on its own. Styling lives in
- * `styles/shell.css` under `.shell-nav`, reading design tokens.
- *
- * The nav also stopped being absolutely positioned in the top-right corner.
- * It now sits in the header's flow, which is what lets the paper band size
- * itself to its contents instead of overlapping them.
- */
 // S1 campaign gate (2026-11-17): Play needs a campaign. Shown to the player
 // in plain words wherever Play appears; the server refuses too.
 export const PLAY_LOCKED_REASON = 'Create or join a campaign to play'
@@ -41,7 +31,7 @@ export default function NavigationMenu({ activeView, onNavigate, hasCharacter, o
   const isAnyViewActive = activeView !== null
 
   return (
-    <nav className="shell-nav">
+    <nav className="shell-nav" aria-label="Main">
       {isAnyViewActive && (
         <button type="button" onClick={onHome}>Home</button>
       )}
@@ -70,7 +60,7 @@ export default function NavigationMenu({ activeView, onNavigate, hasCharacter, o
               <button
                 type="button"
                 onClick={() => onNavigate('showCampaigns')}
-                style={{ fontSize: '0.8em', textDecoration: 'underline', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', opacity: 0.85 }}
+                className="why"
               >
                 {PLAY_LOCKED_REASON}
               </button>

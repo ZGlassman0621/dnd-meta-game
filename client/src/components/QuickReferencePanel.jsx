@@ -4,8 +4,8 @@ import racesData from '../data/races.json';
 import spellsData from '../data/spells/index.js';
 import HeldFeats from './HeldFeats.jsx';
 
-function QuickReferencePanel({ character, onClose, spellSlots }) {
-  const [quickRefTab, setQuickRefTab] = useState('equipment');
+/** The character beside the story: `part` 'sheet' (abilities, then what is worn and held) or 'spells'. */
+function QuickReferencePanel({ character, part, spellSlots }) {
   const [expandedSpell, setExpandedSpell] = useState(null);
 
   // Fetch progression data for inline theme/ancestry display in Abilities tab
@@ -37,77 +37,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
   };
 
   return (
-          <div className="quick-ref-overlay" style={{
-            position: 'fixed',
-            top: 0,
-            right: 0,
-            width: '400px',
-            maxWidth: '90vw',
-            height: '100vh',
-            background: 'linear-gradient(135deg, rgba(20, 20, 30, 0.98) 0%, rgba(30, 30, 45, 0.98) 100%)',
-            borderLeft: '1px solid rgba(59, 130, 246, 0.3)',
-            boxShadow: '-5px 0 20px rgba(0, 0, 0, 0.5)',
-            zIndex: 1000,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden'
-          }}>
-            {/* Panel Header */}
-            <div style={{
-              padding: '1rem',
-              borderBottom: '1px solid rgba(255,255,255,0.1)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <h3 style={{ margin: 0, color: '#60a5fa' }}>
-                {character.nickname || character.name}
-              </h3>
-              <button
-                onClick={() => onClose()}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#888',
-                  fontSize: '1.5rem',
-                  cursor: 'pointer',
-                  padding: '0.25rem'
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            {/* Tab Navigation */}
-            <div style={{
-              display: 'flex',
-              borderBottom: '1px solid rgba(255,255,255,0.1)'
-            }}>
-              {[
-                { id: 'equipment', label: 'Equipment' },
-                { id: 'spells', label: 'Spells' },
-                { id: 'abilities', label: 'Abilities' }
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setQuickRefTab(tab.id)}
-                  style={{
-                    flex: 1,
-                    padding: '0.75rem',
-                    background: quickRefTab === tab.id ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
-                    border: 'none',
-                    borderBottom: quickRefTab === tab.id ? '2px solid #3b82f6' : '2px solid transparent',
-                    color: quickRefTab === tab.id ? '#60a5fa' : '#888',
-                    cursor: 'pointer',
-                    fontSize: '0.9rem',
-                    fontWeight: quickRefTab === tab.id ? 'bold' : 'normal'
-                  }}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
+          <div className="side-panel">
             {/* Tab Content */}
             <div style={{
               flex: 1,
@@ -115,7 +45,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
               padding: '1rem'
             }}>
               {/* Equipment Tab */}
-              {quickRefTab === 'equipment' && (
+              {part === 'sheet' && (
                 <div className="quick-ref-equipment">
                   {(() => {
                     const equipment = typeof character.equipment === 'string'
@@ -134,14 +64,14 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                     const getDisplayName = (name) => ARMOR_DISPLAY_NAMES[(name || '').toLowerCase()] || name;
 
                     const QUALITY_COLORS = {
-                      'Fine': '#60a5fa', 'Superior': '#a78bfa', 'Masterwork': '#fbbf24'
+                      'Fine': 'var(--magic)', 'Superior': 'var(--magic)', 'Masterwork': 'var(--gold)'
                     };
 
                     const renderQuality = (item) => {
                       if (!item?.quality || item.quality === 'Standard' || item.quality === 'standard') return null;
                       const label = item.quality.charAt(0).toUpperCase() + item.quality.slice(1);
                       return (
-                        <span style={{ color: QUALITY_COLORS[label] || '#888', fontSize: '0.75rem', fontStyle: 'italic' }}>
+                        <span style={{ color: QUALITY_COLORS[label] || 'var(--muted)', fontSize: '0.75rem', fontStyle: 'italic' }}>
                           {label}
                         </span>
                       );
@@ -151,63 +81,63 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                       <>
                         {/* Main Hand Weapon */}
                         <div style={{ marginBottom: '1.5rem' }}>
-                          <h4 style={{ color: '#ef4444', marginBottom: '0.5rem', borderBottom: '1px solid rgba(239, 68, 68, 0.3)', paddingBottom: '0.25rem' }}>
+                          <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                             Main Hand
                           </h4>
                           {equipment.mainHand ? (
-                            <div style={{ padding: '0.5rem', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '4px', fontSize: '0.9rem' }}>
+                            <div style={{ padding: '0.5rem', background: 'var(--sel)', borderRadius: '4px', fontSize: '0.9rem' }}>
                               <div style={{ fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{getDisplayName(equipment.mainHand.name || equipment.mainHand)}</span>
                                 {renderQuality(equipment.mainHand)}
                               </div>
                               {character.feat_combat?.mainHand ? (
                                 <>
-                                  <div style={{ color: '#f87171', fontSize: '0.85rem' }}>Damage: {character.feat_combat.mainHand.damage}</div>
-                                  <div style={{ color: '#888', fontSize: '0.8rem' }}>
+                                  <div style={{ color: 'var(--blood)', fontSize: '0.85rem' }}>Damage: {character.feat_combat.mainHand.damage}</div>
+                                  <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                                     {[...character.feat_combat.mainHand.properties, ...character.feat_combat.mainHand.masteries].join(', ')}
                                   </div>
                                 </>
                               ) : (
                                 <>
                                   {equipment.mainHand.damage && (
-                                    <div style={{ color: '#f87171', fontSize: '0.85rem' }}>
+                                    <div style={{ color: 'var(--blood)', fontSize: '0.85rem' }}>
                                       Damage: {equipment.mainHand.damage} {equipment.mainHand.damageType || ''}
                                     </div>
                                   )}
                                   {equipment.mainHand.properties && (
-                                    <div style={{ color: '#888', fontSize: '0.8rem' }}>
+                                    <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                                       {Array.isArray(equipment.mainHand.properties) ? equipment.mainHand.properties.join(', ') : equipment.mainHand.properties}
                                     </div>
                                   )}
                                 </>
                               )}
                               {equipment.mainHand.magical && (
-                                <div style={{ color: '#a78bfa', fontSize: '0.8rem', fontStyle: 'italic' }}>
+                                <div style={{ color: 'var(--magic)', fontSize: '0.8rem', fontStyle: 'italic' }}>
                                   {equipment.mainHand.magical}
                                 </div>
                               )}
                             </div>
                           ) : (
-                            <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>No weapon equipped</p>
+                            <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>No weapon equipped</p>
                           )}
                         </div>
 
                         {/* Off Hand */}
                         {equipment.offHand && (
                           <div style={{ marginBottom: '1.5rem' }}>
-                            <h4 style={{ color: '#3b82f6', marginBottom: '0.5rem', borderBottom: '1px solid rgba(59, 130, 246, 0.3)', paddingBottom: '0.25rem' }}>
+                            <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                               Off Hand
                             </h4>
-                            <div style={{ padding: '0.5rem', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '4px', fontSize: '0.9rem' }}>
+                            <div style={{ padding: '0.5rem', background: 'var(--sel)', borderRadius: '4px', fontSize: '0.9rem' }}>
                               <div style={{ fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{getDisplayName(equipment.offHand.name || equipment.offHand)}</span>
                                 {renderQuality(equipment.offHand)}
                               </div>
                               {equipment.offHand.acBonus && (
-                                <div style={{ color: '#60a5fa', fontSize: '0.85rem' }}>+{equipment.offHand.acBonus} AC</div>
+                                <div style={{ color: 'var(--magic)', fontSize: '0.85rem' }}>+{equipment.offHand.acBonus} AC</div>
                               )}
                               {(character.feat_combat?.offHand || equipment.offHand.damage) && (
-                                <div style={{ color: '#f87171', fontSize: '0.85rem' }}>
+                                <div style={{ color: 'var(--blood)', fontSize: '0.85rem' }}>
                                   Damage: {character.feat_combat?.offHand?.damage || `${equipment.offHand.damage} ${equipment.offHand.damageType || ''}`}
                                 </div>
                               )}
@@ -217,25 +147,25 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                         {/* Armor & AC */}
                         <div style={{ marginBottom: '1.5rem' }}>
-                          <h4 style={{ color: '#3b82f6', marginBottom: '0.5rem', borderBottom: '1px solid rgba(59, 130, 246, 0.3)', paddingBottom: '0.25rem' }}>
+                          <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                             Armor & AC
                           </h4>
-                          <div style={{ padding: '0.5rem', background: 'rgba(59, 130, 246, 0.1)', borderRadius: '4px' }}>
-                            <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#60a5fa' }}>
+                          <div style={{ padding: '0.5rem', background: 'var(--sel)', borderRadius: '4px' }}>
+                            <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--magic)' }}>
                               AC: {character.feat_combat?.ac ?? (character.armor_class || 10)}
                             </div>
                             {equipment.armor ? (
-                              <div style={{ fontSize: '0.85rem', color: '#ccc', marginTop: '0.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <div style={{ fontSize: '0.85rem', color: 'var(--ink)', marginTop: '0.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span>{getDisplayName(equipment.armor.name || equipment.armor)}</span>
                                 {renderQuality(equipment.armor)}
                               </div>
                             ) : (
-                              <div style={{ fontSize: '0.85rem', color: '#888', marginTop: '0.25rem', fontStyle: 'italic' }}>
+                              <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: '0.25rem', fontStyle: 'italic' }}>
                                 No armor equipped
                               </div>
                             )}
                             {equipment.armor?.magical && (
-                              <div style={{ color: '#a78bfa', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '0.25rem' }}>
+                              <div style={{ color: 'var(--magic)', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '0.25rem' }}>
                                 {equipment.armor.magical}
                               </div>
                             )}
@@ -248,7 +178,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
               )}
 
               {/* Spells Tab */}
-              {quickRefTab === 'spells' && (
+              {part === 'spells' && (
                 <div className="quick-ref-spells">
                   {(() => {
                     // Parse cantrips and prepared spells from character
@@ -297,13 +227,13 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                       const nonCasters = ['barbarian', 'fighter', 'monk', 'rogue'];
                       if (nonCasters.includes(charClass)) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
                             {character.class} does not use spellcasting
                           </p>
                         );
                       }
                       return (
-                        <p style={{ color: '#888', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
+                        <p style={{ color: 'var(--muted)', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
                           No spells prepared
                         </p>
                       );
@@ -331,9 +261,9 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                       .map(([level, levelSpells]) => (
                         <div key={level} style={{ marginBottom: '1.5rem' }}>
                           <h4 style={{
-                            color: level === '0' ? '#10b981' : '#8b5cf6',
+                            color: level === '0' ? 'var(--good)' : 'var(--magic)',
                             marginBottom: '0.5rem',
-                            borderBottom: `1px solid ${level === '0' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(139, 92, 246, 0.3)'}`,
+                            borderBottom: `1px solid ${level === '0' ? 'var(--line)' : 'var(--line)'}`,
                             paddingBottom: '0.25rem'
                           }}>
                             {level === '0' ? 'Cantrips' : `Level ${level}`}
@@ -353,11 +283,11 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                                   onClick={() => setExpandedSpell(isExpanded ? null : spellKey)}
                                   style={{
                                     padding: '0.5rem',
-                                    background: level === '0' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(139, 92, 246, 0.1)',
+                                    background: level === '0' ? 'var(--sel)' : 'transparent',
                                     borderRadius: '4px',
                                     fontSize: '0.9rem',
                                     cursor: 'pointer',
-                                    border: isExpanded ? `1px solid ${level === '0' ? 'rgba(16, 185, 129, 0.4)' : 'rgba(139, 92, 246, 0.4)'}` : '1px solid transparent',
+                                    border: isExpanded ? `1px solid ${level === '0' ? 'var(--line)' : 'var(--line)'}` : '1px solid transparent',
                                     transition: 'border-color 0.2s'
                                   }}
                                 >
@@ -365,32 +295,32 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                                     <span>
                                       {spell.name}
                                       {spell.alwaysPrepared && (
-                                        <span style={{ fontSize: '0.7rem', color: '#fbbf24', marginLeft: '0.5rem' }}>(Domain)</span>
+                                        <span style={{ fontSize: '0.7rem', color: 'var(--gold)', marginLeft: '0.5rem' }}>(Domain)</span>
                                       )}
                                     </span>
-                                    <span style={{ color: '#888', fontSize: '0.75rem' }}>{isExpanded ? '▼' : '▸'}</span>
+                                    <span style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>{isExpanded ? '▼' : '▸'}</span>
                                   </div>
                                   {!isExpanded && (details?.school || spell.school) && (
-                                    <div style={{ color: '#888', fontSize: '0.8rem', fontStyle: 'italic' }}>
+                                    <div style={{ color: 'var(--muted)', fontSize: '0.8rem', fontStyle: 'italic' }}>
                                       {details?.school || spell.school}
                                     </div>
                                   )}
                                   {isExpanded && (
-                                    <div style={{ marginTop: '0.5rem', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '0.5rem' }}>
+                                    <div style={{ marginTop: '0.5rem', borderTop: '1px solid var(--line)', paddingTop: '0.5rem' }}>
                                       {(details?.school || spell.school) && (
-                                        <div style={{ color: '#888', fontSize: '0.8rem', fontStyle: 'italic', marginBottom: '0.25rem' }}>
+                                        <div style={{ color: 'var(--muted)', fontSize: '0.8rem', fontStyle: 'italic', marginBottom: '0.25rem' }}>
                                           {details?.school || spell.school}
                                         </div>
                                       )}
                                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.25rem', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
-                                        <span><strong style={{ color: '#60a5fa' }}>Cast:</strong> {details?.castingTime || spell.castingTime || '—'}</span>
-                                        <span><strong style={{ color: '#60a5fa' }}>Range:</strong> {details?.range || spell.range || 'Self'}</span>
-                                        <span><strong style={{ color: '#60a5fa' }}>Duration:</strong> {details?.duration || spell.duration || '—'}</span>
+                                        <span><strong style={{ color: 'var(--magic)' }}>Cast:</strong> {details?.castingTime || spell.castingTime || '—'}</span>
+                                        <span><strong style={{ color: 'var(--magic)' }}>Range:</strong> {details?.range || spell.range || 'Self'}</span>
+                                        <span><strong style={{ color: 'var(--magic)' }}>Duration:</strong> {details?.duration || spell.duration || '—'}</span>
                                         {(details?.components || spell.components) && (
-                                          <span><strong style={{ color: '#60a5fa' }}>Comp:</strong> {details?.components || spell.components}</span>
+                                          <span><strong style={{ color: 'var(--magic)' }}>Comp:</strong> {details?.components || spell.components}</span>
                                         )}
                                       </div>
-                                      <div style={{ color: '#ccc', fontSize: '0.8rem', marginTop: '0.25rem', lineHeight: '1.4' }}>
+                                      <div style={{ color: 'var(--ink)', fontSize: '0.8rem', marginTop: '0.25rem', lineHeight: '1.4' }}>
                                         {details?.description || spell.description || 'No description available.'}
                                       </div>
                                     </div>
@@ -406,11 +336,11 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
               )}
 
               {/* Abilities Tab */}
-              {quickRefTab === 'abilities' && (
+              {part === 'sheet' && (
                 <div className="quick-ref-abilities">
                   {/* Ability Scores */}
                   <div style={{ marginBottom: '1.5rem' }}>
-                    <h4 style={{ color: '#f59e0b', marginBottom: '0.5rem', borderBottom: '1px solid rgba(245, 158, 11, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Ability Scores
                     </h4>
                     {(() => {
@@ -440,13 +370,13 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                             return (
                               <div key={stat.abbr} style={{
                                 padding: '0.5rem',
-                                background: 'rgba(245, 158, 11, 0.1)',
+                                background: 'var(--sel)',
                                 borderRadius: '4px',
                                 textAlign: 'center'
                               }}>
-                                <div style={{ fontWeight: 'bold', fontSize: '0.8rem', color: '#fbbf24' }}>{stat.abbr}</div>
+                                <div style={{ fontWeight: 'bold', fontSize: '0.8rem', color: 'var(--gold)' }}>{stat.abbr}</div>
                                 <div style={{ fontSize: '1.1rem' }}>{score}</div>
-                                <div style={{ fontSize: '0.8rem', color: modifier >= 0 ? '#10b981' : '#ef4444' }}>
+                                <div style={{ fontSize: '0.8rem', color: modifier >= 0 ? 'var(--good)' : 'var(--blood)' }}>
                                   {modifier >= 0 ? '+' : ''}{modifier}
                                 </div>
                               </div>
@@ -461,14 +391,14 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                   {progression?.theme && (
                     <div style={{ marginBottom: '1.5rem' }}>
                       <h4 style={{
-                        color: '#8b5cf6',
+                        color: 'var(--magic)',
                         marginBottom: '0.5rem',
-                        borderBottom: '1px solid rgba(139, 92, 246, 0.3)',
+                        borderBottom: '1px solid var(--line)',
                         paddingBottom: '0.25rem'
                       }}>
                         Theme: {progression.theme.theme_name}
                         {progression.theme.path_choice && (
-                          <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: '#a78bfa' }}>
+                          <span style={{ marginLeft: '0.5rem', fontSize: '0.8rem', color: 'var(--magic)' }}>
                             ({progression.theme.path_choice.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')})
                           </span>
                         )}
@@ -478,11 +408,11 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                           <div key={idx} style={{
                             padding: '0.5rem 0.75rem',
                             marginBottom: '0.4rem',
-                            background: 'rgba(139, 92, 246, 0.08)',
-                            border: '1px solid rgba(139, 92, 246, 0.25)',
+                            background: 'var(--sel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px'
                           }}>
-                            <div style={{ fontWeight: 'bold', fontSize: '0.85rem', color: '#a78bfa' }}>
+                            <div style={{ fontWeight: 'bold', fontSize: '0.85rem', color: 'var(--magic)' }}>
                               L{unlock.tier} · {unlock.ability_name}
                             </div>
                             <div style={{ fontSize: '0.8rem', marginTop: '0.2rem', opacity: 0.9 }}>
@@ -498,7 +428,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                       {progression.knight_moral_path && (
                         <div style={{ fontSize: '0.75rem', marginTop: '0.4rem', opacity: 0.8 }}>
                           <strong>Moral Path:</strong>{' '}
-                          <span style={{ color: '#a78bfa', textTransform: 'capitalize' }}>
+                          <span style={{ color: 'var(--magic)', textTransform: 'capitalize' }}>
                             {progression.knight_moral_path.current_path}
                           </span>
                         </div>
@@ -510,9 +440,9 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                   {progression?.ancestry_feats?.length > 0 && (
                     <div style={{ marginBottom: '1.5rem' }}>
                       <h4 style={{
-                        color: '#14b8a6',
+                        color: 'var(--magic)',
                         marginBottom: '0.5rem',
-                        borderBottom: '1px solid rgba(20, 184, 166, 0.3)',
+                        borderBottom: '1px solid var(--line)',
                         paddingBottom: '0.25rem'
                       }}>
                         Ancestry Feats
@@ -521,11 +451,11 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                         <div key={idx} style={{
                           padding: '0.5rem 0.75rem',
                           marginBottom: '0.4rem',
-                          background: 'rgba(20, 184, 166, 0.08)',
-                          border: '1px solid rgba(20, 184, 166, 0.25)',
+                          background: 'var(--sel)',
+                          border: '1px solid var(--line)',
                           borderRadius: '4px'
                         }}>
-                          <div style={{ fontWeight: 'bold', fontSize: '0.85rem', color: '#2dd4bf' }}>
+                          <div style={{ fontWeight: 'bold', fontSize: '0.85rem', color: 'var(--magic)' }}>
                             L{feat.tier} · {feat.feat_name}
                           </div>
                           <div style={{ fontSize: '0.8rem', marginTop: '0.2rem', opacity: 0.9 }}>
@@ -540,17 +470,17 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                   {progression?.subclass_theme_synergy && (
                     <div style={{ marginBottom: '1.5rem' }}>
                       <h4 style={{
-                        color: '#6366f1',
+                        color: 'var(--magic)',
                         marginBottom: '0.5rem',
-                        borderBottom: '1px solid rgba(99, 102, 241, 0.3)',
+                        borderBottom: '1px solid var(--line)',
                         paddingBottom: '0.25rem'
                       }}>
                         Resonant Synergy: {progression.subclass_theme_synergy.synergy_name}
                       </h4>
                       <div style={{
                         padding: '0.5rem 0.75rem',
-                        background: 'rgba(99, 102, 241, 0.08)',
-                        border: '1px solid rgba(99, 102, 241, 0.25)',
+                        background: 'var(--sel)',
+                        border: '1px solid var(--line)',
                         borderRadius: '4px',
                         fontSize: '0.8rem',
                         opacity: 0.95
@@ -562,7 +492,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                   {/* Class Features - loaded from classes.json based on character class/level */}
                   <div style={{ marginBottom: '1.5rem' }}>
-                    <h4 style={{ color: '#ec4899', marginBottom: '0.5rem', borderBottom: '1px solid rgba(236, 72, 153, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Class Features
                     </h4>
                     {(() => {
@@ -614,7 +544,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                       if (features.length === 0) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>
                             No class features available
                           </p>
                         );
@@ -625,18 +555,18 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                           {features.map((feature, idx) => (
                             <div key={idx} style={{
                               padding: '0.5rem',
-                              background: 'rgba(236, 72, 153, 0.1)',
+                              background: 'var(--sel)',
                               borderRadius: '4px',
                               fontSize: '0.9rem'
                             }}>
                               <div style={{ fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
                                 <span>{feature.name}</span>
                                 {feature.level && (
-                                  <span style={{ color: '#888', fontSize: '0.75rem' }}>Lvl {feature.level}</span>
+                                  <span style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>Lvl {feature.level}</span>
                                 )}
                               </div>
                               {feature.description && (
-                                <div style={{ color: '#ccc', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                                <div style={{ color: 'var(--ink)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
                                   {feature.description.length > 120 ? feature.description.substring(0, 120) + '...' : feature.description}
                                 </div>
                               )}
@@ -649,7 +579,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                   {/* Skill Proficiencies */}
                   <div style={{ marginBottom: '1.5rem' }}>
-                    <h4 style={{ color: '#22c55e', marginBottom: '0.5rem', borderBottom: '1px solid rgba(34, 197, 94, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Skill Proficiencies
                     </h4>
                     {(() => {
@@ -659,7 +589,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                       if (skills.length === 0) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>
                             No skill proficiencies recorded
                           </p>
                         );
@@ -676,7 +606,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                           {skills.map((skill, idx) => (
                             <span key={idx} style={{
                               padding: '0.25rem 0.5rem',
-                              background: 'rgba(34, 197, 94, 0.1)',
+                              background: 'var(--sel)',
                               borderRadius: '4px',
                               fontSize: '0.85rem'
                             }}>
@@ -690,7 +620,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                   {/* Armor & Weapon Proficiencies from class */}
                   <div>
-                    <h4 style={{ color: '#3b82f6', marginBottom: '0.5rem', borderBottom: '1px solid rgba(59, 130, 246, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Equipment Proficiencies
                     </h4>
                     {(() => {
@@ -699,7 +629,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                       if (!classInfo) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>
                             Class info not found
                           </p>
                         );
@@ -713,20 +643,20 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                         <div style={{ fontSize: '0.85rem' }}>
                           {armor.length > 0 && (
                             <div style={{ marginBottom: '0.5rem' }}>
-                              <span style={{ color: '#60a5fa' }}>Armor: </span>
-                              <span style={{ color: '#ccc' }}>{armor.map(a => a.charAt(0).toUpperCase() + a.slice(1)).join(', ')}</span>
+                              <span style={{ color: 'var(--magic)' }}>Armor: </span>
+                              <span style={{ color: 'var(--ink)' }}>{armor.map(a => a.charAt(0).toUpperCase() + a.slice(1)).join(', ')}</span>
                             </div>
                           )}
                           {weapons.length > 0 && (
                             <div style={{ marginBottom: '0.5rem' }}>
-                              <span style={{ color: '#60a5fa' }}>Weapons: </span>
-                              <span style={{ color: '#ccc' }}>{weapons.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(', ')}</span>
+                              <span style={{ color: 'var(--magic)' }}>Weapons: </span>
+                              <span style={{ color: 'var(--ink)' }}>{weapons.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(', ')}</span>
                             </div>
                           )}
                           {tools.length > 0 && tools[0] && (
                             <div>
-                              <span style={{ color: '#60a5fa' }}>Tools: </span>
-                              <span style={{ color: '#ccc' }}>{tools.join(', ')}</span>
+                              <span style={{ color: 'var(--magic)' }}>Tools: </span>
+                              <span style={{ color: 'var(--ink)' }}>{tools.join(', ')}</span>
                             </div>
                           )}
                         </div>
@@ -736,7 +666,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                   {/* Racial Traits (filtered — no choice-based placeholders) */}
                   <div style={{ marginTop: '1.5rem' }}>
-                    <h4 style={{ color: '#14b8a6', marginBottom: '0.5rem', borderBottom: '1px solid rgba(20, 184, 166, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Racial Traits ({character.subrace || character.race || 'Unknown'})
                     </h4>
                     {(() => {
@@ -745,7 +675,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                       if (!raceInfo) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>
                             Race info not found
                           </p>
                         );
@@ -770,7 +700,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                       if (filteredTraits.length === 0) {
                         return (
-                          <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>
+                          <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>
                             No racial traits
                           </p>
                         );
@@ -784,13 +714,13 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                             return (
                               <div key={idx} style={{
                                 padding: '0.5rem',
-                                background: 'rgba(20, 184, 166, 0.1)',
+                                background: 'var(--sel)',
                                 borderRadius: '4px',
                                 fontSize: '0.9rem'
                               }}>
-                                <div style={{ fontWeight: 'bold', color: '#5eead4' }}>{name.trim()}</div>
+                                <div style={{ fontWeight: 'bold', color: 'var(--magic)' }}>{name.trim()}</div>
                                 {description && (
-                                  <div style={{ color: '#ccc', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                                  <div style={{ color: 'var(--ink)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
                                     {description.length > 150 ? description.substring(0, 150) + '...' : description}
                                   </div>
                                 )}
@@ -804,7 +734,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
 
                   {/* Languages */}
                   <div style={{ marginTop: '1.5rem' }}>
-                    <h4 style={{ color: '#06b6d4', marginBottom: '0.5rem', borderBottom: '1px solid rgba(6, 182, 212, 0.3)', paddingBottom: '0.25rem' }}>
+                    <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                       Languages
                     </h4>
                     {(() => {
@@ -817,14 +747,14 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                       );
 
                       if (allLangs.length === 0) {
-                        return <p style={{ color: '#888', fontStyle: 'italic', fontSize: '0.9rem' }}>No languages recorded</p>;
+                        return <p style={{ color: 'var(--muted)', fontStyle: 'italic', fontSize: '0.9rem' }}>No languages recorded</p>;
                       }
                       return (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                           {allLangs.map((lang, idx) => (
                             <span key={idx} style={{
                               padding: '0.25rem 0.5rem',
-                              background: 'rgba(6, 182, 212, 0.1)',
+                              background: 'var(--sel)',
                               borderRadius: '4px',
                               fontSize: '0.85rem'
                             }}>{lang}</span>
@@ -842,7 +772,7 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                     if (feats.length === 0) return null;
                     return (
                       <div style={{ marginTop: '1.5rem' }}>
-                        <h4 style={{ color: '#f97316', marginBottom: '0.5rem', borderBottom: '1px solid rgba(249, 115, 22, 0.3)', paddingBottom: '0.25rem' }}>
+                        <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                           Feats
                         </h4>
                         <HeldFeats feats={feats} level={character.level} />
@@ -858,14 +788,14 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
                     if (tools.length === 0) return null;
                     return (
                       <div style={{ marginTop: '1.5rem' }}>
-                        <h4 style={{ color: '#84cc16', marginBottom: '0.5rem', borderBottom: '1px solid rgba(132, 204, 22, 0.3)', paddingBottom: '0.25rem' }}>
+                        <h4 style={{ color: 'var(--ink)', marginBottom: '0.5rem', borderBottom: '1px solid var(--line)', paddingBottom: '0.25rem' }}>
                           Tool Proficiencies
                         </h4>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                           {tools.map((tool, idx) => (
                             <span key={idx} style={{
                               padding: '0.25rem 0.5rem',
-                              background: 'rgba(132, 204, 22, 0.1)',
+                              background: 'var(--sel)',
                               borderRadius: '4px',
                               fontSize: '0.85rem'
                             }}>{typeof tool === 'string' ? tool : tool.name}</span>
@@ -881,24 +811,24 @@ function QuickReferencePanel({ character, onClose, spellSlots }) {
             {/* Panel Footer with HP */}
             <div style={{
               padding: '1rem',
-              borderTop: '1px solid rgba(255,255,255,0.1)',
-              background: 'rgba(0, 0, 0, 0.2)'
+              borderTop: '1px solid var(--line)',
+              background: 'var(--panel)'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <span style={{ color: '#888' }}>HP: </span>
+                  <span style={{ color: 'var(--muted)' }}>HP: </span>
                   <span style={{
-                    color: character.current_hp <= character.max_hp * 0.25 ? '#ef4444' :
-                           character.current_hp <= character.max_hp * 0.5 ? '#f59e0b' : '#10b981',
+                    color: character.current_hp <= character.max_hp * 0.25 ? 'var(--blood)' :
+                           character.current_hp <= character.max_hp * 0.5 ? 'var(--gold)' : 'var(--good)',
                     fontWeight: 'bold'
                   }}>
                     {character.current_hp}/{character.max_hp}
                   </span>
                 </div>
                 <div>
-                  <span style={{ color: '#888' }}>Level </span>
+                  <span style={{ color: 'var(--muted)' }}>Level </span>
                   <span style={{ fontWeight: 'bold' }}>{character.level}</span>
-                  <span style={{ color: '#888' }}> {character.class}</span>
+                  <span style={{ color: 'var(--muted)' }}> {character.class}</span>
                 </div>
               </div>
             </div>

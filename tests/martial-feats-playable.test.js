@@ -132,10 +132,8 @@ await group('The sheet and the quick reference', async () => {
   await sheet.click('Equipment');
   ok(await sheet.sees('1d8+1d8+2 bludgeoning'), 'the damage the fight uses');
   sheet.close();
-  const quick = await mountClient('components/QuickReferencePanel.jsx', { character, onClose() {}, spellSlots: null }, answer);
+  const quick = await mountClient('components/QuickReferencePanel.jsx', { character, part: 'sheet', spellSlots: null }, answer);
   ok(await quick.sees('1d8+1d8+2 bludgeoning') && await quick.sees('AC: 12'), 'quick reference: damage and AC');
-  const tab = await quick.until(() => ['Abilities', 'Features', 'Traits', 'Skills'].map((l) => quick.button(l)).find(Boolean));
-  tab?.click();
   ok(await quick.sees('Tested Timber'), 'and the feat text');
   quick.close();
 });

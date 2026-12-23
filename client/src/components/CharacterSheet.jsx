@@ -10,6 +10,7 @@ import spellsData from '../data/spells/index.js'
 import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
 import HeldFeats from './HeldFeats.jsx'
+import SheetPartyAndQuests from './SheetPartyAndQuests.jsx'
 import { normalizeGender } from '../data/genders.js'
 import { xpProgress } from '../utils/xpProgress.js'
 import {
@@ -22,9 +23,17 @@ import {
   SPELLBOOK_MATERIALS, spellbookMaterialCost, spellbookMaterialLabel, replaceEpisodeProgress
 } from './spellbookHelpers.js'
 
-function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdated, onLevelUp, onEditInCreator }) {
+const ABILITY_ROWS = [
+  { key: 'str', name: 'Strength', skills: ['Athletics'] },
+  { key: 'dex', name: 'Dexterity', skills: ['Acrobatics', 'Sleight of Hand', 'Stealth'] },
+  { key: 'con', name: 'Constitution', skills: [] },
+  { key: 'int', name: 'Intelligence', skills: ['Arcana', 'History', 'Investigation', 'Nature', 'Religion'] },
+  { key: 'wis', name: 'Wisdom', skills: ['Animal Handling', 'Insight', 'Medicine', 'Perception', 'Survival'] },
+  { key: 'cha', name: 'Charisma', skills: ['Deception', 'Intimidation', 'Performance', 'Persuasion'] },
+]
+
+function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdated, onLevelUp, onEditInCreator, onNavigate }) {
   const [character, setCharacter] = useState(initialCharacter)
-  const [activeTab, setActiveTab] = useState('overview')
   const [isEditing, setIsEditing] = useState(false)
   const [editData, setEditData] = useState({})
   const [isSaving, setIsSaving] = useState(false)
@@ -1633,6 +1642,25 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
     ? backupSelectedCost.gold + (backupIsFirstCopy ? backupBookCostValue : 0)
     : null
 
+  // The figures at the head of the sheet (design board 3).
+  const signed = (n) => (n >= 0 ? `+${n}` : `${n}`)
+  const abilityMod = (key) => Math.floor((abilities[key] - 10) / 2)
+  const profBonus = Math.ceil(character.level / 4) + 1
+  const hitDice = Object.entries(parseJson(character.hit_dice, null) || {})
+  const hitDiceUsed = parseJson(character.hit_dice_used, null) || {}
+  const castAbility = effectiveSpellcasting?.ability?.toLowerCase().slice(0, 3)
+  const hasAlert = (parseJson(character.feats, []) || []).some((f) => /^alert$/i.test(f?.key || f?.name || f))
+  const vitals = [
+    ['Armor Class', character.feat_combat?.ac ?? character.armor_class],
+    ['Hit Points', `${character.current_hp} / ${character.max_hp}`, character.current_hp <= 0 ? 'Down' : character.current_hp >= character.max_hp ? 'Unhurt' : character.current_hp <= character.max_hp * 0.3 ? 'Badly hurt' : 'Hurt'],
+    hitDice.length > 0 && ['Hit Dice', hitDice.map(([die, n]) => `${n}${die}`).join(' '), `${hitDice.reduce((a, [die, n]) => a + n - (hitDiceUsed[die] || 0), 0)} left`],
+    ['Speed', character.speed, 'feet'],
+    ['Initiative', signed(abilityMod('dex') + (hasAlert ? profBonus : 0)), hasAlert ? 'Dex + Alert' : 'Dex'],
+    ['Proficiency', `+${profBonus}`, `Level ${character.level}`],
+    ['Passive Perc.', 10 + abilityMod('wis') + (skills.includes('Perception') ? profBonus : 0)],
+    castAbility && ['Spell Attack', signed(profBonus + abilityMod(castAbility)), `Save DC ${8 + profBonus + abilityMod(castAbility)}`],
+  ].filter(Boolean)
+
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'abilities', label: 'Abilities & Skills' },
@@ -1685,7 +1713,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
             className="button"
             onClick={saveEdits}
             disabled={isSaving}
-            style={{ background: '#2ecc71' }}
+            style={{ background: 'var(--good)' }}
           >
             {isSaving ? 'Saving...' : 'Save Changes'}
           </button>
@@ -1694,7 +1722,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
         <div className="edit-form" style={{ padding: '1rem', maxHeight: 'calc(100vh - 150px)', overflowY: 'auto' }}>
           {/* Basic Info */}
           <section className="edit-section" style={{ marginBottom: '1.5rem' }}>
-            <h3 style={{ color: '#3498db', marginBottom: '1rem' }}>Basic Info</h3>
+            <h3 style={{ color: 'var(--ink)', marginBottom: '1rem' }}>Basic Info</h3>
             <div className="form-group">
               <label>Nickname</label>
               <input
@@ -1746,7 +1774,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
           {/* Current Status */}
           <section className="edit-section" style={{ marginBottom: '1.5rem' }}>
-            <h3 style={{ color: '#3498db', marginBottom: '1rem' }}>Current Status</h3>
+            <h3 style={{ color: 'var(--ink)', marginBottom: '1rem' }}>Current Status</h3>
             <div className="form-group">
               <label>Current Location</label>
               <input
@@ -1769,7 +1797,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
           {/* Physical Appearance */}
           <section className="edit-section" style={{ marginBottom: '1.5rem' }}>
-            <h3 style={{ color: '#3498db', marginBottom: '1rem' }}>Physical Appearance</h3>
+            <h3 style={{ color: 'var(--ink)', marginBottom: '1rem' }}>Physical Appearance</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
               <div className="form-group">
                 <label>Age</label>
@@ -1832,7 +1860,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
           {/* Personality */}
           <section className="edit-section" style={{ marginBottom: '1.5rem' }}>
-            <h3 style={{ color: '#3498db', marginBottom: '1rem' }}>Personality</h3>
+            <h3 style={{ color: 'var(--ink)', marginBottom: '1rem' }}>Personality</h3>
             <div className="form-group">
               <label>Personality Traits</label>
               <textarea
@@ -1873,7 +1901,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
           {/* Background Story */}
           <section className="edit-section" style={{ marginBottom: '1.5rem' }}>
-            <h3 style={{ color: '#3498db', marginBottom: '1rem' }}>Background & Story</h3>
+            <h3 style={{ color: 'var(--ink)', marginBottom: '1rem' }}>Background & Story</h3>
             <div className="form-group">
               <label>Backstory</label>
               <textarea
@@ -1935,7 +1963,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               className="button"
               onClick={saveEdits}
               disabled={isSaving}
-              style={{ flex: 1, background: '#2ecc71' }}
+              style={{ flex: 1, background: 'var(--good)' }}
             >
               {isSaving ? 'Saving...' : 'Save Changes'}
             </button>
@@ -1947,142 +1975,80 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
   return (
     <div className="character-sheet">
-      <div className="sheet-header">
-        <button className="button button-secondary" onClick={onBack}>
-          ← Back to Characters
-        </button>
-        <div className="sheet-title">
-          {character.avatar && (
-            <img
-              src={character.avatar}
-              alt={character.name}
-              className="sheet-avatar"
-            />
-          )}
-          <div>
-            <h1>{character.name}</h1>
-            {character.nickname && <p className="nickname">"{character.nickname}"</p>}
-            <p className="subtitle">
-              Level {character.level} {capitalize(character.race)}{' '}
-              {character.class_levels ? (
-                // Multiclass display
-                JSON.parse(character.class_levels).map((c, i) => (
-                  <span key={c.class}>
-                    {i > 0 && ' / '}
-                    {capitalize(c.class)} {c.level}
-                    {c.subclass && ` (${c.subclass})`}
-                  </span>
-                ))
-              ) : (
-                // Single class display
-                <>
-                  {capitalize(character.class)}
-                  {character.subclass && ` (${character.subclass})`}
-                </>
+      <header className="hero">
+        <div className="portrait">
+          {character.avatar ? <img src={character.avatar} alt={character.name} /> : (character.name || '?').charAt(0)}
+        </div>
+        <div className="hero-body">
+          <div className="hero-top">
+            <div>
+              <h1>{character.name}</h1>
+              {character.nickname && <p className="quiet">"{character.nickname}"</p>}
+              <p className="subtitle">
+                {[
+                  `Level ${character.level}`,
+                  capitalize(character.race),
+                  character.class_levels
+                    ? JSON.parse(character.class_levels).map((c) => `${capitalize(c.class)} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ')
+                    : `${capitalize(character.class)}${character.subclass ? ` (${character.subclass})` : ''}`,
+                  character.background && capitalize(character.background),
+                ].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            <div className="hero-actions">
+              <button type="button" className="tbtn ghost small" onClick={onBack}>← Home</button>
+              <button type="button" className="tbtn ghost small" onClick={startEditing} title="Revise your personality, history, appearance, and other personal details.">
+                Edit Details
+              </button>
+              {onEditInCreator && (
+                <button
+                  type="button"
+                  className="tbtn ghost small"
+                  onClick={() => onEditInCreator(character)}
+                  title="Edit this character. Species, class, and subclass cannot be changed. Level, experience, belongings, and gold stay as they are."
+                >
+                  Edit in creator
+                </button>
               )}
-            </p>
+            </div>
+          </div>
+          <div className="vital-grid">
+            {vitals.map(([label, value, note]) => (
+              <div key={label} className="vital-stat">
+                <div className="vital-label">{label}</div>
+                <div className="vital-value large">{value}</div>
+                {note && <div className="vital-note">{note}</div>}
+              </div>
+            ))}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          {canLevelUp && onLevelUp && (
-            <button
-              className="button level-up-button"
-              onClick={() => onLevelUp()}
-              title="You have grown stronger. Claim your new level."
-            >
-              Level Up!
-            </button>
-          )}
-          <button
-            className="button"
-            onClick={startEditing}
-            style={{ background: '#9b59b6' }}
-            title="Revise your personality, history, appearance, and other personal details."
-          >
-            Edit Details
-          </button>
-          {onEditInCreator && (
-            <button
-              className="button"
-              onClick={() => onEditInCreator(character)}
-              style={{ background: '#2e86c1' }}
-              title="Edit this character. Species, class, and subclass cannot be changed. Level, experience, belongings, and gold stay as they are."
-            >
-              Edit in creator
-            </button>
-          )}
-        </div>
-      </div>
+      </header>
 
-      {/* Level Up Banner */}
       {canLevelUp && onLevelUp && (
-        <div className="level-up-banner-sheet">
-          <div className="level-up-banner-content">
-            <span className="level-up-message">
-              {character.nickname || character.name} has enough XP to reach Level {character.level + 1}!
-            </span>
-            <button
-              className="button level-up-button"
-              onClick={() => onLevelUp()}
-            >
-              Level Up Now →
-            </button>
-          </div>
+        <div className="card level-ready">
+          <span className="said">{character.nickname || character.name} has enough XP to reach Level {character.level + 1}!</span>
+          <button type="button" className="tbtn" onClick={() => onLevelUp()}>Level Up Now →</button>
         </div>
       )}
 
-      <div className="sheet-tabs">
+      {/* One page, as the design draws it: these jump to a part of it. */}
+      <nav className="sheet-tabs" aria-label="Parts of the sheet">
         {tabs.map(tab => (
           <button
             key={tab.id}
-            className={`tab-button ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            type="button"
+            className="tab-button"
+            onClick={() => document.getElementById(`sheet-${tab.id}`)?.scrollIntoView({ behavior: 'smooth' })}
           >
             {tab.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       <div className="sheet-content">
         {/* Overview Tab */}
-        {activeTab === 'overview' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-overview">
             <div className="overview-grid">
-              {/* Vital Stats */}
-              <section className="sheet-section vital-stats">
-                <h3>Vital Statistics</h3>
-                <div className="vital-grid">
-                  <div className="vital-stat hp">
-                    <div className="vital-label">Hit Points</div>
-                    <div className="vital-value">
-                      <span className={character.current_hp <= character.max_hp * 0.3 ? 'danger' : ''}>
-                        {character.current_hp}
-                      </span>
-                      <span className="separator">/</span>
-                      <span>{character.max_hp}</span>
-                    </div>
-                    <div className="vital-bar">
-                      <div
-                        className="vital-bar-fill hp-bar"
-                        style={{ width: `${(character.current_hp / character.max_hp) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div className="vital-stat">
-                    <div className="vital-label">Armor Class</div>
-                    <div className="vital-value large">{character.feat_combat?.ac ?? character.armor_class}</div>
-                  </div>
-                  <div className="vital-stat">
-                    <div className="vital-label">Speed</div>
-                    <div className="vital-value large">{character.speed} ft</div>
-                  </div>
-                  <div className="vital-stat">
-                    <div className="vital-label">Proficiency</div>
-                    <div className="vital-value large">+{Math.ceil(character.level / 4) + 1}</div>
-                  </div>
-                </div>
-              </section>
-
               {/* Experience */}
               <section className="sheet-section experience">
                 <h3>Experience</h3>
@@ -2100,20 +2066,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <div className="xp-percent">
                     {xpView.target ? `${xpView.percent}% to Level ${character.level + 1}` : 'Highest level reached'}
                   </div>
-                </div>
-              </section>
-
-              {/* Ability Scores Quick View */}
-              <section className="sheet-section abilities-quick">
-                <h3>Ability Scores</h3>
-                <div className="ability-grid-quick">
-                  {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(ability => (
-                    <div key={ability} className="ability-quick">
-                      <div className="ability-name">{ability.toUpperCase()}</div>
-                      <div className="ability-score">{abilities[ability]}</div>
-                      <div className="ability-mod">{getModifier(abilities[ability])}</div>
-                    </div>
-                  ))}
                 </div>
               </section>
 
@@ -2201,70 +2153,39 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </section>
             </div>
           </div>
-        )}
 
         {/* Abilities & Skills Tab */}
-        {activeTab === 'abilities' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-abilities">
             <div className="abilities-panel">
-              {/* Full Ability Scores */}
               <section className="sheet-section">
-                <h3>Ability Scores</h3>
-                <div className="ability-grid-full">
-                  {[
-                    { key: 'str', name: 'Strength', skills: ['Athletics'] },
-                    { key: 'dex', name: 'Dexterity', skills: ['Acrobatics', 'Sleight of Hand', 'Stealth'] },
-                    { key: 'con', name: 'Constitution', skills: [] },
-                    { key: 'int', name: 'Intelligence', skills: ['Arcana', 'History', 'Investigation', 'Nature', 'Religion'] },
-                    { key: 'wis', name: 'Wisdom', skills: ['Animal Handling', 'Insight', 'Medicine', 'Perception', 'Survival'] },
-                    { key: 'cha', name: 'Charisma', skills: ['Deception', 'Intimidation', 'Performance', 'Persuasion'] }
-                  ].map(ability => (
-                    <div key={ability.key} className="ability-full">
-                      <div className="ability-header">
-                        <div className="ability-name-full">{ability.name}</div>
-                        <div className="ability-score-large">{abilities[ability.key]}</div>
-                        <div className="ability-mod-large">{getModifier(abilities[ability.key])}</div>
-                      </div>
-                      {ability.skills.length > 0 && (
-                        <div className="ability-skills">
-                          {ability.skills.map(skill => {
-                            const isProficient = skills.includes(skill)
-                            const mod = Math.floor((abilities[ability.key] - 10) / 2)
-                            const profBonus = Math.ceil(character.level / 4) + 1
-                            const totalMod = isProficient ? mod + profBonus : mod
-                            return (
-                              <div key={skill} className={`skill-item ${isProficient ? 'proficient' : ''}`}>
-                                <span className="skill-prof">{isProficient ? '●' : '○'}</span>
-                                <span className="skill-name">{skill}</span>
-                                <span className="skill-mod">{totalMod >= 0 ? `+${totalMod}` : totalMod}</span>
-                              </div>
-                            )
-                          })}
-                        </div>
-                      )}
+                <h3>Abilities</h3>
+                <div className="ability-row head"><span>Ability</span><span>Score</span><span>Mod</span><span>Save</span></div>
+                {ABILITY_ROWS.map(({ key, name }) => {
+                  const proficient = classData?.savingThrows?.includes(key.toUpperCase())
+                  return (
+                    <div key={key} className="ability-row">
+                      <b>{name}</b>
+                      <span>{abilities[key]}</span>
+                      <b>{getModifier(abilities[key])}</b>
+                      <span>{proficient ? '● ' : ''}{signed(abilityMod(key) + (proficient ? profBonus : 0))}</span>
                     </div>
-                  ))}
-                </div>
+                  )
+                })}
+                <p className="quiet">● marks a proficient save.</p>
               </section>
-
-              {/* Saving Throws */}
               <section className="sheet-section">
-                <h3>Saving Throws</h3>
-                <div className="saving-throws-grid">
-                  {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(ability => {
-                    const isProficient = classData?.savingThrows?.includes(ability.toUpperCase())
-                    const mod = Math.floor((abilities[ability] - 10) / 2)
-                    const profBonus = Math.ceil(character.level / 4) + 1
-                    const totalMod = isProficient ? mod + profBonus : mod
+                <h3>Skills</h3>
+                <div className="skill-list">{ABILITY_ROWS.flatMap(({ key, skills: own }) => own.map((skill) => ({ skill, key })))
+                  .sort((a, b) => a.skill.localeCompare(b.skill))
+                  .map(({ skill, key }) => {
+                    const proficient = skills.includes(skill)
                     return (
-                      <div key={ability} className={`save-item ${isProficient ? 'proficient' : ''}`}>
-                        <span className="save-prof">{isProficient ? '●' : '○'}</span>
-                        <span className="save-name">{ability.toUpperCase()}</span>
-                        <span className="save-mod">{totalMod >= 0 ? `+${totalMod}` : totalMod}</span>
+                      <div key={skill} className={`skill-row ${proficient ? 'proficient' : ''}`}>
+                        <span>{proficient ? '●' : '○'} {skill} <span className="quiet">{key.charAt(0).toUpperCase() + key.slice(1)}</span></span>
+                        <b>{signed(abilityMod(key) + (proficient ? profBonus : 0))}</b>
                       </div>
                     )
-                  })}
-                </div>
+                  })}</div>
               </section>
 
               {/* Proficiencies */}
@@ -2307,11 +2228,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               )}
             </div>
           </div>
-        )}
 
         {/* Features & Traits Tab */}
-        {activeTab === 'features' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-features">
             {/* Race Traits */}
             {raceTraits.length > 0 && (
               <section className="sheet-section">
@@ -2424,19 +2343,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </section>
             )}
           </div>
-        )}
 
         {/* Progression Tab — Theme + Ancestry Feats + Synergies */}
-        {activeTab === 'progression' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-progression">
             {progressionLoading && (
               <div style={{ padding: '1rem', opacity: 0.7 }}>Loading progression...</div>
             )}
             {progressionError && (
               <div style={{
-                padding: '1rem', background: 'rgba(239,68,68,0.15)',
-                border: '1px solid rgba(239,68,68,0.3)', borderRadius: '6px',
-                color: '#fca5a5'
+                padding: '1rem', background: 'var(--sel)',
+                border: '1px solid var(--line)', borderRadius: '6px',
+                color: 'var(--blood)'
               }}>
                 Failed to load progression: {progressionError}
               </div>
@@ -2451,11 +2368,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               <>
                 {/* Theme identity section */}
                 <section className="sheet-section">
-                  <h3 style={{ color: '#8b5cf6' }}>
+                  <h3 style={{ color: 'var(--ink)' }}>
                     Theme: {progression.theme.theme_name}
                     {!Array.isArray(progression.theme.choices) && progression.theme.path_choice && (
                       <span style={{
-                        marginLeft: '0.75rem', fontSize: '0.85em', color: '#a78bfa'
+                        marginLeft: '0.75rem', fontSize: '0.85em', color: 'var(--magic)'
                       }}>
                         ({progression.theme.path_choice.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')})
                       </span>
@@ -2482,7 +2399,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   {progression.knight_moral_path && (
                     <p style={{ fontSize: '0.9em', opacity: 0.8, marginTop: '0.5rem' }}>
                       <strong>Moral Path:</strong>{' '}
-                      <span style={{ color: '#a78bfa', textTransform: 'capitalize' }}>
+                      <span style={{ color: 'var(--magic)', textTransform: 'capitalize' }}>
                         {progression.knight_moral_path.current_path}
                       </span>
                       {progression.knight_moral_path.last_path_change_reason && (
@@ -2496,7 +2413,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                 {/* Theme tier abilities (unlocked + upcoming) */}
                 <section className="sheet-section">
-                  <h3 style={{ color: '#8b5cf6' }}>Theme Progression</h3>
+                  <h3 style={{ color: 'var(--ink)' }}>Theme Progression</h3>
                   <div className="features-list">
                     {(progression.theme_all_tiers || [])
                       .filter(t => !t.path_variant) // Hide path-variant duplicates; base ability covers both
@@ -2509,25 +2426,25 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             key={tier.tier}
                             className="feature-item"
                             style={{
-                              borderLeft: `3px solid ${unlocked ? '#8b5cf6' : 'rgba(139,92,246,0.3)'}`,
+                              borderLeft: `3px solid ${unlocked ? 'var(--magic)' : 'var(--line)'}`,
                               opacity: unlocked ? 1 : 0.55
                             }}
                           >
                             <div className="feature-header">
-                              <span className="feature-name" style={{ color: unlocked ? '#ddd' : '#aaa' }}>
+                              <span className="feature-name" style={{ color: unlocked ? 'var(--ink)' : 'var(--muted)' }}>
                                 L{expectedLevel}: {tier.ability_name}
                               </span>
                               <span style={{
                                 fontSize: '0.75em',
-                                color: unlocked ? '#a78bfa' : canUnlock ? '#f59e0b' : '#888',
+                                color: unlocked ? 'var(--magic)' : canUnlock ? 'var(--gold)' : 'var(--muted)',
                                 marginLeft: '0.5rem',
                                 padding: '0.1rem 0.4rem',
                                 background: unlocked
-                                  ? 'rgba(139,92,246,0.15)'
+                                  ? 'var(--sel)'
                                   : canUnlock
-                                    ? 'rgba(245,158,11,0.15)'
-                                    : 'rgba(136,136,136,0.1)',
-                                border: `1px solid ${unlocked ? 'rgba(139,92,246,0.4)' : canUnlock ? 'rgba(245,158,11,0.4)' : 'rgba(136,136,136,0.3)'}`,
+                                    ? 'var(--sel)'
+                                    : 'var(--panel)',
+                                border: `1px solid ${unlocked ? 'var(--line)' : canUnlock ? 'var(--line)' : 'var(--line)'}`,
                                 borderRadius: '10px'
                               }}>
                                 {unlocked ? '✓ Unlocked' : canUnlock ? 'Ready to unlock' : `Level ${expectedLevel}`}
@@ -2538,7 +2455,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             </p>
                             {tier.mechanics && (
                               <p style={{
-                                fontSize: '0.8em', color: '#888', marginTop: '0.3rem',
+                                fontSize: '0.8em', color: 'var(--muted)', marginTop: '0.3rem',
                                 fontStyle: 'italic'
                               }}>
                                 {tier.mechanics}
@@ -2552,22 +2469,22 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                 {/* Ancestry feats */}
                 <section className="sheet-section">
-                  <h3 style={{ color: '#14b8a6' }}>Ancestry Feats</h3>
+                  <h3 style={{ color: 'var(--ink)' }}>Ancestry Feats</h3>
                   {progression.ancestry_feats && progression.ancestry_feats.length > 0 ? (
                     <div className="features-list">
                       {progression.ancestry_feats.map((feat, idx) => (
                         <div
                           key={idx}
                           className="feature-item"
-                          style={{ borderLeft: '3px solid #14b8a6' }}
+                          style={{ borderLeft: '3px solid var(--magic)' }}
                         >
                           <div className="feature-header">
                             <span className="feature-name">{feat.feat_name}</span>
                             <span style={{
-                              fontSize: '0.75em', color: '#14b8a6',
+                              fontSize: '0.75em', color: 'var(--magic)',
                               marginLeft: '0.5rem', padding: '0.1rem 0.4rem',
-                              background: 'rgba(20,184,166,0.15)',
-                              border: '1px solid rgba(20,184,166,0.4)',
+                              background: 'var(--sel)',
+                              border: '1px solid var(--line)',
                               borderRadius: '10px'
                             }}>
                               L{feat.tier} · {feat.list_id.replace(/_/g, ' ')}
@@ -2576,7 +2493,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <p className="feature-description">{feat.description}</p>
                           {feat.mechanics && (
                             <p style={{
-                              fontSize: '0.8em', color: '#888', marginTop: '0.3rem',
+                              fontSize: '0.8em', color: 'var(--muted)', marginTop: '0.3rem',
                               fontStyle: 'italic'
                             }}>
                               {feat.mechanics}
@@ -2595,12 +2512,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 {/* Subclass × Theme Synergy */}
                 {progression.subclass_theme_synergy && (
                   <section className="sheet-section">
-                    <h3 style={{ color: '#6366f1' }}>
+                    <h3 style={{ color: 'var(--ink)' }}>
                       Resonant Synergy: {progression.subclass_theme_synergy.synergy_name}
                     </h3>
                     <div
                       className="feature-item"
-                      style={{ borderLeft: '3px solid #6366f1' }}
+                      style={{ borderLeft: '3px solid var(--magic)' }}
                     >
                       <div className="feature-header">
                         <span className="feature-name">
@@ -2612,7 +2529,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       </p>
                       {progression.subclass_theme_synergy.mechanics && (
                         <p style={{
-                          fontSize: '0.8em', color: '#888', marginTop: '0.3rem',
+                          fontSize: '0.8em', color: 'var(--muted)', marginTop: '0.3rem',
                           fontStyle: 'italic'
                         }}>
                           {progression.subclass_theme_synergy.mechanics}
@@ -2620,7 +2537,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       )}
                       {progression.subclass_theme_synergy.shared_tags && (
                         <p style={{
-                          fontSize: '0.75em', color: '#a5b4fc', marginTop: '0.4rem'
+                          fontSize: '0.75em', color: 'var(--magic)', marginTop: '0.4rem'
                         }}>
                           <strong>Shared tags:</strong> {progression.subclass_theme_synergy.shared_tags}
                         </p>
@@ -2633,14 +2550,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 {progression.mythic_theme_amplification && (
                   <section className="sheet-section">
                     <h3 style={{
-                      color: progression.mythic_theme_amplification.is_dissonant ? '#ef4444' : '#f59e0b'
+                      color: progression.mythic_theme_amplification.is_dissonant ? 'var(--blood)' : 'var(--gold)'
                     }}>
                       Mythic {progression.mythic_theme_amplification.is_dissonant ? 'Arc' : 'Amplification'}: {progression.mythic_theme_amplification.combo_name}
                     </h3>
                     <div
                       className="feature-item"
                       style={{
-                        borderLeft: `3px solid ${progression.mythic_theme_amplification.is_dissonant ? '#ef4444' : '#f59e0b'}`
+                        borderLeft: `3px solid ${progression.mythic_theme_amplification.is_dissonant ? 'var(--blood)' : 'var(--gold)'}`
                       }}
                     >
                       <p className="feature-description" style={{ fontStyle: 'italic' }}>
@@ -2649,12 +2566,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       {progression.mythic_theme_amplification.is_dissonant ? (
                         <>
                           <p style={{ marginTop: '0.5rem' }}>
-                            <strong style={{ color: '#ef4444' }}>Dissonant Arc:</strong>{' '}
+                            <strong style={{ color: 'var(--blood)' }}>Dissonant Arc:</strong>{' '}
                             {progression.mythic_theme_amplification.dissonant_arc_description}
                           </p>
                           {progression.mythic_theme_amplification.required_threshold_acts && (
                             <p style={{
-                              fontSize: '0.85em', color: '#f87171', marginTop: '0.4rem'
+                              fontSize: '0.85em', color: 'var(--blood)', marginTop: '0.4rem'
                             }}>
                               Arc completion requires {progression.mythic_theme_amplification.required_threshold_acts} threshold acts.
                             </p>
@@ -2667,7 +2584,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             if (!text) return null
                             return (
                               <div key={key} style={{ marginBottom: '0.4rem' }}>
-                                <strong style={{ color: '#f59e0b' }}>T{idx + 1}:</strong> {text}
+                                <strong style={{ color: 'var(--gold)' }}>T{idx + 1}:</strong> {text}
                               </div>
                             )
                           })}
@@ -2679,11 +2596,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </>
             )}
           </div>
-        )}
 
         {/* Spells Tab */}
-        {activeTab === 'spells' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-spells">
             {effectiveSpellcasting ? (
               <>
                 <section className="sheet-section">
@@ -2725,33 +2640,33 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           return (
                             <div key={level} style={{
                               display: 'flex', alignItems: 'center', gap: '0.75rem',
-                              padding: '0.4rem 0.6rem', background: 'rgba(255,255,255,0.03)',
-                              borderRadius: '6px', border: '1px solid rgba(255,255,255,0.06)'
+                              padding: '0.4rem 0.6rem', background: 'var(--panel)',
+                              borderRadius: '6px', border: '1px solid var(--line)'
                             }}>
                               <span style={{
                                 minWidth: '36px', fontWeight: '600', fontSize: '0.85rem',
-                                color: '#b0b0b0'
+                                color: 'var(--muted)'
                               }}>{levelLabel}</span>
                               <div style={{ display: 'flex', gap: '4px', flex: 1 }}>
                                 {Array.from({ length: max }, (_, i) => (
                                   <div key={i} style={{
                                     width: '18px', height: '18px', borderRadius: '50%',
-                                    border: '2px solid ' + (i < remaining ? '#6c63ff' : '#444'),
-                                    background: i < remaining ? '#6c63ff' : 'transparent',
+                                    border: '2px solid ' + (i < remaining ? 'var(--magic)' : 'var(--line)'),
+                                    background: i < remaining ? 'var(--ink)' : 'transparent',
                                     transition: 'all 0.2s ease'
                                   }} />
                                 ))}
                               </div>
                               <span style={{
-                                fontSize: '0.8rem', color: '#888', minWidth: '30px', textAlign: 'center'
+                                fontSize: '0.8rem', color: 'var(--muted)', minWidth: '30px', textAlign: 'center'
                               }}>{remaining}/{max}</span>
                               <div style={{ display: 'flex', gap: '4px' }}>
                                 <button
                                   onClick={() => useSpellSlot(Number(level))}
                                   disabled={remaining <= 0}
                                   style={{
-                                    background: remaining > 0 ? '#c0392b' : '#555',
-                                    color: '#fff', border: 'none', borderRadius: '4px',
+                                    background: remaining > 0 ? 'var(--blood)' : 'var(--sel)',
+                                    color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                     padding: '2px 8px', fontSize: '0.75rem', cursor: remaining > 0 ? 'pointer' : 'not-allowed',
                                     opacity: remaining > 0 ? 1 : 0.5
                                   }}
@@ -2761,8 +2676,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   onClick={() => restoreSpellSlot(Number(level))}
                                   disabled={used <= 0}
                                   style={{
-                                    background: used > 0 ? '#27ae60' : '#555',
-                                    color: '#fff', border: 'none', borderRadius: '4px',
+                                    background: used > 0 ? 'var(--good)' : 'var(--sel)',
+                                    color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                     padding: '2px 8px', fontSize: '0.75rem', cursor: used > 0 ? 'pointer' : 'not-allowed',
                                     opacity: used > 0 ? 1 : 0.5
                                   }}
@@ -2843,16 +2758,16 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <section className="sheet-section">
                     <h3>Prepared Spells ({preparedSpells.length}/{getMaxPrepared()})</h3>
                     {effectiveSpellcasting?.spellsKnown === 'Spellbook' && (
-                      <p className="spell-note" style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                      <p className="spell-note" style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                         Wizard: Prepare spells from your spellbook. Spellbook contains {knownSpells.length} spell{knownSpells.length !== 1 ? 's' : ''}.
                         {spellbookState.status === 'lost' ? ' The spellbook is LOST — your prepared spells still work, but they cannot be changed until it is recovered or replaced.' : ''}
                       </p>
                     )}
                     {spellSaveError && (
-                      <p style={{ fontSize: '0.8rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{spellSaveError}</p>
+                      <p style={{ fontSize: '0.8rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{spellSaveError}</p>
                     )}
                     {classKey === 'ranger' && (
-                      <p className="spell-note" style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                      <p className="spell-note" style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                         Favored Enemy: Hunter&apos;s Mark is always prepared and doesn&apos;t count against your prepared spell limit. You can cast it without expending a spell slot {[2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6][character.level - 1]} time{[2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6][character.level - 1] !== 1 ? 's' : ''} per long rest.
                       </p>
                     )}
@@ -2865,13 +2780,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           return (
                             <div key={spellName} style={{
                               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                              padding: '0.4rem 0.6rem', background: 'rgba(108,99,255,0.08)',
-                              borderRadius: '6px', border: '1px solid rgba(108,99,255,0.2)'
+                              padding: '0.4rem 0.6rem', background: 'var(--sel)',
+                              borderRadius: '6px', border: '1px solid var(--line)'
                             }}>
                               <div style={{ flex: 1 }}>
                                 <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{spellName}</span>
                                 {details && (
-                                  <span style={{ color: '#888', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
+                                  <span style={{ color: 'var(--muted)', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
                                     {details.level} • {details.school}
                                   </span>
                                 )}
@@ -2883,7 +2798,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   savePreparedSpells(newPrepared)
                                 }}
                                 style={{
-                                  background: 'transparent', border: 'none', color: '#e74c3c',
+                                  background: 'transparent', border: 'none', color: 'var(--blood)',
                                   cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
                                 }}
                                 title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Your spellbook is lost' : 'Unprepare this spell'}
@@ -2893,7 +2808,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         })}
                       </div>
                     ) : (
-                      <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '0.75rem' }}>No spells prepared.</p>
+                      <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>No spells prepared.</p>
                     )}
 
                     {/* Prepare Spells Button */}
@@ -2908,7 +2823,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           setSpellSearch('')
                         }}
                         style={{
-                          background: '#6c63ff', color: '#fff', border: 'none', borderRadius: '6px',
+                          background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '6px',
                           padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem'
                         }}
                       >Prepare Spells</button>
@@ -2917,8 +2832,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     {/* Prepare Spells Panel */}
                     {showPrepareSpells && (
                       <div style={{
-                        border: '1px solid rgba(108,99,255,0.3)', borderRadius: '8px',
-                        padding: '1rem', background: 'rgba(108,99,255,0.05)'
+                        border: '1px solid var(--line)', borderRadius: '8px',
+                        padding: '1rem', background: 'var(--sel)'
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                           <span style={{ fontWeight: '600' }}>
@@ -2931,14 +2846,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 setShowPrepareSpells(false)
                               }}
                               style={{
-                                background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                 padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600'
                               }}
                             >Save</button>
                             <button
                               onClick={() => setShowPrepareSpells(false)}
                               style={{
-                                background: '#555', color: '#fff', border: 'none', borderRadius: '4px',
+                                background: 'var(--sel)', color: 'var(--ink)', border: 'none', borderRadius: '4px',
                                 padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem'
                               }}
                             >Cancel</button>
@@ -2950,8 +2865,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <button
                             onClick={() => setSpellLevelFilter('all')}
                             style={{
-                              background: spellLevelFilter === 'all' ? '#6c63ff' : '#333',
-                              color: '#fff', border: 'none', borderRadius: '4px',
+                              background: spellLevelFilter === 'all' ? 'var(--ink)' : 'var(--panel)',
+                              color: 'var(--bg)', border: 'none', borderRadius: '4px',
                               padding: '2px 8px', fontSize: '0.75rem', cursor: 'pointer'
                             }}
                           >All</button>
@@ -2961,8 +2876,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button key={level}
                                 onClick={() => setSpellLevelFilter(key)}
                                 style={{
-                                  background: spellLevelFilter === key ? '#6c63ff' : '#333',
-                                  color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: spellLevelFilter === key ? 'var(--ink)' : 'var(--panel)',
+                                  color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '2px 8px', fontSize: '0.75rem', cursor: 'pointer'
                                 }}
                               >{key}</button>
@@ -2977,7 +2892,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           onChange={e => setSpellSearch(e.target.value)}
                           style={{
                             width: '100%', padding: '0.4rem 0.6rem', borderRadius: '4px',
-                            border: '1px solid #444', background: '#2a2a2a', color: '#eee',
+                            border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--ink)',
                             fontSize: '0.85rem', marginBottom: '0.5rem', boxSizing: 'border-box'
                           }}
                         />
@@ -2997,7 +2912,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             // Remove always-prepared spells
                             spells = spells.filter(s => !alwaysPrepared.includes(s.name))
                             if (spells.length === 0) {
-                              return <p style={{ color: '#888', fontSize: '0.8rem' }}>No spells available for this filter.</p>
+                              return <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No spells available for this filter.</p>
                             }
                             return spells.map(spell => {
                               const isPrepped = pendingPrepared.includes(spell.name)
@@ -3006,7 +2921,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 <div key={spell.name} style={{
                                   display: 'flex', alignItems: 'center', gap: '0.5rem',
                                   padding: '0.35rem 0.5rem', borderRadius: '4px',
-                                  background: isPrepped ? 'rgba(108,99,255,0.15)' : 'transparent',
+                                  background: isPrepped ? 'var(--sel)' : 'transparent',
                                   cursor: (isPrepped || !atMax) ? 'pointer' : 'not-allowed',
                                   opacity: (!isPrepped && atMax) ? 0.5 : 1
                                 }}
@@ -3020,14 +2935,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 >
                                   <div style={{
                                     width: '16px', height: '16px', borderRadius: '3px',
-                                    border: '2px solid ' + (isPrepped ? '#6c63ff' : '#555'),
-                                    background: isPrepped ? '#6c63ff' : 'transparent',
+                                    border: '2px solid ' + (isPrepped ? 'var(--magic)' : 'var(--line)'),
+                                    background: isPrepped ? 'var(--ink)' : 'transparent',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    color: '#fff', fontSize: '10px', flexShrink: 0
+                                    color: 'var(--bg)', fontSize: '10px', flexShrink: 0
                                   }}>{isPrepped ? '✓' : ''}</div>
                                   <div style={{ flex: 1 }}>
                                     <span style={{ fontSize: '0.85rem', fontWeight: '500' }}>{spell.name}</span>
-                                    <span style={{ color: '#888', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
+                                    <span style={{ color: 'var(--muted)', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
                                       {spell.spellLevel} • {spell.school}
                                     </span>
                                   </div>
@@ -3065,11 +2980,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       <Tip text="The spells you own. Your book begins with 6 first-level spells and gains 2 with every wizard level. You can prepare only what is written in it. Copy a new spell from a spellbook you come across, for 50 gold and 2 hours per spell level. If the book is lost, your prepared spells still work, but you cannot change them, copy new spells, or swap one on a Short Rest until it is recovered or replaced." />
                     </h3>
                     {spellbookState.status === 'lost' ? (
-                      <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.75rem' }}>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.75rem' }}>
                         <strong>Spellbook: LOST.</strong> Your prepared spells still work — you can cast them — but you cannot change which spells are prepared, copy new spells into the book, or swap a prepared spell on a short rest until the book is recovered or replaced.
                       </p>
                     ) : (
-                      <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.75rem' }}>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.75rem' }}>
                         Spellbook: intact. {knownSpells.length < spellbookSizeForLevel(wizardLevel) ? `A level-${wizardLevel} wizard's book holds ${spellbookSizeForLevel(wizardLevel)} spells — copy more in below.` : 'The book holds the expected spells for your level.'}
                       </p>
                     )}
@@ -3081,7 +2996,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         up front, per spell and in total, before any
                         gold leaves your purse or the clock moves. */}
                     {replaceResult && (
-                      <p style={{ fontSize: '0.85rem', color: '#27ae60', marginBottom: '0.75rem' }}>{replaceResult}</p>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginBottom: '0.75rem' }}>{replaceResult}</p>
                     )}
                     {spellbookState.status === 'lost' && (
                       <>
@@ -3089,21 +3004,21 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <button
                             onClick={() => { setShowReplacePanel(true); setReplaceSource('memory'); setReplaceError(null); setReplaceResult(null); setReplaceSelected([]); setReplaceBookMaterials('standard') }}
                             style={{
-                              background: '#8e44ad', color: '#fff', border: 'none', borderRadius: '6px',
+                              background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '6px',
                               padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem', marginBottom: '0.75rem'
                             }}
                           >Replace the spellbook</button>
                         )}
                         {showReplacePanel && replacePreview && (
                           <div style={{
-                            border: '1px solid rgba(142,68,173,0.4)', borderRadius: '8px',
-                            padding: '1rem', background: 'rgba(142,68,173,0.05)', marginBottom: '0.75rem'
+                            border: '1px solid var(--line)', borderRadius: '8px',
+                            padding: '1rem', background: 'var(--sel)', marginBottom: '0.75rem'
                           }}>
                             <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                               Replace the spellbook
                               <Tip text="Your old book is gone. A new one holds only what you write into it: the spells you have prepared, at 1 hour and 10 gold per spell level. Unprepared spells from the old book are lost. If you kept a backup, restoring from it costs nothing more, for that copying is already paid, and the whole backup becomes your new book. You may write a few spells at a time. Each enters the new book at once, but you cannot prepare or copy in spells until every prepared spell is written. The blank book costs the price of its materials (50 gold for a standard one), paid once with the first spell. Gold and time are spent only when you confirm." />
                             </div>
-                            <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                               The spells below are from the lost book — they are gone until this replacement brings them back.
                             </p>
                             {(spellbookState.backup || []).length > 0 && (
@@ -3121,17 +3036,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             {replaceSource === 'memory' ? (
                               <>
                                 {replaceEpisode.transcribed.length > 0 && (
-                                  <p style={{ fontSize: '0.85rem', color: '#27ae60', marginBottom: '0.5rem' }}>
+                                  <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginBottom: '0.5rem' }}>
                                     Transcribed so far: {replaceEpisode.transcribed.map(capitalize).join(', ')} — already in the new book.
                                   </p>
                                 )}
                                 {replacePreview.entries.length === 0 && replacePreview.unknownLevels.length === 0 ? (
-                                  <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>
+                                  <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>
                                     You have no prepared spells to transcribe — a replacement needs prepared spells to copy from.
                                   </p>
                                 ) : (
                                   <>
-                                    <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                                    <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                                       Pick the spells to transcribe now — the rest can follow. A spell you transcribe lands in the new book at once, but the book stays lost until every prepared spell is transcribed.
                                     </p>
                                     <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.5rem' }}>
@@ -3139,13 +3054,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                         type="button"
                                         onClick={() => setReplaceSelected([...replacePreview.entries.map((e) => e.name), ...replacePreview.unknownLevels])}
                                         title="Choose every spell still unwritten, to write them all at once when you confirm."
-                                        style={{ background: 'transparent', border: '1px solid #555', color: '#aaa', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
+                                        style={{ background: 'transparent', border: '1px solid var(--line)', color: 'var(--muted)', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
                                       >Select all remaining</button>
                                       <button
                                         type="button"
                                         onClick={() => setReplaceSelected([])}
                                         title="Clear your choices. Nothing is written until you confirm."
-                                        style={{ background: 'transparent', border: '1px solid #555', color: '#aaa', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
+                                        style={{ background: 'transparent', border: '1px solid var(--line)', color: 'var(--muted)', borderRadius: '4px', padding: '0.25rem 0.6rem', cursor: 'pointer', fontSize: '0.8rem' }}
                                       >Clear</button>
                                     </div>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.5rem' }}>
@@ -3153,7 +3068,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                         const checked = replaceSelected.some((s) => String(s).toLowerCase() === String(e.name).toLowerCase())
                                         return (
                                           <label key={e.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }}>
-                                            <span><input type="checkbox" checked={checked} onChange={() => setReplaceSelected((prev) => checked ? prev.filter((s) => String(s).toLowerCase() !== String(e.name).toLowerCase()) : [...prev, e.name])} /> {capitalize(e.name)} <span style={{ color: '#888' }}>level {e.level}</span></span>
+                                            <span><input type="checkbox" checked={checked} onChange={() => setReplaceSelected((prev) => checked ? prev.filter((s) => String(s).toLowerCase() !== String(e.name).toLowerCase()) : [...prev, e.name])} /> {capitalize(e.name)} <span style={{ color: 'var(--muted)' }}>level {e.level}</span></span>
                                             <span>{e.gold} gp + {e.hours} h</span>
                                           </label>
                                         )
@@ -3163,7 +3078,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                         return (
                                           <label key={name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', cursor: 'pointer' }} title={`The cost of writing ${capitalize(name)} is reckoned when you confirm.`}>
                                             <span><input type="checkbox" checked={checked} onChange={() => setReplaceSelected((prev) => checked ? prev.filter((s) => String(s).toLowerCase() !== String(name).toLowerCase()) : [...prev, name])} /> {capitalize(name)}</span>
-                                            <span style={{ color: '#888' }}>cost shown when you confirm</span>
+                                            <span style={{ color: 'var(--muted)' }}>cost shown when you confirm</span>
                                           </label>
                                         )
                                       })}
@@ -3173,7 +3088,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
                                           <label style={{ fontSize: '0.85rem' }} title="Choose what your new book is made of. Each material has its price (50 gold for a standard book), paid once, with the first spell you write.">
                                             Blank spellbook:{' '}
-                                            <select value={replaceBookMaterials} onChange={(e) => setReplaceBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                                            <select value={replaceBookMaterials} onChange={(e) => setReplaceBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                               {Object.entries(SPELLBOOK_MATERIALS).map(([key, row]) => (
                                                 <option key={key} value={key}>{row.label} — {row.cost} gp</option>
                                               ))}
@@ -3182,7 +3097,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                         </div>
                                       </>
                                     ) : (
-                                      <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                                      <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                                         Blank book: no charge on this replacement — the blank book is charged once, on the first transcription into a new book.
                                       </p>
                                     )}
@@ -3208,25 +3123,25 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                     const details = getSpellDetails(name)
                                     return (
                                       <div key={name} style={{ fontSize: '0.85rem' }}>
-                                        {capitalize(name)}{details ? <span style={{ color: '#888' }}> — level {spellLevelNumber(details.level)}</span> : ''}
+                                        {capitalize(name)}{details ? <span style={{ color: 'var(--muted)' }}> — level {spellLevelNumber(details.level)}</span> : ''}
                                       </div>
                                     )
                                   })}
                                 </div>
                                 {backupRestore.droppedPrepared.length > 0 && (
-                                  <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>
+                                  <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>
                                     These prepared spells are NOT in the backup and will be dropped from your prepared list: {backupRestore.droppedPrepared.map(capitalize).join(', ')}.
                                   </p>
                                 )}
                                 {backupRestore.droppedAlwaysPrepared.length > 0 && (
-                                  <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>
+                                  <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>
                                     These always-prepared picks are NOT in the backup and will be dropped: {backupRestore.droppedAlwaysPrepared.map(capitalize).join(', ')}.
                                   </p>
                                 )}
                               </>
                             )}
                             {replaceError && (
-                              <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{replaceError}</p>
+                              <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{replaceError}</p>
                             )}
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                               <button
@@ -3234,7 +3149,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 onClick={() => replaceSpellbook('selected')}
                                 title={replaceSource === 'backup' ? undefined : 'Write only the spells you have chosen into the new book.'}
                                 style={{
-                                  background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                   opacity: (replaceBusy || (replaceSource === 'memory' && (replaceSelected.length === 0 || !Number.isFinite(replaceSelectedTotalGold) || (Number(character.gold_gp) || 0) < replaceSelectedTotalGold))) ? 0.5 : 1
                                 }}
@@ -3245,7 +3160,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   onClick={() => replaceSpellbook('all')}
                                   title="Write every remaining prepared spell at once, including any whose cost is not yet shown."
                                   style={{
-                                    background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                    background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                     padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                     opacity: (replaceBusy || !Number.isFinite(replaceAllTotalGold) || (Number(character.gold_gp) || 0) < replaceAllTotalGold) ? 0.5 : 1
                                   }}
@@ -3254,7 +3169,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button
                                 onClick={() => { setShowReplacePanel(false); setReplaceError(null) }}
                                 style={{
-                                  background: '#555', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--sel)', color: 'var(--ink)', border: 'none', borderRadius: '4px',
                                   padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem'
                                 }}
                               >Cancel</button>
@@ -3275,29 +3190,29 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           return (
                             <div key={spellName} style={{
                               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                              padding: '0.4rem 0.6rem', background: 'rgba(41,128,185,0.08)',
-                              borderRadius: '6px', border: '1px solid rgba(41,128,185,0.2)'
+                              padding: '0.4rem 0.6rem', background: 'var(--sel)',
+                              borderRadius: '6px', border: '1px solid var(--line)'
                             }}>
                               <div style={{ flex: 1 }}>
                                 <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{details?.name || capitalize(spellName)}</span>
                                 {details && (
-                                  <span style={{ color: '#888', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
+                                  <span style={{ color: 'var(--muted)', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
                                     {details.level} • {details.school}
                                   </span>
                                 )}
                               </div>
                               <div style={{ display: 'flex', gap: '0.4rem' }}>
                                 {isMastery && (
-                                  <span style={{ fontSize: '0.7rem', color: '#f39c12', border: '1px solid #f39c12', borderRadius: '4px', padding: '1px 6px' }}>always prepared — Spell Mastery</span>
+                                  <span style={{ fontSize: '0.7rem', color: 'var(--gold)', border: '1px solid var(--gold)', borderRadius: '4px', padding: '1px 6px' }}>always prepared — Spell Mastery</span>
                                 )}
                                 {isSignature && (
-                                  <span style={{ fontSize: '0.7rem', color: '#f39c12', border: '1px solid #f39c12', borderRadius: '4px', padding: '1px 6px' }}>always prepared — Signature Spells</span>
+                                  <span style={{ fontSize: '0.7rem', color: 'var(--gold)', border: '1px solid var(--gold)', borderRadius: '4px', padding: '1px 6px' }}>always prepared — Signature Spells</span>
                                 )}
                                 {isPrepped && !isMastery && !isSignature && (
-                                  <span style={{ fontSize: '0.7rem', color: '#6c63ff', border: '1px solid #6c63ff', borderRadius: '4px', padding: '1px 6px' }}>★ prepared</span>
+                                  <span style={{ fontSize: '0.7rem', color: 'var(--magic)', border: '1px solid var(--magic)', borderRadius: '4px', padding: '1px 6px' }}>★ prepared</span>
                                 )}
                                 {!isPrepped && !isMastery && !isSignature && (
-                                  <span style={{ fontSize: '0.7rem', color: '#888' }}>in book</span>
+                                  <span style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>in book</span>
                                 )}
                               </div>
                             </div>
@@ -3305,12 +3220,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         })}
                       </div>
                     ) : (
-                      <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '0.75rem' }}>The spellbook is empty.</p>
+                      <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>The spellbook is empty.</p>
                     )}
 
                     {/* Copy a spell into the book */}
                     {spellbookState.status === 'lost' ? (
-                      <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.75rem' }}>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.75rem' }}>
                         Copying is unavailable while the spellbook is lost.
                       </p>
                     ) : (
@@ -3319,25 +3234,25 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <button
                             onClick={() => { setShowCopyPanel(true); setCopySearch(''); setCopySelected(null); setCopySource(''); setCopyError(null); setCopyResult(null) }}
                             style={{
-                              background: '#2980b9', color: '#fff', border: 'none', borderRadius: '6px',
+                              background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '6px',
                               padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem'
                             }}
                           >Copy a spell into your spellbook</button>
                         )}
                         {copyResult && (
-                          <p style={{ fontSize: '0.85rem', color: '#27ae60', marginTop: '0.5rem' }}>{copyResult}</p>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginTop: '0.5rem' }}>{copyResult}</p>
                         )}
                         {showCopyPanel && (
                           <div style={{
-                            border: '1px solid rgba(41,128,185,0.3)', borderRadius: '8px',
-                            padding: '1rem', background: 'rgba(41,128,185,0.05)', marginTop: '0.75rem'
+                            border: '1px solid var(--line)', borderRadius: '8px',
+                            padding: '1rem', background: 'var(--sel)', marginTop: '0.75rem'
                           }}>
                             <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                               Copy a spell
                               <Tip text="Copy a spell into your book from a spellbook you come across or a spell scroll you carry, for 50 gold and 2 hours per spell level, spent when you confirm. The spell must be a Wizard spell, of a level you can cast, and not already in your book. Copying from a scroll consumes it. Choose a scroll that names its spell, such as Spell Scroll of Fireball; one marked only with a level, such as Spell Scroll (1st Level), holds no spell to copy. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                             </div>
                             {!spellSlots && (
-                              <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                              <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                                 Spell slots are still loading — only 1st-level spells are offered until they load.
                               </p>
                             )}
@@ -3348,28 +3263,28 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   <Tip text="Copying from a scroll consumes it. The spell enters your book at the usual 50 gold and 2 hours per spell level. The scroll you choose decides the spell. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                                 </div>
                                 {scrollCopyCandidates.length === 0 ? (
-                                  <p style={{ color: '#888', fontSize: '0.8rem' }}>Your scrolls hold no spell you can copy yet — a scroll named only by its level holds no spell, and a spell already in your book or above a level you can cast is not offered.</p>
+                                  <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>Your scrolls hold no spell you can copy yet — a scroll named only by its level holds no spell, and a spell already in your book or above a level you can cast is not offered.</p>
                                 ) : scrollCopyCandidates.map((c, idx) => {
                                   const selected = copySelected?.scrollName === c.scrollName
                                   return (
                                     <div key={`${c.scrollName}::${idx}`} style={{
                                       display: 'flex', alignItems: 'center', gap: '0.5rem',
                                       padding: '0.35rem 0.5rem', borderRadius: '4px',
-                                      background: selected ? 'rgba(41,128,185,0.15)' : 'transparent',
+                                      background: selected ? 'var(--sel)' : 'transparent',
                                       cursor: 'pointer'
                                     }}
                                       onClick={() => { setCopySelected(c); setCopyError(null) }}
                                     >
                                       <div style={{
                                         width: '16px', height: '16px', borderRadius: '3px',
-                                        border: '2px solid ' + (selected ? '#2980b9' : '#555'),
-                                        background: selected ? '#2980b9' : 'transparent',
+                                        border: '2px solid ' + (selected ? 'var(--magic)' : 'var(--line)'),
+                                        background: selected ? 'var(--ink)' : 'transparent',
                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        color: '#fff', fontSize: '10px', flexShrink: 0
+                                        color: 'var(--bg)', fontSize: '10px', flexShrink: 0
                                       }}>{selected ? '✓' : ''}</div>
                                       <div style={{ flex: 1 }}>
                                         <span style={{ fontSize: '0.85rem', fontWeight: '500' }}>{c.scrollName}{c.quantity > 1 ? ` ×${c.quantity}` : ''}</span>
-                                        <span style={{ color: '#888', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
+                                        <span style={{ color: 'var(--muted)', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
                                           {c.name} • level {c.level} • {c.gold} gp + {c.hours} h — the scroll is consumed
                                         </span>
                                       </div>
@@ -3385,34 +3300,34 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               onChange={e => setCopySearch(e.target.value)}
                               style={{
                                 width: '100%', padding: '0.4rem 0.6rem', borderRadius: '4px',
-                                border: '1px solid #444', background: '#2a2a2a', color: '#eee',
+                                border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--ink)',
                                 fontSize: '0.85rem', marginBottom: '0.5rem', boxSizing: 'border-box'
                               }}
                             />
                             <div style={{ maxHeight: '240px', overflowY: 'auto', marginBottom: '0.5rem' }}>
                               {copyCandidates.length === 0 ? (
-                                <p style={{ color: '#888', fontSize: '0.8rem' }}>No spells available to copy for this filter — every spell of a level you can cast is already in your book.</p>
+                                <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No spells available to copy for this filter — every spell of a level you can cast is already in your book.</p>
                               ) : copyCandidates.map(c => {
                                 const selected = copySelected?.name === c.name
                                 return (
                                   <div key={c.name} style={{
                                     display: 'flex', alignItems: 'center', gap: '0.5rem',
                                     padding: '0.35rem 0.5rem', borderRadius: '4px',
-                                    background: selected ? 'rgba(41,128,185,0.15)' : 'transparent',
+                                    background: selected ? 'var(--sel)' : 'transparent',
                                     cursor: 'pointer'
                                   }}
                                     onClick={() => { setCopySelected(c); setCopyError(null) }}
                                   >
                                     <div style={{
                                       width: '16px', height: '16px', borderRadius: '3px',
-                                      border: '2px solid ' + (selected ? '#2980b9' : '#555'),
-                                      background: selected ? '#2980b9' : 'transparent',
+                                      border: '2px solid ' + (selected ? 'var(--magic)' : 'var(--line)'),
+                                      background: selected ? 'var(--ink)' : 'transparent',
                                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                      color: '#fff', fontSize: '10px', flexShrink: 0
+                                      color: 'var(--bg)', fontSize: '10px', flexShrink: 0
                                     }}>{selected ? '✓' : ''}</div>
                                     <div style={{ flex: 1 }}>
                                       <span style={{ fontSize: '0.85rem', fontWeight: '500' }}>{c.name}</span>
-                                      <span style={{ color: '#888', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
+                                      <span style={{ color: 'var(--muted)', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
                                         level {c.level} • {c.school} • {c.gold} gp + {c.hours} h
                                       </span>
                                     </div>
@@ -3431,7 +3346,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 onChange={e => setCopySource(e.target.value)}
                                 style={{
                                   width: '100%', padding: '0.4rem 0.6rem', borderRadius: '4px',
-                                  border: '1px solid #444', background: '#2a2a2a', color: '#eee',
+                                  border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--ink)',
                                   fontSize: '0.85rem', marginBottom: '0.5rem', boxSizing: 'border-box'
                                 }}
                               />
@@ -3443,14 +3358,14 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               </p>
                             )}
                             {copyError && (
-                              <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{copyError}</p>
+                              <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{copyError}</p>
                             )}
                             <div style={{ display: 'flex', gap: '0.5rem' }}>
                               <button
                                 disabled={!copySelected || (!copyIsScroll && !copySource.trim()) || copyBusy || (copySelectedCost && (Number(character.gold_gp) || 0) < copySelectedCost.gold)}
                                 onClick={copySpellIntoBook}
                                 style={{
-                                  background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                   opacity: (!copySelected || (!copyIsScroll && !copySource.trim()) || copyBusy) ? 0.5 : 1
                                 }}
@@ -3458,7 +3373,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button
                                 onClick={() => { setShowCopyPanel(false); setCopySelected(null); setCopySource(''); setCopyError(null) }}
                                 style={{
-                                  background: '#555', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--sel)', color: 'var(--ink)', border: 'none', borderRadius: '4px',
                                   padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem'
                                 }}
                               >Cancel</button>
@@ -3484,22 +3399,22 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             const details = getSpellDetails(name)
                             return (
                               <div key={name} style={{ fontSize: '0.85rem' }}>
-                                {capitalize(name)}{details ? <span style={{ color: '#888' }}> — level {spellLevelNumber(details.level)}</span> : ''}
+                                {capitalize(name)}{details ? <span style={{ color: 'var(--muted)' }}> — level {spellLevelNumber(details.level)}</span> : ''}
                               </div>
                             )
                           })}
                         </div>
                       ) : (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           No backup spellbook yet — copy spells from your book below to start one.
                         </p>
                       )}
                       {spellbookState.status === 'lost' ? (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           Copying into the backup is unavailable while the spellbook is lost — you cannot copy from a book you do not have.
                         </p>
                       ) : backupCopy.candidates.length === 0 ? (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           No spells in the book to copy into the backup — every book spell is already backed up.
                         </p>
                       ) : (
@@ -3508,7 +3423,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
                               <label style={{ fontSize: '0.85rem' }} title="Choose what your backup book is made of. Each material has its price (50 gold for a standard book), paid once, with the first spell you copy.">
                                 Blank backup book:{' '}
-                                <select value={backupBookMaterials} onChange={(e) => setBackupBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                                <select value={backupBookMaterials} onChange={(e) => setBackupBookMaterials(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                   {Object.entries(SPELLBOOK_MATERIALS).map(([key, row]) => (
                                     <option key={key} value={key}>{row.label} — {row.cost} gp</option>
                                   ))}
@@ -3519,7 +3434,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
                             <label style={{ fontSize: '0.85rem' }} title="Choose a spell from your main book that your backup lacks. Copying takes 1 hour and 10 gold per spell level.">
                               Copy into backup{' '}
-                              <select value={backupSelected?.name || ''} onChange={e => { const found = backupCopy.candidates.find(c => c.name === e.target.value); setBackupSelected(found || null); setBackupError(null) }} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                              <select value={backupSelected?.name || ''} onChange={e => { const found = backupCopy.candidates.find(c => c.name === e.target.value); setBackupSelected(found || null); setBackupError(null) }} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                 <option value="">— spell from your book —</option>
                                 {backupCopy.candidates.map(c => (
                                   <option key={c.name} value={c.name}>{capitalize(c.name)} — level {c.level} • {c.gold} gp + {c.hours} h</option>
@@ -3531,7 +3446,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               onClick={copySpellIntoBackup}
                               title="Gold and time are spent when you confirm. Your first copy also pays for the blank backup book."
                               style={{
-                                background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                 padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                 opacity: (!backupSelected || backupBusy) ? 0.5 : 1
                               }}
@@ -3544,15 +3459,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             </p>
                           )}
                           {backupCopy.unknownLevels.length > 0 && (
-                            <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                            <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                               The cost of these spells is shown when you confirm: {backupCopy.unknownLevels.map(capitalize).join(', ')}.
                             </p>
                           )}
                           {backupError && (
-                            <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{backupError}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{backupError}</p>
                           )}
                           {backupResult && (
-                            <p style={{ fontSize: '0.85rem', color: '#27ae60', marginBottom: '0.5rem' }}>{backupResult}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginBottom: '0.5rem' }}>{backupResult}</p>
                           )}
                         </>
                       )}
@@ -3565,7 +3480,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         <Tip text="Two spells from each feature stay ever ready and never count against your prepared limit. Each must be in your spellbook, and no spell can serve both features. They do not join your prepared list above." />
                       </div>
                       {wizardLevel < SPELL_MASTERY_LEVEL ? (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           Spell Mastery opens at wizard level {SPELL_MASTERY_LEVEL} (you are wizard level {wizardLevel}); Signature Spells at level {SIGNATURE_SPELLS_LEVEL}.
                         </p>
                       ) : (
@@ -3574,7 +3489,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             Spell Mastery (level {SPELL_MASTERY_LEVEL}+, pick up to {SPELL_MASTERY_MAX})
                           </div>
                           {knownSpells.length === 0 ? (
-                            <p style={{ fontSize: '0.8rem', color: '#888' }}>No spells in the book to pick from.</p>
+                            <p style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>No spells in the book to pick from.</p>
                           ) : knownSpells.map(spellName => {
                             const details = getSpellDetails(spellName)
                             if (details && spellLevelNumber(details.level) < 1) return null
@@ -3589,7 +3504,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             )
                           })}
                           {wizardLevel < SIGNATURE_SPELLS_LEVEL ? (
-                            <p style={{ fontSize: '0.85rem', color: '#888', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
                               Signature Spells open at wizard level {SIGNATURE_SPELLS_LEVEL} (you are wizard level {wizardLevel}).
                             </p>
                           ) : (
@@ -3613,15 +3528,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             </>
                           )}
                           {alwaysPreparedError && (
-                            <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginTop: '0.5rem' }}>{alwaysPreparedError}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginTop: '0.5rem' }}>{alwaysPreparedError}</p>
                           )}
                           {alwaysPreparedResult && (
-                            <p style={{ fontSize: '0.85rem', color: '#27ae60', marginTop: '0.5rem' }}>{alwaysPreparedResult}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginTop: '0.5rem' }}>{alwaysPreparedResult}</p>
                           )}
                           <button
                             onClick={saveAlwaysPrepared}
                             style={{
-                              background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                              background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                               padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600', marginTop: '0.5rem'
                             }}
                           >Save always-prepared picks</button>
@@ -3636,30 +3551,30 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         <Tip text="Plan a change of prepared spells ahead of your rest. Spells kept ready by Spell Mastery or Signature Spells can never be traded away. A new choice replaces the old. If your book changes so the trade is no longer allowed, it is dropped when you rest." />
                       </div>
                       {wizardLevel < 5 ? (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           Memorize Spell opens at wizard level 5 (you are wizard level {wizardLevel}).
                         </p>
                       ) : spellbookState.status === 'lost' ? (
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           Unavailable while the spellbook is lost — prepared spells cannot be changed.
                         </p>
                       ) : (
                         <>
                           {spellbookState.pendingMemorizeSwap && (
-                            <p style={{ fontSize: '0.85rem', color: '#6c63ff', marginBottom: '0.5rem' }}>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--magic)', marginBottom: '0.5rem' }}>
                               Planned: swap {capitalize(spellbookState.pendingMemorizeSwap.oldSpell)} for {capitalize(spellbookState.pendingMemorizeSwap.newSpell)} — applies at your next short rest in play.{' '}
                               <button
                                 disabled={memorizeBusy}
                                 onClick={clearMemorizeBank}
                                 title="Abandon the planned swap. Your prepared spells stay as they are, and you may choose another."
-                                style={{ background: 'none', border: 'none', color: '#e74c3c', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
+                                style={{ background: 'none', border: 'none', color: 'var(--blood)', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
                               >Cancel the plan</button>
                             </p>
                           )}
                           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
                             <label style={{ fontSize: '0.85rem' }} title="The prepared spell to give up. Spells kept ready by Spell Mastery or Signature Spells cannot be given up, so they are not listed.">
                               Swap out{' '}
-                              <select value={memorizeOld} onChange={e => setMemorizeOld(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                              <select value={memorizeOld} onChange={e => setMemorizeOld(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                 <option value="">— prepared spell —</option>
                                 {memorizeOpts.oldOptions.map(n => (
                                   <option key={n} value={n}>{capitalize(n)}</option>
@@ -3668,7 +3583,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             </label>
                             <label style={{ fontSize: '0.85rem' }} title="The spell from your book to ready in its place. Only spells not yet prepared are listed. Cantrips cannot be swapped in.">
                               for{' '}
-                              <select value={memorizeNew} onChange={e => setMemorizeNew(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                              <select value={memorizeNew} onChange={e => setMemorizeNew(e.target.value)} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                 <option value="">— spell from the book —</option>
                                 {memorizeOpts.newOptions.map(n => (
                                   <option key={n} value={n}>{capitalize(n)}</option>
@@ -3680,20 +3595,20 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               onClick={bankMemorizeSwap}
                               title="A new choice replaces any swap already waiting."
                               style={{
-                                background: '#6c63ff', color: '#fff', border: 'none', borderRadius: '4px',
+                                background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                 padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                 opacity: (!memorizeOld || !memorizeNew || memorizeBusy) ? 0.5 : 1
                               }}
                             >{memorizeBusy ? 'Planning…' : 'Plan swap for next short rest'}</button>
                           </div>
-                          <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                          <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                             Nothing changes yet. The swap happens at your next Short Rest; a Long Rest leaves your plan waiting.
                           </p>
                           {memorizeError && (
-                            <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{memorizeError}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{memorizeError}</p>
                           )}
                           {memorizeResult && (
-                            <p style={{ fontSize: '0.85rem', color: '#27ae60', marginBottom: '0.5rem' }}>{memorizeResult}</p>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginBottom: '0.5rem' }}>{memorizeResult}</p>
                           )}
                         </>
                       )}
@@ -3706,27 +3621,27 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           Arcane Recovery — recover spent slots on a Short Rest
                           <Tip text="Once per Long Rest, when you finish a Short Rest, recover spent spell slots whose levels together come to no more than half your wizard level (rounded up). No slot of 6th level or higher can return this way. A new choice replaces the old." />
                         </div>
-                        <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                           Recover up to {arcaneBudget} slot level{arcaneBudget === 1 ? '' : 's'} at wizard level {wizardLevel}.
                         </p>
                         {spellbookState.arcaneRecoveryUsed && (
-                          <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }} title="You have drawn on this since your last Long Rest. Finish another before planning a new recovery.">
+                          <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }} title="You have drawn on this since your last Long Rest. Finish another before planning a new recovery.">
                             Arcane Recovery used — returns after your next long rest.
                           </p>
                         )}
                         {!spellbookState.arcaneRecoveryUsed && spellbookState.pendingArcaneRecovery && (
-                          <p style={{ fontSize: '0.85rem', color: '#6c63ff', marginBottom: '0.5rem' }}>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--magic)', marginBottom: '0.5rem' }}>
                             Planned: recover slots of levels {spellbookState.pendingArcaneRecovery.slots.join(', ')} — applies at your next short rest in play.{' '}
                             <button
                               disabled={arcaneBusy}
                               onClick={clearArcaneRecoveryBank}
                               title="Abandon the planned recovery. Your spent slots stay spent, and you may choose again."
-                              style={{ background: 'none', border: 'none', color: '#e74c3c', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
+                              style={{ background: 'none', border: 'none', color: 'var(--blood)', cursor: 'pointer', fontSize: '0.85rem', textDecoration: 'underline', padding: 0 }}
                             >Cancel the plan</button>
                           </p>
                         )}
                         {!spellSlots ? (
-                          <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                             Spell slots are still loading — picks appear once they load.
                           </p>
                         ) : (
@@ -3734,7 +3649,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.5rem' }}>
                               <label style={{ fontSize: '0.85rem' }} title="The level of slot to recover. Only levels with a spent slot are listed, never 6th or higher. Each choice counts its level against your allowance.">
                                 Recover{' '}
-                                <select value={arcanePickLevel} onChange={e => setArcanePickLevel(e.target.value)} disabled={arcanePickerDisabled} style={{ padding: '4px 6px', fontSize: '0.85rem', background: '#2a2a2a', color: '#eee', border: '1px solid #444', borderRadius: '4px' }}>
+                                <select value={arcanePickLevel} onChange={e => setArcanePickLevel(e.target.value)} disabled={arcanePickerDisabled} style={{ padding: '4px 6px', fontSize: '0.85rem', background: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: '4px' }}>
                                   <option value="">— spent slot level —</option>
                                   {arcaneOpts.options.filter(o => o.remaining > 0).map(o => (
                                     <option key={o.level} value={o.level}>{o.label}-level slot ({o.spent} spent{o.picked > 0 ? `, ${o.picked} picked` : ''})</option>
@@ -3746,7 +3661,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 onClick={addArcanePick}
                                 title="Add this slot. It counts its level against your allowance, so a 2nd-level slot counts as 2. A choice beyond your allowance is refused, not trimmed."
                                 style={{
-                                  background: '#6c63ff', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                   opacity: (!arcanePickLevel || arcanePickerDisabled) ? 0.5 : 1
                                 }}
@@ -3756,7 +3671,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                 onClick={bankArcaneRecovery}
                                 title="A new choice replaces any recovery already waiting."
                                 style={{
-                                  background: '#27ae60', color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '0.4rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem', fontWeight: '600',
                                   opacity: (arcanePicks.length === 0 || arcanePickerDisabled) ? 0.5 : 1
                                 }}
@@ -3770,21 +3685,21 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                     key={i}
                                     onClick={() => removeArcanePick(i)}
                                     title={`Remove this ${spellLevelLabel(level)}-level slot from your choice. Nothing is set until you confirm.`}
-                                    style={{ background: 'none', border: '1px solid #888', color: '#eee', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', padding: '0.1rem 0.4rem', marginRight: '0.25rem' }}
+                                    style={{ background: 'none', border: '1px solid var(--line)', color: 'var(--ink)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem', padding: '0.1rem 0.4rem', marginRight: '0.25rem' }}
                                   >× {spellLevelLabel(level)}</button>
                                 ))}
                               </p>
                             )}
-                            <p style={{ fontSize: '0.8rem', color: '#888', marginBottom: '0.5rem' }}>
+                            <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
                               Nothing changes yet. The slots return at your next Short Rest; a Long Rest leaves your plan waiting and renews the feature. Losing your spellbook doesn&apos;t stop this — it recovers slots you already spent, it doesn&apos;t change your prepared spells.
                             </p>
                           </>
                         )}
                         {arcaneError && (
-                          <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{arcaneError}</p>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{arcaneError}</p>
                         )}
                         {arcaneResult && (
-                          <p style={{ fontSize: '0.85rem', color: '#27ae60', marginBottom: '0.5rem' }}>{arcaneResult}</p>
+                          <p style={{ fontSize: '0.85rem', color: 'var(--good)', marginBottom: '0.5rem' }}>{arcaneResult}</p>
                         )}
                       </div>
                     )}
@@ -3801,12 +3716,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         {invocationInfo.held.map((h, i) => (
                           <li key={`${h.key}-${i}`} style={{ marginBottom: '0.3rem' }}>
                             <strong>{h.name}</strong>{h.choiceName ? ` (${h.choiceName})` : ''}
-                            <span style={{ color: '#aaa' }}> — {h.effect}</span>
+                            <span style={{ color: 'var(--muted)' }}> — {h.effect}</span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p style={{ color: '#888', fontSize: '0.85rem' }}>No invocations learned yet.</p>
+                      <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>No invocations learned yet.</p>
                     )}
                     {invocationInfo.held.length < invocationInfo.known && !invocationLearn && (
                       <button className="btn-secondary" style={{ marginTop: '0.5rem' }}
@@ -3831,11 +3746,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           )}
                           <button className="btn-primary" disabled={!invocationLearn.key} onClick={learnInvocation}>Learn</button>
                           <button className="btn-secondary" onClick={() => { setInvocationLearn(null); setInvocationError(null) }}>Cancel</button>
-                          {picked && <p style={{ flexBasis: '100%', margin: 0, fontSize: '0.85rem', color: '#aaa' }}>{picked.effect}</p>}
+                          {picked && <p style={{ flexBasis: '100%', margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>{picked.effect}</p>}
                         </div>
                       )
                     })()}
-                    {invocationError && <p style={{ fontSize: '0.85rem', color: '#e74c3c', marginTop: '0.5rem' }}>{invocationError}</p>}
+                    {invocationError && <p style={{ fontSize: '0.85rem', color: 'var(--blood)', marginTop: '0.5rem' }}>{invocationError}</p>}
                   </section>
                 )}
 
@@ -3848,7 +3763,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         {artificerPlans.known.map(p => <li key={p}>{p}</li>)}
                       </ul>
                     ) : (
-                      <p style={{ color: '#888', fontSize: '0.85rem' }}>
+                      <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
                         {artificerPlans.max > 0 ? 'No plans learned yet — you learn them when you level up, or at a long rest in play.' : 'Artificers learn their first plans at 2nd level.'}
                       </p>
                     )}
@@ -3862,7 +3777,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       <span>/{knownSpellInfo?.spellsKnown ?? '?'}</span>
                     )</h3>
                     {spellSaveError && (
-                      <p style={{ fontSize: '0.8rem', color: '#e74c3c', marginBottom: '0.5rem' }}>{spellSaveError}</p>
+                      <p style={{ fontSize: '0.8rem', color: 'var(--blood)', marginBottom: '0.5rem' }}>{spellSaveError}</p>
                     )}
 
                     {/* Known Spells List */}
@@ -3873,13 +3788,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           return (
                             <div key={spellName} style={{
                               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                              padding: '0.4rem 0.6rem', background: 'rgba(46,204,113,0.08)',
-                              borderRadius: '6px', border: '1px solid rgba(46,204,113,0.2)'
+                              padding: '0.4rem 0.6rem', background: 'var(--sel)',
+                              borderRadius: '6px', border: '1px solid var(--line)'
                             }}>
                               <div style={{ flex: 1 }}>
                                 <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{spellName}</span>
                                 {details && (
-                                  <span style={{ color: '#888', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
+                                  <span style={{ color: 'var(--muted)', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
                                     {details.level} • {details.school}
                                   </span>
                                 )}
@@ -3891,7 +3806,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   }
                                 }}
                                 style={{
-                                  background: 'transparent', border: 'none', color: '#e74c3c',
+                                  background: 'transparent', border: 'none', color: 'var(--blood)',
                                   cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
                                 }}
                                 title="Forget this spell"
@@ -3901,7 +3816,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         })}
                       </div>
                     ) : (
-                      <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '0.75rem' }}>No spells known yet.</p>
+                      <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>No spells known yet.</p>
                     )}
 
                     {/* Learn Spell Button */}
@@ -3913,7 +3828,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           setSpellSearch('')
                         }}
                         style={{
-                          background: '#2ecc71', color: '#fff', border: 'none', borderRadius: '6px',
+                          background: 'var(--good)', color: 'var(--bg)', border: 'none', borderRadius: '6px',
                           padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem'
                         }}
                       >+ Learn New Spell ({(knownSpellInfo?.spellsKnown || 0) - knownSpells.length} remaining)</button>
@@ -3922,15 +3837,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     {/* Learn Spell Panel */}
                     {showLearnSpell && (
                       <div style={{
-                        border: '1px solid rgba(46,204,113,0.3)', borderRadius: '8px',
-                        padding: '1rem', background: 'rgba(46,204,113,0.05)'
+                        border: '1px solid var(--line)', borderRadius: '8px',
+                        padding: '1rem', background: 'var(--sel)'
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                           <span style={{ fontWeight: '600' }}>Learn a Spell</span>
                           <button
                             onClick={() => setShowLearnSpell(false)}
                             style={{
-                              background: '#555', color: '#fff', border: 'none', borderRadius: '4px',
+                              background: 'var(--sel)', color: 'var(--ink)', border: 'none', borderRadius: '4px',
                               padding: '0.3rem 0.8rem', cursor: 'pointer', fontSize: '0.8rem'
                             }}
                           >Close</button>
@@ -3941,8 +3856,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           <button
                             onClick={() => setSpellLevelFilter('all')}
                             style={{
-                              background: spellLevelFilter === 'all' ? '#2ecc71' : '#333',
-                              color: '#fff', border: 'none', borderRadius: '4px',
+                              background: spellLevelFilter === 'all' ? 'var(--good)' : 'var(--panel)',
+                              color: 'var(--bg)', border: 'none', borderRadius: '4px',
                               padding: '2px 8px', fontSize: '0.75rem', cursor: 'pointer'
                             }}
                           >All</button>
@@ -3952,8 +3867,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <button key={level}
                                 onClick={() => setSpellLevelFilter(key)}
                                 style={{
-                                  background: spellLevelFilter === key ? '#2ecc71' : '#333',
-                                  color: '#fff', border: 'none', borderRadius: '4px',
+                                  background: spellLevelFilter === key ? 'var(--good)' : 'var(--panel)',
+                                  color: 'var(--bg)', border: 'none', borderRadius: '4px',
                                   padding: '2px 8px', fontSize: '0.75rem', cursor: 'pointer'
                                 }}
                               >{key}</button>
@@ -3968,7 +3883,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           onChange={e => setSpellSearch(e.target.value)}
                           style={{
                             width: '100%', padding: '0.4rem 0.6rem', borderRadius: '4px',
-                            border: '1px solid #444', background: '#2a2a2a', color: '#eee',
+                            border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--ink)',
                             fontSize: '0.85rem', marginBottom: '0.5rem', boxSizing: 'border-box'
                           }}
                         />
@@ -3991,7 +3906,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               spells = spells.filter(s => s.name.toLowerCase().includes(q))
                             }
                             if (spells.length === 0) {
-                              return <p style={{ color: '#888', fontSize: '0.8rem' }}>No spells available.</p>
+                              return <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>No spells available.</p>
                             }
                             return spells.map(spell => (
                               <div key={spell.name} style={{
@@ -4006,11 +3921,11 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               >
                                 <div>
                                   <span style={{ fontSize: '0.85rem', fontWeight: '500' }}>{spell.name}</span>
-                                  <span style={{ color: '#888', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
+                                  <span style={{ color: 'var(--muted)', fontSize: '0.7rem', marginLeft: '0.4rem' }}>
                                     {spell.spellLevel} • {spell.school}
                                   </span>
                                 </div>
-                                <span style={{ color: '#2ecc71', fontSize: '0.8rem', fontWeight: '600' }}>Learn</span>
+                                <span style={{ color: 'var(--good)', fontSize: '0.8rem', fontWeight: '600' }}>Learn</span>
                               </div>
                             ))
                           })()}
@@ -4132,11 +4047,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </section>
             )}
           </div>
-        )}
 
         {/* Equipment Tab */}
-        {activeTab === 'equipment' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-equipment">
             {/* Calculated Stats Summary */}
             <section className="sheet-section" style={{ marginBottom: '1.5rem' }}>
               <div style={{
@@ -4146,18 +4059,18 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 flexWrap: 'wrap'
               }}>
                 <div style={{
-                  background: 'rgba(46, 204, 113, 0.15)',
-                  border: '2px solid #2ecc71',
+                  background: 'var(--sel)',
+                  border: '2px solid var(--good)',
                   borderRadius: '12px',
                   padding: '1rem 2rem',
                   textAlign: 'center'
                 }}>
-                  <div style={{ color: '#888', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Armor Class</div>
-                  <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#2ecc71' }}>{calculateEquipmentAC()}</div>
+                  <div style={{ color: 'var(--muted)', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Armor Class</div>
+                  <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--good)' }}>{calculateEquipmentAC()}</div>
                   {equipment.armor && (
-                    <div style={{ color: '#aaa', fontSize: '0.8rem' }}>
+                    <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                       {equipment.armor.quality && equipment.armor.quality !== 'common' && (
-                        <span style={{ color: QUALITY_RANKS[equipment.armor.quality]?.armorBonus > 0 ? '#f1c40f' : '#888' }}>
+                        <span style={{ color: QUALITY_RANKS[equipment.armor.quality]?.armorBonus > 0 ? 'var(--gold)' : 'var(--muted)' }}>
                           {capitalize(equipment.armor.quality)}{' '}
                         </span>
                       )}
@@ -4168,17 +4081,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                 {equipment.mainHand && (
                   <div style={{
-                    background: 'rgba(231, 76, 60, 0.15)',
-                    border: '2px solid #e74c3c',
+                    background: 'var(--sel)',
+                    border: '2px solid var(--blood)',
                     borderRadius: '12px',
                     padding: '1rem 2rem',
                     textAlign: 'center'
                   }}>
-                    <div style={{ color: '#888', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Attack Bonus</div>
-                    <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: '#e74c3c' }}>+{getWeaponAttackBonus(equipment.mainHand)}</div>
-                    <div style={{ color: '#aaa', fontSize: '0.8rem' }}>
+                    <div style={{ color: 'var(--muted)', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Attack Bonus</div>
+                    <div style={{ fontSize: '2.5rem', fontWeight: 'bold', color: 'var(--blood)' }}>+{getWeaponAttackBonus(equipment.mainHand)}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                       {equipment.mainHand.quality && equipment.mainHand.quality !== 'common' && (
-                        <span style={{ color: QUALITY_RANKS[equipment.mainHand.quality]?.weaponBonus > 0 ? '#f1c40f' : '#888' }}>
+                        <span style={{ color: QUALITY_RANKS[equipment.mainHand.quality]?.weaponBonus > 0 ? 'var(--gold)' : 'var(--muted)' }}>
                           {capitalize(equipment.mainHand.quality)}{' '}
                         </span>
                       )}
@@ -4189,16 +4102,16 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                 {equipment.mainHand && (
                   <div style={{
-                    background: 'rgba(52, 152, 219, 0.15)',
-                    border: '2px solid #3498db',
+                    background: 'var(--sel)',
+                    border: '2px solid var(--magic)',
                     borderRadius: '12px',
                     padding: '1rem 2rem',
                     textAlign: 'center'
                   }}>
-                    <div style={{ color: '#888', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Damage</div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#3498db' }}>{getWeaponDamage(equipment.mainHand)}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Damage</div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: 'var(--magic)' }}>{getWeaponDamage(equipment.mainHand)}</div>
                     {featWeapon(equipment.mainHand) && (
-                      <div style={{ color: '#aaa', fontSize: '0.8rem' }}>
+                      <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                         {[...featWeapon(equipment.mainHand).properties, ...featWeapon(equipment.mainHand).masteries].map(p => capitalize(p)).join(', ')}
                       </div>
                     )}
@@ -4209,17 +4122,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
             {/* Weapon Slots */}
             <section className="sheet-section" style={{
-              background: 'rgba(231, 76, 60, 0.1)',
-              border: '1px solid #e74c3c',
+              background: 'var(--sel)',
+              border: '1px solid var(--blood)',
               borderRadius: '8px',
               padding: '1rem',
               marginBottom: '1rem'
             }}>
-              <h3 style={{ color: '#e74c3c', margin: '0 0 1rem 0' }}>Weapons</h3>
+              <h3 style={{ color: 'var(--ink)', margin: '0 0 1rem 0' }}>Weapons</h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 {/* Main Hand */}
                 <div>
-                  <label style={{ color: '#888', fontSize: '0.8rem', display: 'block', marginBottom: '0.5rem' }}>
+                  <label style={{ color: 'var(--muted)', fontSize: '0.8rem', display: 'block', marginBottom: '0.5rem' }}>
                     Main Hand
                   </label>
                   <select
@@ -4238,10 +4151,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '100%',
                       padding: '0.6rem',
-                      background: '#2a2a2a',
-                      border: '1px solid #444',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--line)',
                       borderRadius: '4px',
-                      color: '#fff'
+                      color: 'var(--ink)'
                     }}
                   >
                     <option value="">-- Empty --</option>
@@ -4277,10 +4190,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         style={{
                           width: '100%',
                           padding: '0.4rem',
-                          background: '#1a1a1a',
-                          border: '1px solid #333',
+                          background: 'var(--panel)',
+                          border: '1px solid var(--line)',
                           borderRadius: '4px',
-                          color: '#f1c40f',
+                          color: 'var(--gold)',
                           fontSize: '0.85rem'
                         }}
                       >
@@ -4290,10 +4203,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           </option>
                         ))}
                       </select>
-                      <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#bbb' }}>
-                        <span style={{ color: '#e74c3c' }}>{getWeaponDamage(equipment.mainHand)}</span>
+                      <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--ink)' }}>
+                        <span style={{ color: 'var(--blood)' }}>{getWeaponDamage(equipment.mainHand)}</span>
                         {(ALL_WEAPONS.find(w => w.name === equipment.mainHand.name)?.properties || equipment.mainHand.properties)?.length > 0 && (
-                          <div style={{ color: '#888', marginTop: '0.25rem' }}>
+                          <div style={{ color: 'var(--muted)', marginTop: '0.25rem' }}>
                             {(ALL_WEAPONS.find(w => w.name === equipment.mainHand.name)?.properties || equipment.mainHand.properties).join(', ')}
                           </div>
                         )}
@@ -4304,7 +4217,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                 {/* Off Hand */}
                 <div>
-                  <label style={{ color: '#888', fontSize: '0.8rem', display: 'block', marginBottom: '0.5rem' }}>
+                  <label style={{ color: 'var(--muted)', fontSize: '0.8rem', display: 'block', marginBottom: '0.5rem' }}>
                     Off Hand
                   </label>
                   <select
@@ -4321,10 +4234,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '100%',
                       padding: '0.6rem',
-                      background: '#2a2a2a',
-                      border: '1px solid #444',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--line)',
                       borderRadius: '4px',
-                      color: '#fff'
+                      color: 'var(--ink)'
                     }}
                   >
                     <option value="">-- Empty --</option>
@@ -4340,10 +4253,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     </optgroup>
                   </select>
                   {equipment.offHand && (
-                    <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#bbb' }}>
+                    <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--ink)' }}>
                       {equipment.offHand.acBonus
-                        ? <span style={{ color: '#2ecc71' }}>+{equipment.offHand.acBonus} AC</span>
-                        : <span style={{ color: '#e74c3c' }}>{getWeaponDamage(equipment.offHand)}</span>
+                        ? <span style={{ color: 'var(--good)' }}>+{equipment.offHand.acBonus} AC</span>
+                        : <span style={{ color: 'var(--blood)' }}>{getWeaponDamage(equipment.offHand)}</span>
                       }
                     </div>
                   )}
@@ -4353,13 +4266,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
             {/* Armor Slot */}
             <section className="sheet-section" style={{
-              background: 'rgba(52, 152, 219, 0.1)',
-              border: '1px solid #3498db',
+              background: 'var(--sel)',
+              border: '1px solid var(--magic)',
               borderRadius: '8px',
               padding: '1rem',
               marginBottom: '1rem'
             }}>
-              <h3 style={{ color: '#3498db', margin: '0 0 1rem 0' }}>Armor</h3>
+              <h3 style={{ color: 'var(--ink)', margin: '0 0 1rem 0' }}>Armor</h3>
               <select
                 value={equipment.armor?.name || ''}
                 onChange={(e) => {
@@ -4376,10 +4289,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 style={{
                   width: '100%',
                   padding: '0.6rem',
-                  background: '#2a2a2a',
-                  border: '1px solid #444',
+                  background: 'var(--panel)',
+                  border: '1px solid var(--line)',
                   borderRadius: '4px',
-                  color: '#fff'
+                  color: 'var(--ink)'
                 }}
               >
                 <option value="">-- No Armor (AC = 10 + DEX) --</option>
@@ -4412,10 +4325,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '100%',
                       padding: '0.4rem',
-                      background: '#1a1a1a',
-                      border: '1px solid #333',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--line)',
                       borderRadius: '4px',
-                      color: '#f1c40f',
+                      color: 'var(--gold)',
                       fontSize: '0.85rem'
                     }}
                   >
@@ -4425,13 +4338,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       </option>
                     ))}
                   </select>
-                  <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#bbb' }}>
-                    <span style={{ color: '#3498db' }}>Base AC: {equipment.armor.baseAC}</span>
+                  <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--ink)' }}>
+                    <span style={{ color: 'var(--magic)' }}>Base AC: {equipment.armor.baseAC}</span>
                     {equipment.armor.stealthDisadvantage && (
-                      <span style={{ color: '#e74c3c', marginLeft: '1rem' }}>Stealth Disadvantage</span>
+                      <span style={{ color: 'var(--blood)', marginLeft: '1rem' }}>Stealth Disadvantage</span>
                     )}
                     {equipment.armor.strReq && (
-                      <span style={{ color: '#f1c40f', marginLeft: '1rem' }}>Requires STR {equipment.armor.strReq}</span>
+                      <span style={{ color: 'var(--gold)', marginLeft: '1rem' }}>Requires STR {equipment.armor.strReq}</span>
                     )}
                   </div>
                 </div>
@@ -4440,21 +4353,21 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
             {/* Quality Ranks Reference */}
             <section className="sheet-section" style={{
-              background: 'rgba(241, 196, 15, 0.05)',
-              border: '1px solid #444',
+              background: 'var(--sel)',
+              border: '1px solid var(--line)',
               borderRadius: '8px',
               padding: '1rem'
             }}>
-              <h4 style={{ color: '#f1c40f', margin: '0 0 0.75rem 0', fontSize: '0.9rem' }}>Quality Ranks Reference</h4>
+              <h4 style={{ color: 'var(--ink)', margin: '0 0 0.75rem 0', fontSize: '0.9rem' }}>Quality Ranks Reference</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', fontSize: '0.75rem' }}>
                 {Object.entries(QUALITY_RANKS).map(([key, rank]) => (
                   <div key={key} style={{
-                    background: 'rgba(0,0,0,0.2)',
+                    background: 'var(--panel)',
                     padding: '0.5rem',
                     borderRadius: '4px'
                   }}>
-                    <div style={{ color: '#f1c40f', fontWeight: 'bold' }}>{rank.name}</div>
-                    <div style={{ color: '#888' }}>
+                    <div style={{ color: 'var(--gold)', fontWeight: 'bold' }}>{rank.name}</div>
+                    <div style={{ color: 'var(--muted)' }}>
                       {rank.weaponBonus !== 0 && <span>Weapon: {rank.weaponBonus > 0 ? '+' : ''}{rank.weaponBonus} </span>}
                       {rank.armorBonus !== 0 && <span>Armor: {rank.armorBonus > 0 ? '+' : ''}{rank.armorBonus}</span>}
                       {rank.weaponBonus === 0 && rank.armorBonus === 0 && <span>Standard</span>}
@@ -4472,12 +4385,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   onClick={(e) => e.stopPropagation()}
                   style={{ maxWidth: '500px' }}
                 >
-                  <h3 style={{ color: '#9b59b6', marginTop: 0 }}>
+                  <h3 style={{ color: 'var(--ink)', marginTop: 0 }}>
                     Add Custom {customItemType === 'weapon' ? 'Weapon' : 'Armor'}
                   </h3>
 
                   <div className="form-group" style={{ marginBottom: '1rem' }}>
-                    <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                    <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                       Name *
                     </label>
                     <input
@@ -4488,17 +4401,17 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       style={{
                         width: '100%',
                         padding: '0.6rem',
-                        background: '#2a2a2a',
-                        border: '1px solid #444',
+                        background: 'var(--panel)',
+                        border: '1px solid var(--line)',
                         borderRadius: '4px',
-                        color: '#fff'
+                        color: 'var(--ink)'
                       }}
                     />
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                     <div className="form-group">
-                      <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                      <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                         Quality
                       </label>
                       <select
@@ -4507,10 +4420,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         style={{
                           width: '100%',
                           padding: '0.6rem',
-                          background: '#2a2a2a',
-                          border: '1px solid #444',
+                          background: 'var(--panel)',
+                          border: '1px solid var(--line)',
                           borderRadius: '4px',
-                          color: '#fff'
+                          color: 'var(--ink)'
                         }}
                       >
                         {Object.entries(QUALITY_RANKS).map(([key, rank]) => (
@@ -4521,7 +4434,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
 
                     {customItemType === 'weapon' ? (
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Range Type
                         </label>
                         <select
@@ -4530,10 +4443,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         >
                           <option value="melee">Melee</option>
@@ -4542,7 +4455,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       </div>
                     ) : (
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Armor Type
                         </label>
                         <select
@@ -4551,10 +4464,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         >
                           <option value="light">Light</option>
@@ -4568,7 +4481,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   {customItemType === 'weapon' ? (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Damage Dice
                         </label>
                         <input
@@ -4579,15 +4492,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         />
                       </div>
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Damage Type
                         </label>
                         <select
@@ -4596,10 +4509,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         >
                           <option value="slashing">Slashing</option>
@@ -4616,7 +4529,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Base AC
                         </label>
                         <input
@@ -4626,15 +4539,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         />
                       </div>
                       <div className="form-group">
-                        <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                        <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                           Max DEX Bonus
                         </label>
                         <input
@@ -4645,10 +4558,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           style={{
                             width: '100%',
                             padding: '0.6rem',
-                            background: '#2a2a2a',
-                            border: '1px solid #444',
+                            background: 'var(--panel)',
+                            border: '1px solid var(--line)',
                             borderRadius: '4px',
-                            color: '#fff'
+                            color: 'var(--ink)'
                           }}
                         />
                       </div>
@@ -4656,7 +4569,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   )}
 
                   <div className="form-group" style={{ marginBottom: '1rem' }}>
-                    <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
+                    <label style={{ color: 'var(--ink)', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                       Notes (special properties, magic effects, etc.)
                     </label>
                     <textarea
@@ -4667,10 +4580,10 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       style={{
                         width: '100%',
                         padding: '0.6rem',
-                        background: '#2a2a2a',
-                        border: '1px solid #444',
+                        background: 'var(--panel)',
+                        border: '1px solid var(--line)',
                         borderRadius: '4px',
-                        color: '#fff',
+                        color: 'var(--ink)',
                         resize: 'vertical'
                       }}
                     />
@@ -4712,7 +4625,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           notes: ''
                         })
                       }}
-                      style={{ flex: 1, background: '#2ecc71' }}
+                      style={{ flex: 1, background: 'var(--good)' }}
                     >
                       Add {customItemType === 'weapon' ? 'Weapon' : 'Armor'}
                     </button>
@@ -4721,17 +4634,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </div>
             )}
           </div>
-        )}
 
         {/* Inventory Tab */}
-        {activeTab === 'inventory' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-inventory">
             {/* Empty Inventory Notice */}
             {inventory.length === 0 && (
-              <section className="sheet-section" style={{ background: 'rgba(231, 76, 60, 0.1)', border: '1px solid rgba(231, 76, 60, 0.3)', borderRadius: '8px', padding: '1rem', marginBottom: '1rem' }}>
-                <h3 style={{ color: '#e74c3c', marginTop: 0 }}>No Starting Equipment</h3>
+              <section className="sheet-section" style={{ background: 'var(--sel)', border: '1px solid var(--line)', borderRadius: '8px', padding: '1rem', marginBottom: '1rem' }}>
+                <h3 style={{ color: 'var(--ink)', marginTop: 0 }}>No Starting Equipment</h3>
                 <p style={{ marginBottom: '1rem' }}>This character was created before the equipment system was implemented, or the equipment wasn't saved properly.</p>
-                <p style={{ marginBottom: 0, color: '#666', fontSize: 14 }}>Equipment editing arrives with the new creator's edit mode.</p>
+                <p style={{ marginBottom: 0, color: 'var(--muted)', fontSize: 14 }}>Equipment editing arrives with the new creator's edit mode.</p>
               </section>
             )}
 
@@ -4965,8 +4876,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               <h3>Currency</h3>
               <div className="currency-display" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                 <div className="currency-item gold" style={{
-                  background: 'rgba(241, 196, 15, 0.15)',
-                  border: '1px solid #f1c40f',
+                  background: 'var(--sel)',
+                  border: '1px solid var(--gold)',
                   borderRadius: '8px',
                   padding: '0.75rem 1rem',
                   textAlign: 'center',
@@ -4994,20 +4905,20 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '80px',
                       padding: '0.5rem',
-                      background: '#1a1a1a',
-                      border: '1px solid #f1c40f',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--gold)',
                       borderRadius: '4px',
-                      color: '#f1c40f',
+                      color: 'var(--gold)',
                       fontWeight: 'bold',
                       fontSize: '1.2rem',
                       textAlign: 'center'
                     }}
                   />
-                  <div style={{ color: '#f1c40f', fontSize: '0.8rem', marginTop: '0.25rem' }}>Gold (gp)</div>
+                  <div style={{ color: 'var(--gold)', fontSize: '0.8rem', marginTop: '0.25rem' }}>Gold (gp)</div>
                 </div>
                 <div className="currency-item silver" style={{
-                  background: 'rgba(189, 195, 199, 0.15)',
-                  border: '1px solid #bdc3c7',
+                  background: 'var(--panel)',
+                  border: '1px solid var(--line)',
                   borderRadius: '8px',
                   padding: '0.75rem 1rem',
                   textAlign: 'center',
@@ -5035,20 +4946,20 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '80px',
                       padding: '0.5rem',
-                      background: '#1a1a1a',
-                      border: '1px solid #bdc3c7',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--line)',
                       borderRadius: '4px',
-                      color: '#bdc3c7',
+                      color: 'var(--ink)',
                       fontWeight: 'bold',
                       fontSize: '1.2rem',
                       textAlign: 'center'
                     }}
                   />
-                  <div style={{ color: '#bdc3c7', fontSize: '0.8rem', marginTop: '0.25rem' }}>Silver (sp)</div>
+                  <div style={{ color: 'var(--ink)', fontSize: '0.8rem', marginTop: '0.25rem' }}>Silver (sp)</div>
                 </div>
                 <div className="currency-item copper" style={{
-                  background: 'rgba(205, 127, 50, 0.15)',
-                  border: '1px solid #cd7f32',
+                  background: 'var(--sel)',
+                  border: '1px solid var(--gold)',
                   borderRadius: '8px',
                   padding: '0.75rem 1rem',
                   textAlign: 'center',
@@ -5076,25 +4987,23 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     style={{
                       width: '80px',
                       padding: '0.5rem',
-                      background: '#1a1a1a',
-                      border: '1px solid #cd7f32',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--gold)',
                       borderRadius: '4px',
-                      color: '#cd7f32',
+                      color: 'var(--gold)',
                       fontWeight: 'bold',
                       fontSize: '1.2rem',
                       textAlign: 'center'
                     }}
                   />
-                  <div style={{ color: '#cd7f32', fontSize: '0.8rem', marginTop: '0.25rem' }}>Copper (cp)</div>
+                  <div style={{ color: 'var(--gold)', fontSize: '0.8rem', marginTop: '0.25rem' }}>Copper (cp)</div>
                 </div>
               </div>
             </section>
           </div>
-        )}
 
         {/* Background Tab */}
-        {activeTab === 'background' && (
-          <div className="tab-panel">
+          <div className="tab-panel" id="sheet-background">
             {/* Physical Description */}
             {(character.height || character.weight || character.age || character.hair_color || character.eye_color || character.skin_color) && (
               <section className="sheet-section">
@@ -5226,8 +5135,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               </section>
             )}
           </div>
-        )}
       </div>
+      <SheetPartyAndQuests character={character} onNavigate={onNavigate} />
     </div>
   )
 }

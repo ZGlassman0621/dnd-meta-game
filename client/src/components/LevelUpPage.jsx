@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import classesData from '../data/classes.json'
 import spellsData from '../data/spells/index.js'
 import featsData from '../data/featCatalog.js'
@@ -73,7 +73,7 @@ function ArtificerPlanPicker({ characterId, level, due, picks, setPicks, catalog
     <section className="choice-section">
       <h3>Infusion Plans</h3>
       <p>Artificer level {level} lets you learn {due} new plan{due === 1 ? '' : 's'} ({picks.length} of {due} chosen). You will know {(catalog?.known?.length ?? 0) + picks.length} of {catalog?.max ?? '?'} after this level.</p>
-      {!catalog && <p style={{ color: '#888' }}>Loading plans…</p>}
+      {!catalog && <p style={{ color: 'var(--muted)' }}>Loading plans…</p>}
       {catalog && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
           {catalog.available.filter(p => p.needsDetail || !known.has(p.name)).map(p => {
@@ -140,7 +140,7 @@ function InvocationPicker({ characterId, level, due, canReplace, picks, setPicks
       {due > 0 && (
         <p>Warlock level {level} knows {catalog?.known ?? '?'} invocation{catalog?.known === 1 ? '' : 's'}. Learn {due} now ({picks.length} of {due} chosen).</p>
       )}
-      {!catalog && <p style={{ color: '#888' }}>Loading invocations…</p>}
+      {!catalog && <p style={{ color: 'var(--muted)' }}>Loading invocations…</p>}
       {catalog && due > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           {options.map(o => {
@@ -153,8 +153,8 @@ function InvocationPicker({ characterId, level, due, canReplace, picks, setPicks
                     disabled={!picked && (!selectable || picks.length >= due)} onChange={() => toggle(o)} />
                   <span>
                     <strong>{o.name}</strong>
-                    <span style={{ color: '#aaa' }}> — {o.effect}</span>
-                    {!selectable && !picked && o.reason && <span style={{ display: 'block', fontSize: '0.8rem', color: '#888' }}>{o.reason}</span>}
+                    <span style={{ color: 'var(--muted)' }}> — {o.effect}</span>
+                    {!selectable && !picked && o.reason && <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--muted)' }}>{o.reason}</span>}
                   </span>
                 </label>
                 {picked && o.choiceKind && (
@@ -200,6 +200,19 @@ function InvocationPicker({ characterId, level, due, canReplace, picks, setPicks
       )}
     </section>
   )
+}
+
+/**
+ * A level-up left half done (design board 6, "Finish later"). It waits in this
+ * browser only: nothing reaches the server until the level is taken. Keyed by
+ * the level being reached, so an old one can never be applied to a later level.
+ */
+const draftKey = (character) => `level-up:${character.id}:${(character.level || 0) + 1}`
+function readDraft(character) {
+  try { return JSON.parse(localStorage.getItem(draftKey(character))) } catch { return null }
+}
+function dropDraft(character) {
+  try { localStorage.removeItem(draftKey(character)) } catch { /* nothing kept, nothing to drop */ }
 }
 
 function LevelUpPage({ character, onLevelUp, onBack }) {
@@ -271,7 +284,34 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     return () => { cancelled = true }
   }, [selectedClassOption, selectedSubclass])
 
+  // Choices kept by "Finish later", put back once the class is selected again.
+  const restoring = useRef(null)
+  const [resumed, setResumed] = useState(false)
+
   useEffect(() => {
+    const kept = restoring.current
+    restoring.current = null
+    if (selectedClassOption && kept) {
+      setHpChoice(kept.hpChoice)
+      setHpRoll(kept.hpRoll)
+      setSelectedSubclass(kept.selectedSubclass)
+      setAsiPoints(kept.asiPoints)
+      setAsiDistribution(kept.asiDistribution)
+      setAsiOrFeat(kept.asiOrFeat)
+      setSelectedFeatKey(kept.selectedFeatKey)
+      setSelectedFeatAbility(kept.selectedFeatAbility)
+      setPlanPicks(kept.planPicks)
+      setInvocationPicks(kept.invocationPicks)
+      setInvocationReplacement(kept.invocationReplacement)
+      setSelectedNewCantrips(kept.selectedNewCantrips)
+      setSelectedNewSpells(kept.selectedNewSpells)
+      setStartEmptyBook(kept.startEmptyBook)
+      setSwapSpell(kept.swapSpell)
+      setSelectedAncestryFeatId(kept.selectedAncestryFeatId)
+      setStep(kept.step)
+      setResumed(true)
+      return
+    }
     if (selectedClassOption) {
       setHpChoice('average')
       setHpRoll(null)
@@ -288,6 +328,39 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       setSelectedAncestryFeatId(null)
     }
   }, [selectedClassOption])
+
+  // Every choice is kept as it is made, so leaving the page loses nothing.
+  useEffect(() => {
+    if (!selectedClassOption || restoring.current) return
+    try {
+      localStorage.setItem(draftKey(character), JSON.stringify({
+        type: selectedClassOption.type, class: selectedClassOption.class, step,
+        hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey, selectedFeatAbility,
+        planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells, startEmptyBook, swapSpell,
+        selectedAncestryFeatId,
+      }))
+    } catch { /* storage blocked: the choices last this visit */ }
+  }, [selectedClassOption, step, hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey,
+    selectedFeatAbility, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells,
+    startEmptyBook, swapSpell, selectedAncestryFeatId])
+
+  useEffect(() => {
+    if (!levelUpInfo || selectedClassOption) return
+    const kept = readDraft(character)
+    if (!kept) return
+    const option = [...(levelUpInfo.classOptions || []).filter(o => o.type === 'existing'), ...getAllMulticlassOptions()]
+      .find(o => o.type === kept.type && o.class === kept.class && o.pcCreatable !== false)
+    if (!option) return dropDraft(character)
+    restoring.current = kept
+    setSelectedClassOption(option)
+  }, [levelUpInfo])
+
+  const startOver = () => {
+    dropDraft(character)
+    setResumed(false)
+    setStep('class-selection')
+    setSelectedClassOption(null)
+  }
 
   const fetchLevelUpInfo = async () => {
     try {
@@ -553,6 +626,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   }
 
   const handleBackToClassSelection = () => {
+    dropDraft(character)
+    setResumed(false)
     setStep('class-selection')
     setSelectedClassOption(null)
   }
@@ -688,6 +763,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       }
 
       const data = await response.json()
+      dropDraft(character)
       onLevelUp(data.character, data.levelUpSummary)
     } catch (err) {
       setError(err.message)
@@ -708,7 +784,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     return (
       <div className="level-up-page">
         <div className="level-up-loading">
-          <p>Loading level-up information...</p>
+          <p className="said quiet">Gathering what this level holds…</p>
         </div>
       </div>
     )
@@ -748,6 +824,25 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     : []
   const activeHpGain = selectedClassOption?.hpGain || {}
   const activeNewFeatures = selectedClassOption?.newFeatures || []
+  // Every decision this level asks for, and which are made ("2 of 3 chosen").
+  const feat = featsData[selectedFeatKey]
+  const decisions = selectedClassOption ? [
+    ['Hit points', hpChoice === 'average' || hpRoll !== null],
+    activeChoices.needsSubclass && ['Subclass', !!selectedSubclass],
+    activeChoices.needsASI && ['Ability scores or a feat', asiOrFeat === 'asi' ? asiPoints === 0 : !!feat && (!feat.abilityIncrease || !!selectedFeatAbility)],
+    levelUpInfo?.progression?.ancestry_feat_tier && ['Ancestry feat', !!selectedAncestryFeatId],
+    activeChoices.newInvocations > 0 && ['Invocations', invocationPicks.length >= activeChoices.newInvocations],
+    activeChoices.newPlans > 0 && ['Plans', planPicks.length >= activeChoices.newPlans],
+    activeChoices.newCantrips > 0 && ['Cantrips', selectedNewCantrips.length >= activeChoices.newCantrips],
+    activeChoices.newSpellsKnown > 0 && ['Spells', startEmptyBook || selectedNewSpells.length >= activeChoices.newSpellsKnown],
+  ].filter(Boolean) : []
+  const open = decisions.filter(([, done]) => !done).map(([name]) => name)
+  const finishLater = (
+    <div className="finish-later">
+      <span className="said quiet">Leave now and this level waits here. Nothing you've chosen is lost.</span>
+      <button type="button" className="tbtn ghost" onClick={onBack}>Finish later</button>
+    </div>
+  )
 
   return (
     <div className="level-up-page">
@@ -757,10 +852,17 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
           ← Back to Character
         </button>
         <div className="level-up-title">
-          <h1>Level Up!</h1>
-          <p className="subtitle">
-            {character.nickname || character.name} ({getClassDisplay()}) → Level {levelUpInfo?.newLevel}
-          </p>
+          <div className="lab">{character.nickname || character.name} · {getClassDisplay()}</div>
+          <h1>Level {levelUpInfo?.newLevel}</h1>
+          {decisions.length > 0 && (
+            <p className="chosen">
+              <b>{decisions.length - open.length} of {decisions.length} chosen</b>
+              {open.length > 0 && <span className="quiet"> · still open: {open.join(', ')}</span>}
+            </p>
+          )}
+          {resumed && (
+            <p className="quiet">Your earlier choices are still here. <button type="button" className="shell-link" onClick={startOver}>Start over</button></p>
+          )}
         </div>
         <div className="level-up-progress">
           <div className={`progress-step ${step === 'class-selection' ? 'active' : ''} ${step !== 'class-selection' ? 'completed' : ''}`}>
@@ -835,7 +937,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           </span>
                         )}
                         {subclassSpells.length > 0 && (
-                          <span className="features-preview" style={{ color: '#2ecc71' }}>
+                          <span className="features-preview" style={{ color: 'var(--good)' }}>
                             Spells: {subclassSpells.slice(0, 2).join(', ')}
                             {subclassSpells.length > 2 && '...'}
                           </span>
@@ -919,7 +1021,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   {/* Base Class Features */}
                   {activeNewFeatures.length > 0 && (
                     <div style={{ marginBottom: '1rem' }}>
-                      <h4 style={{ color: '#60a5fa', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
+                      <h4 style={{ color: 'var(--magic)', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
                         {className} Features
                       </h4>
                       <ul className="features-list">
@@ -933,7 +1035,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   {/* Subclass Features */}
                   {subclassFeatures.length > 0 && (
                     <div style={{ marginBottom: '1rem' }}>
-                      <h4 style={{ color: '#a78bfa', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
+                      <h4 style={{ color: 'var(--magic)', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
                         {subclass} Features
                       </h4>
                       <ul className="features-list" style={{ paddingLeft: '1.25rem' }}>
@@ -941,7 +1043,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           <li key={idx} style={{ marginBottom: '0.5rem' }}>
                             <strong>{feature.name}</strong>
                             {feature.description && (
-                              <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: '#aaa' }}>
+                              <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--muted)' }}>
                                 {feature.description.length > 200
                                   ? feature.description.substring(0, 200) + '...'
                                   : feature.description}
@@ -956,13 +1058,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   {/* Subclass Spells (Domain Spells, etc.) */}
                   {subclassSpells.length > 0 && (
                     <div>
-                      <h4 style={{ color: '#2ecc71', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
+                      <h4 style={{ color: 'var(--good)', marginBottom: '0.5rem', fontSize: '0.95rem' }}>
                         {subclass} Spells (Always Prepared)
                       </h4>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                         {subclassSpells.map((spell, idx) => (
                           <span key={idx} style={{
-                            background: 'rgba(46, 204, 113, 0.15)',
+                            background: 'var(--sel)',
                             padding: '0.25rem 0.75rem',
                             borderRadius: '4px',
                             fontSize: '0.9rem'
@@ -1035,7 +1137,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     setHpRoll(null)
                   }}
                 >
-                  <span className="hp-option-label">Take Average</span>
+                  <span className="hp-option-label">Take the steady amount</span>
                   <span className="hp-option-value">+{activeHpGain.average} HP</span>
                 </button>
                 <button
@@ -1106,9 +1208,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       flex: 1,
                       padding: '0.75rem',
                       borderRadius: '6px',
-                      border: asiOrFeat === 'asi' ? '2px solid #f39c12' : '1px solid rgba(255,255,255,0.15)',
-                      background: asiOrFeat === 'asi' ? 'rgba(243,156,18,0.15)' : 'rgba(255,255,255,0.03)',
-                      color: asiOrFeat === 'asi' ? '#f39c12' : '#ccc',
+                      border: asiOrFeat === 'asi' ? '2px solid var(--gold)' : '1px solid var(--line)',
+                      background: asiOrFeat === 'asi' ? 'var(--sel)' : 'var(--panel)',
+                      color: asiOrFeat === 'asi' ? 'var(--gold)' : 'var(--ink)',
                       cursor: 'pointer',
                       fontWeight: asiOrFeat === 'asi' ? 'bold' : 'normal'
                     }}
@@ -1122,9 +1224,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       flex: 1,
                       padding: '0.75rem',
                       borderRadius: '6px',
-                      border: asiOrFeat === 'feat' ? '2px solid #f39c12' : '1px solid rgba(255,255,255,0.15)',
-                      background: asiOrFeat === 'feat' ? 'rgba(243,156,18,0.15)' : 'rgba(255,255,255,0.03)',
-                      color: asiOrFeat === 'feat' ? '#f39c12' : '#ccc',
+                      border: asiOrFeat === 'feat' ? '2px solid var(--gold)' : '1px solid var(--line)',
+                      background: asiOrFeat === 'feat' ? 'var(--sel)' : 'var(--panel)',
+                      color: asiOrFeat === 'feat' ? 'var(--gold)' : 'var(--ink)',
                       cursor: 'pointer',
                       fontWeight: asiOrFeat === 'feat' ? 'bold' : 'normal'
                     }}
@@ -1177,7 +1279,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                     <div>
-                      <label style={{ display: 'block', marginBottom: '0.3rem', fontSize: '0.9rem', color: '#ccc' }}>
+                      <label style={{ display: 'block', marginBottom: '0.3rem', fontSize: '0.9rem', color: 'var(--ink)' }}>
                         Choose a feat:
                       </label>
                       <select
@@ -1190,9 +1292,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         }}
                         style={{
                           width: '100%', padding: '0.5rem',
-                          background: 'rgba(255,255,255,0.05)',
-                          border: '1px solid rgba(255,255,255,0.2)',
-                          borderRadius: '4px', color: '#ddd'
+                          background: 'var(--panel)',
+                          border: '1px solid var(--line)',
+                          borderRadius: '4px', color: 'var(--ink)'
                         }}
                       >
                         <option value="">Select a feat...</option>
@@ -1210,22 +1312,22 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
                     {selectedFeatKey && featsData[selectedFeatKey] && (
                       <div style={{
-                        padding: '0.75rem', background: 'rgba(243,156,18,0.08)',
-                        border: '1px solid rgba(243,156,18,0.3)', borderRadius: '4px'
+                        padding: '0.75rem', background: 'var(--sel)',
+                        border: '1px solid var(--line)', borderRadius: '4px'
                       }}>
-                        <div style={{ fontWeight: 'bold', color: '#f39c12', marginBottom: '0.3rem' }}>
+                        <div style={{ fontWeight: 'bold', color: 'var(--gold)', marginBottom: '0.3rem' }}>
                           {featsData[selectedFeatKey].name}
                         </div>
-                        <div style={{ fontSize: '0.85rem', color: '#ddd', marginBottom: '0.5rem', lineHeight: 1.5 }}>
+                        <div style={{ fontSize: '0.85rem', color: 'var(--ink)', marginBottom: '0.5rem', lineHeight: 1.5 }}>
                           {featsData[selectedFeatKey].description}
                         </div>
                         {featsData[selectedFeatKey].prerequisites && (
-                          <div style={{ fontSize: '0.8rem', color: '#f59e0b' }}>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--gold)' }}>
                             <strong>Prerequisite:</strong> {featsData[selectedFeatKey].prerequisites}
                           </div>
                         )}
                         {featsData[selectedFeatKey].benefits && (
-                          <ul style={{ fontSize: '0.82rem', color: '#bbb', marginTop: '0.4rem', paddingLeft: '1.2rem' }}>
+                          <ul style={{ fontSize: '0.82rem', color: 'var(--ink)', marginTop: '0.4rem', paddingLeft: '1.2rem' }}>
                             {featsData[selectedFeatKey].benefits.map((b, i) => (
                               <li key={i} style={{ marginBottom: '0.2rem' }}>{b}</li>
                             ))}
@@ -1233,16 +1335,16 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         )}
                         {featsData[selectedFeatKey].abilityIncrease && (
                           <div style={{ marginTop: '0.75rem' }}>
-                            <label style={{ display: 'block', marginBottom: '0.3rem', fontSize: '0.85rem', color: '#f39c12' }}>
+                            <label style={{ display: 'block', marginBottom: '0.3rem', fontSize: '0.85rem', color: 'var(--gold)' }}>
                               This feat grants +1 to one ability. Choose:
                             </label>
                             <select
                               value={selectedFeatAbility}
                               onChange={e => setSelectedFeatAbility(e.target.value)}
                               style={{
-                                padding: '0.4rem', background: 'rgba(255,255,255,0.05)',
-                                border: '1px solid rgba(255,255,255,0.2)',
-                                borderRadius: '4px', color: '#ddd'
+                                padding: '0.4rem', background: 'var(--panel)',
+                                border: '1px solid var(--line)',
+                                borderRadius: '4px', color: 'var(--ink)'
                               }}
                             >
                               <option value="">Select ability...</option>
@@ -1262,12 +1364,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             {/* Progression: Theme tier unlock (auto — no choice) */}
             {levelUpInfo?.progression?.theme_tier_unlock && (
               <section className="choice-section" style={{
-                border: '1px solid rgba(139, 92, 246, 0.4)',
-                background: 'rgba(139, 92, 246, 0.08)',
+                border: '1px solid var(--line)',
+                background: 'var(--sel)',
                 borderRadius: '6px',
                 padding: '1rem'
               }}>
-                <h3 style={{ color: '#a78bfa' }}>
+                <h3 style={{ color: 'var(--magic)' }}>
                   Theme Tier Unlock — L{levelUpInfo.progression.theme_tier_unlock.tier}
                 </h3>
                 <p style={{ fontSize: '0.9rem', opacity: 0.9, marginBottom: '0.5rem' }}>
@@ -1276,19 +1378,19 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 </p>
                 <div style={{
                   padding: '0.75rem',
-                  background: 'rgba(139, 92, 246, 0.12)',
-                  border: '1px solid rgba(139, 92, 246, 0.3)',
+                  background: 'var(--sel)',
+                  border: '1px solid var(--line)',
                   borderRadius: '4px'
                 }}>
-                  <div style={{ fontWeight: 'bold', color: '#c4b5fd', marginBottom: '0.3rem' }}>
+                  <div style={{ fontWeight: 'bold', color: 'var(--magic)', marginBottom: '0.3rem' }}>
                     {levelUpInfo.progression.theme_tier_unlock.ability_name}
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#ddd', lineHeight: 1.5 }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--ink)', lineHeight: 1.5 }}>
                     {levelUpInfo.progression.theme_tier_unlock.ability_description}
                   </div>
                   {levelUpInfo.progression.theme_tier_unlock.flavor_text && (
                     <div style={{
-                      fontSize: '0.8rem', color: '#a78bfa', marginTop: '0.5rem',
+                      fontSize: '0.8rem', color: 'var(--magic)', marginTop: '0.5rem',
                       fontStyle: 'italic'
                     }}>
                       {levelUpInfo.progression.theme_tier_unlock.flavor_text}
@@ -1301,12 +1403,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             {/* Progression: Ancestry feat choice (L3/L7/L13/L18) */}
             {levelUpInfo?.progression?.ancestry_feat_tier && (
               <section className="choice-section" style={{
-                border: '1px solid rgba(20, 184, 166, 0.4)',
-                background: 'rgba(20, 184, 166, 0.06)',
+                border: '1px solid var(--line)',
+                background: 'var(--sel)',
                 borderRadius: '6px',
                 padding: '1rem'
               }}>
-                <h3 style={{ color: '#14b8a6' }}>
+                <h3 style={{ color: 'var(--magic)' }}>
                   Ancestry Feat — L{levelUpInfo.progression.ancestry_feat_tier.tier}
                 </h3>
                 <p style={{ fontSize: '0.9rem', opacity: 0.9, marginBottom: '0.75rem' }}>
@@ -1324,16 +1426,16 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           borderRadius: '4px',
                           cursor: 'pointer',
                           border: isSelected
-                            ? '2px solid #14b8a6'
-                            : '1px solid rgba(255,255,255,0.15)',
+                            ? '2px solid var(--magic)'
+                            : '1px solid var(--line)',
                           background: isSelected
-                            ? 'rgba(20, 184, 166, 0.15)'
-                            : 'rgba(255,255,255,0.03)'
+                            ? 'var(--sel)'
+                            : 'var(--panel)'
                         }}
                       >
                         <div style={{
                           fontWeight: 'bold',
-                          color: isSelected ? '#2dd4bf' : '#ddd',
+                          color: isSelected ? 'var(--magic)' : 'var(--ink)',
                           marginBottom: '0.25rem'
                         }}>
                           {opt.feat_name}
@@ -1360,7 +1462,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             {(activeChoices.newCantrips > 0 || activeChoices.newSpellsKnown > 0) && (
               <section className="choice-section notification-section">
                 <h3>Spells</h3>
-                <p style={{ color: '#aaa', fontSize: '0.9rem' }}>
+                <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
                   {activeChoices.newCantrips > 0 && (
                     <span>{activeChoices.newCantrips} new cantrip{activeChoices.newCantrips > 1 ? 's' : ''}</span>
                   )}
@@ -1426,7 +1528,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             {activeChoices.newCantrips > 0 && (
               <section className="choice-section" style={{ marginBottom: '1.5rem' }}>
                 <h3>New Cantrips ({selectedNewCantrips.length}/{activeChoices.newCantrips})</h3>
-                <p style={{ color: '#aaa', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
                   Choose {activeChoices.newCantrips} new cantrip{activeChoices.newCantrips > 1 ? 's' : ''} to learn permanently.
                 </p>
 
@@ -1435,8 +1537,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
                     {selectedNewCantrips.map(name => (
                       <span key={name} style={{
-                        background: 'rgba(96, 165, 250, 0.2)',
-                        border: '1px solid rgba(96, 165, 250, 0.4)',
+                        background: 'var(--sel)',
+                        border: '1px solid var(--line)',
                         padding: '0.3rem 0.75rem',
                         borderRadius: '4px',
                         fontSize: '0.9rem',
@@ -1450,7 +1552,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
                 {/* Available cantrips */}
                 {selectedNewCantrips.length < activeChoices.newCantrips && (
-                  <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #333', borderRadius: '6px', padding: '0.5rem' }}>
+                  <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '0.5rem' }}>
                     {getAvailableCantrips(selectedClassOption.class).map(cantrip => (
                       <div key={cantrip.name} style={{
                         padding: '0.4rem 0.6rem',
@@ -1464,7 +1566,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       className="spell-option-row"
                       onClick={() => setSelectedNewCantrips(prev => [...prev, cantrip.name])}>
                         <span>{cantrip.name}</span>
-                        <span style={{ color: '#888', fontSize: '0.8rem' }}>{cantrip.school}</span>
+                        <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{cantrip.school}</span>
                       </div>
                     ))}
                   </div>
@@ -1479,7 +1581,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   {isWizard(selectedClassOption.class) ? 'New Spellbook Spells' : 'New Spells Known'}
                   {' '}({selectedNewSpells.length}/{activeChoices.newSpellsKnown})
                 </h3>
-                <p style={{ color: '#aaa', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
                   {isWizard(selectedClassOption.class)
                     ? `Add ${activeChoices.newSpellsKnown} spells to your spellbook from any Wizard spell level you can cast.`
                     : `Choose ${activeChoices.newSpellsKnown} new spell${activeChoices.newSpellsKnown > 1 ? 's' : ''} from the ${selectedClassOption.class} spell list.`}
@@ -1491,13 +1593,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     play. The wizard cannot prepare wizard spells
                     until the book holds some. */}
                 {isWizard(selectedClassOption.class) && selectedClassOption.type === 'multiclass' && (
-                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: '#ccc', fontSize: '0.9rem', marginBottom: '0.75rem', cursor: 'pointer' }} title="With an empty book, you cannot prepare wizard spells until you copy some in from spellbooks you come across.">
+                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: 'var(--ink)', fontSize: '0.9rem', marginBottom: '0.75rem', cursor: 'pointer' }} title="With an empty book, you cannot prepare wizard spells until you copy some in from spellbooks you come across.">
                     <input type="checkbox" checked={startEmptyBook} onChange={(e) => { setStartEmptyBook(e.target.checked); if (e.target.checked) setSelectedNewSpells([]) }} style={{ marginTop: '0.2rem' }} />
                     <span>Start with an empty spellbook — pick no spells now</span>
                   </label>
                 )}
                 {startEmptyBook && selectedClassOption.type === 'multiclass' && isWizard(selectedClassOption.class) && (
-                  <p style={{ color: '#aaa', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                  <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
                     Starting with an empty spellbook — copy spells in from spellbooks you find in play. You cannot prepare wizard spells until the book holds some.
                   </p>
                 )}
@@ -1507,8 +1609,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
                     {selectedNewSpells.map(name => (
                       <span key={name} style={{
-                        background: 'rgba(168, 85, 247, 0.2)',
-                        border: '1px solid rgba(168, 85, 247, 0.4)',
+                        background: 'var(--sel)',
+                        border: '1px solid var(--line)',
                         padding: '0.3rem 0.75rem',
                         borderRadius: '4px',
                         fontSize: '0.9rem',
@@ -1532,9 +1634,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           <button key={lvl} onClick={() => setSpellFilterLevel(lvl)} style={{
                             padding: '0.25rem 0.6rem',
                             borderRadius: '4px',
-                            border: spellFilterLevel === lvl ? '1px solid #a855f7' : '1px solid #555',
-                            background: spellFilterLevel === lvl ? 'rgba(168, 85, 247, 0.2)' : 'transparent',
-                            color: spellFilterLevel === lvl ? '#a855f7' : '#ccc',
+                            border: spellFilterLevel === lvl ? '1px solid var(--magic)' : '1px solid var(--line)',
+                            background: spellFilterLevel === lvl ? 'var(--sel)' : 'transparent',
+                            color: spellFilterLevel === lvl ? 'var(--magic)' : 'var(--ink)',
                             cursor: 'pointer',
                             fontSize: '0.8rem'
                           }}>
@@ -1552,9 +1654,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         width: '100%',
                         padding: '0.4rem 0.6rem',
                         borderRadius: '4px',
-                        border: '1px solid #555',
-                        background: '#1a1a2e',
-                        color: '#eee',
+                        border: '1px solid var(--line)',
+                        background: 'var(--panel)',
+                        color: 'var(--ink)',
                         fontSize: '0.9rem',
                         marginBottom: '0.5rem',
                         boxSizing: 'border-box'
@@ -1562,7 +1664,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     />
 
                     {/* Available spells list */}
-                    <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid #333', borderRadius: '6px', padding: '0.5rem' }}>
+                    <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '0.5rem' }}>
                       {(() => {
                         let spells = getAvailableSpells(selectedClassOption.class)
                         if (spellFilterLevel !== 'all') {
@@ -1573,7 +1675,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           spells = spells.filter(s => s.name.toLowerCase().includes(search))
                         }
                         if (spells.length === 0) {
-                          return <p style={{ color: '#666', textAlign: 'center', margin: '0.5rem 0', fontSize: '0.85rem' }}>No spells available</p>
+                          return <p style={{ color: 'var(--muted)', textAlign: 'center', margin: '0.5rem 0', fontSize: '0.85rem' }}>No spells available</p>
                         }
                         return spells.map(spell => (
                           <div key={spell.name} style={{
@@ -1588,7 +1690,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           className="spell-option-row"
                           onClick={() => setSelectedNewSpells(prev => [...prev, spell.name])}>
                             <span>{spell.name}</span>
-                            <span style={{ color: '#888', fontSize: '0.8rem' }}>{spell.level} {spell.school}</span>
+                            <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{spell.level} {spell.school}</span>
                           </div>
                         ))
                       })()}
@@ -1602,32 +1704,32 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             {isKnownCaster(selectedClassOption.class) && getCurrentKnownSpells().length > 0 && (
               <section className="choice-section" style={{ marginBottom: '1.5rem' }}>
                 <h3>Swap a Known Spell (Optional)</h3>
-                <p style={{ color: '#aaa', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
+                <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
                   You may replace one spell you know with a different spell from the {selectedClassOption.class} spell list.
                 </p>
 
                 {swapSpell && swapSpell.new ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <span style={{
-                      background: 'rgba(239, 68, 68, 0.2)',
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
+                      background: 'var(--sel)',
+                      border: '1px solid var(--line)',
                       padding: '0.3rem 0.75rem',
                       borderRadius: '4px',
                       fontSize: '0.9rem',
                       textDecoration: 'line-through'
                     }}>{swapSpell.old}</span>
-                    <span style={{ color: '#888' }}>→</span>
+                    <span style={{ color: 'var(--muted)' }}>→</span>
                     <span style={{
-                      background: 'rgba(34, 197, 94, 0.2)',
-                      border: '1px solid rgba(34, 197, 94, 0.4)',
+                      background: 'var(--sel)',
+                      border: '1px solid var(--line)',
                       padding: '0.3rem 0.75rem',
                       borderRadius: '4px',
                       fontSize: '0.9rem'
                     }}>{swapSpell.new}</span>
                     <button onClick={() => { setSwapSpell(null); setShowSwapPanel(false) }} style={{
                       background: 'transparent',
-                      border: '1px solid #555',
-                      color: '#aaa',
+                      border: '1px solid var(--line)',
+                      color: 'var(--muted)',
                       padding: '0.25rem 0.5rem',
                       borderRadius: '4px',
                       cursor: 'pointer',
@@ -1636,8 +1738,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   </div>
                 ) : showSwapPanel ? (
                   <div>
-                    <p style={{ color: '#ccc', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Select a spell to replace:</p>
-                    <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid #333', borderRadius: '6px', padding: '0.5rem', marginBottom: '0.75rem' }}>
+                    <p style={{ color: 'var(--ink)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Select a spell to replace:</p>
+                    <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '0.5rem', marginBottom: '0.75rem' }}>
                       {getCurrentKnownSpells().map(spellName => (
                         <div key={spellName}
                           className="spell-option-row"
@@ -1658,10 +1760,10 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
                     {swapSpell?.old && !swapSpell?.new && (
                       <>
-                        <p style={{ color: '#ccc', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-                          Replacing <strong style={{ color: '#ef4444' }}>{swapSpell.old}</strong> — choose a replacement:
+                        <p style={{ color: 'var(--ink)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
+                          Replacing <strong style={{ color: 'var(--blood)' }}>{swapSpell.old}</strong> — choose a replacement:
                         </p>
-                        <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #333', borderRadius: '6px', padding: '0.5rem' }}>
+                        <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '0.5rem' }}>
                           {getAvailableSpells(selectedClassOption.class).filter(s => s.name !== swapSpell.old).map(spell => (
                             <div key={spell.name}
                               className="spell-option-row"
@@ -1675,7 +1777,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                               }}
                               onClick={() => setSwapSpell({ old: swapSpell.old, new: spell.name })}>
                               <span>{spell.name}</span>
-                              <span style={{ color: '#888', fontSize: '0.8rem' }}>{spell.level} {spell.school}</span>
+                              <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{spell.level} {spell.school}</span>
                             </div>
                           ))}
                         </div>
@@ -1685,8 +1787,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     <button onClick={() => { setShowSwapPanel(false); setSwapSpell(null) }} style={{
                       marginTop: '0.5rem',
                       background: 'transparent',
-                      border: '1px solid #555',
-                      color: '#aaa',
+                      border: '1px solid var(--line)',
+                      color: 'var(--muted)',
                       padding: '0.3rem 0.75rem',
                       borderRadius: '4px',
                       cursor: 'pointer',
@@ -1695,9 +1797,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   </div>
                 ) : (
                   <button onClick={() => setShowSwapPanel(true)} style={{
-                    background: 'rgba(168, 85, 247, 0.15)',
-                    border: '1px solid rgba(168, 85, 247, 0.3)',
-                    color: '#a855f7',
+                    background: 'var(--sel)',
+                    border: '1px solid var(--line)',
+                    color: 'var(--magic)',
                     padding: '0.4rem 1rem',
                     borderRadius: '6px',
                     cursor: 'pointer',
@@ -1875,7 +1977,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   {/* Progression Summary (Theme tier + Ancestry feat) */}
                   {levelUpInfo?.progression?.theme_tier_unlock && (
                     <div className="review-card">
-                      <h3 style={{ color: '#a78bfa' }}>Theme Tier Unlock</h3>
+                      <h3 style={{ color: 'var(--magic)' }}>Theme Tier Unlock</h3>
                       <div className="review-row">
                         <span className="review-label">Theme</span>
                         <span className="review-value">{levelUpInfo.progression.theme_tier_unlock.theme_name}</span>
@@ -1889,7 +1991,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
                   {levelUpInfo?.progression?.ancestry_feat_tier && selectedAncestryFeatId && (
                     <div className="review-card">
-                      <h3 style={{ color: '#14b8a6' }}>Ancestry Feat</h3>
+                      <h3 style={{ color: 'var(--magic)' }}>Ancestry Feat</h3>
                       <div className="review-row">
                         <span className="review-label">Tier</span>
                         <span className="review-value">L{levelUpInfo.progression.ancestry_feat_tier.tier}</span>
@@ -1932,7 +2034,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         )}
                         {subclassFeatures.length > 0 && (
                           <>
-                            <h4 style={{ color: '#a78bfa', margin: '0.75rem 0 0.5rem', fontSize: '0.9rem' }}>
+                            <h4 style={{ color: 'var(--magic)', margin: '0.75rem 0 0.5rem', fontSize: '0.9rem' }}>
                               {subclass} Features
                             </h4>
                             <ul className="review-features-list">
@@ -1944,7 +2046,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         )}
                         {subclassSpells.length > 0 && (
                           <>
-                            <h4 style={{ color: '#2ecc71', margin: '0.75rem 0 0.5rem', fontSize: '0.9rem' }}>
+                            <h4 style={{ color: 'var(--good)', margin: '0.75rem 0 0.5rem', fontSize: '0.9rem' }}>
                               {subclass} Spells
                             </h4>
                             <p style={{ fontSize: '0.85rem', margin: 0 }}>
@@ -1962,7 +2064,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       <h3>Spells</h3>
                       {startEmptyBook && (
                         <>
-                          <h4 style={{ color: '#a855f7', margin: '0.5rem 0 0.25rem', fontSize: '0.9rem' }}>
+                          <h4 style={{ color: 'var(--magic)', margin: '0.5rem 0 0.25rem', fontSize: '0.9rem' }}>
                             Spellbook
                           </h4>
                           <p style={{ fontSize: '0.85rem', margin: 0 }}>
@@ -1972,7 +2074,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       )}
                       {selectedNewCantrips.length > 0 && (
                         <>
-                          <h4 style={{ color: '#60a5fa', margin: '0.5rem 0 0.25rem', fontSize: '0.9rem' }}>
+                          <h4 style={{ color: 'var(--magic)', margin: '0.5rem 0 0.25rem', fontSize: '0.9rem' }}>
                             New Cantrips
                           </h4>
                           <p style={{ fontSize: '0.85rem', margin: 0 }}>
@@ -1982,7 +2084,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       )}
                       {selectedNewSpells.length > 0 && (
                         <>
-                          <h4 style={{ color: '#a855f7', margin: '0.75rem 0 0.25rem', fontSize: '0.9rem' }}>
+                          <h4 style={{ color: 'var(--magic)', margin: '0.75rem 0 0.25rem', fontSize: '0.9rem' }}>
                             {isWizard(selectedClassOption.class) ? 'Spellbook Additions' : 'New Spells Known'}
                           </h4>
                           <p style={{ fontSize: '0.85rem', margin: 0 }}>
@@ -1992,13 +2094,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       )}
                       {swapSpell && swapSpell.old && swapSpell.new && (
                         <>
-                          <h4 style={{ color: '#f59e0b', margin: '0.75rem 0 0.25rem', fontSize: '0.9rem' }}>
+                          <h4 style={{ color: 'var(--gold)', margin: '0.75rem 0 0.25rem', fontSize: '0.9rem' }}>
                             Spell Swap
                           </h4>
                           <p style={{ fontSize: '0.85rem', margin: 0 }}>
-                            <span style={{ textDecoration: 'line-through', color: '#ef4444' }}>{swapSpell.old}</span>
+                            <span style={{ textDecoration: 'line-through', color: 'var(--blood)' }}>{swapSpell.old}</span>
                             {' → '}
-                            <span style={{ color: '#22c55e' }}>{swapSpell.new}</span>
+                            <span style={{ color: 'var(--good)' }}>{swapSpell.new}</span>
                           </p>
                         </>
                       )}
@@ -2035,15 +2137,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 onClick={handleSubmit}
                 disabled={submitting}
               >
-                {submitting ? 'Leveling Up...' : (
-                  selectedClassOption.type === 'multiclass'
-                    ? `Multiclass into ${selectedClassOption.class}!`
-                    : `Level Up to ${levelUpInfo.newLevel}!`
-                )}
+                {submitting ? 'Growing stronger…' : `Become level ${levelUpInfo.newLevel}`}
               </button>
             </div>
           </div>
         )}
+        {step !== 'class-selection' && selectedClassOption && finishLater}
       </div>
     </div>
   )

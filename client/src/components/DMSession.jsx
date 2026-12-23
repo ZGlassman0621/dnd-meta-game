@@ -5,7 +5,8 @@ import {
   ARRIVAL_HOOKS,
   CAMPAIGN_LENGTHS
 } from '../data/forgottenRealms';
-import { SEASON_ICONS } from '../data/harptos';
+import { dayToDate } from '../../../server/config/harptos.js';
+import { Story, RollCard, ReactionCard, DyingCard, waitingOn } from './PlayCards';
 import { askDowntimeChoice, postSessionEnd } from './sessionEndDowntime.js';
 import InventoryPanel from './InventoryPanel';
 import CombatTracker from './CombatTracker';
@@ -87,11 +88,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [myNotes, setMyNotes] = useState(''); // Just the editable My Notes section
   const [characterMemories, setCharacterMemories] = useState(''); // AI-observed personality traits
 
-  // Quick reference panel state (view character info without leaving game)
-  const [showQuickRef, setShowQuickRef] = useState(false);
-
-  // Companions quick reference panel state
-  const [showCompanionsRef, setShowCompanionsRef] = useState(false);
+  // Which of the player's things is open beside the story
+  const [sideTab, setSideTab] = useState('sheet');
+  const [restOpen, setRestOpen] = useState(false);
+  // The turn that did not go through: { words, canned: sendAction's arguments, or null when typed }
+  const [failedTurn, setFailedTurn] = useState(null);
   const [companions, setCompanions] = useState([]);
   const [awayCompanions, setAwayCompanions] = useState([]);
 
@@ -106,7 +107,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
 
   // Inventory panel state
-  const [showInventory, setShowInventory] = useState(false);
   const [itemsGainedThisSession, setItemsGainedThisSession] = useState([]);
 
   // Combat tracker state
@@ -125,7 +125,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Condition tracking state
   const [playerConditions, setPlayerConditions] = useState([]);
   const [companionConditions, setCompanionConditions] = useState({});
-  const [showConditionPanel, setShowConditionPanel] = useState(false);
 
   // Weather & Survival state
   const [weatherState, setWeatherState] = useState(null);
@@ -156,6 +155,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   } = useMerchantShop();
 
   const messagesEndRef = useRef(null);
+  const composerRef = useRef(null);
 
   // Check LLM status on mount
   useEffect(() => {
@@ -183,7 +183,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       const response = await fetch(`/api/companion/character/${character.id}`);
       if (response.ok) {
         const data = await response.json();
-        setCompanions(data);
+        setCompanions(Array.isArray(data) ? data : []);
       }
     } catch (error) {
       console.error('Error fetching companions:', error);
@@ -195,7 +195,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       const response = await fetch(`/api/companion/character/${character.id}/away`);
       if (response.ok) {
         const data = await response.json();
-        setAwayCompanions(data);
+        setAwayCompanions(Array.isArray(data) ? data : []);
       }
     } catch (error) {
       console.error('Error fetching away companions:', error);
@@ -353,7 +353,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Auto-scroll to bottom of messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, isLoading, sessionRecap, !!chapterLive]);
 
   const checkLLMStatus = async () => {
     try {
@@ -497,7 +497,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // [REST] when the player rests, so the normal case applies it.
   const takeRest = async (restType) => {
     if (!activeSession?.id || isLoading) return;
-    console.log('takeRest called:', restType, 'character.id:', character?.id);
+    setRestOpen(false);
     const action = restType === 'long'
       ? 'We settle in for a long rest (8 hours) — make camp, sleep, and recover fully.'
       : 'I take a short rest (1 hour) to catch my breath and tend my wounds.';
@@ -720,6 +720,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     }
     setIsLoading(true);
     setError('');
+    setFailedTurn(null);
 
     // Add action to messages immediately. `dice` is display-only.
     const line = {
@@ -804,10 +805,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // Track loot drops gained this session
       if (data.lootDrops?.length > 0) {
         setItemsGainedThisSession(prev => [...prev, ...data.lootDrops.map(d => d.item)]);
-        // Refresh character to pick up inventory changes. Guard response.ok —
-        // on a 4xx/5xx, parsing body would either throw or return an error
-        // object that would then clobber character state with corrupt data.
-        await refreshCharacter();
       }
 
       // Check for merchant shop detection
@@ -836,7 +833,13 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       setDeathNotice(data.characterDead || null);
       setGoesOn(!!data.goesOn);
       if (data.characterDead) onCharacterUpdated?.({ ...character, is_dead: 1, current_hp: 0 });
-      else if (deathNotice) await refreshCharacter();
+      else {
+        // Hit points, purse, pack, death saves and the date all move in a turn;
+        // the page shows them beside the story, so it reads them back.
+        fetchCompanions();
+        fetchSpellSlots();
+        await refreshCharacter();
+      }
       if (data.fightEnding) setCanAmbush(data.fightEnding === 'hidden');
       else if (data.combatStart || combatIntent === 'ambush') setCanAmbush(false);
       if (data.combatEnd) {
@@ -899,8 +902,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // (audit B5). A canned action was never in the box.
       if (!answered) {
         setMessages(prev => prev.filter(m => m !== line));
+        setFailedTurn({ words: action, canned: actionOverride ? [null, action, combatIntent, sceneIntent, goOn] : null });
         if (!actionOverride) {
-          setInputAction(action);
+          setInputAction(prev => (prev.trim() ? `${action}\n${prev}` : action));
           if (attackRoll !== null) setAttackRollInput(attackRoll);
           if (damage !== null) setDamageInput(damage);
         }
@@ -1481,7 +1485,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Render LLM not available state
   if (llmStatus && !llmStatus.available) {
     return (
-      <div className="dm-session-container">
+      <div className="dm-session-container tone-table">
         <div className="dm-session-header">
           <button className="back-btn" onClick={onBack}>&larr; Back</button>
           <h2>Dungeon Master</h2>
@@ -1503,23 +1507,14 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Render session history
   if (showHistory) {
     return (
-      <div className="dm-session-container">
+      <div className="dm-session-container tone-table">
         <div className="dm-session-header">
           <button className="back-btn" onClick={() => setShowHistory(false)}>&larr; Back</button>
           <h2>Past Adventures</h2>
           {sessionHistory.length > 0 && (
             <button
-              className="clear-history-btn"
+              className="tbtn ghost small"
               onClick={clearSessionHistory}
-              style={{
-                background: 'rgba(231, 76, 60, 0.2)',
-                border: '1px solid #e74c3c',
-                color: '#e74c3c',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.85rem'
-              }}
             >
               Clear History
             </button>
@@ -1557,13 +1552,13 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     );
   }
 
-  // Render campaign notes editor
-  if (showCampaignNotes) {
-    return (
+  // The notes: a panel in play, a page of their own before it.
+  const notesPanel = (
       <CampaignNotesPanel
         campaignNotes={campaignNotes}
         myNotes={myNotes}
         characterMemories={characterMemories}
+        page={showCampaignNotes}
         notesTab={notesTab}
         sessionHistory={sessionHistory}
         onClose={() => { setShowCampaignNotes(false); setNotesTab('history'); }}
@@ -1578,8 +1573,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         notesGenerating={notesGenerating}
         notesLoading={notesLoading}
       />
-    );
-  }
+  );
+  if (showCampaignNotes) return notesPanel;
 
   // Render completed session with rewards to claim
   if (activeSession && sessionEnded) {
@@ -1606,417 +1601,325 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
   // Render active session
   if (activeSession && !sessionEnded) {
+    const heroName = character.nickname || character.name;
+    const dying = !deathNotice && !character.is_dead && character.current_hp <= 0;
+    // What the last reply waits on. While a card below asks for it, the story does not say it twice.
+    const waiting = isLoading || deathNotice ? { rolls: [], reaction: null } : waitingOn(messages);
+    const shownAsks = [...waiting.rolls, waiting.reaction?.line].filter(Boolean);
+    const lastTold = messages.findLastIndex(m => m.type === 'narrative');
+    // The campaign's own clock, as the character stands on it. A flashback keeps its own year.
+    const shownDate = character.game_day && character.game_year && (!gameDate || gameDate.year === character.game_year)
+      ? dayToDate(character.game_day, character.game_year)
+      : gameDate;
+    const read = (v) => { try { return (typeof v === 'string' ? JSON.parse(v) : v) || {}; } catch { return {}; } };
+    const spentDice = read(character.hit_dice_used);
+    const hitDiceLeft = Object.entries(read(character.hit_dice)).map(([die, count]) => [die, Number(count) - (Number(spentDice[die]) || 0)])
+      .filter(([, left]) => left > 0).map(([die, left]) => `${left}${die}`).join(' + ');
     return (
-      <div className="dm-session-container">
-        <div className="dm-session-header">
-          <h2>{activeSession.title || 'Adventure in Progress'}</h2>
-          <div className="session-controls" style={{ display: 'flex', gap: '0.5rem' }}>
+      <div className="play tone-play">
+        {combatState && <CombatTracker combatState={combatState} character={character} companions={companions} />}
+        <div className="play-cols">
+          <aside className="play-left" aria-label="Where you are">
+            <div>
+              <div className="lab">Where you are</div>
+              <h2>{chapterLive?.chapter?.here || character.current_location || activeSession.title || 'Adventure in Progress'}</h2>
+              {shownDate && <p>{shownDate.displayDate}{shownDate.isFestival && ' (Festival!)'}</p>}
+              {weatherState && <p title={`Wind: ${words(weatherState.weather?.wind_speed || 'calm')} · Visibility: ${words(weatherState.weather?.visibility || 'normal')}${weatherState.exposure?.severity ? ` · Exposure: ${words(weatherState.exposure.severity)}` : ''}`}>{words(weatherState.weather?.weather_type || 'clear')}, {weatherState.weather?.effective_temperature ?? '--'}°F</p>}
+              {survivalState && (
+                <p title={`Days without food: ${survivalState.days_without_food || 0} · Days without water: ${survivalState.days_without_water || 0}`}>
+                  {words(survivalState.hunger_level || 'fed')} · {words(survivalState.thirst_level || 'hydrated').toLowerCase()}
+                </p>
+              )}
+            </div>
+
+            <ChapterPanel part="now" campaignId={character?.campaign_id} live={chapterLive} onView={setChapterLive} disabled={isLoading} />
+
+            <div>
+              <div className="lab">Who is here</div>
+              <div className="party-line">
+                <span className="face">{character.avatar ? <img src={character.avatar} alt="" /> : heroName.charAt(0)}</span>
+                <span><b>{heroName}</b><br /><span className="quiet">You · {character.current_hp} / {character.max_hp} HP</span></span>
+              </div>
+              {companions.map(c => (
+                <div key={c.id} className="party-line">
+                  <span className="face">{c.avatar ? <img src={c.avatar} alt="" /> : (c.name || '?').charAt(0)}</span>
+                  <span><b>{c.nickname || c.name}</b><br /><span className="quiet">{c.companion_current_hp} / {c.companion_max_hp} HP</span></span>
+                </div>
+              ))}
+              {(chapterLive?.present || []).filter(name => !companions.some(c => c.name === name || c.nickname === name)).map(name => (
+                <div key={name} className="party-line"><span className="face">{name.charAt(0)}</span><b>{name}</b></div>
+              ))}
+            </div>
+
+            <div className="play-foot">
+              {!deathNotice && (
+                <button type="button" className="tbtn ghost small" onClick={() => setRestOpen(true)} disabled={isLoading} title="Short Rest or Long Rest">Rest</button>
+              )}
+              <button className="end-session-btn" onClick={() => setShowEndOptions(true)} disabled={isLoading}>
+                End Adventure
+              </button>
+            </div>
+          </aside>
+
+          <section className="play-main" aria-label="The story">
+            <div className="dm-messages" aria-live="polite">
+              {messages.map((msg, idx) => (
+                <div key={idx} className={`dm-message ${msg.type}`}>
+                  {msg.type === 'action' && <span className="action-label">{heroName} · </span>}
+                  {msg.type === 'summary' && <span className="summary-label">Adventure Summary:</span>}
+                  {msg.type === 'narrative' ? <Story text={msg.content} hide={idx >= lastTold ? shownAsks : []} /> : <p>{msg.content}</p>}
+                  {msg.dice && (
+                    <div className="engine-line">
+                      {[msg.dice.attackRoll !== null && `Attack ${msg.dice.attackRoll}`, msg.dice.damage !== null && `Damage ${msg.dice.damage}`].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {/* Coming back to a paused adventure (design board 8) */}
+              {sessionRecap && (
+                <section className="session-recap card" aria-label="Welcome back">
+                  <h2>Welcome back{chapterLive?.chapter?.here ? ` to ${chapterLive.chapter.here.replace(/\.$/, '')}` : ''}.</h2>
+                  {companions.length > 0 && <p><span className="quiet">With you</span> {companions.map(c => c.nickname || c.name).join(', ')}</p>}
+                  <Story text={sessionRecap} />
+                  <button type="button" className="tbtn" onClick={() => setSessionRecap(null)}>Pick up where you left off</button>
+                </section>
+              )}
+
+              {dying && <DyingCard character={character} rolls={waiting.rolls} disabled={isLoading} onSend={(n) => sendAction(null, n)} />}
+
+              {(isLoading || messages.length === 0) && (liveText ? (
+                <div className="dm-message narrative"><Story text={liveText} /></div>
+              ) : (
+                <div className="answering" role="status">
+                  <span aria-hidden="true"><i /><i /><i /></span>
+                  <em>The world is answering…</em>
+                </div>
+              ))}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className="play-controls">
+              {error && (failedTurn ? (
+                <section className="slipped" role="alert">
+                  <h3>The story lost its thread for a moment.</h3>
+                  <p className="said">Your last words were kept, word for word.</p>
+                  <blockquote>“{failedTurn.words}”</blockquote>
+                  <div className="dm-error">{error}</div>
+                  <div className="roll-row">
+                    <button type="button" className="tbtn" disabled={isLoading} onClick={() => (failedTurn.canned ? sendAction(...failedTurn.canned) : sendAction())}>Send it again</button>
+                    <button type="button" className="tbtn ghost" onClick={() => { if (failedTurn.canned) setInputAction(failedTurn.words); setError(''); setFailedTurn(null); composerRef.current?.focus(); }}>Change what I said</button>
+                  </div>
+                </section>
+              ) : <div className="dm-error">{error}</div>)}
+
+        {/* Browse Wares button - only shows when AI has detected a merchant in the current interaction */}
+        {!shopOpen && !pendingMerchantShop && lastMerchantContext && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem', paddingRight: '0.25rem' }}>
             <button
-              onClick={() => { setShowQuickRef(!showQuickRef); setShowCompanionsRef(false); setShowInventory(false); setShowConditionPanel(false); }}
+              onClick={() => openMerchantShop(lastMerchantContext)}
+              disabled={merchantLoading}
               style={{
-                background: showQuickRef ? 'rgba(59, 130, 246, 0.4)' : 'rgba(59, 130, 246, 0.2)',
-                border: '1px solid rgba(59, 130, 246, 0.4)',
-                color: '#60a5fa',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
+                padding: '0.35rem 0.75rem', borderRadius: '6px',
+                border: '1px solid var(--line)',
+                background: 'var(--sel)', color: 'var(--gold)',
+                fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem'
               }}
-              title="Your abilities, spells, and equipment"
             >
-              Character
+              Browse Wares ({lastMerchantContext.merchantName})
             </button>
-            {companions.length > 0 && (
-              <button
-                onClick={() => { setShowCompanionsRef(!showCompanionsRef); setShowQuickRef(false); setShowInventory(false); setShowConditionPanel(false); }}
-                style={{
-                  background: showCompanionsRef ? 'rgba(155, 89, 182, 0.4)' : 'rgba(155, 89, 182, 0.2)',
-                  border: '1px solid rgba(155, 89, 182, 0.4)',
-                  color: '#9b59b6',
-                  padding: '0.5rem 1rem',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '0.9rem'
-                }}
-                title="Look in on your companions"
-              >
-                Party ({companions.length})
+          </div>
+        )}
+
+        {deathNotice ? (
+          <div className="dm-ending" role="status">
+            <p>{deathNotice}</p>
+            {goesOn && (
+              <button onClick={() => sendAction(null, 'The story goes on without me.', null, null, true)} disabled={isLoading}>
+                Continue
               </button>
             )}
-            <button
-              onClick={openCampaignNotes}
-              style={{
-                background: 'rgba(139, 92, 246, 0.2)',
-                border: '1px solid rgba(139, 92, 246, 0.4)',
-                color: '#a78bfa',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
-              }}
-              title="Your notes and the record of past adventures"
-            >
-              Notes
-            </button>
-            <button
-              onClick={() => { setShowInventory(!showInventory); setShowQuickRef(false); setShowCompanionsRef(false); setShowConditionPanel(false); }}
-              style={{
-                background: showInventory ? 'rgba(16, 185, 129, 0.4)' : 'rgba(16, 185, 129, 0.2)',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
-                color: '#10b981',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
-              }}
-              title="See what you carry"
-            >
-              Inventory
-            </button>
-            <button
-              onClick={() => { setShowConditionPanel(!showConditionPanel); setShowQuickRef(false); setShowCompanionsRef(false); setShowInventory(false); }}
-              style={{
-                background: showConditionPanel ? 'rgba(249, 115, 22, 0.4)' : 'rgba(249, 115, 22, 0.2)',
-                border: '1px solid rgba(249, 115, 22, 0.4)',
-                color: '#f97316',
-                padding: '0.5rem 1rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.9rem',
-                position: 'relative'
-              }}
-              title="The afflictions and effects upon you"
-            >
-              Conditions
-              {playerConditions.length > 0 && (
-                <span style={{
-                  position: 'absolute',
-                  top: '-6px',
-                  right: '-6px',
-                  background: '#f97316',
-                  color: '#000',
-                  borderRadius: '50%',
-                  width: '18px',
-                  height: '18px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.7rem',
-                  fontWeight: 'bold'
-                }}>
-                  {playerConditions.length}
-                </span>
-              )}
-            </button>
-            <button className="end-session-btn" onClick={() => setShowEndOptions(true)} disabled={isLoading}>
+            <button className="end-session-btn" onClick={endSession} disabled={isLoading}>
               End Adventure
             </button>
           </div>
-        </div>
-
-        {/* Quick Reference Panel (Overlay) */}
-        {showQuickRef && (
-          <QuickReferencePanel
-            character={character}
-            onClose={() => setShowQuickRef(false)}
-            spellSlots={spellSlots}
-          />
+        ) : <>
+        {!dying && waiting.rolls.length > 0 && <RollCard rolls={waiting.rolls} disabled={isLoading} onSend={(n) => sendAction(null, n)} />}
+        {waiting.reaction && <ReactionCard reaction={waiting.reaction} disabled={isLoading} onSend={(answer) => sendAction(null, answer)} />}
+        {/* Down and unconscious, there is nothing to choose or swing: only the death save, and words to the DM. */}
+        {!dying && <ChoiceButtons
+          inFight={!!combatState}
+          playersTurn={combatState?.turnOrder?.[combatState.currentTurn]?.type === 'player' && !combatState.awaitingInitiative}
+          captive={captive}
+          canAmbush={canAmbush}
+          disabled={isLoading}
+          onChoose={(intent, text) => sendAction(null, text, intent)}
+        />}
+        {!combatState && !captive && !dying && (
+          <PressControls campaignId={character?.campaign_id} live={chapterLive} disabled={isLoading} onSend={(text, intent) => sendAction(null, text, null, intent)} />
         )}
 
-        {/* Companions Quick Reference Panel (Overlay) */}
-        {showCompanionsRef && (companions.length > 0 || awayCompanions.length > 0) && (
-          <CompanionsPanel
-            companions={companions}
-            awayCompanions={awayCompanions}
-            onClose={() => setShowCompanionsRef(false)}
-            onRecallCompanion={handleRecallCompanion}
-          />
-        )}
-
-        {/* Inventory Panel (Overlay) */}
-        {showInventory && (
-          <InventoryPanel
-            character={character}
-            companions={companions}
-            itemsGainedThisSession={itemsGainedThisSession}
-            onDiscard={discardItem}
-            onClose={() => setShowInventory(false)}
-            onRefreshCharacter={onCharacterUpdated}
-          />
-        )}
-
-        {/* Condition Panel (Overlay) */}
-        {showConditionPanel && (
-          <ConditionPanel
-            playerConditions={playerConditions}
-            companionConditions={companionConditions}
-            companions={companions}
-            onToggleCondition={toggleCondition}
-            onClose={() => setShowConditionPanel(false)}
-          />
-        )}
-
-        {/* Game Date and Stats Bar */}
-        <div className="session-info-bar" style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '0.5rem 1rem',
-          background: 'rgba(0, 0, 0, 0.2)',
-          borderRadius: '4px',
-          marginBottom: '1rem',
-          fontSize: '0.85rem',
-          flexWrap: 'wrap',
-          gap: '0.5rem'
-        }}>
-          {/* Quick Stats: HP, AC, Gold */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-              <span style={{ color: '#888' }}>HP:</span>
-              <span style={{
-                color: character.current_hp <= character.max_hp * 0.25 ? '#ef4444' :
-                       character.current_hp <= character.max_hp * 0.5 ? '#f59e0b' : '#10b981',
-                fontWeight: 'bold'
-              }}>
-                {character.current_hp}/{character.max_hp}
-              </span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="Armor Class: how hard you are to hit">
-              <span style={{ color: '#888' }}>AC:</span>
-              <span style={{ color: '#60a5fa', fontWeight: 'bold' }}>{character.armor_class || 10}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-              <span style={{ color: '#888' }}>Gold:</span>
-              <span style={{ color: '#d4af37', fontWeight: 'bold' }}>{character.gold_gp || 0}gp</span>
-            </div>
-            {/* Active Condition Chips */}
-            {playerConditions.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginLeft: '0.5rem' }}>
-                <span style={{ color: '#888' }}>|</span>
-                {playerConditions.map(condKey => {
-                  const cond = CONDITIONS[condKey];
-                  if (!cond) return null;
-                  return (
-                    <span
-                      key={condKey}
-                      onClick={() => toggleCondition(condKey, 'player')}
-                      title={`${cond.name}: ${cond.description} (Select to lift.)`}
-                      style={{
-                        background: `${cond.color}33`,
-                        color: cond.color,
-                        border: `1px solid ${cond.color}55`,
-                        padding: '0.1rem 0.4rem',
-                        borderRadius: '3px',
-                        fontSize: '0.75rem',
-                        cursor: 'pointer',
-                        fontWeight: 'bold'
-                      }}
-                    >
-                      {cond.name}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Weather Widget */}
-          {weatherState && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-              title={`${words(weatherState.weather?.weather_type || 'clear')} · Wind: ${words(weatherState.weather?.wind_speed || 'calm')} · Visibility: ${words(weatherState.weather?.visibility || 'normal')}${weatherState.exposure?.severity ? `\nExposure: ${words(weatherState.exposure.severity)}` : ''}`}
+        {/* Hybrid combat dice (Phase 4). Deliberately OUTSIDE .dm-input-form:
+            index.css gives `.dm-input-form input` flex:1, which would stretch
+            these two boxes across the whole row and crush the textarea. */}
+        {!dying && <div className="dice-row">
+          <span title="Cast your own dice if you wish. The numbers you give will stand, never rolled again or changed.">
+            Your roll (optional)
+          </span>
+          <label>
+            Attack
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              step={1}
+              value={attackRollInput}
+              onChange={(e) => setAttackRollInput(e.target.value)}
+              disabled={isLoading}
+              placeholder="—"
+            />
+          </label>
+          <label>
+            Damage
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1000}
+              step={1}
+              value={damageInput}
+              onChange={(e) => setDamageInput(e.target.value)}
+              disabled={isLoading}
+              placeholder="—"
+            />
+          </label>
+          {(attackRollInput !== '' || damageInput !== '') && (
+            <button
+              type="button"
+              onClick={() => { setAttackRollInput(''); setDamageInput(''); }}
+              disabled={isLoading}
+              className="shell-link"
             >
-              <span style={{ fontSize: '1rem' }}>
-                {weatherState.weather?.weather_type === 'clear' ? '\u2600\uFE0F' :
-                 weatherState.weather?.weather_type === 'cloudy' ? '\u2601\uFE0F' :
-                 weatherState.weather?.weather_type === 'rain' ? '\uD83C\uDF27\uFE0F' :
-                 weatherState.weather?.weather_type === 'heavy_rain' ? '\u26C8\uFE0F' :
-                 weatherState.weather?.weather_type === 'thunderstorm' ? '\u26C8\uFE0F' :
-                 weatherState.weather?.weather_type === 'snow' ? '\uD83C\uDF28\uFE0F' :
-                 weatherState.weather?.weather_type === 'blizzard' ? '\u2744\uFE0F' :
-                 weatherState.weather?.weather_type === 'fog' ? '\uD83C\uDF2B\uFE0F' :
-                 weatherState.weather?.weather_type === 'heat_wave' ? '\uD83D\uDD25' :
-                 weatherState.weather?.weather_type === 'dust_storm' ? '\uD83D\uDCA8' :
-                 '\u2600\uFE0F'}
-              </span>
-              <span style={{
-                color: (weatherState.weather?.effective_temperature ?? 65) < 32 ? '#60a5fa' :
-                       (weatherState.weather?.effective_temperature ?? 65) > 85 ? '#ef4444' : '#a3a3a3',
-                fontWeight: 'bold',
-                fontSize: '0.85rem'
-              }}>
-                {weatherState.weather?.effective_temperature ?? '--'}{'\u00B0'}F
-              </span>
-            </div>
+              Clear
+            </button>
           )}
+        </div>}
 
-          {/* Survival Status */}
-          {survivalState && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <span title={`Hunger: ${words(survivalState.hunger_level || 'fed')} · Days without food: ${survivalState.days_without_food || 0}`}
-                style={{
-                  color: survivalState.hunger_level === 'fed' ? '#10b981' :
-                         survivalState.hunger_level === 'hungry' ? '#f59e0b' :
-                         survivalState.hunger_level === 'starving' ? '#ef4444' : '#ef4444',
-                  fontSize: '0.85rem', cursor: 'default'
-                }}>
-                {'\uD83C\uDF56'}
-              </span>
-              <span title={`Thirst: ${words(survivalState.thirst_level || 'hydrated')} · Days without water: ${survivalState.days_without_water || 0}`}
-                style={{
-                  color: survivalState.thirst_level === 'hydrated' ? '#10b981' :
-                         survivalState.thirst_level === 'thirsty' ? '#f59e0b' :
-                         survivalState.thirst_level === 'dehydrated' ? '#ef4444' : '#ef4444',
-                  fontSize: '0.85rem', cursor: 'default'
-                }}>
-                {'\uD83D\uDCA7'}
-              </span>
+        <form onSubmit={sendAction} className="dm-input-form">
+          <textarea
+            value={inputAction}
+            onChange={(e) => setInputAction(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (inputAction.trim() && !isLoading) {
+                  sendAction(e);
+                }
+              }
+            }}
+            ref={composerRef}
+            aria-label="What do you do?"
+            placeholder={isLoading ? 'You can keep writing while you wait…' : dying ? `${heroName} can't speak. You can still talk to the Dungeon Master.` : 'What do you do? (Shift+Enter for new line)'}
+            autoFocus
+            rows={3}
+          />
+          <button type="submit" disabled={isLoading || !inputAction.trim()}>
+            Send
+          </button>
+        </form>
+        </>}
             </div>
-          )}
+          </section>
 
-          {/* Game Date Display with Controls */}
-          {gameDate && (
-            <div className="game-date" style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              color: '#d4af37'
-            }}>
-              <span>{SEASON_ICONS[gameDate.season] || '📅'}</span>
-              <span>{gameDate.displayDate}</span>
-              {gameDate.isFestival && (
-                <span style={{ color: '#f39c12', marginLeft: '0.25rem' }}>
-                  (Festival!)
-                </span>
-              )}
+          <aside className="play-right" aria-label="Your things">
+            <div className="play-tabs">
+              {[
+                ['sheet', 'Sheet'], ['inventory', 'Inventory'], ['spells', 'Spells'], ['quests', 'Quests'], ['notes', 'Notes'],
+                ...(companions.length + awayCompanions.length > 0 ? [['party', `Party (${companions.length})`]] : []),
+                ['conditions', playerConditions.length ? `Conditions (${playerConditions.length})` : 'Conditions'],
+              ].map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={sideTab === id} onClick={() => { setSideTab(id); if (id === 'notes') fetchCampaignNotes(); }}>{label}</button>
+              ))}
             </div>
-          )}
-
-          {/* Spell Slots Display */}
-          {Object.keys(spellSlots.max).length > 0 && (
-            <div className="spell-slots-tracker" style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.75rem'
-            }}>
-              <span style={{ color: '#8b5cf6' }}>Spell Slots:</span>
-              <span style={{ color: '#6b7280', fontSize: '0.75rem', fontStyle: 'italic' }}>(click to use)</span>
+            <div className="play-strip">
+              <span>HP <b className={character.current_hp <= character.max_hp * 0.25 ? 'bad' : ''}>{character.current_hp}/{character.max_hp}</b></span>
+              <span title="Armor Class: how hard you are to hit">AC <b>{character.armor_class || 10}</b></span>
+              <span>Gold <b>{character.gold_gp || 0} gp</b></span>
               {Object.entries(spellSlots.max).map(([level, max]) => {
-                const used = spellSlots.used[level] || 0;
-                const remaining = max - used;
+                const remaining = max - (spellSlots.used[level] || 0);
                 return (
-                  <div
-                    key={level}
-                    className="spell-slot-level"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                      cursor: remaining > 0 ? 'pointer' : 'default',
-                      opacity: remaining > 0 ? 1 : 0.5
-                    }}
-                    onClick={() => remaining > 0 && useSpellSlot(parseInt(level))}
-                    title={remaining > 0 ? `Spend a level ${level} spell slot` : `No level ${level} spell slots remain`}
-                  >
-                    <span style={{ color: '#a78bfa', fontWeight: 'bold' }}>{level}:</span>
-                    <span style={{
-                      color: remaining > 0 ? '#10b981' : '#ef4444'
-                    }}>
-                      {remaining}/{max}
-                    </span>
-                  </div>
+                  <button key={level} type="button" className="slots" disabled={remaining <= 0} onClick={() => useSpellSlot(parseInt(level))}
+                    aria-label={`Level ${level} spell slots: ${remaining} of ${max} left`}
+                    title={remaining > 0 ? `Spend a level ${level} spell slot` : `No level ${level} spell slots remain`}>
+                    {level} {'◆'.repeat(Math.max(0, remaining))}{'◇'.repeat(Math.max(0, max - remaining))}
+                  </button>
                 );
               })}
             </div>
-          )}
-
-          {/* Rest Buttons */}
-          <div className="rest-buttons" style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            marginLeft: 'auto'
-          }}>
-            <button
-              onClick={() => takeRest('short')}
-              disabled={isLoading}
-              style={{
-                background: 'linear-gradient(135deg, #4a5568 0%, #2d3748 100%)',
-                border: '1px solid #718096',
-                borderRadius: '4px',
-                padding: '0.25rem 0.5rem',
-                color: '#e2e8f0',
-                fontSize: '0.75rem',
-                cursor: isLoading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem'
-              }}
-              title="Pause for a Short Rest (1 hour). Spend Hit Dice to regain hit points. Warlocks regain their Pact Magic slots."
-            >
-              <span>⏰</span>
-              <span>Short Rest</span>
-            </button>
-            <button
-              onClick={() => takeRest('long')}
-              disabled={isLoading}
-              style={{
-                background: 'linear-gradient(135deg, #553c9a 0%, #44337a 100%)',
-                border: '1px solid #805ad5',
-                borderRadius: '4px',
-                padding: '0.25rem 0.5rem',
-                color: '#e9d8fd',
-                fontSize: '0.75rem',
-                cursor: isLoading ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem'
-              }}
-              title="Settle in for a Long Rest (8 hours). Regain your hit points, spell slots, and all spent Hit Dice, and ease exhaustion by one level."
-            >
-              <span>🌙</span>
-              <span>Long Rest</span>
-            </button>
-          </div>
+            {playerConditions.length > 0 && (
+              <div className="play-chips">
+                {playerConditions.filter(k => CONDITIONS[k]).map(k => (
+                  <button key={k} type="button" className="chip" onClick={() => toggleCondition(k, 'player')} title={`${CONDITIONS[k].name}: ${CONDITIONS[k].description} (Select to lift.)`}>{CONDITIONS[k].name} ×</button>
+                ))}
+              </div>
+            )}
+            <div className="play-panel">
+              {(sideTab === 'sheet' || sideTab === 'spells') && <QuickReferencePanel character={character} part={sideTab} spellSlots={spellSlots} />}
+              {sideTab === 'inventory' && (
+                <InventoryPanel
+                  character={character}
+                  companions={companions}
+                  itemsGainedThisSession={itemsGainedThisSession}
+                  onDiscard={discardItem}
+                  onRefreshCharacter={onCharacterUpdated}
+                />
+              )}
+              {sideTab === 'quests' && (chapterLive?.chapter
+                ? <ChapterPanel part="quests" campaignId={character?.campaign_id} live={chapterLive} onView={setChapterLive} disabled={isLoading} />
+                : <p className="said quiet">{character.current_quest || 'Nothing taken on yet.'}</p>)}
+              {sideTab === 'notes' && notesPanel}
+              {sideTab === 'party' && <CompanionsPanel companions={companions} awayCompanions={awayCompanions} onRecallCompanion={handleRecallCompanion} />}
+              {sideTab === 'conditions' && (
+                <ConditionPanel
+                  playerConditions={playerConditions}
+                  companionConditions={companionConditions}
+                  companions={companions}
+                  onToggleCondition={toggleCondition}
+                />
+              )}
+            </div>
+            <RollMathPanel entries={rollMathLog} onClear={() => setRollMathLog([])} />
+          </aside>
         </div>
 
-        {/* Session Recap (shown when resuming a paused session) */}
-        {sessionRecap && (
-          <div className="session-recap" style={{
-            background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(59, 130, 246, 0.15) 100%)',
-            border: '1px solid rgba(139, 92, 246, 0.3)',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              marginBottom: '0.5rem',
-              color: '#a78bfa',
-              fontWeight: 'bold'
-            }}>
-              <span>📜</span>
-              <span>Previously on your adventure...</span>
+        {/* Rest (design board 7). Either one is an ordinary turn: the DM tells it, and the night may not be quiet. */}
+        {restOpen && (
+          <div className="modal-overlay" onClick={() => setRestOpen(false)}>
+            <div className="rest-sheet" role="dialog" aria-label="Rest" onClick={(e) => e.stopPropagation()}>
+              <h1>Rest</h1>
+              <div className="rest-cards">
+                <section className="card" title="Pause for a Short Rest (1 hour). Spend Hit Dice to regain hit points. Warlocks regain their Pact Magic slots.">
+                  <h2>Short Rest</h2><span className="quiet">About an hour</span>
+                  <p className="said quiet">Catch your breath and bind your wounds.</p>
+                  <div className="rest-row"><span>Hit points now</span><b>{character.current_hp} / {character.max_hp}</b></div>
+                  <div className="rest-row"><span>Hit Dice left</span><b>{hitDiceLeft || 'none'}</b></div>
+                  <p className="quiet">When the hour is up you are asked how many Hit Dice to spend. Roll them yourself and type what they show.</p>
+                  <button type="button" className="tbtn" onClick={() => takeRest('short')} disabled={isLoading}>Take the short rest</button>
+                </section>
+                <section className="card" title="Settle in for a Long Rest (8 hours). Regain your hit points, spell slots, and all spent Hit Dice, and ease exhaustion by one level.">
+                  <h2>Long Rest</h2><span className="quiet">Eight hours</span>
+                  <p className="said quiet">Make camp and sleep. The night may not leave you alone.</p>
+                  <div className="rest-row"><span>Hit points</span><b>{character.current_hp} → {character.max_hp}</b></div>
+                  {Object.keys(spellSlots.max).length > 0 && <div className="rest-row"><span>Spell slots</span><b>all</b></div>}
+                  <div className="rest-row"><span>Hit Dice</span><b>all</b></div>
+                  <div className="rest-row"><span>Exhaustion</span><b>eased by one level</b></div>
+                  <button type="button" className="tbtn ghost" onClick={() => takeRest('long')} disabled={isLoading}>Sleep here</button>
+                </section>
+              </div>
+              <button type="button" className="shell-link" onClick={() => setRestOpen(false)}>Not now</button>
             </div>
-            <p style={{ color: '#e0e0e0', fontStyle: 'italic', margin: 0 }}>
-              {sessionRecap}
-            </p>
-            <button
-              onClick={() => setSessionRecap(null)}
-              style={{
-                marginTop: '0.75rem',
-                background: 'rgba(139, 92, 246, 0.2)',
-                border: '1px solid rgba(139, 92, 246, 0.4)',
-                color: '#a78bfa',
-                padding: '0.25rem 0.75rem',
-                borderRadius: '4px',
-                cursor: 'pointer',
-                fontSize: '0.8rem'
-              }}
-            >
-              Continue Adventure
-            </button>
           </div>
         )}
 
@@ -2027,26 +1930,23 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               <p className="modal-subtitle">How would you like to end this session?</p>
 
               <div className="end-option-cards">
-                <div className="end-option-card pause" onClick={pauseSession}>
-                  <div className="end-option-icon">⏸️</div>
+                <button type="button" className="end-option-card pause" onClick={pauseSession} disabled={isLoading}>
                   <h3>Pause For Now</h3>
                   <p>Save your progress and return later. Your adventure will be waiting exactly where you left off.</p>
                   {isLoading && <span className="loading-text">Pausing...</span>}
-                </div>
+                </button>
 
-                <div className="end-option-card complete" onClick={endSession}>
-                  <div className="end-option-icon">✅</div>
+                <button type="button" className="end-option-card complete" onClick={endSession} disabled={isLoading}>
                   <h3>Complete Adventure</h3>
                   <p>Wrap up this adventure and claim your rewards. The DM will provide a summary of your journey.</p>
                   {isLoading && <span className="loading-text">Completing...</span>}
-                </div>
+                </button>
 
-                <div className="end-option-card abort" onClick={abortSession}>
-                  <div className="end-option-icon">❌</div>
+                <button type="button" className="end-option-card abort" onClick={abortSession} disabled={isLoading}>
                   <h3>Abort Adventure</h3>
                   <p>End immediately without saving. No rewards will be given and this session won't appear in your history.</p>
                   {isLoading && <span className="loading-text">Aborting...</span>}
-                </div>
+                </button>
               </div>
 
               <button className="modal-cancel-btn" onClick={() => setShowEndOptions(false)} disabled={isLoading}>
@@ -2060,13 +1960,13 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         {pendingRecruitment && (
           <div className="modal-overlay" onClick={dismissRecruitment}>
             <div className="recruitment-modal" onClick={(e) => e.stopPropagation()} style={{
-              background: 'linear-gradient(135deg, rgba(30, 30, 40, 0.98) 0%, rgba(20, 20, 30, 0.98) 100%)',
+              background: 'var(--panel)',
               borderRadius: '12px',
               padding: '1.5rem',
               maxWidth: '450px',
               width: '90%',
-              border: '1px solid rgba(139, 92, 246, 0.4)',
-              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5)'
+              border: '1px solid var(--line)',
+              boxShadow: 'none'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
                 {pendingRecruitment.npc?.avatar ? (
@@ -2078,7 +1978,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                       height: '60px',
                       borderRadius: '50%',
                       objectFit: 'cover',
-                      border: '2px solid #8b5cf6'
+                      border: '2px solid var(--magic)'
                     }}
                   />
                 ) : (
@@ -2086,17 +1986,18 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                     width: '60px',
                     height: '60px',
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                    background: 'var(--ink)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    color: 'var(--bg)',
                     fontSize: '1.5rem'
                   }}>
-                    👤
+                    {(pendingRecruitment.npc?.name || pendingRecruitment.npcName || '?').charAt(0)}
                   </div>
                 )}
                 <div>
-                  <h3 style={{ margin: 0, color: '#a78bfa' }}>New Companion?</h3>
+                  <h3 style={{ margin: 0, color: 'var(--ink)' }}>New Companion?</h3>
                   <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>
                     <strong>{pendingRecruitment.npc?.name || pendingRecruitment.npcName}</strong>
                     {pendingRecruitment.npc?.race && ` • ${pendingRecruitment.npc.race}`}
@@ -2106,7 +2007,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               </div>
 
               <p style={{
-                background: 'rgba(0, 0, 0, 0.3)',
+                background: 'var(--panel)',
                 padding: '0.75rem',
                 borderRadius: '8px',
                 fontSize: '0.9rem',
@@ -2128,8 +2029,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                       padding: '0.75rem',
                       borderRadius: '8px',
                       border: 'none',
-                      background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
-                      color: 'white',
+                      background: 'var(--ink)',
+                      color: 'var(--bg)',
                       cursor: recruitmentLoading ? 'wait' : 'pointer',
                       fontWeight: 'bold'
                     }}
@@ -2142,7 +2043,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                     style={{
                       padding: '0.75rem 1.25rem',
                       borderRadius: '8px',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      border: '1px solid var(--line)',
                       background: 'transparent',
                       color: 'inherit',
                       cursor: 'pointer'
@@ -2160,7 +2061,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                     width: '100%',
                     padding: '0.75rem',
                     borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    border: '1px solid var(--line)',
                     background: 'transparent',
                     color: 'inherit',
                     cursor: 'pointer',
@@ -2178,24 +2079,23 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         {pendingMerchantShop && (
           <div style={{
             position: 'fixed', bottom: '100px', left: '50%', transform: 'translateX(-50%)',
-            background: 'linear-gradient(135deg, rgba(30, 30, 40, 0.98) 0%, rgba(20, 20, 30, 0.98) 100%)',
-            border: '1px solid rgba(245, 158, 11, 0.4)', borderRadius: '12px', padding: '1rem 1.5rem',
+            background: 'var(--panel)',
+            border: '1px solid var(--line)', borderRadius: '12px', padding: '1rem 1.5rem',
             display: 'flex', alignItems: 'center', gap: '1rem', zIndex: 1001,
-            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.5)', maxWidth: '500px'
+            boxShadow: 'none', maxWidth: '500px'
           }}>
-            <span style={{ fontSize: '1.5rem' }}>🏪</span>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 'bold', color: '#f59e0b' }}>{pendingMerchantShop.merchantName}</div>
-              <div style={{ fontSize: '0.85rem', color: '#aaa' }}>Open shop to browse wares and trade?</div>
+              <div style={{ fontWeight: 'bold', color: 'var(--gold)' }}>{pendingMerchantShop.merchantName}</div>
+              <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>Open shop to browse wares and trade?</div>
             </div>
             <button onClick={() => openMerchantShop(pendingMerchantShop)} style={{
               padding: '0.5rem 1rem', borderRadius: '8px', border: 'none',
-              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', color: '#000',
+              background: 'var(--ink)', color: 'var(--bg)',
               fontWeight: 'bold', cursor: 'pointer'
             }}>Open Shop</button>
             <button onClick={() => setPendingMerchantShop(null)} style={{
-              padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)',
-              background: 'transparent', color: '#888', cursor: 'pointer'
+              padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1px solid var(--line)',
+              background: 'transparent', color: 'var(--muted)', cursor: 'pointer'
             }}>Dismiss</button>
           </div>
         )}
@@ -2203,26 +2103,26 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         {/* Merchant Shop Modal */}
         {shopOpen && (
           <div className="modal-overlay" onClick={() => { setShopOpen(false); setShopCart({ buying: [], selling: [] }); }} style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1002,
+            position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, .55)', zIndex: 1002,
             display: 'flex', alignItems: 'center', justifyContent: 'center'
           }}>
             <div onClick={e => e.stopPropagation()} style={{
-              background: 'linear-gradient(135deg, rgba(30, 30, 40, 0.99) 0%, rgba(20, 20, 30, 0.99) 100%)',
+              background: 'var(--panel)',
               borderRadius: '12px', padding: '1.5rem', maxWidth: '850px', width: '95%', maxHeight: '85vh',
-              overflow: 'auto', border: '1px solid rgba(245, 158, 11, 0.4)',
-              boxShadow: '0 20px 60px rgba(0, 0, 0, 0.7)'
+              overflow: 'auto', border: '1px solid var(--line)',
+              boxShadow: 'none'
             }}>
               {/* Header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                 <div>
-                  <h2 style={{ margin: 0, color: '#f59e0b', fontSize: '1.3rem' }}>
-                    🏪 {lastMerchantContext?.merchantName || 'Merchant'}
+                  <h2 style={{ margin: 0, color: 'var(--ink)' }}>
+                    {lastMerchantContext?.merchantName || 'Merchant'}
                   </h2>
-                  <div style={{ color: '#888', fontSize: '0.85rem' }}>
+                  <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
                     {lastMerchantContext?.merchantType} — {lastMerchantContext?.location}
                   </div>
                   {merchantPersonality && (
-                    <div style={{ color: '#a78bfa', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '0.25rem' }}>
+                    <div style={{ color: 'var(--magic)', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '0.25rem' }}>
                       "{merchantPersonality}"
                     </div>
                   )}
@@ -2247,15 +2147,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                         setMerchantLoading(false);
                       }
                     }} disabled={merchantLoading} style={{
-                      background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)',
-                      borderRadius: '6px', color: '#3b82f6', padding: '0.35rem 0.6rem',
+                      background: 'var(--sel)', border: '1px solid var(--line)',
+                      borderRadius: '6px', color: 'var(--magic)', padding: '0.35rem 0.6rem',
                       fontSize: '0.75rem', cursor: 'pointer'
                     }}>
                       Restock
                     </button>
                   )}
                   <button onClick={() => { setShopOpen(false); setShopCart({ buying: [], selling: [] }); }} style={{
-                    background: 'transparent', border: 'none', color: '#888', fontSize: '1.5rem', cursor: 'pointer'
+                    background: 'transparent', border: 'none', color: 'var(--muted)', fontSize: '1.5rem', cursor: 'pointer'
                   }}>✕</button>
                 </div>
               </div>
@@ -2263,16 +2163,16 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               {/* Gold bar */}
               <div style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem',
-                background: 'rgba(245, 158, 11, 0.1)', borderRadius: '8px', marginBottom: '1rem',
-                border: '1px solid rgba(245, 158, 11, 0.2)', flexWrap: 'wrap', gap: '0.25rem'
+                background: 'var(--sel)', borderRadius: '8px', marginBottom: '1rem',
+                border: '1px solid var(--line)', flexWrap: 'wrap', gap: '0.25rem'
               }}>
-                <span style={{ color: '#f59e0b' }}>Your Gold: {formatCopper(playerTotalCp)}</span>
+                <span style={{ color: 'var(--gold)' }}>Your Gold: {formatCopper(playerTotalCp)}</span>
                 {merchantGold !== null && (
-                  <span style={{ color: '#888', fontSize: '0.85rem' }}>
+                  <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
                     Merchant's Purse: {merchantGold} gp
                   </span>
                 )}
-                <span style={{ color: canAfford ? '#10b981' : '#ef4444' }}>
+                <span style={{ color: canAfford ? 'var(--good)' : 'var(--blood)' }}>
                   After: {formatCopper(Math.max(0, goldAfterCp))}
                   {netCostCp !== 0 && <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem' }}>
                     ({netCostCp > 0 ? `-${formatCopper(netCostCp)}` : `+${formatCopper(-netCostCp)}`})
@@ -2287,17 +2187,17 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem',
                   borderRadius: '6px', marginBottom: '0.5rem', fontSize: '0.85rem',
                   background: merchantPriceModifier.multiplier < 1
-                    ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                    ? 'var(--sel)' : 'transparent',
                   border: `1px solid ${merchantPriceModifier.multiplier < 1
-                    ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-                  color: merchantPriceModifier.multiplier < 1 ? '#10b981' : '#ef4444'
+                    ? 'var(--line)' : 'var(--line)'}`,
+                  color: merchantPriceModifier.multiplier < 1 ? 'var(--good)' : 'var(--blood)'
                 }}>
                   <span style={{ fontWeight: 'bold' }}>
                     {merchantPriceModifier.multiplier < 1
                       ? `${Math.round((1 - merchantPriceModifier.multiplier) * 100)}% Reputation Discount`
                       : `${Math.round((merchantPriceModifier.multiplier - 1) * 100)}% Reputation Markup`}
                   </span>
-                  <span style={{ color: '#888', fontSize: '0.75rem' }}>
+                  <span style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>
                     — {merchantPriceModifier.details?.disposition || ''}{merchantPriceModifier.details?.faction && merchantPriceModifier.details.faction !== 'no faction link' ? `, ${merchantPriceModifier.details.faction}` : ''}
                   </span>
                 </div>
@@ -2310,7 +2210,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   {(merchantEconomyModifiers.activeEffects || []).map((effect, idx) => (
                     <div key={`event-${idx}`} style={{
                       padding: '0.3rem 0.6rem', borderRadius: '4px', fontSize: '0.75rem',
-                      background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', color: '#f59e0b'
+                      background: 'var(--sel)', border: '1px solid var(--line)', color: 'var(--gold)'
                     }}>
                       {effect.eventTitle}: {effect.categories.map(c =>
                         `${c} ${Object.values(effect.modifiers)[effect.categories.indexOf(c)] > 0 ? '+' : ''}${Math.round(Object.values(effect.modifiers)[effect.categories.indexOf(c)] * 100)}%`
@@ -2322,7 +2222,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   {(merchantEconomyModifiers.appliedRegions || []).length > 0 && (
                     <div style={{
                       padding: '0.3rem 0.6rem', borderRadius: '4px', fontSize: '0.75rem',
-                      background: 'rgba(96, 165, 250, 0.1)', border: '1px solid rgba(96, 165, 250, 0.3)', color: '#60a5fa'
+                      background: 'var(--sel)', border: '1px solid var(--line)', color: 'var(--magic)'
                     }}>
                       Regional: {merchantEconomyModifiers.appliedRegions.join(', ')}
                     </div>
@@ -2332,7 +2232,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   {merchantEconomyModifiers.loyaltyDiscount > 0 && (
                     <div style={{
                       padding: '0.3rem 0.6rem', borderRadius: '4px', fontSize: '0.75rem',
-                      background: 'rgba(168, 85, 247, 0.1)', border: '1px solid rgba(168, 85, 247, 0.3)', color: '#a855f7'
+                      background: 'var(--sel)', border: '1px solid var(--line)', color: 'var(--magic)'
                     }}>
                       Loyal Customer: -{Math.round(merchantEconomyModifiers.loyaltyDiscount * 100)}% ({merchantEconomyModifiers.visitCount} visits)
                     </div>
@@ -2341,7 +2241,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               )}
 
               {merchantLoading ? (
-                <div style={{ textAlign: 'center', padding: '2rem', color: '#888' }}>
+                <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--muted)' }}>
                   Loading merchant inventory...
                 </div>
               ) : (
@@ -2350,7 +2250,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                     {/* BUY column */}
                     <div>
-                      <h3 style={{ color: '#10b981', margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Buy</h3>
+                      <h3 style={{ color: 'var(--ink)', margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Buy</h3>
                       <div style={{ maxHeight: '300px', overflow: 'auto' }}>
                         {merchantInventory.map((item, idx) => {
                           const inCart = shopCart.buying.find(c => c.name === item.name);
@@ -2359,41 +2259,41 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                             <div key={idx} style={{
                               display: 'flex', alignItems: 'center', gap: '0.5rem',
                               padding: '0.5rem', borderRadius: '6px', marginBottom: '0.25rem',
-                              background: inCart ? 'rgba(16, 185, 129, 0.1)' : 'rgba(255,255,255,0.03)',
-                              border: inCart ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid transparent'
+                              background: inCart ? 'var(--sel)' : 'var(--panel)',
+                              border: inCart ? '1px solid var(--line)' : '1px solid transparent'
                             }}>
                               <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontWeight: 500, fontSize: '0.9rem', color: '#ddd' }}>{item.name}</div>
-                                <div style={{ fontSize: '0.75rem', color: '#888' }}>
+                                <div style={{ fontWeight: 500, fontSize: '0.9rem', color: 'var(--ink)' }}>{item.name}</div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
                                   {item.description} {item.rarity !== 'common' && <span style={{
-                                    color: item.rarity === 'legendary' ? '#ff8c00' :
-                                           item.rarity === 'very_rare' ? '#c084fc' :
-                                           item.rarity === 'rare' ? '#60a5fa' :
-                                           '#a78bfa'
+                                    color: item.rarity === 'legendary' ? 'var(--gold)' :
+                                           item.rarity === 'very_rare' ? 'var(--magic)' :
+                                           item.rarity === 'rare' ? 'var(--magic)' :
+                                           'var(--magic)'
                                   }}>({item.rarity === 'very_rare' ? 'very rare' : item.rarity})</span>}
                                 </div>
                               </div>
                               <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                <div style={{ color: '#f59e0b', fontSize: '0.85rem', fontWeight: 'bold' }}>
+                                <div style={{ color: 'var(--gold)', fontSize: '0.85rem', fontWeight: 'bold' }}>
                                   {item.base_price_gp !== undefined && item.base_price_gp !== item.price_gp && (
-                                    <span style={{ textDecoration: 'line-through', color: '#666', fontWeight: 'normal', marginRight: '4px', fontSize: '0.75rem' }}>
+                                    <span style={{ textDecoration: 'line-through', color: 'var(--muted)', fontWeight: 'normal', marginRight: '4px', fontSize: '0.75rem' }}>
                                       {item.base_price_gp > 0 && `${item.base_price_gp}gp`}
                                     </span>
                                   )}
                                   {item.price_gp > 0 && `${item.price_gp}gp`}{item.price_sp > 0 && ` ${item.price_sp}sp`}{item.price_cp > 0 && ` ${item.price_cp}cp`}
                                 </div>
-                                <div style={{ fontSize: '0.7rem', color: '#666' }}>×{remaining} left</div>
+                                <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>×{remaining} left</div>
                               </div>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                                 <button onClick={() => addToBuyCart(item)} disabled={remaining <= 0} style={{
                                   width: '28px', height: '24px', borderRadius: '4px', border: 'none',
-                                  background: remaining > 0 ? 'rgba(16, 185, 129, 0.3)' : 'rgba(255,255,255,0.05)',
-                                  color: remaining > 0 ? '#10b981' : '#555', cursor: remaining > 0 ? 'pointer' : 'default',
+                                  background: remaining > 0 ? 'var(--sel)' : 'var(--panel)',
+                                  color: remaining > 0 ? 'var(--good)' : 'var(--muted)', cursor: remaining > 0 ? 'pointer' : 'default',
                                   fontSize: '0.9rem', fontWeight: 'bold'
                                 }}>+</button>
                                 {inCart && <button onClick={() => removeFromBuyCart(item.name)} style={{
                                   width: '28px', height: '24px', borderRadius: '4px', border: 'none',
-                                  background: 'rgba(239, 68, 68, 0.3)', color: '#ef4444', cursor: 'pointer',
+                                  background: 'var(--sel)', color: 'var(--blood)', cursor: 'pointer',
                                   fontSize: '0.9rem', fontWeight: 'bold'
                                 }}>-</button>}
                               </div>
@@ -2401,14 +2301,14 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           );
                         })}
                         {merchantInventory.length === 0 && (
-                          <div style={{ color: '#666', textAlign: 'center', padding: '1rem' }}>No items available</div>
+                          <div style={{ color: 'var(--muted)', textAlign: 'center', padding: '1rem' }}>No items available</div>
                         )}
                       </div>
                     </div>
 
                     {/* SELL column */}
                     <div>
-                      <h3 style={{ color: '#ef4444', margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Sell</h3>
+                      <h3 style={{ color: 'var(--ink)', margin: '0 0 0.5rem 0', fontSize: '1rem' }}>Sell</h3>
                       <div style={{ maxHeight: '300px', overflow: 'auto' }}>
                         {playerInventory.map((item, idx) => {
                           const buyback = buybackItems.find(b => b.name.toLowerCase() === item.name.toLowerCase());
@@ -2420,26 +2320,26 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                             <div key={idx} style={{
                               display: 'flex', alignItems: 'center', gap: '0.5rem',
                               padding: '0.5rem', borderRadius: '6px', marginBottom: '0.25rem',
-                              background: inCart ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255,255,255,0.03)',
-                              border: inCart ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid transparent'
+                              background: inCart ? 'var(--sel)' : 'var(--panel)',
+                              border: inCart ? '1px solid var(--line)' : '1px solid transparent'
                             }}>
                               <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontWeight: 500, fontSize: '0.9rem', color: '#ddd' }}>{item.name}</div>
-                                <div style={{ fontSize: '0.75rem', color: '#888' }}>Qty: {item.quantity || 1}</div>
+                                <div style={{ fontWeight: 500, fontSize: '0.9rem', color: 'var(--ink)' }}>{item.name}</div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Qty: {item.quantity || 1}</div>
                               </div>
-                              <div style={{ color: '#f59e0b', fontSize: '0.85rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                              <div style={{ color: 'var(--gold)', fontSize: '0.85rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                                 {sellPrice > 0 && `${sellPrice}gp`}{buyback?.sell_price_sp > 0 && ` ${buyback.sell_price_sp}sp`}
                               </div>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                                 <button onClick={() => addToSellCart({ name: item.name, sell_price_gp: buyback?.sell_price_gp || 0, sell_price_sp: buyback?.sell_price_sp || 0, sell_price_cp: buyback?.sell_price_cp || 0 })} disabled={remaining <= 0} style={{
                                   width: '28px', height: '24px', borderRadius: '4px', border: 'none',
-                                  background: remaining > 0 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(255,255,255,0.05)',
-                                  color: remaining > 0 ? '#ef4444' : '#555', cursor: remaining > 0 ? 'pointer' : 'default',
+                                  background: remaining > 0 ? 'var(--sel)' : 'var(--panel)',
+                                  color: remaining > 0 ? 'var(--blood)' : 'var(--muted)', cursor: remaining > 0 ? 'pointer' : 'default',
                                   fontSize: '0.9rem', fontWeight: 'bold'
                                 }}>+</button>
                                 {inCart && <button onClick={() => removeFromSellCart(item.name)} style={{
                                   width: '28px', height: '24px', borderRadius: '4px', border: 'none',
-                                  background: 'rgba(255,255,255,0.1)', color: '#888', cursor: 'pointer',
+                                  background: 'var(--panel)', color: 'var(--muted)', cursor: 'pointer',
                                   fontSize: '0.9rem', fontWeight: 'bold'
                                 }}>-</button>}
                               </div>
@@ -2447,7 +2347,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           );
                         })}
                         {playerInventory.length === 0 && (
-                          <div style={{ color: '#666', textAlign: 'center', padding: '1rem' }}>No items to sell</div>
+                          <div style={{ color: 'var(--muted)', textAlign: 'center', padding: '1rem' }}>No items to sell</div>
                         )}
                       </div>
                     </div>
@@ -2456,31 +2356,31 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   {/* Cart summary */}
                   {(shopCart.buying.length > 0 || shopCart.selling.length > 0) && (
                     <div style={{
-                      background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '1rem',
-                      border: '1px solid rgba(255,255,255,0.1)', marginBottom: '1rem'
+                      background: 'var(--panel)', borderRadius: '8px', padding: '1rem',
+                      border: '1px solid var(--line)', marginBottom: '1rem'
                     }}>
-                      <h4 style={{ margin: '0 0 0.5rem 0', color: '#f59e0b', fontSize: '0.95rem' }}>Transaction</h4>
+                      <h4 style={{ margin: '0 0 0.5rem 0', color: 'var(--ink)', fontSize: '0.95rem' }}>Transaction</h4>
                       {shopCart.buying.length > 0 && (
-                        <div style={{ color: '#10b981', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
+                        <div style={{ color: 'var(--good)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
                           Buying: {shopCart.buying.map(i => `${i.quantity}x ${i.name}`).join(', ')} = {formatCopper(calculateBuyTotal())}
                         </div>
                       )}
                       {bulkDiscountPct > 0 && (
-                        <div style={{ color: '#a855f7', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
+                        <div style={{ color: 'var(--magic)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
                           Bulk discount ({totalBuyQty} items): -{bulkDiscountPct}%
                         </div>
                       )}
                       {shopCart.selling.length > 0 && (
-                        <div style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
+                        <div style={{ color: 'var(--blood)', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
                           Selling: {shopCart.selling.map(i => `${i.quantity}x ${i.name}`).join(', ')} = +{formatCopper(calculateSellTotal())}
                         </div>
                       )}
                       {haggleResult?.success && haggleResult.discountPercent > 0 && (
-                        <div style={{ color: '#34d399', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
+                        <div style={{ color: 'var(--good)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
                           Haggle discount ({haggleResult.skill}, {haggleResult.roller?.name}): -{haggleResult.discountPercent}%
                         </div>
                       )}
-                      <div style={{ color: netCostCp > 0 ? '#f59e0b' : '#10b981', fontWeight: 'bold', marginTop: '0.5rem' }}>
+                      <div style={{ color: netCostCp > 0 ? 'var(--gold)' : 'var(--good)', fontWeight: 'bold', marginTop: '0.5rem' }}>
                         Net: {netCostCp > 0 ? `-${formatCopper(Math.round(netCostCp * (1 - (haggleResult?.success ? haggleResult.discountPercent : 0) / 100)))}` : netCostCp < 0 ? `+${formatCopper(-netCostCp)}` : '0 gp'}
                       </div>
                     </div>
@@ -2489,14 +2389,14 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   {/* M3: Inline haggle — pick roller, pick skill, give your d20 */}
                   {shopCart.buying.length > 0 && (
                     <div style={{
-                      background: 'rgba(52,211,153,0.08)',
-                      border: '1px solid rgba(52,211,153,0.3)',
+                      background: 'var(--sel)',
+                      border: '1px solid var(--line)',
                       borderRadius: '8px', padding: '0.75rem', marginBottom: '1rem'
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                        <h4 style={{ margin: 0, color: '#34d399', fontSize: '0.9rem' }}>Haggle</h4>
+                        <h4 style={{ margin: 0, color: 'var(--ink)', fontSize: '0.9rem' }}>Haggle</h4>
                         {haggleAttempts > 0 && (
-                          <span style={{ color: '#888', fontSize: '0.72rem' }}>
+                          <span style={{ color: 'var(--muted)', fontSize: '0.72rem' }}>
                             Attempt {haggleAttempts + 1} — repeat failures hurt disposition
                           </span>
                         )}
@@ -2507,8 +2407,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           value={haggleRoller}
                           onChange={(e) => setHaggleRoller(e.target.value)}
                           style={{
-                            flex: 1, padding: '0.3rem', background: '#2a2a2a',
-                            border: '1px solid #444', borderRadius: '4px', color: '#fff', fontSize: '0.8rem'
+                            flex: 1, padding: '0.3rem', background: 'var(--panel)',
+                            border: '1px solid var(--line)', borderRadius: '4px', color: 'var(--ink)', fontSize: '0.8rem'
                           }}
                         >
                           <option value="character">{character?.name || 'You'} (character)</option>
@@ -2522,8 +2422,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           value={haggleSkill}
                           onChange={(e) => setHaggleSkill(e.target.value)}
                           style={{
-                            padding: '0.3rem', background: '#2a2a2a',
-                            border: '1px solid #444', borderRadius: '4px', color: '#fff', fontSize: '0.8rem'
+                            padding: '0.3rem', background: 'var(--panel)',
+                            border: '1px solid var(--line)', borderRadius: '4px', color: 'var(--ink)', fontSize: '0.8rem'
                           }}
                         >
                           <option value="Persuasion">Persuasion</option>
@@ -2541,8 +2441,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                             placeholder="Your d20"
                             aria-label="Your d20 roll"
                             style={{
-                              width: '5.5rem', padding: '0.3rem', background: '#2a2a2a',
-                              border: '1px solid #444', borderRadius: '4px', color: '#fff', fontSize: '0.8rem'
+                              width: '5.5rem', padding: '0.3rem', background: 'var(--panel)',
+                              border: '1px solid var(--line)', borderRadius: '4px', color: 'var(--ink)', fontSize: '0.8rem'
                             }}
                           />
                         )}
@@ -2550,8 +2450,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           onClick={haggleWithMerchant}
                           disabled={hagglingInFlight || (haggleRoller === 'character' && !haggleRoll)}
                           style={{
-                            padding: '0.3rem 0.75rem', background: '#34d399',
-                            color: '#0a0a0a', border: 'none', borderRadius: '4px',
+                            padding: '0.3rem 0.75rem', background: 'var(--good)',
+                            color: 'var(--bg)', border: 'none', borderRadius: '4px',
                             fontSize: '0.8rem', fontWeight: 600,
                             cursor: hagglingInFlight ? 'not-allowed' : 'pointer'
                           }}
@@ -2565,10 +2465,10 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                       {haggleResult && (
                         <div style={{
                           fontSize: '0.78rem',
-                          color: haggleResult.success ? '#34d399' : '#ef4444',
+                          color: haggleResult.success ? 'var(--good)' : 'var(--blood)',
                           padding: '0.35rem 0.5rem',
-                          background: haggleResult.success ? 'rgba(52,211,153,0.1)' : 'rgba(239,68,68,0.1)',
-                          border: `1px solid ${haggleResult.success ? 'rgba(52,211,153,0.3)' : 'rgba(239,68,68,0.3)'}`,
+                          background: haggleResult.success ? 'var(--sel)' : 'transparent',
+                          border: `1px solid ${haggleResult.success ? 'var(--line)' : 'var(--line)'}`,
                           borderRadius: '4px'
                         }}>
                           <strong>{haggleResult.success ? 'Success!' : 'Failed.'}</strong>{' '}
@@ -2593,17 +2493,17 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                       style={{
                         flex: 1, padding: '0.75rem', borderRadius: '8px', border: 'none',
                         background: canAfford && (shopCart.buying.length > 0 || shopCart.selling.length > 0)
-                          ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-                          : 'rgba(255,255,255,0.1)',
-                        color: canAfford ? '#000' : '#555', fontWeight: 'bold', cursor: canAfford ? 'pointer' : 'default'
+                          ? 'var(--ink)'
+                          : 'var(--panel)',
+                        color: canAfford ? 'var(--bg)' : 'var(--bg)', fontWeight: 'bold', cursor: canAfford ? 'pointer' : 'default'
                       }}
                     >
                       {transactionProcessing ? 'Processing...' : !merchantCanAfford ? "Merchant Can't Afford" : !canAfford ? 'Not Enough Gold' : 'Confirm Transaction'}
                     </button>
                     <button onClick={() => { setShopOpen(false); setShopCart({ buying: [], selling: [] }); }} style={{
                       padding: '0.75rem 1.25rem', borderRadius: '8px',
-                      border: '1px solid rgba(255,255,255,0.2)', background: 'transparent',
-                      color: '#888', cursor: 'pointer'
+                      border: '1px solid var(--line)', background: 'transparent',
+                      color: 'var(--muted)', cursor: 'pointer'
                     }}>Cancel</button>
                   </div>
                 </>
@@ -2612,183 +2512,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           </div>
         )}
 
-        <ChapterPanel campaignId={character?.campaign_id} live={chapterLive} disabled={isLoading} compact />
-
-        {/* Combat Tracker (inline, above messages) */}
-        {combatState && (
-          <CombatTracker combatState={combatState} />
-        )}
-        <RollMathPanel entries={rollMathLog} onClear={() => setRollMathLog([])} />
-
-        <div className="dm-messages">
-          {messages.map((msg, idx) => (
-            <div key={idx} className={`dm-message ${msg.type}`}>
-              {msg.type === 'action' && (
-                <span className="action-label">
-                  {character.nickname || character.name}:
-                </span>
-              )}
-              {msg.type === 'summary' && <span className="summary-label">Adventure Summary:</span>}
-              {msg.type === 'ooc-note'
-                ? <p style={{ fontStyle: 'italic', fontSize: '0.85em', opacity: 0.75 }}>{msg.content}</p>
-                : <p>{msg.content}</p>}
-              {msg.dice && (
-                <div style={{
-                  display: 'flex', gap: '0.5rem', marginTop: '0.35rem',
-                  fontSize: '0.75rem', color: '#8b95a5'
-                }}>
-                  {msg.dice.attackRoll !== null && <span>🎲 Attack {msg.dice.attackRoll}</span>}
-                  {msg.dice.damage !== null && <span>💥 Damage {msg.dice.damage}</span>}
-                </div>
-              )}
-            </div>
-          ))}
-
-          {isLoading && (liveText ? (
-            <div className="dm-message narrative">
-              <p>{liveText}</p>
-            </div>
-          ) : (
-            <div className="dm-message narrative loading">
-              <span className="loading-dots">The DM is thinking...</span>
-            </div>
-          ))}
-
-          <div ref={messagesEndRef} />
-        </div>
-
-        {error && <div className="dm-error">{error}</div>}
-
-        {/* Browse Wares button - only shows when AI has detected a merchant in the current interaction */}
-        {!shopOpen && !pendingMerchantShop && lastMerchantContext && (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem', paddingRight: '0.25rem' }}>
-            <button
-              onClick={() => openMerchantShop(lastMerchantContext)}
-              disabled={merchantLoading}
-              style={{
-                padding: '0.35rem 0.75rem', borderRadius: '6px',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
-                background: 'rgba(245, 158, 11, 0.1)', color: '#f59e0b',
-                fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem'
-              }}
-            >
-              🏪 Browse Wares ({lastMerchantContext.merchantName})
-            </button>
-          </div>
-        )}
-
-        {deathNotice ? (
-          <div className="dm-ending" role="status" style={{ textAlign: 'center', padding: '1rem' }}>
-            <p>{deathNotice}</p>
-            {goesOn && (
-              <button onClick={() => sendAction(null, 'The story goes on without me.', null, null, true)} disabled={isLoading}>
-                Continue
-              </button>
-            )}
-            <button className="end-session-btn" onClick={endSession} disabled={isLoading}>
-              End Adventure
-            </button>
-          </div>
-        ) : <>
-        <ChoiceButtons
-          inFight={!!combatState}
-          playersTurn={combatState?.turnOrder?.[combatState.currentTurn]?.type === 'player' && !combatState.awaitingInitiative}
-          captive={captive}
-          canAmbush={canAmbush}
-          disabled={isLoading}
-          onChoose={(intent, text) => sendAction(null, text, intent)}
-        />
-        {!combatState && !captive && (
-          <PressControls campaignId={character?.campaign_id} live={chapterLive} disabled={isLoading} onSend={(text, intent) => sendAction(null, text, null, intent)} />
-        )}
-
-        {/* Hybrid combat dice (Phase 4). Deliberately OUTSIDE .dm-input-form:
-            index.css gives `.dm-input-form input` flex:1, which would stretch
-            these two boxes across the whole row and crush the textarea. */}
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '0.75rem',
-          marginBottom: '0.5rem', paddingLeft: '0.25rem',
-          fontSize: '0.8rem', color: '#8b95a5', flexWrap: 'wrap'
-        }}>
-          <span title="Cast your own dice if you wish. The numbers you give will stand, never rolled again or changed.">
-            🎲 Your roll (optional):
-          </span>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            Attack
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={100}
-              step={1}
-              value={attackRollInput}
-              onChange={(e) => setAttackRollInput(e.target.value)}
-              disabled={isLoading}
-              placeholder="—"
-              style={{
-                width: '4.5rem', padding: '0.3rem 0.45rem', fontSize: '0.85rem',
-                borderRadius: '5px', background: '#2a2a3e', border: '1px solid #444',
-                color: '#e0e0e0'
-              }}
-            />
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            Damage
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={1000}
-              step={1}
-              value={damageInput}
-              onChange={(e) => setDamageInput(e.target.value)}
-              disabled={isLoading}
-              placeholder="—"
-              style={{
-                width: '4.5rem', padding: '0.3rem 0.45rem', fontSize: '0.85rem',
-                borderRadius: '5px', background: '#2a2a3e', border: '1px solid #444',
-                color: '#e0e0e0'
-              }}
-            />
-          </label>
-          {(attackRollInput !== '' || damageInput !== '') && (
-            <button
-              type="button"
-              onClick={() => { setAttackRollInput(''); setDamageInput(''); }}
-              disabled={isLoading}
-              style={{
-                padding: '0.25rem 0.55rem', borderRadius: '5px',
-                border: '1px solid #444', background: 'transparent',
-                color: '#8b95a5', fontSize: '0.75rem', cursor: 'pointer'
-              }}
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={sendAction} className="dm-input-form">
-          <textarea
-            value={inputAction}
-            onChange={(e) => setInputAction(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (inputAction.trim() && !isLoading) {
-                  sendAction(e);
-                }
-              }
-            }}
-            placeholder="What do you do? (Shift+Enter for new line)"
-            disabled={isLoading}
-            autoFocus
-            rows={3}
-          />
-          <button type="submit" disabled={isLoading || !inputAction.trim()}>
-            Send
-          </button>
-        </form>
-        </>}
       </div>
     );
   }

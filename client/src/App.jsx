@@ -28,6 +28,7 @@ import CreatorNextShell from './components/creator-next/CreatorNextShell.jsx'
 // from both the editorial home appbar (HomeFlow) and the dashboard
 // header below.
 import SettingsOverlay from './components/settings/SettingsOverlay.jsx'
+import TertiaryRoot, { ThemeToggle } from './components/shell/TertiaryRoot.jsx'
 
 
 // (The global fetch interceptor that attached a Bearer token to every /api
@@ -45,15 +46,17 @@ class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '2rem', color: '#e74c3c', textAlign: 'center' }}>
-          <h3>Something went wrong loading this page</h3>
-          <p style={{ color: '#999', fontSize: '0.9rem' }}>{this.state.error?.message}</p>
+        <div className="screen">
+          <div className="slipped" role="alert">
+          <h2>This page could not be opened.</h2>
+          <p className="quiet">{this.state.error?.message}</p>
           <button
             onClick={() => this.setState({ hasError: false, error: null })}
-            style={{ marginTop: '1rem', padding: '0.5rem 1rem', background: '#e74c3c', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+            className="tbtn"
           >
             Try Again
           </button>
+          </div>
         </div>
       )
     }
@@ -80,9 +83,6 @@ function App() {
   // creator renders full-screen while set, on the existing row.
   const [editCharacterId, setEditCharacterId] = useState(null)
 
-  // v1.0.177 — the appbar links' inline dark styling moved into
-  // `styles/shell.css` as `.shell-link`. Kept as classes rather than inline
-  // objects so the converted shell reads from design tokens.
   const [showLevelUp, setShowLevelUp] = useState(false)
   const [llmStatus, setLlmStatus] = useState(null)
   const [campaignPlanReady, setCampaignPlanReady] = useState(false)
@@ -255,9 +255,9 @@ function App() {
 
   if (loading) {
     return (
-      <div className="app">
-        <div className="loading">Loading...</div>
-      </div>
+      <TertiaryRoot>
+        <p className="screen said quiet">Opening the book…</p>
+      </TertiaryRoot>
     )
   }
 
@@ -302,73 +302,9 @@ function App() {
   }
 
   return (
-    <div className="app">
+    <TertiaryRoot>
       <header className="shell-header">
-        {/* Back-to-roster affordance per Phase 2 chunk 5 batch 3
-           sub-checkpoint 2 — clears selectedCharacter so HomeFlow
-           takes over again. Always available when a character is
-           selected (which is always true in this branch since the
-           !selectedCharacter case is handled by the early return). */}
-        {selectedCharacter && (
-          <div className="shell-appbar">
-            <button
-              type="button"
-              className="shell-link"
-              onClick={() => setSelectedCharacter(null)}
-            >
-              ← Your characters
-            </button>
-            <span className="spacer" />
-            {AI_BEHAVIOR_ENABLED && (
-              <button
-                type="button"
-                className="shell-link"
-                onClick={() => setActiveView('showAIBehavior')}
-                aria-label="AI Behavior debug"
-                title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
-              >
-                <span className="glyph">◇</span>
-                AI Behavior
-              </button>
-            )}
-            <button
-              type="button"
-              className="shell-link"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Settings"
-            >
-              <span className="glyph">✦</span>
-              Settings
-            </button>
-          </div>
-        )}
         <h1>D&D Meta Game</h1>
-        {llmStatus && (() => {
-          // Dungeon Master status pill: whether the DM is ready. No model
-          // name or server error reaches the player (immersion rule).
-          // v1.0.177 — chrome (shape, type, spacing) lives in `.shell-status`;
-          // only the state colours stay inline, because they are state rather
-          // than theme.
-          const accent = !llmStatus.available
-            ? { bg: 'rgba(192, 57, 43, 0.08)', border: 'rgba(192, 57, 43, 0.35)', text: '#a5291d', dot: '🔴', label: 'Dungeon Master away' }
-            : { bg: 'rgba(30, 122, 69, 0.08)', border: 'rgba(30, 122, 69, 0.35)', text: '#186139', dot: '🟢', label: 'Dungeon Master ready' }
-          const baseStyle = {
-            background: accent.bg,
-            border: `1px solid ${accent.border}`,
-            color: accent.text,
-            cursor: 'default'
-          }
-          const tooltip = llmStatus.available
-            ? 'Your Dungeon Master is ready.'
-            : 'Your Dungeon Master cannot be reached.'
-          return (
-            <div className="shell-status" style={baseStyle} title={tooltip}>
-              <span style={{ fontSize: '0.8rem' }}>{accent.dot}</span>
-              <span>{accent.label}</span>
-            </div>
-          )
-        })()}
-
         <NavigationMenu
           activeView={activeView}
           onNavigate={navigateTo}
@@ -376,55 +312,77 @@ function App() {
           playLocked={playLocked}
           onHome={goHome}
         />
+        <div className="shell-tools">
+          {/* Whether the DM is ready. No model name or server error reaches
+              the player (immersion rule). */}
+          {llmStatus && (
+            <span
+              className={`shell-status${llmStatus.available ? '' : ' away'}`}
+              title={llmStatus.available ? 'Your Dungeon Master is ready.' : 'Your Dungeon Master cannot be reached.'}
+            >
+              {llmStatus.available ? 'Dungeon Master ready' : 'Dungeon Master away'}
+            </span>
+          )}
+          {AI_BEHAVIOR_ENABLED && (
+            <button type="button" className="shell-link" onClick={() => setActiveView('showAIBehavior')} aria-label="AI Behavior debug">
+              AI Behavior
+            </button>
+          )}
+          <button type="button" className="shell-link" onClick={() => setSelectedCharacter(null)}>← Your characters</button>
+          <ThemeToggle />
+          <button type="button" className="shell-link" onClick={() => setSettingsOpen(true)} aria-label="Settings">Settings</button>
+        </div>
       </header>
 
       <ErrorBoundary>
-      <Suspense fallback={<div style={{ textAlign: 'center', padding: '3rem', color: '#999' }}>Loading...</div>}>
+      <Suspense fallback={<p className="screen said quiet">Turning the page…</p>}>
       {showLevelUp && selectedCharacter ? (
-        <LevelUpPage
+        <div className="screen"><LevelUpPage
           character={selectedCharacter}
           onLevelUp={handleLevelUpComplete}
           onBack={() => {
             setShowLevelUp(false)
             setActiveView('showCharacterSheet')
           }}
-        />
+        /></div>
       ) : activeView === 'showCharacterSheet' && selectedCharacter ? (
-        <CharacterSheet
+        <div className="screen"><CharacterSheet
           character={selectedCharacter}
           onBack={goHome}
           onCharacterUpdated={handleCharacterUpdated}
           onLevelUp={handleShowLevelUp}
           onEditInCreator={(character) => setEditCharacterId(character.id)}
-        />
+          onNavigate={navigateTo}
+        /></div>
       ) : activeView === 'showDMSession' && selectedCharacter && playLocked ? (
-        <div style={{ maxWidth: 560, margin: '3rem auto', textAlign: 'center' }} data-testid="play-gate">
-          <h2 style={{ marginBottom: '0.75rem' }}>{PLAY_LOCKED_REASON}</h2>
-          <p style={{ marginBottom: '1.25rem', lineHeight: 1.5 }}>
+        <div className="screen"><div className="doorway" data-testid="play-gate">
+          <h2>{PLAY_LOCKED_REASON}</h2>
+          <p className="said" style={{ margin: '12px 0 20px' }}>
             {selectedCharacter.name} isn&apos;t in a campaign yet. A campaign is what remembers your sessions,
             stocks the shops and keeps the world&apos;s calendar, so play opens once this character joins one.
           </p>
-          <button type="button" onClick={openCampaignSetup}>Begin a campaign</button>
-        </div>
+          <button type="button" className="tbtn" onClick={openCampaignSetup}>Begin a campaign</button>
+        </div></div>
       ) : activeView === 'showDMSession' && selectedCharacter ? (
-        <DMSession
+        <div className="screen"><DMSession
           character={selectedCharacter}
           onBack={goHome}
           onCharacterUpdated={handleCharacterUpdated}
           onOpenCampaigns={() => navigateTo('showCampaigns')}
-        />
+        /></div>
       ) : activeView === 'showAIBehavior' ? (
-        <AIBehaviorDebugPage
+        <div className="legacy-dark"><AIBehaviorDebugPage
           onBack={goHome}
           defaultCharacterId={selectedCharacter?.id || null}
-        />
+        /></div>
       ) : activeView === 'showCompanions' && selectedCharacter ? (
-        <CompanionsPage
+        // Not redesigned yet (the next job): its own dark page inside the new shell.
+        <div className="legacy-dark"><CompanionsPage
           character={selectedCharacter}
           onCharacterUpdated={handleCharacterUpdated}
-        />
+        /></div>
       ) : activeView === 'showCampaigns' && selectedCharacter ? (
-        <CampaignsPage
+        <div className="screen"><CampaignsPage
           character={selectedCharacter}
           allCharacters={characters}
           autoOpenCreate={pendingCampaignSetup}
@@ -435,9 +393,9 @@ function App() {
             await loadCharacters()
             navigateTo('showDMSession')
           }}
-        />
+        /></div>
       ) : (
-        <>
+        <div className="screen">
           {/* An idle adventure begun before dead-screens (job 1). Play is
               refused while one is unclaimed, so it can still be claimed or
               cancelled here. Nothing starts a new one. */}
@@ -452,68 +410,37 @@ function App() {
           {/* campaign-start-flow: when Play is not ready, the home screen
               says what to do next instead of showing nothing. */}
           {selectedCharacter && !campaignPlanReady && (playLocked || campaignNotReady) && (
-            <div
+            <button
+              type="button"
               data-testid="next-step"
-              onClick={campaignNotReady === 'building' ? undefined : (playLocked ? openCampaignSetup : () => navigateTo('showCampaigns'))}
-              style={{
-                marginBottom: '1.5rem',
-                padding: '1.25rem 2rem',
-                background: 'rgba(155, 89, 182, 0.18)',
-                border: '1px solid rgba(155, 89, 182, 0.45)',
-                borderRadius: '10px',
-                cursor: campaignNotReady === 'building' ? 'default' : 'pointer',
-                textAlign: 'center'
-              }}
+              className="doorway doorway-go card"
+              disabled={campaignNotReady === 'building'}
+              onClick={playLocked ? openCampaignSetup : () => navigateTo('showCampaigns')}
             >
-              <div style={{ fontSize: '1.4rem', fontWeight: '600', color: '#f5f5f5', marginBottom: '0.25rem' }}>
+              <div className="big">
                 {playLocked ? 'Begin your first adventure'
                   : campaignNotReady === 'building' ? 'Your campaign is being prepared'
                   : 'Finish setting up your campaign'}
               </div>
-              <div style={{ fontSize: '0.85rem', color: '#d7bde2' }}>
+              <div className="said quiet">
                 {playLocked ? `Set up A Most Potent Brew for ${selectedCharacter.name}. Play opens as soon as it is ready.`
                   : campaignNotReady === 'building' ? 'Play opens here when it is ready. This can take a few minutes.'
                   : campaignNotReady === 'failed' ? 'It could not be prepared. Open Campaigns, choose it, and press Prepare this adventure.'
                   : 'Its story has not been prepared yet. Open Campaigns, choose it, and press Prepare this adventure.'}
               </div>
-            </div>
+            </button>
           )}
           {selectedCharacter && campaignPlanReady && (
-            <div
-              onClick={() => navigateTo('showDMSession')}
-              style={{
-                marginBottom: '1.5rem',
-                padding: '1.25rem 2rem',
-                background: 'linear-gradient(135deg, rgba(46, 204, 113, 0.3), rgba(39, 174, 96, 0.2))',
-                border: '1px solid rgba(46, 204, 113, 0.4)',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                textAlign: 'center',
-                transition: 'all 0.2s'
-              }}
-              onMouseEnter={e => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(46, 204, 113, 0.5), rgba(39, 174, 96, 0.35))'
-                e.currentTarget.style.transform = 'translateY(-2px)'
-                e.currentTarget.style.boxShadow = '0 4px 16px rgba(46, 204, 113, 0.3)'
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.background = 'linear-gradient(135deg, rgba(46, 204, 113, 0.3), rgba(39, 174, 96, 0.2))'
-                e.currentTarget.style.transform = 'translateY(0)'
-                e.currentTarget.style.boxShadow = 'none'
-              }}
-            >
-              <div style={{ fontSize: '1.5rem', fontWeight: '600', color: '#f5f5f5', marginBottom: '0.25rem' }}>
-                Play
-              </div>
-              <div style={{ fontSize: '0.85rem', color: '#6ee7b7' }}>
+            <button type="button" className="doorway doorway-go card" onClick={() => navigateTo('showDMSession')}>
+              <div className="big">Play</div>
+              <div className="said quiet">
                 {hasStartedAdventure
                   ? `Continue your adventure with ${selectedCharacter.name}`
                   : `Start your adventure with ${selectedCharacter.name}!`}
               </div>
-            </div>
+            </button>
           )}
-
-        </>
+        </div>
       )}
       </Suspense>
       </ErrorBoundary>
@@ -529,7 +456,7 @@ function App() {
           canDelete
         />
       )}
-    </div>
+    </TertiaryRoot>
   )
 }
 

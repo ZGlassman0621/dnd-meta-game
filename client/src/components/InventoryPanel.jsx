@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 
 const RARITY_COLORS = {
-  common: '#9ca3af',
-  uncommon: '#a78bfa',
-  rare: '#60a5fa',
-  very_rare: '#c084fc',
-  legendary: '#ff8c00'
+  common: 'var(--muted)',
+  uncommon: 'var(--magic)',
+  rare: 'var(--magic)',
+  very_rare: 'var(--magic)',
+  legendary: 'var(--gold)'
 };
 
 const RARITY_LABELS = {
@@ -29,11 +29,11 @@ const CATEGORY_LABELS = {
 };
 
 const CATEGORY_COLORS = {
-  weapons: '#ef4444',
-  armor: '#60a5fa',
-  consumables: '#34d399',
-  quest: '#f59e0b',
-  misc: '#9ca3af'
+  weapons: 'var(--blood)',
+  armor: 'var(--magic)',
+  consumables: 'var(--good)',
+  quest: 'var(--gold)',
+  misc: 'var(--muted)'
 };
 
 // Non-weapon religious / focus items that accidentally match weapon heuristics
@@ -111,14 +111,14 @@ function buildEquippedByMap(character, companions) {
   const charEq = parseEq(character?.equipment);
   ['mainHand', 'offHand', 'armor'].forEach(slot => {
     const item = charEq[slot];
-    if (item?.name) add(item.name, character.name || 'You', slot, '#10b981');
+    if (item?.name) add(item.name, character.name || 'You', slot, 'var(--good)');
   });
 
   (companions || []).forEach(c => {
     const compEq = parseEq(c.equipment);
     ['mainHand', 'offHand', 'armor'].forEach(slot => {
       const item = compEq[slot];
-      if (item?.name) add(item.name, c.name || c.nickname || 'Companion', slot, '#a78bfa');
+      if (item?.name) add(item.name, c.name || c.nickname || 'Companion', slot, 'var(--magic)');
     });
   });
 
@@ -131,7 +131,7 @@ const SLOT_LABEL = {
   armor: 'armor'
 };
 
-export default function InventoryPanel({ character, companions, itemsGainedThisSession, onDiscard, onClose, onRefreshCharacter }) {
+export default function InventoryPanel({ character, companions, itemsGainedThisSession, onDiscard, onRefreshCharacter }) {
   const [rarityData, setRarityData] = useState({});
   const [discarding, setDiscarding] = useState(null);
 
@@ -192,7 +192,7 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
     const quantity = item.quantity || 1;
     const rarity = getItemRarity(itemName);
     const isNew = isNewItem(itemName);
-    const rarityColor = rarity ? RARITY_COLORS[rarity] : '#ccc';
+    const rarityColor = rarity ? RARITY_COLORS[rarity] : 'var(--ink)';
     const equippedBy = equippedByMap.get((itemName || '').toLowerCase()) || [];
 
     return (
@@ -203,9 +203,9 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
           alignItems: 'center',
           gap: '0.5rem',
           padding: '0.5rem 0.75rem',
-          background: isNew ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.03)',
+          background: isNew ? 'var(--sel)' : 'var(--panel)',
           borderRadius: '4px',
-          border: isNew ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
+          border: isNew ? '1px solid var(--line)' : '1px solid var(--line)',
           transition: 'background 0.2s'
         }}
       >
@@ -253,10 +253,10 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
         {isNew && (
           <span style={{
             padding: '0.1rem 0.4rem',
-            background: 'rgba(16, 185, 129, 0.3)',
-            border: '1px solid rgba(16, 185, 129, 0.5)',
+            background: 'var(--sel)',
+            border: '1px solid var(--line)',
             borderRadius: '3px',
-            color: '#10b981',
+            color: 'var(--good)',
             fontSize: '0.65rem',
             fontWeight: 'bold',
             letterSpacing: '0.05em'
@@ -268,9 +268,9 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
         {quantity > 1 && (
           <span style={{
             padding: '0.1rem 0.4rem',
-            background: 'rgba(255, 255, 255, 0.1)',
+            background: 'var(--panel)',
             borderRadius: '3px',
-            color: '#ccc',
+            color: 'var(--ink)',
             fontSize: '0.75rem',
             fontWeight: 'bold'
           }}>
@@ -285,15 +285,15 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
           style={{
             background: 'transparent',
             border: 'none',
-            color: '#666',
+            color: 'var(--muted)',
             cursor: discarding === itemName ? 'wait' : 'pointer',
             padding: '0.2rem',
             fontSize: '1rem',
             lineHeight: 1,
             opacity: discarding === itemName ? 0.5 : 1
           }}
-          onMouseEnter={(e) => e.target.style.color = '#ef4444'}
-          onMouseLeave={(e) => e.target.style.color = '#666'}
+          onMouseEnter={(e) => e.target.style.color = 'var(--blood)'}
+          onMouseLeave={(e) => e.target.style.color = 'var(--muted)'}
         >
           ×
         </button>
@@ -302,70 +302,43 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
   };
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0,
-      right: 0,
-      width: '400px',
-      maxWidth: '90vw',
-      height: '100vh',
-      background: 'linear-gradient(135deg, rgba(20, 20, 30, 0.98) 0%, rgba(30, 30, 45, 0.98) 100%)',
-      borderLeft: '1px solid rgba(16, 185, 129, 0.3)',
-      boxShadow: '-5px 0 20px rgba(0, 0, 0, 0.5)',
-      zIndex: 1000,
-      display: 'flex',
-      flexDirection: 'column',
-      overflow: 'hidden'
-    }}>
+    <div className="side-panel">
       {/* Header */}
       <div style={{
         padding: '1rem',
-        borderBottom: '1px solid rgba(255,255,255,0.1)',
+        borderBottom: '1px solid var(--line)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center'
       }}>
-        <h3 style={{ margin: 0, color: '#10b981' }}>Party Inventory</h3>
-        <button
-          onClick={onClose}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: '#888',
-            fontSize: '1.5rem',
-            cursor: 'pointer',
-            padding: '0.25rem'
-          }}
-        >
-          ×
-        </button>
+        <h3 style={{ margin: 0, color: 'var(--ink)' }}>Party Inventory</h3>
       </div>
 
       {/* Gold Bar */}
       <div style={{
         padding: '0.75rem 1rem',
-        background: 'rgba(234, 179, 8, 0.1)',
-        borderBottom: '1px solid rgba(255,255,255,0.05)',
+        background: 'var(--sel)',
+        borderBottom: '1px solid var(--line)',
         display: 'flex',
         gap: '1rem',
         alignItems: 'center'
       }}>
         <div>
-          <span style={{ color: '#d4af37', fontWeight: 'bold', fontSize: '1.1rem' }}>
+          <span style={{ color: 'var(--gold)', fontWeight: 'bold', fontSize: '1.1rem' }}>
             {character.gold_gp || 0}
           </span>
-          <span style={{ color: '#888', marginLeft: '0.25rem' }}>gp</span>
+          <span style={{ color: 'var(--muted)', marginLeft: '0.25rem' }}>gp</span>
         </div>
         {character.gold_sp > 0 && (
           <div>
-            <span style={{ color: '#c0c0c0', fontWeight: 'bold' }}>{character.gold_sp}</span>
-            <span style={{ color: '#888', marginLeft: '0.25rem' }}>sp</span>
+            <span style={{ color: 'var(--ink)', fontWeight: 'bold' }}>{character.gold_sp}</span>
+            <span style={{ color: 'var(--muted)', marginLeft: '0.25rem' }}>sp</span>
           </div>
         )}
         {character.gold_cp > 0 && (
           <div>
-            <span style={{ color: '#cd7f32', fontWeight: 'bold' }}>{character.gold_cp}</span>
-            <span style={{ color: '#888', marginLeft: '0.25rem' }}>cp</span>
+            <span style={{ color: 'var(--gold)', fontWeight: 'bold' }}>{character.gold_cp}</span>
+            <span style={{ color: 'var(--muted)', marginLeft: '0.25rem' }}>cp</span>
           </div>
         )}
       </div>
@@ -377,7 +350,7 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
         padding: '0.75rem'
       }}>
         {inventory.length === 0 ? (
-          <p style={{ color: '#888', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
+          <p style={{ color: 'var(--muted)', fontStyle: 'italic', textAlign: 'center', marginTop: '2rem' }}>
             No items in inventory
           </p>
         ) : (
@@ -410,16 +383,16 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
       {/* Footer: item count */}
       <div style={{
         padding: '0.5rem 1rem',
-        borderTop: '1px solid rgba(255,255,255,0.1)',
+        borderTop: '1px solid var(--line)',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
         fontSize: '0.8rem',
-        color: '#666'
+        color: 'var(--muted)'
       }}>
         <span>{inventory.length} item{inventory.length !== 1 ? 's' : ''}</span>
         {itemsGainedThisSession.length > 0 && (
-          <span style={{ color: '#10b981' }}>
+          <span style={{ color: 'var(--good)' }}>
             +{itemsGainedThisSession.length} this session
           </span>
         )}

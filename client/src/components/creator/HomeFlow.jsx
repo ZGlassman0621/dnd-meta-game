@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react
 import HomeScreenV2 from './HomeScreenV2.jsx'
 import CreatorNextShell from '../creator-next/CreatorNextShell.jsx'
 import SettingsOverlay from '../settings/SettingsOverlay.jsx'
+import TertiaryRoot, { ThemeToggle } from '../shell/TertiaryRoot.jsx'
 import { AI_BEHAVIOR_ENABLED } from '../../config/mvpFeatures.js'
 import { lastTouched, parseServerTime } from '../../utils/serverTime.js'
 
@@ -48,6 +49,8 @@ const AIBehaviorDebugPage = lazy(() => import('../AIBehaviorDebugPage.jsx'))
 export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   const [route, setRoute] = useState('home')
   const [characters, setCharacters] = useState([])
+  // Campaign names by id, for the cards. A roster without them still works.
+  const [campaigns, setCampaigns] = useState([])
   const [loading, setLoading] = useState(true)
   // The 'creating' row a roster click is resuming in the new creator.
   // Passed to CreatorNextShell so it opens that row (and only that row's
@@ -85,6 +88,9 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   }, [])
 
   useEffect(() => { loadCharacters() }, [loadCharacters])
+  useEffect(() => {
+    fetch('/api/campaign').then(r => (r.ok ? r.json() : [])).then(d => setCampaigns(Array.isArray(d) ? d : [])).catch(() => {})
+  }, [])
 
   // --- Card click handlers --------------------------------------------------
 
@@ -206,58 +212,30 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
   }
   // Home route (default)
   return (
-    <div className="creator-v2">
-      <div className="appbar">
-        <div className="brand">
-          D <span className="amp">&amp;</span> D
-          <span style={{ color: 'var(--ink-3)', fontStyle: 'normal', marginLeft: 6 }}>· Character Creator</span>
-        </div>
-        <div className="crumbs">The roster</div>
-        <div className="spacer" />
-        {AI_BEHAVIOR_ENABLED && (
-          <button
-            type="button"
-            className="nav-settings"
-            onClick={() => setAiBehaviorOpen(true)}
-            aria-label="AI Behavior debug"
-            title="Phase 4a diagnostic surface — captured prompts, signals, prompt-shape accounting"
-          >
-            <span className="glyph">◇</span>AI Behavior
-          </button>
-        )}
-        {settingsCharacter && (
-          <button
-            type="button"
-            className="nav-settings"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Settings"
-          >
-            <span className="glyph">✦</span>Settings
-          </button>
-        )}
-      </div>
-      <div className="stage">
-        {loading && (
-          <p className="lede" style={{ textAlign: 'center', padding: '60px 0' }}>
-            Gathering your characters…
-          </p>
-        )}
-        {error && (
-          <div style={{
-            maxWidth: 640,
-            margin: '40px auto',
-            padding: '16px 20px',
-            background: 'rgba(231, 76, 60, 0.08)',
-            border: '1px solid #e74c3c',
-            color: '#c0392b',
-            fontFamily: 'var(--serif)'
-          }}>
-            {error}
+    <TertiaryRoot>
+      <div className="roster">
+        <header className="roster-head">
+          <div className="title">D&amp;D Meta Game</div>
+          <div className="shell-tools">
+            <span className="quiet">The Forgotten Realms</span>
+            {AI_BEHAVIOR_ENABLED && (
+              <button type="button" className="shell-link" onClick={() => setAiBehaviorOpen(true)} aria-label="AI Behavior debug">
+                AI Behavior
+              </button>
+            )}
+            <ThemeToggle />
+            {settingsCharacter && (
+              <button type="button" className="shell-link" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+                Settings
+              </button>
+            )}
           </div>
-        )}
+        </header>
+        {loading && <p className="lede" style={{ marginTop: 40 }}>Gathering your characters…</p>}
+        {error && <div className="slipped" role="alert">{error}</div>}
         {!loading && !error && (
           <HomeScreenV2
-            characters={characters.map(mapCharacterForHome)}
+            characters={characters.map(c => mapCharacterForHome(c, campaigns))}
             onNew={handleNew}
             onOpenCharacter={handleOpenCharacter}
             onEditCharacter={handleEditCharacter}
@@ -271,7 +249,7 @@ export default function HomeFlow({ onSelectActive, onCharacterCreated }) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-    </div>
+    </TertiaryRoot>
   )
 }
 
@@ -280,26 +258,26 @@ const PRELUDE_PHASES = ['prelude', 'prelude_setup', 'ready_for_primary']
 
 /**
  * Map an /api/character row into the shape HomeScreenV2 expects. The
- * card needs: id, state, name, glyph, race_label, theme_label,
+ * card needs: id, state, name, glyph, avatar, race_label, theme_label,
  * class_label, level, campaign, last.
  *
  * `state` derives from `creation_phase`. `glyph` defaults to first
  * character of first_name. Theme/class labels prettify the stored ids.
  */
-function mapCharacterForHome(c) {
+function mapCharacterForHome(c, campaigns) {
   const phase = c.creation_phase || 'active'
   return {
     id: c.id,
     state: phase,
     name: composeName(c) || '(unnamed)',
     glyph: (c.first_name || c.name || '?').charAt(0).toUpperCase(),
+    avatar: c.avatar || null,
     race_label: prettify(c.subrace || c.race),
     theme_label: prettify(c.theme_id),
     class_label: prettify(c.class),
     level: c.level || null,
-    campaign: c.campaign_name || null,
-    prelude_chapter: c.prelude_chapter || null,
-    prelude_age: c.prelude_age || null,
+    inCampaign: !!c.campaign_id,
+    campaign: campaigns.find(x => x.id === c.campaign_id)?.name || null,
     last: c.updated_at ? lastTouched(c.updated_at) : null
   }
 }

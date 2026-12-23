@@ -11,22 +11,22 @@ export default function HeldFeats({ feats, level = 1 }) {
         const text = (typeof held === 'object' && held?.description) || null
         const max = feat?.uses ? (feat.uses.max === 'pb' ? pb : Number(feat.uses.max) || 0) : 0
         return (
-          <div key={idx} data-feat={name} style={{ padding: '0.5rem', background: 'rgba(249, 115, 22, 0.1)', borderRadius: '4px', fontSize: '0.9rem' }}>
-            <div style={{ fontWeight: 'bold', color: '#fb923c' }}>
+          <div key={idx} data-feat={name} style={{ padding: '0.5rem', background: 'var(--sel)', borderRadius: '4px', fontSize: '0.9rem' }}>
+            <div style={{ fontWeight: 'bold', color: 'var(--gold)' }}>
               {name}{held?.abilityChoice ? ` (+1 ${String(held.abilityChoice).toUpperCase()})` : ''}
             </div>
             {max > 0 && (
-              <div style={{ color: '#aaa', fontSize: '0.8rem' }}>
+              <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
                 {Math.max(0, max - (Number(held?.uses?.used) || 0))} of {max} uses left until a {feat.uses.reset === 'short' ? 'short or long' : 'long'} rest
               </div>
             )}
             {feat?.benefits
               ? (
-                <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem', color: '#ccc', fontSize: '0.8rem' }}>
+                <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem', color: 'var(--ink)', fontSize: '0.8rem' }}>
                   {feat.benefits.map((b, i) => <li key={i}>{b}</li>)}
                 </ul>
               )
-              : text && <div style={{ color: '#ccc', fontSize: '0.8rem', marginTop: '0.25rem' }}>{text}</div>}
+              : text && <div style={{ color: 'var(--ink)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{text}</div>}
           </div>
         )
       })}

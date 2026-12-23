@@ -27,7 +27,7 @@ function SessionRewards({
   error
 }) {
   return (
-      <div className="dm-session-container">
+      <div className="dm-session-container tone-play">
         <div className="dm-session-header">
           <h2>Adventure Complete!</h2>
         </div>
@@ -76,48 +76,48 @@ function SessionRewards({
             <div className="xp-breakdown" style={{
               marginTop: '1rem',
               padding: '1rem',
-              background: 'rgba(59, 130, 246, 0.1)',
+              background: 'var(--sel)',
               borderRadius: '8px',
-              border: '1px solid rgba(59, 130, 246, 0.3)'
+              border: '1px solid var(--line)'
             }}>
-              <h4 style={{ margin: '0 0 0.75rem 0', color: '#60a5fa' }}>
+              <h4 style={{ margin: '0 0 0.75rem 0', color: 'var(--magic)' }}>
                 XP Breakdown
               </h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', fontSize: '0.9rem' }}>
                 {sessionRewards.breakdown.categories.combat.xp > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#ef4444' }}>Combat</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.categories.combat.xp} XP</span>
+                    <span style={{ color: 'var(--blood)' }}>Combat</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.combat.xp} XP</span>
                   </div>
                 )}
                 {sessionRewards.breakdown.categories.exploration.xp > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#22c55e' }}>Exploration</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.categories.exploration.xp} XP</span>
+                    <span style={{ color: 'var(--good)' }}>Exploration</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.exploration.xp} XP</span>
                   </div>
                 )}
                 {sessionRewards.breakdown.categories.quests.xp > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#f59e0b' }}>Quests</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.categories.quests.xp} XP</span>
+                    <span style={{ color: 'var(--gold)' }}>Quests</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.quests.xp} XP</span>
                   </div>
                 )}
                 {sessionRewards.breakdown.categories.discovery.xp > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#a78bfa' }}>Discovery</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.categories.discovery.xp} XP</span>
+                    <span style={{ color: 'var(--magic)' }}>Discovery</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.discovery.xp} XP</span>
                   </div>
                 )}
                 {sessionRewards.breakdown.categories.social.xp > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#ec4899' }}>Social</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.categories.social.xp} XP</span>
+                    <span style={{ color: 'var(--blood)' }}>Social</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.social.xp} XP</span>
                   </div>
                 )}
                 {sessionRewards.breakdown.dangerBonus?.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gridColumn: 'span 2', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '0.5rem', marginTop: '0.25rem' }}>
-                    <span style={{ color: '#f97316' }}>Danger Bonus</span>
-                    <span style={{ color: '#e0e0e0' }}>+{sessionRewards.breakdown.dangerBonus.xp} XP</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gridColumn: 'span 2', borderTop: '1px solid var(--line)', paddingTop: '0.5rem', marginTop: '0.25rem' }}>
+                    <span style={{ color: 'var(--gold)' }}>Danger Bonus</span>
+                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.dangerBonus.xp} XP</span>
                   </div>
                 )}
               </div>
@@ -130,26 +130,26 @@ function SessionRewards({
             <div className="inventory-changes" style={{
               marginTop: '1rem',
               padding: '1rem',
-              background: 'rgba(139, 92, 246, 0.1)',
+              background: 'var(--sel)',
               borderRadius: '8px',
-              border: '1px solid rgba(139, 92, 246, 0.3)'
+              border: '1px solid var(--line)'
             }}>
-              <h4 style={{ margin: '0 0 0.75rem 0', color: '#a78bfa' }}>
-                📦 Inventory Changes {inventoryApplied && <span style={{ color: '#10b981' }}>✓ Auto-applied</span>}
-                {!inventoryApplied && !preInventorySnapshot && <span style={{ color: '#f59e0b' }}> ↩ Undone</span>}
+              <h4 style={{ margin: '0 0 0.75rem 0', color: 'var(--magic)' }}>
+                📦 Inventory Changes {inventoryApplied && <span style={{ color: 'var(--good)' }}>✓ Auto-applied</span>}
+                {!inventoryApplied && !preInventorySnapshot && <span style={{ color: 'var(--gold)' }}> ↩ Undone</span>}
               </h4>
 
               {inventoryChanges.consumed?.length > 0 && (
                 <div style={{ marginBottom: '0.5rem' }}>
-                  <span style={{ color: '#ef4444' }}>Used: </span>
-                  <span style={{ color: '#e0e0e0' }}>{inventoryChanges.consumed.join(', ')}</span>
+                  <span style={{ color: 'var(--blood)' }}>Used: </span>
+                  <span style={{ color: 'var(--ink)' }}>{inventoryChanges.consumed.join(', ')}</span>
                 </div>
               )}
 
               {inventoryChanges.goldSpent && (inventoryChanges.goldSpent.gp > 0 || inventoryChanges.goldSpent.sp > 0 || inventoryChanges.goldSpent.cp > 0) && (
                 <div style={{ marginBottom: '0.5rem' }}>
-                  <span style={{ color: '#f59e0b' }}>Spent: </span>
-                  <span style={{ color: '#e0e0e0' }}>
+                  <span style={{ color: 'var(--gold)' }}>Spent: </span>
+                  <span style={{ color: 'var(--ink)' }}>
                     {[
                       inventoryChanges.goldSpent.gp > 0 && `${inventoryChanges.goldSpent.gp} gp`,
                       inventoryChanges.goldSpent.sp > 0 && `${inventoryChanges.goldSpent.sp} sp`,
@@ -161,8 +161,8 @@ function SessionRewards({
 
               {inventoryChanges.gained?.length > 0 && (
                 <div style={{ marginBottom: '0.5rem' }}>
-                  <span style={{ color: '#10b981' }}>Gained: </span>
-                  <span style={{ color: '#e0e0e0' }}>{inventoryChanges.gained.join(', ')}</span>
+                  <span style={{ color: 'var(--good)' }}>Gained: </span>
+                  <span style={{ color: 'var(--ink)' }}>{inventoryChanges.gained.join(', ')}</span>
                 </div>
               )}
 
@@ -172,10 +172,10 @@ function SessionRewards({
                   style={{
                     marginTop: '0.5rem',
                     padding: '0.5rem 1rem',
-                    background: 'rgba(239, 68, 68, 0.2)',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    background: 'var(--sel)',
+                    border: '1px solid var(--line)',
                     borderRadius: '4px',
-                    color: '#fca5a5',
+                    color: 'var(--blood)',
                     cursor: 'pointer',
                     fontSize: '0.85rem'
                   }}
@@ -188,10 +188,10 @@ function SessionRewards({
                   style={{
                     marginTop: '0.5rem',
                     padding: '0.5rem 1rem',
-                    background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                    background: 'var(--ink)',
                     border: 'none',
                     borderRadius: '4px',
-                    color: 'white',
+                    color: 'var(--bg)',
                     cursor: 'pointer',
                     fontSize: '0.9rem'
                   }}
@@ -207,13 +207,13 @@ function SessionRewards({
             <div style={{
               marginTop: '1rem',
               padding: '0.75rem 1rem',
-              background: 'rgba(139, 92, 246, 0.1)',
+              background: 'var(--sel)',
               borderRadius: '8px',
-              border: '1px solid rgba(139, 92, 246, 0.3)',
+              border: '1px solid var(--line)',
               fontSize: '0.9rem'
             }}>
-              <span style={{ color: '#a78bfa' }}>👥 Party XP:</span>
-              <span style={{ color: '#e0e0e0', marginLeft: '0.5rem' }}>
+              <span style={{ color: 'var(--magic)' }}>👥 Party XP:</span>
+              <span style={{ color: 'var(--ink)', marginLeft: '0.5rem' }}>
                 All class-based companions will also receive +{sessionRewards.xp} XP
               </span>
             </div>
@@ -224,11 +224,11 @@ function SessionRewards({
             <div style={{
               marginTop: '1rem',
               padding: '1rem',
-              background: 'rgba(230, 126, 34, 0.1)',
+              background: 'var(--sel)',
               borderRadius: '8px',
-              border: '1px solid rgba(230, 126, 34, 0.3)'
+              border: '1px solid var(--line)'
             }}>
-              <h4 style={{ margin: '0 0 0.75rem 0', color: '#e67e22' }}>
+              <h4 style={{ margin: '0 0 0.75rem 0', color: 'var(--gold)' }}>
                 👤 NPCs Added to Database
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -239,13 +239,13 @@ function SessionRewards({
                     gap: '0.5rem',
                     fontSize: '0.9rem'
                   }}>
-                    <span style={{ color: '#f39c12', fontWeight: 'bold' }}>{npc.name}</span>
-                    {npc.race && <span style={{ color: '#888' }}>({npc.race})</span>}
-                    {npc.occupation && <span style={{ color: '#aaa' }}>- {npc.occupation}</span>}
+                    <span style={{ color: 'var(--gold)', fontWeight: 'bold' }}>{npc.name}</span>
+                    {npc.race && <span style={{ color: 'var(--muted)' }}>({npc.race})</span>}
+                    {npc.occupation && <span style={{ color: 'var(--muted)' }}>- {npc.occupation}</span>}
                   </div>
                 ))}
               </div>
-              <p style={{ margin: '0.75rem 0 0 0', fontSize: '0.8rem', color: '#888' }}>
+              <p style={{ margin: '0.75rem 0 0 0', fontSize: '0.8rem', color: 'var(--muted)' }}>
                 These NPCs are now available on the NPCs page where you can view and edit their details.
               </p>
             </div>
@@ -256,11 +256,11 @@ function SessionRewards({
             <div style={{
               marginTop: '1rem',
               padding: '1rem',
-              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.1) 100%)',
+              background: 'var(--sel)',
               borderRadius: '8px',
-              border: '1px solid rgba(245, 158, 11, 0.4)'
+              border: '1px solid var(--line)'
             }}>
-              <h4 style={{ margin: '0 0 0.75rem 0', color: '#f59e0b' }}>
+              <h4 style={{ margin: '0 0 0.75rem 0', color: 'var(--gold)' }}>
                 Achievements Unlocked!
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -270,15 +270,15 @@ function SessionRewards({
                     alignItems: 'flex-start',
                     gap: '0.75rem',
                     padding: '0.5rem',
-                    background: 'rgba(245, 158, 11, 0.1)',
+                    background: 'var(--sel)',
                     borderRadius: '6px'
                   }}>
                     <span style={{ fontSize: '1.5rem', lineHeight: '1' }}>{ach.icon || '🏆'}</span>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 'bold', color: '#fbbf24' }}>{ach.title}</div>
-                      <div style={{ fontSize: '0.85rem', color: '#aaa', marginTop: '0.15rem' }}>{ach.description}</div>
+                      <div style={{ fontWeight: 'bold', color: 'var(--gold)' }}>{ach.title}</div>
+                      <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: '0.15rem' }}>{ach.description}</div>
                       {ach.rewards && (
-                        <div style={{ fontSize: '0.8rem', color: '#d4d4d4', marginTop: '0.35rem' }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink)', marginTop: '0.35rem' }}>
                           {[
                             ach.rewards.xp && `+${ach.rewards.xp} XP`,
                             ach.rewards.gold && `+${ach.rewards.gold} gp`,

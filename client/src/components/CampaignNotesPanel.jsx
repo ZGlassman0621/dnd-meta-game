@@ -5,6 +5,7 @@ const CampaignNotesPanel = ({
   myNotes,
   characterMemories,
   notesTab,
+  page = false, // the page before play, with its own way back; otherwise a tab beside the story
   sessionHistory,
   onClose,
   onTabChange,
@@ -57,18 +58,18 @@ const CampaignNotesPanel = ({
   };
 
   return (
-    <div className="dm-session-container">
+    <div className={page ? 'dm-session-container tone-table' : 'side-panel notes'}>
       <div className="dm-session-header">
-        <button className="back-btn" onClick={() => { onClose(); onTabChange('history'); }}>&larr; Back</button>
-        <h2>Campaign Reference</h2>
+        {page && <button className="back-btn" onClick={() => { onClose(); onTabChange('history'); }}>&larr; Back</button>}
+        {page && <h2>Campaign Reference</h2>}
         {notesTab === 'mynotes' && (
           <button
             onClick={onSaveNotes}
             disabled={notesSaving}
             style={{
-              background: 'rgba(46, 204, 113, 0.2)',
-              border: '1px solid #2ecc71',
-              color: '#2ecc71',
+              background: 'var(--sel)',
+              border: '1px solid var(--good)',
+              color: 'var(--good)',
               padding: '0.5rem 1rem',
               borderRadius: '4px',
               cursor: notesSaving ? 'wait' : 'pointer',
@@ -84,7 +85,7 @@ const CampaignNotesPanel = ({
       <div style={{
         display: 'flex',
         gap: '0',
-        borderBottom: '1px solid rgba(255,255,255,0.2)',
+        borderBottom: '1px solid var(--line)',
         marginBottom: '1rem'
       }}>
         <button
@@ -92,10 +93,10 @@ const CampaignNotesPanel = ({
           style={{
             flex: 1,
             padding: '0.75rem',
-            background: notesTab === 'history' ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
+            background: notesTab === 'history' ? 'var(--sel)' : 'transparent',
             border: 'none',
-            borderBottom: notesTab === 'history' ? '2px solid #3b82f6' : '2px solid transparent',
-            color: notesTab === 'history' ? '#60a5fa' : '#888',
+            borderBottom: notesTab === 'history' ? '2px solid var(--magic)' : '2px solid transparent',
+            color: notesTab === 'history' ? 'var(--magic)' : 'var(--muted)',
             cursor: 'pointer',
             fontSize: '0.9rem',
             fontWeight: notesTab === 'history' ? 'bold' : 'normal'
@@ -108,26 +109,26 @@ const CampaignNotesPanel = ({
           style={{
             flex: 1,
             padding: '0.75rem',
-            background: notesTab === 'memory' ? 'rgba(139, 92, 246, 0.2)' : 'transparent',
+            background: notesTab === 'memory' ? 'var(--sel)' : 'transparent',
             border: 'none',
-            borderBottom: notesTab === 'memory' ? '2px solid #8b5cf6' : '2px solid transparent',
-            color: notesTab === 'memory' ? '#a78bfa' : '#888',
+            borderBottom: notesTab === 'memory' ? '2px solid var(--magic)' : '2px solid transparent',
+            color: notesTab === 'memory' ? 'var(--magic)' : 'var(--muted)',
             cursor: 'pointer',
             fontSize: '0.9rem',
             fontWeight: notesTab === 'memory' ? 'bold' : 'normal'
           }}
         >
-          AI Memory
+          What is remembered
         </button>
         <button
           onClick={() => { onTabChange('mynotes'); }}
           style={{
             flex: 1,
             padding: '0.75rem',
-            background: notesTab === 'mynotes' ? 'rgba(46, 204, 113, 0.2)' : 'transparent',
+            background: notesTab === 'mynotes' ? 'var(--sel)' : 'transparent',
             border: 'none',
-            borderBottom: notesTab === 'mynotes' ? '2px solid #2ecc71' : '2px solid transparent',
-            color: notesTab === 'mynotes' ? '#2ecc71' : '#888',
+            borderBottom: notesTab === 'mynotes' ? '2px solid var(--good)' : '2px solid transparent',
+            color: notesTab === 'mynotes' ? 'var(--good)' : 'var(--muted)',
             cursor: 'pointer',
             fontSize: '0.9rem',
             fontWeight: notesTab === 'mynotes' ? 'bold' : 'normal'
@@ -152,11 +153,11 @@ const CampaignNotesPanel = ({
                 {sessionHistory.slice().reverse().map((session, idx) => (
                   <div key={session.id} style={{
                     padding: '1rem',
-                    background: 'rgba(59, 130, 246, 0.1)',
-                    border: '1px solid rgba(59, 130, 246, 0.3)',
+                    background: 'var(--sel)',
+                    border: '1px solid var(--line)',
                     borderRadius: '8px'
                   }}>
-                    <div style={{ fontWeight: 'bold', color: '#60a5fa', marginBottom: '0.5rem' }}>
+                    <div style={{ fontWeight: 'bold', color: 'var(--magic)', marginBottom: '0.5rem' }}>
                       Session {sessionHistory.length - idx}: {session.title}
                     </div>
                     <div style={{ fontSize: '0.9rem', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
@@ -174,7 +175,7 @@ const CampaignNotesPanel = ({
           <>
             <p style={{ marginBottom: '1rem', opacity: 0.8, fontSize: '0.9rem' }}>
               AI-generated campaign memory. This is included in every session to help the AI remember your story.
-              <span style={{ color: '#f59e0b' }}> (Read-only - use "My Notes" tab to add your own.)</span>
+              <span style={{ color: 'var(--gold)' }}> (Read-only - use "My Notes" tab to add your own.)</span>
             </p>
 
             {/* Generate from history button */}
@@ -187,11 +188,11 @@ const CampaignNotesPanel = ({
                   marginBottom: '1rem',
                   padding: '0.75rem',
                   borderRadius: '6px',
-                  border: '1px solid rgba(139, 92, 246, 0.4)',
+                  border: '1px solid var(--line)',
                   background: notesGenerating
-                    ? 'rgba(139, 92, 246, 0.1)'
-                    : 'linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(59, 130, 246, 0.2) 100%)',
-                  color: '#a78bfa',
+                    ? 'var(--sel)'
+                    : 'transparent',
+                  color: 'var(--magic)',
                   cursor: notesGenerating ? 'wait' : 'pointer',
                   fontSize: '0.9rem',
                   fontWeight: 'bold',
@@ -217,8 +218,8 @@ const CampaignNotesPanel = ({
             ) : (
               <div style={{
                 padding: '1rem',
-                background: 'rgba(0,0,0,0.3)',
-                border: '1px solid rgba(139, 92, 246, 0.3)',
+                background: 'var(--panel)',
+                border: '1px solid var(--line)',
                 borderRadius: '8px',
                 fontSize: '0.9rem',
                 lineHeight: '1.6',
@@ -233,10 +234,10 @@ const CampaignNotesPanel = ({
             {characterMemories && characterMemories.trim().length > 0 && (
               <div style={{ marginTop: '1.5rem' }}>
                 <h3 style={{
-                  color: '#f59e0b',
+                  color: 'var(--gold)',
                   fontSize: '0.95rem',
                   marginBottom: '0.75rem',
-                  borderTop: '1px solid rgba(255,255,255,0.1)',
+                  borderTop: '1px solid var(--line)',
                   paddingTop: '1rem'
                 }}>
                   Character Personality
@@ -246,8 +247,8 @@ const CampaignNotesPanel = ({
                 </p>
                 <div style={{
                   padding: '1rem',
-                  background: 'rgba(245, 158, 11, 0.08)',
-                  border: '1px solid rgba(245, 158, 11, 0.3)',
+                  background: 'var(--sel)',
+                  border: '1px solid var(--line)',
                   borderRadius: '8px',
                   fontSize: '0.9rem',
                   lineHeight: '1.6',
@@ -265,7 +266,7 @@ const CampaignNotesPanel = ({
           <>
             <p style={{ marginBottom: '1rem', opacity: 0.8, fontSize: '0.9rem' }}>
               Your personal notes. Add corrections, reminders, or details the AI might have missed.
-              <span style={{ color: '#2ecc71' }}> These are preserved when you regenerate AI memory.</span>
+              <span style={{ color: 'var(--good)' }}> These are preserved when you regenerate AI memory.</span>
             </p>
 
             <textarea
@@ -283,8 +284,8 @@ Examples:
                 minHeight: '300px',
                 padding: '1rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(46, 204, 113, 0.3)',
-                background: 'rgba(0,0,0,0.3)',
+                border: '1px solid var(--line)',
+                background: 'var(--panel)',
                 color: 'inherit',
                 fontFamily: 'inherit',
                 fontSize: '0.9rem',

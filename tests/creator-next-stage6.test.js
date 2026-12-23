@@ -835,7 +835,7 @@ group('(g) Edit entry points');
     'roster Edit affordance renders for active cards only');
   check(home.includes('e.stopPropagation()'),
     'roster Edit click stops propagation (never also opens the dashboard)');
-  check(home.includes('<div style={{ position: \'relative\' }}>'),
+  check(home.includes('<div className="charslot">'),
     'the card button is wrapped so Edit is a sibling, never nested inside the card button');
   check(home.includes('Edit') && home.includes('onEditCharacter(character)'),
     'roster Edit button calls onEditCharacter with the card character');

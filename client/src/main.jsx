@@ -7,10 +7,9 @@ import './styles/design-tokens.css'
 import './index.css'
 import './styles/creator-theme.css'
 import './styles/creator-redesign.css'
-// Converted surfaces last, so they win over the dark shell they replace.
-import './styles/shell.css'
 import './styles/campaigns.css'
-import './styles/session-setup.css'
+// Last, so it wins over the older look underneath.
+import './styles/tertiary.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

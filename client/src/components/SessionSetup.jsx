@@ -1,11 +1,7 @@
 import StorytellingCost from './StorytellingCost.jsx';
 
-// Presentation lives in `../styles/session-setup.css`, scoped under
-// `.session-setup`. The ~40 inline style objects that used to sit in this
-// markup were the dark-shell palette hardcoded per element. See that file for
-// why the root class changed away from `.dm-session-container` (it is shared
-// live with four still-dark screens) and why `body` is still dark.
-
+// Before we play (design board 4). The board draws a talk with the DM here;
+// nothing on the server answers one, so there is no box that pretends to.
 const titleCase = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
 export default function SessionSetup({
@@ -38,60 +34,24 @@ export default function SessionSetup({
   // No model or provider name is shown to the player (kimi-integration:
   // the creator immersion rule applies game-wide).
   return (
-    <div className="session-setup">
-      <div className="page-head">
-        <div className="tools">
-          <button className="btn sm" onClick={onBack}>&larr; Back</button>
-          {sessionHistory.length > 0 && (
-            <button className="btn sm" onClick={onShowHistory}>
-              Past Adventures ({sessionHistory.length})
-            </button>
-          )}
-        </div>
-        <h2>Dungeon Master</h2>
+    <div className="session-setup tone-table">
+      <div className="setup-head">
+        <span className="pill">Out of character</span>
+        <span className="quiet">{character.nickname || character.name} · Level {character.level} {titleCase(character.race)} {titleCase(character.class)} · {character.current_hp} / {character.max_hp} HP</span>
+        <button className="tbtn ghost small" onClick={onBack}>&larr; Back</button>
+        {sessionHistory.length > 0 && (
+          <button className="tbtn ghost small" onClick={onShowHistory}>
+            Past Adventures ({sessionHistory.length})
+          </button>
+        )}
       </div>
-
-      <div className="party">
-        <div className="who">
-          <div className="name">{character.nickname || character.name}</div>
-          <div className="build">
-            Level {character.level} {titleCase(character.race)} {titleCase(character.class)}
-          </div>
-          <div className="hp">
-            HP<span className="v">{character.current_hp}/{character.max_hp}</span>
-          </div>
-        </div>
-      </div>
+      <h1>Before we play</h1>
 
       {llmStatus === null ? (
         <p className="waiting">Looking for your Dungeon Master&hellip;</p>
       ) : (
         <div className="setup">
-          <div className="provider">
-            <span>
-              <span className="k">DM</span>
-              <span className="v">
-                {llmStatus.available ? 'Ready' : 'Cannot be reached'}
-              </span>
-            </span>
-            <div className="seg-group">
-              <button
-                className="seg glyph"
-                onClick={onCheckStatus}
-                title="See whether your Dungeon Master is ready"
-              >
-                ↻
-              </button>
-            </div>
-          </div>
-          {!llmStatus.available && llmStatus.error && (
-            <div className="model-check bad">
-              <span className="msg">{llmStatus.error}</span>
-            </div>
-          )}
-          <StorytellingCost compact />
-
-
+          <div className="setup-main">
           {/* Campaign Continuity - Show if there are previous sessions */}
           {campaignContext?.hasPreviousSessions && (
             <div className="callout">
@@ -121,7 +81,7 @@ export default function SessionSetup({
                 </button>
               </div>
 
-              <button type="button" className="btn wide" onClick={onOpenCampaignNotes}>
+              <button type="button" className="tbtn ghost" onClick={onOpenCampaignNotes}>
                 View / Edit Campaign Memory
               </button>
             </div>
@@ -129,22 +89,37 @@ export default function SessionSetup({
 
           {/* Campaign Notes button for new characters without previous sessions */}
           {!campaignContext?.hasPreviousSessions && (
-            <button type="button" className="btn wide" onClick={onOpenCampaignNotes}>
+            <button type="button" className="tbtn ghost" onClick={onOpenCampaignNotes}>
               Add Campaign Notes (Optional)
             </button>
           )}
 
+          <div className="begin">
+            {error && <div className="alert">{error}</div>}
+            {character.is_dead ? (
+              <div className="alert">{character.name} has died. Their story ends here.</div>
+            ) : null}
+
+            <button
+              className="tbtn"
+              onClick={onStartSession}
+              disabled={isLoading || !!character.is_dead || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan)}
+            >
+              {isLoading ? 'Setting the scene…' : "Sounds good — let's play"}
+            </button>
+          </div>
+          </div>
+          <aside>
           {/* Campaign Plan Quick Start - when a campaign plan exists, skip full config */}
           {campaignContext?.campaignPlan && (
             <div className="callout">
+              <div className="lab">Tonight's adventure</div>
+              <h3>{campaignContext.campaignPlan.questTitle || campaignContext.campaignPlan.campaignName}</h3>
               <h4>{{
                 ready: campaignContext.campaignPlan.buildKind === 'rows' ? 'Campaign Ready' : 'Campaign Plan Loaded',
                 failed: 'This Adventure Could Not Be Prepared',
                 building: 'Your Adventure Is Being Prepared',
               }[campaignContext.campaignPlan.buildState] || (unprepared ? 'Your Adventure Is Not Prepared Yet' : 'Improvised Campaign')}</h4>
-              <p className="sub">
-                {campaignContext.campaignPlan.questTitle || campaignContext.campaignPlan.campaignName}
-              </p>
               {campaignContext.campaignPlan.themes?.length > 0 && (
                 <div className="chips">
                   {campaignContext.campaignPlan.themes.map((theme, i) => (
@@ -156,39 +131,48 @@ export default function SessionSetup({
                 {{
                   ready: 'The story will be played from your campaign.',
                   failed: 'Open Campaigns, choose this campaign, and press Prepare this adventure.',
-                  building: 'Begin Adventure opens when it is ready. This can take a few minutes.',
+                  building: 'Sounds good opens when it is ready. This can take a few minutes.',
                 }[campaignContext.campaignPlan.buildState] || (unprepared
                   ? 'Open Campaigns, choose this campaign, and press Prepare this adventure.'
                   : 'This campaign has no written plan; the DM will improvise.')}
               </p>
               {onOpenCampaigns && (unprepared || campaignContext.campaignPlan.buildState === 'failed') && (
-                <button type="button" className="btn wide" onClick={onOpenCampaigns}>
+                <button type="button" className="tbtn ghost" onClick={onOpenCampaigns}>
                   Go to Campaigns
                 </button>
               )}
             </div>
           )}
 
-          {/* Old single-session "Play a Prelude?" origin-story card was
-              removed in v1.0.44. Preludes are now the prelude-forward
-              character creator — start one from Characters → ✦ Start with
-              a Prelude, not from inside an existing character's sessions. */}
-
-
-          <div className="begin">
-            {error && <div className="alert">{error}</div>}
-            {character.is_dead ? (
-              <div className="alert">{character.name} has died. Their story ends here.</div>
-            ) : null}
-
-            <button
-              className="btn primary lg wide"
-              onClick={onStartSession}
-              disabled={isLoading || !!character.is_dead || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan)}
-            >
-              {isLoading ? 'Starting Adventure...' : 'Begin Adventure'}
-            </button>
+          <div className="callout">
+            <h4>How this works</h4>
+            <p>This page is outside the story. Nothing here happens in the world.</p>
+            <p>When you are ready, <b>Sounds good</b> begins the first scene.</p>
           </div>
+          <div className="provider">
+            <span>
+              <span className="k">DM</span>
+              <span className="v">
+                {llmStatus.available ? 'Ready' : 'Cannot be reached'}
+              </span>
+            </span>
+            <div className="seg-group">
+              <button
+                className="seg glyph"
+                onClick={onCheckStatus}
+                title="See whether your Dungeon Master is ready"
+              >
+                ↻
+              </button>
+            </div>
+          </div>
+          {!llmStatus.available && llmStatus.error && (
+            <div className="model-check bad">
+              <span className="msg">{llmStatus.error}</span>
+            </div>
+          )}
+          <StorytellingCost compact />
+          </aside>
         </div>
       )}
     </div>

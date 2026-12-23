@@ -1,77 +1,11 @@
 /* ============================================================
- * Campaigns screen — converted to the editorial ("paper") aesthetic.
- *
- * Phase 3 of the UI unification. Second screen converted, after the
- * dashboard shell (v1.0.177).
- *
- * ── Scoping ──────────────────────────────────────────────────────────────
- * Every selector below is scoped under `.campaigns-page`, the root element
- * of `CampaignsPage.jsx`. That is deliberate and load-bearing, not tidiness:
- * `index.css` (the 4606-line dark shell that still owns DMSession,
- * CharacterSheet and CompanionsPage) already defines `.stat`, `.stat-label`,
- * `.stat-value`, `.button`, `.container`, `.character-card` and `.form-group`
- * as bare global classes, and styles `label`, `input`, `select`, `textarea`
- * and `select option` by ELEMENT selector. The scope prefix does two jobs:
- *   1. Nothing here can reach an un-converted screen.
- *   2. Two classes (0,2,0) always outrank index.css's bare class (0,1,0) and
- *      element (0,0,1) rules, so this file wins without editing that file.
- *
- * ── Why the vocabulary is duplicated from creator-theme.css ──────────────
- * `.btn` / `.card` / `.field` / `.label` are re-declared here rather than
- * shared, because creator-theme.css keeps its ~37 structural classes scoped
- * under `.creator-v2` on purpose (see its header). Only the TOKENS are
- * shared, via `design-tokens.css`. The promotion trigger that file documents
- * — "when a second surface starts referencing the same tokens" — applies to
- * structural classes too: when a THIRD screen needs this same `.btn`, that is
- * the moment to lift the shared subset into a common stylesheet. Not before.
- *
- * ── Why `.campaigns-page` full-bleeds ────────────────────────────────────
- * `body` is still dark (index.css sets both the gradient and `color:#e4e4e4`)
- * and stays dark until the last screen converts — see shell.css for why.
- * `.shell-header` is therefore a full-bleed PAPER BAND over a dark canvas.
- * If this screen were a plain block it would sit as a paper column inside a
- * dark page, with a 2.5rem dark gutter between it and the band above — two
- * sheets of the same paper separated by a dark stripe, which reads as
- * breakage rather than as a seam.
- *
- * So it uses the same full-bleed technique as the band and pulls up flush
- * against it: `margin-top:-2.5rem` cancels `.shell-header`'s `margin-bottom`
- * (adjoining sibling margins sum), and `margin-bottom:-2rem` eats `.app`'s
- * bottom padding. The paper now runs from under the header to the bottom of
- * the document.
- *
- * `min-height:100vh` is what guarantees no dark strip below short content
- * (an empty campaign list is roughly 600px tall — well short of the fold).
- * Its cost, stated plainly: the document is always about one header-height
- * taller than it needs to be, so a sparse screen can scroll ~150px. That is
- * the better of the two artefacts, and it is one line to delete.
- *
- * The unwind, when the last screen converts, is the same as shell.css's:
- * `body` takes the paper tokens, the negative margins and the `min-height`
- * come out, and nothing here needs rewriting.
+ * Campaigns: the list, one campaign, and the New Campaign form.
+ * No design board; the tertiary shapes applied plainly. Everything is
+ * scoped under `.campaigns-page` because index.css defines `.stat`,
+ * `.button` and bare `input` rules of its own.
  * ============================================================ */
 
-.campaigns-page {
-  /* Full-bleed paper, flush to the header band above. Mirrors `.shell-header`. */
-  margin: -2.5rem -50vw -2rem;
-  padding: 2.5rem calc(50vw - 600px + 2rem) 4rem;
-  width: 100vw;
-  position: relative;
-  left: 50%;
-  min-height: 100vh;
-
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--serif);
-  line-height: 1.55;
-  text-align: left;
-  -webkit-font-smoothing: antialiased;
-}
-
-@media (max-width: 1280px) {
-  /* Below `.app`'s 1200px content width the calc() inset would go negative. */
-  .campaigns-page { padding-left: 2rem; padding-right: 2rem; }
-}
+.campaigns-page { color: var(--ink); font-family: var(--serif); line-height: 1.55; text-align: left; }
 
 .campaigns-page ::selection { background: var(--selection); color: var(--ink); }
 .campaigns-page button { font: inherit; color: inherit; cursor: pointer; }
@@ -79,20 +13,6 @@
 .campaigns-page input:focus,
 .campaigns-page select:focus,
 .campaigns-page textarea:focus { outline: none; }
-
-/* Semantic state colour.
- *
- * `--danger` / `--danger-soft` used to be declared here too. They were
- * promoted to `design-tokens.css` in v1.0.179 on the documented trigger — the
- * session setup screen became the second surface to reference them — and the
- * values are unchanged by the move.
- *
- * `--ok` stays scoped because this is still its only consumer. It is
- * re-picked for paper, not carried over: the dark screen's #2ecc71 scores
- * 1.9:1 on #fcfcfa and is illegible; this is 5.5:1. */
-.campaigns-page {
-  --ok: #1f6f43;
-}
 
 /* === Page head ======================================================== */
 
@@ -102,9 +22,9 @@
   border-bottom: 1px solid var(--rule);
 }
 .campaigns-page .page-head h2 {
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: 2.25rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 44px;
   line-height: 1.1;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -136,8 +56,7 @@
 .campaigns-page .panel {
   background: var(--bg-card);
   border: 1px solid var(--rule);
-  border-radius: 2px;
-  box-shadow: var(--shadow);
+  border-radius: 10px;
   padding: 1.5rem 1.75rem 1.75rem;
 }
 
@@ -152,9 +71,9 @@
   border-bottom: 1px solid var(--rule);
 }
 .campaigns-page .panel-head .name {
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: 1.35rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 26px;
   letter-spacing: -0.005em;
   color: var(--ink);
   margin: 0;
@@ -162,23 +81,19 @@
 .campaigns-page .panel-head .tools { display: flex; gap: 0.5rem; }
 
 /* === Buttons ==========================================================
-   Same shape language as `.creator-v2 .btn`: uppercase sans, hairline
-   border, 2px radius, ink fill for the primary action. */
+   */
 
 .campaigns-page .btn {
-  font-family: var(--sans);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  padding: 0.55rem 1.1rem;
-  border: 1px solid var(--rule);
-  border-radius: 2px;
+  min-height: 44px;
+  padding: 0 20px;
+  font: 600 15px var(--sans);
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink);
   transition: color .12s, border-color .12s, background .12s;
 }
-.campaigns-page .btn:hover:not(:disabled) { color: var(--ink); border-color: var(--ink-3); }
+.campaigns-page .btn:hover:not(:disabled) { background: var(--sel); }
 
 .campaigns-page .btn.primary {
   background: var(--ink);
@@ -186,9 +101,9 @@
   color: var(--bg-card);
 }
 .campaigns-page .btn.primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--blood);
+  border-color: var(--blood);
+  color: var(--bg);
 }
 
 .campaigns-page .btn.danger { color: var(--danger); border-color: var(--danger); }
@@ -200,12 +115,12 @@
 .campaigns-page .btn.danger.fill {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--bg);
 }
-.campaigns-page .btn.danger.fill:hover:not(:disabled) { background: #83271f; border-color: #83271f; color: #fff; }
+.campaigns-page .btn.danger.fill:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
-.campaigns-page .btn.sm { padding: 0.3rem 0.7rem; font-size: 0.62rem; letter-spacing: 0.12em; }
-.campaigns-page .btn.lg { padding: 0.8rem 1.9rem; font-size: 0.78rem; letter-spacing: 0.16em; }
+.campaigns-page .btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.campaigns-page .btn.lg { min-height: 52px; padding: 0 28px; font-size: 17px; }
 
 .campaigns-page .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
@@ -219,7 +134,7 @@
 }
 .campaigns-page .tab {
   font-family: var(--sans);
-  font-size: 0.72rem;
+  font-size: 13px;
   letter-spacing: 0.06em;
   padding: 0.35rem 0.9rem;
   border: 1px solid var(--rule);
@@ -247,18 +162,16 @@
 
 .campaigns-page .entry {
   border: 1px solid var(--rule-soft);
-  border-left: 3px solid transparent;
-  border-radius: 2px;
+  border-radius: 10px;
   background: var(--bg);
   padding: 0.75rem 0.9rem;
   cursor: pointer;
   transition: border-color .12s, background .12s;
 }
-.campaigns-page .entry:hover { border-color: var(--rule); border-left-color: var(--ink-3); }
+.campaigns-page .entry:hover { border-color: var(--rule); }
 .campaigns-page .entry.on {
   background: var(--bg-2);
   border-color: var(--rule);
-  border-left-color: var(--accent);
 }
 .campaigns-page .entry.archived { opacity: 0.6; }
 
@@ -277,7 +190,7 @@
 }
 .campaigns-page .entry .meta .setting {
   font-family: var(--sans);
-  font-size: 0.72rem;
+  font-size: 13px;
   color: var(--ink-3);
   letter-spacing: 0.04em;
 }
@@ -287,23 +200,19 @@
    outline carries the same information with the palette that exists. */
 .campaigns-page .badge {
   font-family: var(--sans);
-  font-size: 0.6rem;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: .08em;
   text-transform: uppercase;
   padding: 0.2rem 0.55rem;
-  border-radius: 2px;
+  border-radius: 10px;
   border: 1px solid var(--rule);
   color: var(--ink-3);
 }
 .campaigns-page .badge.active { border-color: var(--accent); color: var(--accent); }
 .campaigns-page .badge.archived { border-color: var(--rule); color: var(--ink-3); }
 
-/* === Forms ============================================================
-   Boxed fields rather than `.creator-v2`'s underlines: the creator's
-   19px underline field is built for a full-width wizard, and reads as
-   unbounded inside a 1fr panel column. Same hairline / 2px-radius /
-   serif vocabulary, higher density. */
+/* === Forms === */
 
 .campaigns-page .form {
   display: flex;
@@ -321,9 +230,9 @@
 .campaigns-page .label {
   display: block;
   font-family: var(--sans);
-  font-size: 0.66rem;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--ink-2);
   margin: 0;
@@ -353,7 +262,7 @@
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--rule);
-  border-radius: 2px;
+  border-radius: 10px;
   padding: 0.5rem 0.7rem;
   transition: border-color .12s;
 }
@@ -399,9 +308,9 @@
 
 .campaigns-page .section-title {
   font-family: var(--sans);
-  font-size: 0.66rem;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.22em;
+  letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--ink-3);
   margin-bottom: 0.75rem;
@@ -415,9 +324,9 @@
   margin-bottom: 1rem;
 }
 .campaigns-page .detail-head h3 {
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: 1.75rem;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 34px;
   line-height: 1.15;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -430,8 +339,6 @@
   font-size: 1.02rem;
   line-height: 1.6;
   color: var(--ink-2);
-  padding: 0 0 0 1rem;
-  border-left: 2px solid var(--accent-2);
   text-wrap: pretty;
 }
 
@@ -448,8 +355,8 @@
 }
 .campaigns-page .info .k {
   font-family: var(--sans);
-  font-size: 0.62rem;
-  letter-spacing: 0.18em;
+  font-size: 12px;
+  letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--ink-3);
   margin-bottom: 0.3rem;
@@ -466,11 +373,12 @@
   gap: 1px;
   background: var(--rule-soft);
   border: 1px solid var(--rule-soft);
-  border-radius: 2px;
+  border-radius: 10px;
   overflow: hidden;
   margin-bottom: 1.75rem;
 }
 .campaigns-page .stat {
+  border-radius: 0;
   background: var(--bg);
   padding: 1rem 0.5rem;
   text-align: center;
@@ -484,8 +392,8 @@
 }
 .campaigns-page .stat .k {
   font-family: var(--sans);
-  font-size: 0.62rem;
-  letter-spacing: 0.18em;
+  font-size: 12px;
+  letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--ink-3);
   margin-top: 0.4rem;
@@ -494,6 +402,9 @@
 /* Assigned characters */
 
 .campaigns-page .roster {
+  max-width: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--rule-soft);
@@ -514,7 +425,7 @@
 }
 .campaigns-page .member .meta {
   font-family: var(--sans);
-  font-size: 0.72rem;
+  font-size: 13px;
   letter-spacing: 0.04em;
   color: var(--ink-3);
 }
@@ -524,8 +435,7 @@
   padding: 1rem 1.1rem 1.1rem;
   background: var(--bg-2);
   border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-  border-radius: 2px;
+  border-radius: 10px;
 }
 .campaigns-page .assign .row { display: flex; gap: 0.5rem; align-items: stretch; }
 .campaigns-page .assign .row .select { flex: 1; }
@@ -555,8 +465,7 @@
   padding: 1.4rem 1.5rem;
   background: var(--bg-2);
   border: 1px solid var(--rule);
-  border-left: 3px solid var(--accent);
-  border-radius: 2px;
+  border-radius: 10px;
   margin-bottom: 1rem;
 }
 .campaigns-page .pipeline .head {
@@ -632,7 +541,7 @@
   color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid var(--danger);
-  border-radius: 2px;
+  border-radius: 10px;
   padding: 0.7rem 0.9rem;
   white-space: pre-wrap;
 }
@@ -641,7 +550,7 @@
 
 .campaigns-page .loaded-note {
   font-family: var(--sans);
-  font-size: 0.7rem;
+  font-size: 13px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ok);
@@ -668,9 +577,7 @@
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: rgba(28, 24, 19, 0.42);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  background: rgba(0, 0, 0, .55);
 }
 
 .campaigns-page .dialog {
@@ -678,14 +585,12 @@
   max-width: 100%;
   background: var(--bg-card);
   border: 1px solid var(--rule);
-  border-top: 3px solid var(--danger);
-  border-radius: 2px;
+  border-radius: 10px;
   padding: 1.75rem 2rem 1.5rem;
-  box-shadow: 0 30px 80px rgba(28, 24, 19, 0.18);
 }
 .campaigns-page .dialog h3 {
-  font-family: var(--serif);
-  font-weight: 500;
+  font-family: var(--display);
+  font-weight: 700;
   font-size: 1.5rem;
   letter-spacing: -0.005em;
   color: var(--ink);

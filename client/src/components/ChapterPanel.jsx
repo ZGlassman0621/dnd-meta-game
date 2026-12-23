@@ -1,28 +1,27 @@
 import { useEffect, useState } from 'react';
 
 const button = {
-  padding: '0.3rem 0.7rem', borderRadius: '6px', cursor: 'pointer', fontSize: '0.8rem',
-  border: '1px solid rgba(96, 165, 250, 0.4)', background: 'rgba(96, 165, 250, 0.1)', color: '#93c5fd'
+  minHeight: '36px', padding: '6px 14px', borderRadius: '6px', cursor: 'pointer', fontSize: '14px', fontWeight: 600,
+  border: '1.5px solid var(--ink)', background: 'transparent', color: 'var(--ink)'
 };
-const box = {
-  padding: '0.6rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.08)',
-  fontSize: '0.82rem', color: '#b8c0cc', flexShrink: 0
-};
+const box = { fontSize: '14px', lineHeight: 1.5, color: 'var(--ink)' };
 const STATE_WORD = { offered: 'offered', accepted: 'accepted', refused: 'refused', resolved: 'done', failed: 'failed' };
 
 /**
  * The chapter in play (campaign play slice): what the player may decide with a
  * button, and public facts only. `live` is the view the last turn returned;
- * without one it fetches its own.
+ * without one it fetches its own. In play it is shown in two places: `part`
+ * 'now' (where the chapter stands, and what is asked of the player) and
+ * 'quests'. `onView` hands what either learns to the page, so they agree.
  */
-export default function ChapterPanel({ campaignId, live = null, disabled = false, compact = false }) {
-  const [view, setView] = useState(null);
+export default function ChapterPanel({ campaignId, live = null, disabled = false, part = 'all', onView = null }) {
+  const [view, setOwnView] = useState(live);
+  const setView = (next) => { setOwnView(next); if (next) onView?.(next); };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
-  const [open, setOpen] = useState(!compact);
 
   useEffect(() => {
-    if (!campaignId) return undefined;
+    if (!campaignId || (part === 'quests' && live)) return undefined;
     let stale = false;
     fetch(`/api/campaign/${campaignId}/chapter`)
       .then(r => (r.ok ? r.json() : null))
@@ -30,7 +29,7 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
       .catch(() => {});
     return () => { stale = true; };
   }, [campaignId]);
-  useEffect(() => { if (live) setView(live); }, [live]);
+  useEffect(() => { if (live) setOwnView(live); }, [live]);
 
   if (view?.buildKind !== 'rows') return null;
   if (view.buildState !== 'ready') {
@@ -59,18 +58,17 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
   return (
     <div style={box}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <strong style={{ color: '#e5e7eb' }}>Chapter {chapter.number}: {chapter.title}</strong>
-        {chapter.here && <span>You are at {chapter.here}</span>}
+        <strong style={{ color: 'var(--ink)' }}>Chapter {chapter.number}: {chapter.title}</strong>
+        {part === 'all' && chapter.here && <span>You are at {chapter.here}</span>}
         <span title={chapter.clock.situation}>Situation {chapter.clock.done}/{chapter.clock.total}</span>
-        {chapter.status === 'advance_available' && (
+        {part !== 'quests' && chapter.status === 'advance_available' && (
           <button type="button" style={button} disabled={off} onClick={() => act('chapter/advance', 'Writing the next chapter. This takes about half a minute, or a few minutes if the model has to load first.')}>{failed ? `Try to build chapter ${failed.number} again` : 'Move on from this chapter'}</button>
         )}
-        {compact && <button type="button" style={button} onClick={() => setOpen(!open)}>{open ? 'Hide quests' : 'Quests'}</button>}
       </div>
-      {chapter.ended && <p style={{ margin: '0.4rem 0 0' }}>{chapter.ended}</p>}
+      {part !== 'quests' && chapter.ended && <p style={{ margin: '0.4rem 0 0' }}>{chapter.ended}</p>}
       {busy.length > 1 && <p style={{ margin: '0.4rem 0 0' }}>{busy}</p>}
-      {failed && !busy && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>Chapter {failed.number} could not be built: {failed.error}</p>}
-      {(view.promisesAsked || []).map(p => (
+      {failed && !busy && <p style={{ margin: '0.4rem 0 0', color: 'var(--blood)' }}>Chapter {failed.number} could not be built: {failed.error}</p>}
+      {part !== 'quests' && (view.promisesAsked || []).map(p => (
         <div key={p.id} style={{ marginTop: '0.4rem' }}>
           Did you promise {p.npc_name}: “{p.promise}”?
           <span style={{ display: 'inline-flex', gap: '0.4rem', marginLeft: '0.5rem' }}>
@@ -79,11 +77,10 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
           </span>
         </div>
       ))}
-      {error && !failed && <p style={{ margin: '0.4rem 0 0', color: '#f87171' }}>{error}</p>}
-      {open && (
+      {error && !failed && <p style={{ margin: '0.4rem 0 0', color: 'var(--blood)' }}>{error}</p>}
         <div style={{ marginTop: '0.5rem' }}>
-          <p style={{ margin: '0 0 0.5rem' }}>{chapter.summary}</p>
-          {chapter.quests.map(q => (
+          {part !== 'now' && <p style={{ margin: '0 0 0.5rem' }}>{chapter.summary}</p>}
+          {part !== 'now' && chapter.quests.map(q => (
             <div key={q.id} style={{ marginBottom: '0.5rem' }}>
               <strong>{q.title}</strong> ({STATE_WORD[q.state]}): {q.state === 'offered' && q.openApproach ? q.openApproach : q.summary}
               {q.objectives.map((o, i) => <div key={i} style={{ paddingLeft: '1rem' }}>{o.description} ({o.state})</div>)}
@@ -98,16 +95,15 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
             </div>
           ))}
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
-            {chapter.places.filter(p => p.name !== chapter.here).map(p => (
+            {part !== 'quests' && chapter.places.filter(p => p.name !== chapter.here).map(p => (
               <button key={p.id} type="button" style={button} disabled={off} onClick={() => act(`chapter/go/${p.id}`)}>Go to {p.name}</button>
             ))}
           </div>
-          {chapter.clock.consequences.map((c, i) => <div key={i}>• {c}</div>)}
-          {!compact && chapter.people.map(p => (
+          {part !== 'now' && chapter.clock.consequences.map((c, i) => <div key={i}>• {c}</div>)}
+          {part === 'all' && chapter.people.map(p => (
             <div key={p.name}>{p.name}, {p.role.replace('_', ' ')}{p.state === 'alive' ? '' : ` (${p.state})`}{p.facts.length ? `: ${p.facts.join(' ')}` : ''}</div>
           ))}
         </div>
-      )}
     </div>
   );
 }
@@ -144,7 +140,7 @@ export function PressControls({ campaignId, live, disabled, onSend }) {
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const who = present.includes(name) ? name : present[0] || '';
-  const field = { padding: '0.3rem 0.5rem', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(0,0,0,0.25)', color: '#e5e7eb' };
+  const field = { padding: '0.3rem 0.5rem', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--ink)' };
   if (!view?.chapter) return null;
   const press = (skill, how) => {
     const about = topic.trim();

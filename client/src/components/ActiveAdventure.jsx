@@ -90,7 +90,7 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
               {adventure.adventure.risk_level}
             </span>
           </div>
-          <p style={{ color: '#bbb' }}>{adventure.adventure.description}</p>
+          <p style={{ color: 'var(--ink)' }}>{adventure.adventure.description}</p>
         </div>
 
         <div style={{ marginTop: '1.5rem' }}>
@@ -104,16 +104,16 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
         </div>
 
         <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
-          <div style={{ fontSize: '0.9rem', color: '#bbb', marginBottom: '0.5rem' }}>
+          <div style={{ fontSize: '0.9rem', color: 'var(--ink)', marginBottom: '0.5rem' }}>
             Time Remaining
           </div>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: '#f39c12' }}>
+          <div style={{ fontSize: '2rem', fontWeight: 'bold', color: 'var(--gold)' }}>
             {timeRemaining}
           </div>
         </div>
 
-        <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '6px' }}>
-          <p style={{ fontSize: '0.9rem', color: '#bbb', textAlign: 'center' }}>
+        <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'var(--panel)', borderRadius: '6px' }}>
+          <p style={{ fontSize: '0.9rem', color: 'var(--ink)', textAlign: 'center' }}>
             Your character is currently adventuring. Check back when the timer completes to see the results!
           </p>
         </div>
@@ -141,7 +141,7 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
 
         <div className="adventure-option" style={{ cursor: 'default' }}>
           <h3>{adventure.adventure.title}</h3>
-          <p style={{ color: '#bbb' }}>{adventure.adventure.description}</p>
+          <p style={{ color: 'var(--ink)' }}>{adventure.adventure.description}</p>
         </div>
 
         <div className={results.success ? 'success' : 'error'} style={{ marginTop: '1.5rem' }}>
@@ -153,20 +153,20 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
           <div style={{
             marginTop: '1rem',
             padding: '0.75rem',
-            background: 'rgba(52, 152, 219, 0.1)',
-            border: '1px solid rgba(52, 152, 219, 0.3)',
+            background: 'var(--sel)',
+            border: '1px solid var(--line)',
             borderRadius: '6px'
           }}>
-            <div style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.5rem' }}>
+            <div style={{ fontSize: '0.85rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
               Roll Result: {results.odds.finalChance}% success chance
             </div>
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', fontSize: '0.8rem' }}>
               {results.odds.breakdown?.map((item, idx) => (
-                <div key={idx} style={{ color: '#aaa' }}>
+                <div key={idx} style={{ color: 'var(--muted)' }}>
                   <span>{item.factor}: </span>
                   <span style={{
-                    color: item.value.startsWith('+') ? '#2ecc71' :
-                           item.value.startsWith('-') ? '#e74c3c' : '#fff'
+                    color: item.value.startsWith('+') ? 'var(--good)' :
+                           item.value.startsWith('-') ? 'var(--blood)' : 'var(--ink)'
                   }}>
                     {item.value}
                   </span>
@@ -201,7 +201,7 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
               {results.rewards.hp_restored && results.rewards.hp_restored > 0 && (
                 <div className="stat">
                   <div className="stat-label">HP Restored</div>
-                  <div className="stat-value" style={{ color: '#2ecc71' }}>+{results.rewards.hp_restored} HP</div>
+                  <div className="stat-value" style={{ color: 'var(--good)' }}>+{results.rewards.hp_restored} HP</div>
                 </div>
               )}
             </div>
@@ -210,17 +210,17 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
               <div style={{
                 marginTop: '1rem',
                 padding: '1rem',
-                background: 'rgba(241, 196, 15, 0.1)',
+                background: 'var(--sel)',
                 borderRadius: '6px',
-                border: '1px solid rgba(241, 196, 15, 0.3)'
+                border: '1px solid var(--line)'
               }}>
-                <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#f1c40f', marginBottom: '0.5rem' }}>
+                <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: 'var(--gold)', marginBottom: '0.5rem' }}>
                   ⚔️ Loot Found!
                 </div>
-                <div style={{ fontSize: '1rem', color: '#fff' }}>
+                <div style={{ fontSize: '1rem', color: 'var(--ink)' }}>
                   {results.rewards.loot}
                 </div>
-                <div style={{ fontSize: '0.85rem', color: '#bbb', marginTop: '0.5rem' }}>
+                <div style={{ fontSize: '0.85rem', color: 'var(--ink)', marginTop: '0.5rem' }}>
                   Added to your inventory
                 </div>
               </div>
@@ -230,8 +230,8 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
 
         {!results.success && results.consequences && (
           <div style={{ marginTop: '1.5rem' }}>
-            <h3 style={{ marginBottom: '1rem', color: '#e74c3c' }}>Consequences</h3>
-            <ul style={{ paddingLeft: '1.5rem', color: '#bbb' }}>
+            <h3 style={{ marginBottom: '1rem', color: 'var(--ink)' }}>Consequences</h3>
+            <ul style={{ paddingLeft: '1.5rem', color: 'var(--ink)' }}>
               {results.consequences.map((consequence, index) => (
                 <li key={index} style={{ marginBottom: '0.5rem' }}>
                   {consequence.description}
@@ -246,38 +246,38 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
           <div style={{
             marginTop: '1.5rem',
             padding: '1rem',
-            background: 'rgba(155, 89, 182, 0.1)',
-            border: '1px solid rgba(155, 89, 182, 0.3)',
+            background: 'var(--sel)',
+            border: '1px solid var(--line)',
             borderRadius: '6px'
           }}>
-            <h4 style={{ marginBottom: '0.75rem', color: '#9b59b6' }}>Story Developments</h4>
-            <div style={{ fontSize: '0.85rem', color: '#bbb', marginBottom: '0.5rem' }}>
+            <h4 style={{ marginBottom: '0.75rem', color: 'var(--ink)' }}>Story Developments</h4>
+            <div style={{ fontSize: '0.85rem', color: 'var(--ink)', marginBottom: '0.5rem' }}>
               Your actions have set events in motion that may affect future adventures:
             </div>
             {results.storyThreads.map((thread, index) => (
               <div key={index} style={{
                 padding: '0.5rem',
                 marginTop: '0.5rem',
-                background: 'rgba(0, 0, 0, 0.2)',
+                background: 'var(--panel)',
                 borderRadius: '4px',
                 borderLeft: `3px solid ${
-                  thread.consequence_category === 'new_enemy' ? '#e74c3c' :
-                  thread.consequence_category === 'new_ally' ? '#2ecc71' :
-                  thread.consequence_category === 'intel' ? '#3498db' :
-                  thread.consequence_category === 'reputation' ? '#f39c12' :
-                  '#9b59b6'
+                  thread.consequence_category === 'new_enemy' ? 'var(--blood)' :
+                  thread.consequence_category === 'new_ally' ? 'var(--good)' :
+                  thread.consequence_category === 'intel' ? 'var(--magic)' :
+                  thread.consequence_category === 'reputation' ? 'var(--gold)' :
+                  'var(--magic)'
                 }`
               }}>
-                <div style={{ color: '#fff', fontWeight: 500 }}>{thread.title}</div>
-                <div style={{ color: '#aaa', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                <div style={{ color: 'var(--ink)', fontWeight: 500 }}>{thread.title}</div>
+                <div style={{ color: 'var(--muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
                   {thread.quest_relevance === 'quest_advancing' && (
-                    <span style={{ color: '#2ecc71', marginRight: '0.5rem' }}>⭐ Quest Advancing</span>
+                    <span style={{ color: 'var(--good)', marginRight: '0.5rem' }}>⭐ Quest Advancing</span>
                   )}
                   {thread.quest_relevance === 'quest_adjacent' && (
-                    <span style={{ color: '#f39c12', marginRight: '0.5rem' }}>🔗 Quest Adjacent</span>
+                    <span style={{ color: 'var(--gold)', marginRight: '0.5rem' }}>🔗 Quest Adjacent</span>
                   )}
                   {thread.can_resolve_quest === 1 && (
-                    <span style={{ color: '#2ecc71' }}>✓ Could resolve quest!</span>
+                    <span style={{ color: 'var(--good)' }}>✓ Could resolve quest!</span>
                   )}
                 </div>
               </div>

@@ -176,7 +176,7 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   check(await slow.until(() => slow.$('.dm-ending')?.textContent.includes(words)) && !slow.button('Continue') && slow.sent('POST', '/message').length === 3, 'when they fail the story ends, and there is no trying again')
 
   const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
-  check(await setup.sees(words) && (await setup.until(() => setup.button('Begin Adventure')))?.disabled, 'no new adventure can be begun')
+  check(await setup.sees(words) && (await setup.until(() => setup.button('Sounds good')))?.disabled, 'no new adventure can be begun')
 })
 
 await group('Slower revival. A companion back from the dead: the sheet shows what it cost, and nobody can lift it', async (mount) => {

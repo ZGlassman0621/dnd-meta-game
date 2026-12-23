@@ -5,8 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    // The feat catalog reads one data file the server owns.
-    fs: { allow: ['.', '../server/data'] },
+    // The feat catalog reads one data file the server owns, and play reads its calendar.
+    fs: { allow: ['.', '../server/data', '../server/config'] },
     proxy: {
       '/api': {
         target: 'http://localhost:3000',

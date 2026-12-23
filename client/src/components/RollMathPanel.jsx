@@ -17,25 +17,20 @@ export default function RollMathPanel({ entries, onClear }) {
   if (!entries?.length) return null;
 
   return (
-    <div style={{
-      position: 'fixed', right: '1rem', bottom: '5.5rem', zIndex: 40,
-      width: open ? 'min(360px, calc(100vw - 2rem))' : 'auto',
-      background: 'rgba(15, 15, 25, 0.96)', border: '1px solid rgba(251, 191, 36, 0.35)',
-      borderRadius: '6px', boxShadow: '0 4px 16px rgba(0,0,0,0.45)', fontSize: '0.78rem', color: '#ddd'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', borderBottom: open ? '1px solid rgba(255,255,255,0.08)' : 'none' }}>
-        <span style={{ color: '#fbbf24', fontWeight: 'bold', flex: 1 }}>Your rolls</span>
+    <div className="roll-math">
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', borderBottom: open ? '1px solid var(--line)' : 'none' }}>
+        <span style={{ color: 'var(--gold)', fontWeight: 'bold', flex: 1 }}>Your rolls</span>
         {open && (
-          <button onClick={onClear} title="Wipe the record of rolls" style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '0.75rem' }}>Clear</button>
+          <button onClick={onClear} title="Wipe the record of rolls" style={{ background: 'none', border: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: '0.75rem' }}>Clear</button>
         )}
-        <button onClick={() => setOpen((o) => !o)} title={open ? 'Hide' : 'See how your rolls add up'} style={{ background: 'none', border: 'none', color: '#fbbf24', cursor: 'pointer', fontSize: '0.8rem' }}>
+        <button onClick={() => setOpen((o) => !o)} title={open ? 'Hide' : 'See how your rolls add up'} style={{ background: 'none', border: 'none', color: 'var(--gold)', cursor: 'pointer', fontSize: '0.8rem' }}>
           {open ? '▾' : `▸ ${entries.length}`}
         </button>
       </div>
       {open && (
         <div ref={listRef} style={{ maxHeight: '220px', overflowY: 'auto', padding: '0.35rem 0.6rem' }}>
           {entries.map((e, i) => (
-            <div key={i} style={{ padding: '0.2rem 0', borderBottom: '1px dashed rgba(255,255,255,0.06)', fontFamily: 'ui-monospace, Consolas, monospace', lineHeight: 1.35 }}>
+            <div key={i} style={{ padding: '0.2rem 0', borderBottom: '1px dashed var(--line)', fontFamily: 'ui-monospace, Consolas, monospace', lineHeight: 1.35 }}>
               {e}
             </div>
           ))}
