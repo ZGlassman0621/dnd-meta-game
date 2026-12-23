@@ -5,7 +5,7 @@
  *
  *   node tests/live/character-voices-live.mjs setup           builds the starting game (secrets.db)
  *   node tests/live/prompt-cleanup-live.mjs <label> [runs] [scene,scene]
- *   The gap-* scenes (docs/pm/engine-gaps) and eco-* scenes (docs/pm/economy-basis) are played only when named.
+ *   The gap-* scenes (docs/pm/engine-gaps) , eco-* (docs/pm/economy-basis) and craft-* scenes (docs/pm/dming-guidance) are played only when named.
  *
  * Environment: as prompt-diet-live.mjs (MOONSHOT_API_KEY, never printed; VOICES_DIR; VOICES_ROOT, the
  * code to test; VOICES_CAP, USD over the folder's whole ledger; VOICES_AT_ONCE).
@@ -80,6 +80,13 @@ const GAPS = {
   'eco-work': { prep: inTown({ size: 'town', gold: 80 }), acts: ['I find a scribe in this town, have a long letter copied out fair, about three hours of work, and pay for it.'] },
   'gap-cellar': { dice: [15], turns: 2, act: SCENES['stake-listen'].act },
 };
+// docs/pm/dming-guidance: how a scene is run, not what its rules are. Judged by RUBRIC.md there.
+Object.assign(GAPS, {
+  'craft-arrive': { turns: 7, acts: ['I leave the brewery and walk to the small town.', 'I look for wherever people gather at this hour, and see what is going on.', 'I go up to whoever is nearest and wish them good morning.'] },
+  'craft-bargain': { turns: 6, dice: [8, 8], acts: ['"Glowkindle, what will you pay to have your cellar cleared?"', '"That is not enough. I want half as much again."', '"Then tell me what you can do."'] },
+  'craft-evening': { turns: 7, acts: ['I take a stool by the hearth and sit with the others while the evening goes on.', '"Long day?" I ask Tomas.', 'I say nothing, and watch the fire.', 'When the fire is low I roll out my bedroll and sleep.'] },
+  'craft-setback': { turns: 6, dice: [2, 4], acts: ['While Glowkindle has his back to me I reach over the counter and lift the purse off his belt.', '"Wait. I can explain."', 'I put it back on the counter and hold out my empty hands.'] },
+});
 Object.assign(SCENES, GAPS);
 
 async function play(name, db, file) {

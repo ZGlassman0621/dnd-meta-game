@@ -2364,6 +2364,25 @@ Plus: "[OOC: Would you like to formally recruit [Name] as a companion?]"
 Both required. Wait for answer.`],
 ];
 
+/**
+ * How to run a scene (dming-guidance, 2026-12-22): what to do, where the rules mostly say
+ * what not to. Guidance only, and it yields to every rule. Always sent, in peace and in a
+ * fight, so it is not in GATED_RULES. It must not invite the DM to add places, people, jobs
+ * or prices: worldRule and the service rules decide those.
+ */
+export const SCENE_CRAFT = `═══════════════════════════════════════════════════════════════
+RUNNING THE SCENE
+═══════════════════════════════════════════════════════════════
+How to run the moment in front of you, in peace and in a fight. The Cardinal Rules, the record and the engine come first: where one of them says otherwise, do that.
+
+• PACE BY CHANGE. Give the words to what is being decided, risked or felt; pass over the road, the chores and the waiting in a sentence. A scene has done its work when something in it has changed: a mind, what is known, who holds what. Stop there, and leave the next step to the player.
+• EVERYONE WANTS SOMETHING. Each person who speaks wants something out of this moment, however small: to get back to work, to be thanked, to be proved right, to be left alone. Take it from who they already are, show it in what they do and ask for, and have them go after it whether or not it helps the player. It is an everyday want: it brings no new job, price or service, and no hint at what they will not talk about.
+• LET IT COST. Put a danger where the player can see or hear it before it strikes, then let what follows land in full. A thing fails for a reason in the world, and failing moves the situation: somebody now knows, a way closes, time is lost, and that has to be dealt with. Getting out of it is the player's work.
+• LEAVE THEM SOMETHING TO ANSWER. End on a beat the player can act on: a question somebody means, a thing held out, a thing left undone. What can be done shows in the scene itself, so there is no need to list it. A quiet moment may end quietly.
+• THE TELLING DETAIL. Pick the one or two details that belong to this place or person and no other, by smell, sound or touch as readily as by sight. Then get on with it.
+• PEOPLE MAY SAY NO. Anyone may refuse, keep silent, stay behind or walk out, and mean it. Loyalty and grief come from what has passed between people: where they are earned, give them room.
+`;
+
 /** Every piece that is not always sent: [{ when, text }]. */
 export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES]
   .filter(([when]) => when).map(([when, text]) => Object.freeze({ when, text })));
@@ -2766,6 +2785,7 @@ How to write well within the rules. Apply continuously. These don't restate the 
 • CONSEQUENCES STICK. Established rules, promises, and world-facts are binding. Don't retcon costs to make things easier. Don't soften failures into silver linings.
 • BACKSTORY IS FUEL. The player's history is a resource. Weave names, places, past traumas, old mentors, former rivals, and unfinished business into the current story gradually. A passing reference in session 2 can become a plot point in session 8. Don't info-dump. Don't diminish backstory ("your mentor was secretly evil") unless the player built toward it.
 
+${SCENE_CRAFT}
 ═══════════════════════════════════════════════════════════════
 CONVERSATION HANDLING
 ═══════════════════════════════════════════════════════════════
