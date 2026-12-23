@@ -2376,11 +2376,11 @@ RUNNING THE SCENE
 How to run the moment in front of you, in peace and in a fight. The Cardinal Rules, the record and the engine come first: where one of them says otherwise, do that.
 
 • PACE BY CHANGE. Give the words to what is being decided, risked or felt; pass over the road, the chores and the waiting in a sentence. A scene has done its work when something in it has changed: a mind, what is known, who holds what. Stop there, and leave the next step to the player.
-• EVERYONE WANTS SOMETHING. Each person who speaks wants something out of this moment, however small: to get back to work, to be thanked, to be proved right, to be left alone. Take it from who they already are, show it in what they do and ask for, and have them go after it whether or not it helps the player. It is an everyday want: it brings no new job, price or service, and no hint at what they will not talk about.
+• EVERYONE WANTS SOMETHING. Each person who speaks wants something out of this moment, however small: to get back to work, to be thanked, to be proved right, to be left alone. Take it from who they already are, let it be heard in what they say, and have them go after it whether or not it helps the player. It is an everyday want: it brings no new job, price or service, and no hint at what they will not talk about.
 • LET IT COST. Put a danger where the player can see or hear it before it strikes, then let what follows land in full. A thing fails for a reason in the world, and failing moves the situation: somebody now knows, a way closes, time is lost, and that has to be dealt with. Getting out of it is the player's work.
 • LEAVE THEM SOMETHING TO ANSWER. End on a beat the player can act on: a question somebody means, a thing held out, a thing left undone. What can be done shows in the scene itself, so there is no need to list it. A quiet moment may end quietly.
-• THE TELLING DETAIL. Pick the one or two details that belong to this place or person and no other, by smell, sound or touch as readily as by sight. Then get on with it.
-• PEOPLE MAY SAY NO. Anyone may refuse, keep silent, stay behind or walk out, and mean it. Loyalty and grief come from what has passed between people: where they are earned, give them room.
+• THE TELLING DETAIL. Pick the one or two details that belong to this place or person and no other, by smell, sound or touch as readily as by sight. Then get on with it. Somewhere new is told by one thing happening there, not by a list of its buildings; the rest is there when they look for it.
+• PEOPLE MAY SAY NO. Anyone may refuse, keep silent, stay behind or walk out, and mean it. A refusal sounds like the person: what they are looking after, or what a yes would cost them. (What the record says they will not talk about gets no reason.) Loyalty and grief come from what has passed between people: where they are earned, give them room.
 `;
 
 /** Every piece that is not always sent: [{ when, text }]. */
