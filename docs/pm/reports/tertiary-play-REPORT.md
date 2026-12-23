@@ -136,7 +136,7 @@ Live play: **$0.79** of the $3 cap ($0.3949 + $0.3967), matching the game's own 
 
 2. **Should the "dead enemy still standing" problem be fixed next, before Companions?** When you kill an enemy, the story says it is still up, and your next attack on it is wasted. It cost the player three turns in two short fights. I have not traced the cause. It probably needs a change to what the Dungeon Master is told after a hit, which this brief did not allow. My recommendation: yes, before you play much more combat.
 
-   **Zach, 2026-12-23: it is an issue, and combat will have to be reviewed.** Not started; the scope of the review is still to be set.
+   **Zach, 2026-12-23: it is an issue, and combat will have to be reviewed.** The cause has since been traced and needs no prompt wording change: see `combat-review-input-REPORT.md`.
 
 ## Verification
 
