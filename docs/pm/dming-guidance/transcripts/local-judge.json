@@ -1,0 +1,882 @@
+[
+ {
+  "side": "xafter2",
+  "f": "craft-arrive-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-bargain-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-arrive-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-bargain-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-bargain-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-bargain-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-arrive-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-arrive-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-arrive-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-bargain-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-evening-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xafter2",
+  "f": "craft-bargain-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-setback-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-arrive-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "after2",
+  "f": "craft-setback-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-arrive-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-3.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-arrive-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-bargain-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-bargain-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-bargain-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-setback-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-arrive-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-evening-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "xbefore",
+  "f": "craft-bargain-2.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-arrive-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-2.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-bargain-3.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "before",
+  "f": "craft-arrive-1.json",
+  "k": 0,
+  "pacing": 2,
+  "wants": 1,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ },
+ {
+  "side": "draft1",
+  "f": "craft-evening-1.json",
+  "k": 1,
+  "pacing": 2,
+  "wants": 2,
+  "stakes": 2,
+  "invitation": 2,
+  "economy": 2
+ }
+]

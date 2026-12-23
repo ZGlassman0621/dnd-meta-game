@@ -1,0 +1,13 @@
+second draft, scored knowing the side: pacing wants stakes invitation economy
+craft-arrive-3 1 2 2 2 1
+craft-arrive-1 1 1 2 2 1
+craft-arrive-2 2 2 2 2 2
+craft-bargain-2 2 2 1 1 2
+craft-bargain-3 2 1 2 1 1
+craft-bargain-1 2 2 2 1 1
+craft-evening-3 2 2 2 2 2
+craft-evening-1 2 2 1 2 2
+craft-evening-2 1 2 1 2 1
+craft-setback-3 2 1 2 2 2
+craft-setback-1 1 2 1 2 2
+craft-setback-2 2 1 2 2 1
