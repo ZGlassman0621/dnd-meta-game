@@ -942,9 +942,10 @@ PERCEPTION_PREROLL: {
   ESTATE: {
     position: 'inline',
     fields: {
-      Do: { type: 'enum', enum: ['kin', 'bank', 'withdraw', 'own', 'title', 'debt', 'ally', 'enemy', 'recover'], required: true },
+      Do: { type: 'enum', enum: ['kin', 'bank', 'withdraw', 'own', 'title', 'debt', 'ally', 'enemy', 'recover', 'fee'], required: true },
       What: { type: 'string', required: true },
-      Gold: { type: 'number', required: false }
+      Gold: { type: 'number', required: false },
+      How: { type: 'enum', enum: ['pay', 'negotiate', 'smuggle', 'favor'], required: false }
     }
   },
   REWARD_SET: {

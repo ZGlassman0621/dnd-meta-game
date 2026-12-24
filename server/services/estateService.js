@@ -2,18 +2,30 @@
  * What somebody leaves behind (LQ18, loot-systems-review). Gear and coin stay on the body, wherever it fell. What is in
  * a bank, or held by deed, goes to whoever was named. Titles, debts, allies and enemies go to the heir
  * whatever anybody says. Nobody has both the dead hero's goods and a new hero's purse.
+ *
+ * Banked money and deeds owe a death fee to a named official (Zach, 2026-12-24). Until the heir settles it by paying,
+ * talking it down, slipping the assets past them or owing a favor, those assets are under seal. The claim is kept as
+ * a debt whose detail names the official. Nothing physically carried is taxed.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
 import { moveCoin, norm, packOf, purse, savePack, sceneOf } from './lootLedgerService.js';
-import { no } from './lootRollService.js';
+import { check, no, settles } from './lootRollService.js';
+import { DEATH_FEE } from '../data/lootRules.js';
+import { pick } from '../utils/rng.js';
 import { coinWords } from './campaignBuilder/serviceRules.js';
 
 const ok = (o) => ({ type: 'loot', success: true, house: true, ...o });
 const add = (scene, kind, name, cp = 0, more = {}) => dbRun('INSERT INTO estate_assets (campaign_id, character_id, kind, name, value_cp, detail_json, state, from_character_id, since_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   [scene.campaignId, scene.pc.id, kind, name, cp, JSON.stringify(more.detail || {}), more.state || 'held', more.from ?? null, scene.day]);
 export const assetsOf = (characterId) => dbAll("SELECT * FROM estate_assets WHERE character_id = ? AND state = 'held' ORDER BY id", [characterId]);
+const TAXED = ['bank', 'property', 'bastion'];
+const detailOf = (a) => safeParse(a?.detail_json, {}) || {};
+const feesOf = async (characterId) => (await assetsOf(characterId)).filter((a) => detailOf(a).levy);
+const openBank = async (characterId) => (await assetsOf(characterId)).find((a) => a.kind === 'bank' && !detailOf(a).sealed);
+const OFFICIALS = ['Aldous Penhallow', 'Maera Quist', 'Berrin Stoke', 'Ilsabet Crane', 'Teodric Vane', 'Oona Marrack', 'Gideon Ashby', 'Petronel Wick'];
+const officeFor = (names) => (/temple|shrine|church|abbey/i.test(names) ? 'temple reeve' : /guild|counting|exchange|company/i.test(names) ? 'guild assessor' : 'magistrate');
 const KEEP = /bastion|stronghold|keep\b|tower|castle|fort/i;
 const SAID = { property: 'It is theirs by deed', bastion: 'It is theirs by deed, with its people to pay', title: 'The title is theirs', debt: 'The debt is on record', ally: 'It is remembered that they are owed', enemy: 'It is on record who has it in for them' };
 
@@ -31,21 +43,105 @@ registerHandler('ESTATE', async (parsed, context) => {
     const { placeNow } = await import('./worldAdditionService.js');
     const at = await placeNow(scene.campaignId);
     if (at && !['city', 'town'].includes(at.rank)) return no('there is no bank in a place this size');
-    const row = (await assetsOf(scene.pc.id)).find((a) => a.kind === 'bank');
+    const row = await openBank(scene.pc.id);
     if (parsed.Do === 'bank') {
       if (!(await moveCoin('characters', scene.pc.id, -cp))) return no(`the player does not have ${coinWords(cp)}`);
       if (row) await dbRun('UPDATE estate_assets SET value_cp = value_cp + ? WHERE id = ?', [cp, row.id]); else await add(scene, 'bank', what, cp);
     } else {
-      if (!row || !Number((await dbRun('UPDATE estate_assets SET value_cp = value_cp - ? WHERE id = ? AND value_cp >= ?', [cp, row.id, cp])).changes)) return no(`there is only ${coinWords(row?.value_cp || 0)} in the bank`);
+      if (!row || !Number((await dbRun('UPDATE estate_assets SET value_cp = value_cp - ? WHERE id = ? AND value_cp >= ?', [cp, row.id, cp])).changes)) {
+        const due = (await feesOf(scene.pc.id))[0];
+        return no(`there is only ${coinWords(row?.value_cp || 0)} in the bank free to draw${due ? `; what was inherited is under seal until ${detailOf(due).levy.official}, the ${detailOf(due).levy.office}, is satisfied` : ''}`);
+      }
       await moveCoin('characters', scene.pc.id, cp);
     }
-    return ok({ fact: `${coinWords(cp)} ${parsed.Do === 'bank' ? 'is in the bank' : 'is out of the bank'}. The bank holds ${coinWords((await assetsOf(scene.pc.id)).find((a) => a.kind === 'bank')?.value_cp || 0)} for them.` });
+    return ok({ fact: `${coinWords(cp)} ${parsed.Do === 'bank' ? 'is in the bank' : 'is out of the bank'}. The bank holds ${coinWords((await openBank(scene.pc.id))?.value_cp || 0)} for them to draw on.` });
   }
   if (parsed.Do === 'recover') return recoverBody(scene, what);
+  if (parsed.Do === 'fee') return settleFee(context, scene, String(parsed.How || ''), what);
   const kind = parsed.Do === 'own' ? (KEEP.test(what) ? 'bastion' : 'property') : parsed.Do;
   if ((await assetsOf(scene.pc.id)).some((a) => a.kind === kind && norm(a.name) === norm(what))) return no('that is on record already');
   await add(scene, kind, what.slice(0, 200), cp);
   return ok({ fact: `${SAID[kind]}: ${what}.` });
+});
+
+/** The claim is met, one way or another. With none left open, the seal comes off and the bank is one account again. */
+async function release(characterId, feeId) {
+  if (!Number((await dbRun("UPDATE estate_assets SET state = 'passed' WHERE id = ? AND state = 'held'", [feeId])).changes)) return false;
+  if ((await feesOf(characterId)).length) return true;
+  for (const a of await assetsOf(characterId)) {
+    const { sealed, ...rest } = detailOf(a);
+    if (sealed) await dbRun('UPDATE estate_assets SET detail_json = ? WHERE id = ?', [JSON.stringify(rest), a.id]);
+  }
+  const [first, ...more] = (await assetsOf(characterId)).filter((a) => a.kind === 'bank');
+  for (const a of more) {
+    await dbRun('UPDATE estate_assets SET value_cp = value_cp + ? WHERE id = ?', [a.value_cp, first.id]);
+    await dbRun("UPDATE estate_assets SET state = 'passed', value_cp = 0 WHERE id = ?", [a.id]);
+  }
+  return true;
+}
+const mark = (fee, more) => dbRun('UPDATE estate_assets SET detail_json = ? WHERE id = ?', [JSON.stringify({ levy: { ...detailOf(fee).levy, ...more } }), fee.id]);
+
+/** ESTATE Do="fee": how the heir deals with the official. What= says what was agreed, and is the favor when one is owed. */
+async function settleFee(context, scene, how, what) {
+  const fee = (await feesOf(scene.pc.id))[0];
+  if (!fee) return no('no death fee is owing');
+  const { official, office, caught, argued } = detailOf(fee).levy;
+  const who = `${official}, the ${office}`;
+  const { placeNow } = await import('./worldAdditionService.js');
+  const at = await placeNow(scene.campaignId);
+  if (at && !['city', 'town'].includes(at.rank)) return no(`${who}, sits in a town or a city, and nothing can be settled from here`);
+  if (how === 'pay') {
+    const banked = (await assetsOf(scene.pc.id)).filter((a) => a.kind === 'bank').sort((a, b) => Number(!!detailOf(b).sealed) - Number(!!detailOf(a).sealed));
+    const inBank = banked.reduce((n, a) => n + a.value_cp, 0);
+    const own = await purse(scene.pc.id);
+    if (inBank + own < fee.value_cp) return no(`the bank and the purse together hold ${coinWords(inBank + own)}, and ${who}, is owed ${coinWords(fee.value_cp)}`);
+    let due = fee.value_cp;
+    for (const a of banked) {
+      const take = Math.min(due, a.value_cp);
+      if (take) await dbRun('UPDATE estate_assets SET value_cp = value_cp - ? WHERE id = ?', [take, a.id]);
+      due -= take;
+    }
+    if (due) await moveCoin('characters', scene.pc.id, -due);
+    await release(scene.pc.id, fee.id);
+    const left = (await openBank(scene.pc.id))?.value_cp || 0;
+    return ok({ paidCp: fee.value_cp, fact: `${who}, is paid ${coinWords(fee.value_cp)}${fee.value_cp > due ? due ? `, ${coinWords(fee.value_cp - due)} of it from the bank and ${coinWords(due)} from the purse` : ', out of the banked money' : ' from the purse'}. The seal is off: what was inherited is theirs to use. With that already taken, the bank holds ${coinWords(left)} for them.` });
+  }
+  if (how === 'favor') {
+    await release(scene.pc.id, fee.id);
+    await add(scene, 'debt', `a favor owed to ${who}: ${what}`.slice(0, 200));
+    return ok({ fact: `${who}, lets the fee go for a favor owed: ${what}. It is on record as a debt. The seal is off.` });
+  }
+  if (how !== 'negotiate' && how !== 'smuggle') return no('the fee is paid, argued down, slipped past or traded for a favor: How="pay|negotiate|smuggle|favor"');
+  if (caught) return no(`${official} has caught them at it once and will hear of nothing but the sum or a favor`);
+  if (how === 'negotiate' && argued) return no(`${official} has given their answer on the sum and will not reopen it`);
+  const talk = how === 'negotiate';
+  const asked = await check(context, { player: true, id: scene.pc.id, name: scene.pc.name }, { name: talk ? 'Persuasion' : 'Deception', dc: talk ? DEATH_FEE.negotiateDc : DEATH_FEE.smuggleDc,
+    effect: { kind: talk ? 'fee_talk' : 'fee_smuggle', fee: fee.id }, why: talk ? `The sum is put to ${official}` : `Papers are moved under ${official}'s nose` });
+  if (asked.success && talk) await mark(fee, { argued: true });
+  return asked;
+}
+const feeRow = (context, id) => feesOf(context.characterId).then((all) => all.find((a) => a.id === id));
+const told = (f, plain) => ({ fact: f, tell: { what: f, plain } });
+settles('fee_talk', async ({ context, effect, made }) => {
+  const fee = await feeRow(context, effect.fee);
+  if (!fee) return { fact: 'The fee was settled already.' };
+  const { official } = detailOf(fee).levy;
+  if (!made) return told(`${official} has already written the figure into the register that others audit, and will not move it. ${coinWords(fee.value_cp)} is still owed; they may pay it or owe a favor.`, `${official} will not move: the figure is in the register.`);
+  const cp = Math.round(fee.value_cp * (1 - DEATH_FEE.negotiateCut));
+  await dbRun('UPDATE estate_assets SET value_cp = ? WHERE id = ?', [cp, fee.id]);
+  return told(`${official} is brought to take ${coinWords(cp)} instead. It is still to be paid (ESTATE Do="fee" How="pay").`, `${official} agrees to take ${coinWords(cp)}. It is still to be paid.`);
+});
+settles('fee_smuggle', async ({ context, effect, made }) => {
+  const fee = await feeRow(context, effect.fee);
+  if (!fee) return { fact: 'The fee was settled already.' };
+  const { official, office } = detailOf(fee).levy;
+  if (made) {
+    await release(context.characterId, fee.id);
+    return told(`The money and papers are out from under ${official}'s hand before anybody compares the ledgers. No fee is paid, and the seal is off.`, `It is out before ${official} is any the wiser.`);
+  }
+  await mark(fee, { caught: true });
+  await add(await sceneOf(context.characterId), 'enemy', `${official}, the ${office}, who caught them moving a dead hero's assets`);
+  return told(`A clerk matches the seal on the papers against the register, and ${official} knows what was tried. ${coinWords(fee.value_cp)} is still owed, the seal stays, and ${official} will not forget it.`, `${official} has caught you at it.`);
 });
 
 /** The dead of this story whose things nobody has fetched. */
@@ -75,8 +171,8 @@ async function handOver(dead, heirId) {
 }
 
 /**
- * The next hero takes up after the last (one world for every hero). Returns what passed and what did not, with why.
- * A death tax is a proposal (section G2) and none is taken.
+ * The next hero takes up after the last (one world for every hero). Returns what passed and what did not, with why,
+ * and the death fee claimed on what was banked or held by deed.
  */
 export async function passOn(deadId, heirId) {
   const dead = await dbGet('SELECT * FROM characters WHERE id = ?', [deadId]);
@@ -90,22 +186,41 @@ export async function passOn(deadId, heirId) {
   const scene = await sceneOf(heirId);
   const late = (await sceneOf(deadId)).day;
   const passed = []; const kept = [];
+  let taxed = 0;
   const kin = String(dead.next_of_kin || '').trim();
   const named = !kin || norm(kin).includes(norm(heir.name).split(' ')[0]) || norm(heir.name).includes(norm(kin));
   for (const a of await assetsOf(deadId)) {
     if (a.kind === 'body') continue;
-    if (['bank', 'property', 'bastion'].includes(a.kind) && !named) { kept.push({ name: a.name, why: `${kin} was named, not ${heir.name}` }); continue; }
+    // A claim on the estate stays with the estate it is made against.
+    if ((TAXED.includes(a.kind) || detailOf(a).levy) && !named) { kept.push({ name: a.name, why: `${kin} was named, not ${heir.name}` }); continue; }
     // A bastion with no orders for as many weeks as its lord had levels is left and looted.
     if (a.kind === 'bastion' && scene.day - late > 7 * (Number(dead.level) || 1)) { await dbRun("UPDATE estate_assets SET state = 'lost' WHERE id = ?", [a.id]); kept.push({ name: a.name, why: 'it stood too long without orders; its people have gone, and taken what they could' }); continue; }
     if (!Number((await dbRun("UPDATE estate_assets SET state = 'passed' WHERE id = ? AND state = 'held'", [a.id])).changes)) continue;
-    await add(scene, a.kind, a.name, a.value_cp, { from: deadId, detail: safeParse(a.detail_json, {}) });
+    const taxable = TAXED.includes(a.kind) && a.value_cp > 0;
+    if (taxable) taxed += a.value_cp;
+    await add(scene, a.kind, a.name, a.value_cp, { from: deadId, detail: taxable ? { ...detailOf(a), sealed: true } : detailOf(a) });
     passed.push({ kind: a.kind, name: a.name, cp: a.value_cp });
+  }
+  // A deed with no value on record has nothing to take a tenth of.
+  let fee = null;
+  const cp = Math.round(taxed * DEATH_FEE.rate);
+  if (cp > 0) {
+    const official = pick(OFFICIALS, 'who holds the death register');
+    const office = officeFor(passed.filter((x) => TAXED.includes(x.kind)).map((x) => x.name).join(' '));
+    await add(scene, 'debt', `the death fee on ${dead.name}'s estate, owed to ${official}, the ${office}`, cp, { from: deadId, detail: { levy: { official, office, dead: dead.name } } });
+    fee = { cp, official, office };
+  } else {
+    // Nothing new is claimed: anything still marked sealed with no claim behind it is free.
+    for (const a of await assetsOf(heirId)) {
+      const { sealed, ...rest } = detailOf(a);
+      if (sealed && !(await feesOf(heirId)).length) await dbRun('UPDATE estate_assets SET detail_json = ? WHERE id = ?', [JSON.stringify(rest), a.id]);
+    }
   }
   // Only what was brought away from where they fell.
   const body = await dbGet("SELECT id FROM estate_assets WHERE kind = 'body' AND from_character_id = ?", [deadId]);
   let gear = null;
   if (body) gear = await handOver(dead, heirId); else kept.push({ name: `what ${dead.name} carried`, why: `it lies with the body${dead.current_location ? `, at ${dead.current_location}` : ''}` });
-  return { success: true, heir: heir.name, passed, gear, kept };
+  return { success: true, heir: heir.name, passed, gear, kept, fee };
 }
 
 const GOES = { bank: 'in the bank; goes to next of kin', property: 'by deed; goes to next of kin', bastion: 'by deed; goes to next of kin', title: 'goes to whoever comes after', debt: 'a debt; goes to whoever comes after', ally: 'owed to them; goes to whoever comes after', enemy: 'an enemy; goes to whoever comes after' };
@@ -116,7 +231,7 @@ export async function estateOf(characterId) {
   const free = pc.heir_of == null && !pc.is_dead;
   return {
     nextOfKin: pc.next_of_kin || '', heirOf: pc.heir_of == null ? null : (await dbGet('SELECT name FROM characters WHERE id = ?', [pc.heir_of]))?.name || null,
-    assets: (await assetsOf(characterId)).filter((a) => a.kind !== 'body').map((a) => ({ id: a.id, name: a.name, cp: a.value_cp, says: GOES[a.kind] || a.kind })),
+    assets: (await assetsOf(characterId)).filter((a) => a.kind !== 'body').map((a) => ({ id: a.id, name: a.name, cp: a.value_cp, says: detailOf(a).levy ? 'owed before what was inherited can be used; settle it in play' : detailOf(a).sealed ? 'under seal until the death fee is settled' : GOES[a.kind] || a.kind })),
     dead: free ? await dbAll('SELECT id, name FROM characters d WHERE d.is_dead = 1 AND NOT EXISTS (SELECT 1 FROM characters h WHERE h.heir_of = d.id) ORDER BY id DESC', []) : [],
   };
 }
@@ -125,8 +240,13 @@ export async function estateOf(characterId) {
 export async function estateLines(characterId) {
   const pc = await dbGet('SELECT next_of_kin, heir_of FROM characters WHERE id = ?', [characterId]);
   const words = { bank: (a) => `${coinWords(a.value_cp)} in the bank (${a.name})`, debt: (a) => `owes: ${a.name}${a.value_cp ? `, ${coinWords(a.value_cp)}` : ''}`, ally: (a) => `owed to them: ${a.name}`, enemy: (a) => `an enemy: ${a.name}` };
-  const rows = (await assetsOf(characterId)).filter((a) => a.kind !== 'body');
-  const out = rows.length ? [`On record as the player's: ${rows.map((a) => (words[a.kind] ? words[a.kind](a) : a.name)).join('; ')}.`] : [];
+  const rows = (await assetsOf(characterId)).filter((a) => a.kind !== 'body' && !detailOf(a).levy);
+  const said = (a) => `${words[a.kind] ? words[a.kind](a) : a.name}${detailOf(a).sealed ? ' [under seal]' : ''}`;
+  const out = rows.length ? [`On record as the player's: ${rows.map(said).join('; ')}.`] : [];
+  for (const f of await feesOf(characterId)) {
+    const { official, office, dead, caught, argued } = detailOf(f).levy;
+    out.push(`${official}, the ${office}, claims a death fee of ${coinWords(f.value_cp)} on what came from ${dead}, and holds it under seal until satisfied. ${official} is a person to be talked with in a town or city: the player may pay, argue the sum down, slip it past them, or owe them a favor, and each happens ONLY by [ESTATE: Do="fee" How="pay|negotiate|smuggle|favor" What="..."]. When they argue or try to slip it past, write How="negotiate" or "smuggle" and stop there: the engine asks that roll itself, so never ask for it yourself, and never name a lower sum or waive any of it unless the record here shows it.${argued ? ' Their answer on the sum is given.' : ''}${caught ? ' They have caught the player trying to slip it past: only the sum or a favor will do now.' : ''} What was carried off the body is free of any fee.`);
+  }
   if (pc?.next_of_kin) out.push(`Next of kin: ${pc.next_of_kin}.`);
   const last = pc?.heir_of != null && await dbGet("SELECT name, current_location FROM characters WHERE id = ? AND NOT EXISTS (SELECT 1 FROM estate_assets WHERE kind = 'body' AND from_character_id = ?)", [pc.heir_of, pc.heir_of]);
   if (last) out.push(`${last.name}, whose heir the player is, still lies${last.current_location ? ` at ${last.current_location}` : ' where they fell'}, with everything they carried.`);

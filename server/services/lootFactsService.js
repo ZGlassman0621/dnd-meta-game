@@ -12,7 +12,7 @@ import { coinWords } from './campaignBuilder/serviceRules.js';
 import { hookNews, planLoot } from './lootPlanService.js';
 import { dealerLines, orderLines } from './lootTradeService.js';
 import { partyLines } from './lootPartyService.js';
-import { estateLines } from './estateService.js';
+import { assetsOf, estateLines } from './estateService.js';
 import { discoveryPromptSection } from './magicItemDiscoveryService.js';
 import { gearOf } from './durabilityService.js';
 
@@ -24,7 +24,9 @@ const ASKS = /\b(?:how much|what|count|check|do i|have i|am i)\b[^.!]*\b(?:gold|
 export async function purseNote(characterId, action) {
   if (!ASKS.test(String(action || ''))) return '';
   const held = Number((await dbGet('SELECT party_cp FROM characters WHERE id = ?', [characterId]))?.party_cp) || 0;
-  return `[ENGINE FACT, binding: the player's purse holds ${coinWords(await purse(characterId))} at this moment, every find, sale and payment so far counted.${held ? ` Apart from that the party holds ${coinWords(held)} that is nobody's yet.` : ''} If the purse comes up, say that sum and no other. Do not speak of this note.]`;
+  const banked = (await assetsOf(characterId)).filter((a) => a.kind === 'bank');
+  const bank = banked.length ? ` The bank holds ${coinWords(banked.reduce((n, a) => n + a.value_cp, 0))} for them, every fee and draft already taken off.` : '';
+  return `[ENGINE FACT, binding: the player's purse holds ${coinWords(await purse(characterId))} at this moment, every find, sale and payment so far counted.${bank}${held ? ` Apart from that the party holds ${coinWords(held)} that is nobody's yet.` : ''} If the purse comes up, say that sum and no other. Do not speak of this note.]`;
 }
 export async function lootLines(characterId, { sessionId = null } = {}) {
   await planLoot(characterId);

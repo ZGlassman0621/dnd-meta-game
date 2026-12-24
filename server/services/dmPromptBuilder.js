@@ -2365,7 +2365,7 @@ A thing nobody has identified is told by its look, weight and sound, and never b
 • Magic is traded with the people CURRENT VITALS says deal in it, never over an ordinary counter: [MAGIC_SALE: Item="..." How="broker|barter|temple|faction|spread_word" To="..." For="..."], and How="close" when the player takes an offer already made. [MAGIC_BUY: Item="..." From="..."]. Made or bettered to order: [MAGIC_ORDER: Do="commission|upgrade|collect" Item="..." Maker="..." Ingredient="..."].
 • What a job pays is on record before it is taken. Talked up before then: [REWARD_SET: Quest="..." Gold=N Item="..."], gold for each of them. Nothing is promised or added afterwards.
 • A thief needs a reason already true. [THEFT: Thief="who" From="Player" Item="pouch, or its name" OnGuard=true]; if they run, Do="chase".
-• [ESTATE: Do="kin|bank|withdraw|own|title|debt|ally|enemy|recover" What="..." Gold=N] next of kin, a bank, deeds, titles, debts, who is owed or hated, and bringing home the dead.
+• [ESTATE: Do="kin|bank|withdraw|own|title|debt|ally|enemy|recover" What="..." Gold=N] next of kin, a bank, deeds, titles, debts, who is owed or hated, and bringing home the dead. A death fee on record is settled only once the player chooses how: [ESTATE: Do="fee" How="pay|negotiate|smuggle|favor" What="what was agreed, or the favor owed"].
 
 `],
 ];

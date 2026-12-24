@@ -113,6 +113,12 @@ export const SALE = { gp: 25, days: WORKWEEK };
 /** Xanathar's shape: the check sets the offer, 50 to 150 percent. PROPOSAL (where the bands fall). */
 export const saleOffer = (total) => (total >= 21 ? 1.5 : total >= 16 ? 1.25 : total >= 11 ? 1 : total >= 6 ? 0.75 : 0.5);
 export const SHADY_AT = 5;
+/**
+ * The death fee (Zach, 2026-12-24): a tenth of banked gold, deeds and official accounts as they pass to an heir. What is
+ * carried off the body is not taxed. The rate is Zach's. The two difficulties and the cut for talking it down are
+ * PROPOSALS awaiting him.
+ */
+export const DEATH_FEE = { rate: 0.1, negotiateDc: 15, negotiateCut: 0.5, smuggleDc: 15 };
 export const COIN_FREE = 1000;
 export const COINS_PER_LB = 50;
 export const BAG = { name: 'Bag of Holding', lb: 500, own: 15, levels: [3, 4] };

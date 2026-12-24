@@ -263,6 +263,100 @@ await group('LQ18. What the dead leave', async () => {
   check(o.passed.map((p) => p.kind).join() === 'enemy' && o.kept.some((k) => /Sister Maud/.test(k.why)), `not the one who was named: ${o.kept[0].why}`);
 });
 
+await group('Death fee (Zach 2026-12-24): a tenth of what is banked or held by deed, and nothing carried', async () => {
+  const { dispatchParsedMarker } = await svc('markerPipeline');
+  /** A dead hero with 300 gp banked, a deed worth 100 gp, a deed with no value and 50 gp on the body, and their heir. */
+  const inherit = async ({ bank = 300, deed = 100, own: owns = 0, kin = null, fetch: fetched = false } = {}) => {
+    const f = await world({ planned: true, places: CITY });
+    await give(f, bank + 50);
+    if (bank) await f.mark('ESTATE', { Do: 'bank', What: 'the Highmark counting house', Gold: bank });
+    if (deed) await f.mark('ESTATE', { Do: 'own', What: 'a house by the river', Gold: deed });
+    await f.mark('ESTATE', { Do: 'own', What: 'a field nobody has priced' });
+    if (kin) await f.mark('ESTATE', { Do: 'kin', What: kin });
+    await f.set('is_dead', 1); await f.set('current_location', 'Highmark');
+    const heir = await hero({ level: 1 }); await heir.set('name', 'Corin'); await heir.set('campaign_id', f.campaignId);
+    await L.moveCoin('characters', heir.characterId, -(await L.purse(heir.characterId)));
+    const h = { sessionId: heir.sessionId, characterId: heir.characterId };
+    heir.estate = async (Do, What, more = {}) => (await dispatchParsedMarker('ESTATE', { Do, What, ...more }, h)).result;
+    if (fetched) await dbRun("INSERT INTO estate_assets (campaign_id, character_id, kind, name, from_character_id) VALUES (?, ?, 'body', 'Tamsin', ?)", [f.campaignId, heir.characterId, f.characterId]);
+    const passed = await E.passOn(f.characterId, heir.characterId);
+    if (owns) { await give(heir, owns); await heir.estate('bank', 'the bank', { Gold: owns }); }
+    heir.rows = () => E.assetsOf(heir.characterId);
+    heir.claim = async () => (await heir.rows()).find((a) => JSON.parse(a.detail_json).levy);
+    heir.banked = async () => (await heir.rows()).filter((a) => a.kind === 'bank').reduce((n, a) => n + a.value_cp, 0);
+    return { f, heir, passed };
+  };
+
+  const a = await inherit({ own: 20, fetch: true });
+  check(a.passed.fee?.cp === 4000 && a.passed.fee.official && /guild assessor/.test(a.passed.fee.office), `a tenth of 400 gp, claimed by a person: ${JSON.stringify(a.passed.fee)}`);
+  check(a.passed.gear !== null && (await gold(a.heir)) === 50 && (await a.heir.banked()) === 32000, 'the coin off the body arrives whole, and the bank is not yet docked');
+  const drawn = await a.heir.estate('withdraw', 'the bank', { Gold: 100 });
+  check(drawn.success === false && /under seal/.test(drawn.reason), drawn.reason);
+  check((await a.heir.estate('withdraw', 'the bank', { Gold: 20 })).success, "the heir's own banked money is not sealed");
+  const lines = (await E.estateLines(a.heir.characterId)).join(' ');
+  check(lines.includes(a.passed.fee.official) && /40 gp/.test(lines) && /under seal/.test(lines) && !/\b15\b|DC/.test(lines), `the DM has the claim and no difficulty: ${lines}`);
+  await a.f.go('Pell');
+  check((await a.heir.estate('fee', 'pay it', { How: 'pay' })).success === false, 'nothing is settled from a hamlet');
+  await a.f.go('Highmark');
+  check((await a.heir.estate('fee', 'hmm')).success === false, 'how must be said');
+  const paid = await a.heir.estate('fee', 'pay it', { How: 'pay' });
+  check(paid.success && (await a.heir.banked()) === 26000 && (await gold(a.heir)) === 70 && !(await a.heir.claim()), paid.fact);
+  check((await a.heir.rows()).filter((r) => r.kind === 'bank').length === 1 && (await a.heir.estate('withdraw', 'the bank', { Gold: 260 })).success, 'one account again, and free');
+  check((await a.heir.estate('fee', 'again', { How: 'pay' })).success === false, 'once');
+  check(paid.paidCp === 4000 && /bank holds 260 gp/.test(paid.fact), 'the sum paid and what is left are both given');
+  const { notSo } = await svc('tellFindsService');
+  const told = (reply) => notSo([{ ok: true, schemaKey: 'ESTATE', result: paid }], reply).length;
+  check(told('Twenty gold, she says, and the seals crack.') === 1 && told('Forty gold leaves the account.') === 0, 'a telling with the wrong sum is written again');
+  const { purseNote } = await svc('lootFactsService');
+  check(/bank holds 0 gp|bank holds/.test(await purseNote(a.heir.characterId, 'How much gold do I have?')), 'asked, the DM is handed the bank balance');
+
+  const d = await inherit({ bank: 0, deed: 1000 });
+  const short = await d.heir.estate('fee', 'pay it', { How: 'pay' });
+  check(short.success === false && !!(await d.heir.claim()), `deeds alone and an empty purse: ${short.reason}`);
+  await give(d.heir, 120);
+  check((await d.heir.estate('fee', 'pay it', { How: 'pay' })).success && (await gold(d.heir)) === 20, 'paid from the purse');
+
+  const won = await inherit();
+  const ask = await won.heir.estate('fee', 'half', { How: 'negotiate' });
+  check(ask.pending && !/\b15\b/.test(ask.fact), ask.fact);
+  await rolled(won.heir, 18, 'success');
+  check((await won.heir.claim()).value_cp === 2000, 'talked down to half, and still owed');
+  check((await won.heir.estate('fee', 'lower', { How: 'negotiate' })).success === false, 'the sum is argued once');
+  check((await won.heir.estate('fee', 'pay', { How: 'pay' })).success && (await won.heir.banked()) === 28000, 'and paid at the new figure');
+
+  const lost = await inherit();
+  await lost.heir.estate('fee', 'half', { How: 'negotiate' });
+  const nope = await rolled(lost.heir, 3, 'failure');
+  check((await lost.heir.claim()).value_cp === 4000 && /register/.test(nope.fact), nope.fact);
+  check((await lost.heir.estate('fee', 'half', { How: 'negotiate' })).success === false, 'no second asking');
+
+  const slip = await inherit();
+  await slip.heir.estate('fee', 'move it', { How: 'smuggle' });
+  await rolled(slip.heir, 19, 'success');
+  check(!(await slip.heir.claim()) && (await slip.heir.estate('withdraw', 'the bank', { Gold: 300 })).success, 'slipped past: no fee, no seal');
+
+  const seen = await inherit();
+  await seen.heir.estate('fee', 'move it', { How: 'smuggle' });
+  const why = await rolled(seen.heir, 2, 'failure');
+  check((await seen.heir.claim()).value_cp === 4000 && /register/.test(why.fact) && (await seen.heir.rows()).some((r) => r.kind === 'enemy' && r.name.includes(seen.passed.fee.official)), why.fact);
+  check((await seen.heir.estate('fee', 'again', { How: 'smuggle' })).success === false && (await seen.heir.estate('fee', 'again', { How: 'negotiate' })).success === false, 'caught once: the sum or a favor');
+
+  const owed = await inherit();
+  const fav = await owed.heir.estate('fee', 'carry a sealed letter to Pell', { How: 'favor' });
+  check(fav.success && !(await owed.heir.claim()) && (await owed.heir.banked()) === 30000 && (await owed.heir.rows()).some((r) => r.kind === 'debt' && /sealed letter/.test(r.name)), fav.fact);
+
+  const other = await inherit({ kin: 'Sister Maud' });
+  check(other.passed.fee === null && !(await other.heir.claim()), 'nothing passes to an heir who was not named, so nothing is claimed of them');
+
+  // The heir dies owing: the claim goes on with the assets, and a second death is taxed again.
+  await won.heir.set('is_dead', 1);
+  await lost.heir.set('is_dead', 1);
+  const next = await hero({ level: 1 }); await next.set('campaign_id', lost.f.campaignId);
+  const twice = await E.passOn(lost.heir.characterId, next.characterId);
+  const owing = (await E.assetsOf(next.characterId)).filter((r) => JSON.parse(r.detail_json).levy);
+  check(twice.fee?.cp === 4000 && owing.length === 2, `both claims stand: ${owing.map((r) => r.value_cp).join(', ')}`);
+});
+
 await group('LQ18. The same by the sheet', async () => {
   const express = (await import('express')).default;
   const app = express(); app.use(express.json()); app.use('/c', (await import('../server/routes/character.js')).default);
@@ -278,7 +372,7 @@ await group('LQ18. The same by the sheet', async () => {
     await f.set('is_dead', 1);
     check((await call(`${heir.characterId}/estate`)).body.dead.some((d) => d.id === f.characterId), 'the dead hero is offered');
     const got = await call(`${heir.characterId}/estate/inherit`, { from: f.characterId });
-    check(got.status === 200 && got.body.estate.assets.length === 1 && got.body.estate.heirOf === 'Tamsin', got.body.says);
+    check(got.status === 200 && got.body.estate.assets.length === 2 && got.body.estate.heirOf === 'Tamsin' && /death fee of 8 gp/.test(got.body.says) && got.body.estate.assets.some((a) => /under seal/.test(a.says)) && got.body.estate.assets.some((a) => a.cp === 800), got.body.says);
     check((await call(`${heir.characterId}/estate/inherit`, { from: f.characterId })).status === 400, 'once');
     await own(heir, 'Boots of Elvenkind');
     const off = await call(`${heir.characterId}/discard-item`, { itemName: 'Boots of Elvenkind' });

@@ -99,7 +99,7 @@ export function notSo(handlerResults, reply) {
       if (SHARING.has(k) && shared) continue;
       const why = r.why || r.reason;
       out.push({ what: `This did not happen: ${why}. Nothing changed hands and nothing was done by it.`, plain: `${toYou(why)}.` });
-    } else if (MONEY.has(k) && !r.tell) {
+    } else if ((MONEY.has(k) || (k === 'ESTATE' && r.paidCp)) && !r.tell) {
       const cp = r.soldCp ?? r.paidCp;
       if (cp && !saysSum(reply, cp)) out.push({ what: r.fact, plain: `${toYou(r.fact)}` });
     }

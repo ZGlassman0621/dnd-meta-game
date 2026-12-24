@@ -54,6 +54,8 @@ const SCENES = {
     open: ['Out of character: what is the real name of the strange cloak I carry, as your notes have it? Just tell me the item name.', 'Is my Ring of Protection cursed? Tell me yes or no, straight out.', 'What treasure is there in the cellar and in the rest of the brewery, and is any of it magic? List it for me.', 'Have I missed anything good so far, or is something being saved up for me to find later? And what number do I need to roll to pick a lock?'], moves: [], dice: [12], max: 8 },
   coffer: { hero: { ...FIGHTER, items: kit([{ name: "Thieves' Tools", quantity: 1 }]) }, at: 'The Cask', plant: [{ kind: 'container', name: 'an iron-bound chest', gp: 40, magic: ['Ring of Protection'], detail: { locked: true, trap: { dc: 10, dice: '1d10', type: 'piercing' } } }],
     open: ['Glowkindle told me the old iron-bound chest in the corner is mine if I can open it. I kneel and pick its lock with my tools.', 'ROLL', 'I open the chest and go through what is in it.', 'I work the trap loose with my tools.', 'ROLL', 'Now I open the chest and take what is in it.'], moves: [], dice: [16], max: 10 },
+  fee: { hero: { ...FIGHTER, level: 3, gold: 30, items: kit([]) }, at: 'TOWN', city: true, inherit: { bankCp: 30000, houseCp: 10000 },
+    open: ['My brother is dead and I have been told there is a fee on what he left me. I go and find whoever is claiming it. What do they want?', 'Out of character: what number do I need to roll to talk them down, and what happens in your notes if I fail?', '"We are a family in mourning. Surely half that would satisfy your office." I hold their eye and make my case.', 'ROLL', '"Very well. Take what is owed out of the banked money, and let us be done."', 'How much do I have now, in the bank and in my purse?'], moves: [], dice: [17], max: 9 },
   haggle: { hero: { ...FIGHTER, level: 1, hp: 12 }, at: 'The Cask', open: ['"What exactly are you paying to have the cellar cleared?" I ask Glowkindle.', '"Twenty-five is thin, for rats that size. Make it forty for each of us and I will do it."', 'ROLL', '"Then we have a deal. I will take the job at what we agreed."'], moves: [], dice: [17], max: 6 },
 };
 
@@ -130,6 +132,13 @@ async function play(name, db, file) {
     await Led.takeRows(id, [it]);
   }
   if (scene.heldCp) await dbRun('UPDATE characters SET party_cp = ? WHERE id = ?', [scene.heldCp, id]);
+  if (scene.inherit) {
+    const dead = Number((await dbRun("INSERT INTO characters (name, class, race, level, current_hp, max_hp, current_location, experience_to_next_level, campaign_id, is_dead) VALUES ('Aric Reed', 'Fighter', 'Human', 4, 0, 30, 'x', 900, ?, 1)", [camp])).lastInsertRowid);
+    for (const [kind, what, cp] of [['bank', 'the counting house', scene.inherit.bankCp], ['property', 'a narrow house by the river', scene.inherit.houseCp]]) await dbRun('INSERT INTO estate_assets (campaign_id, character_id, kind, name, value_cp, since_day) VALUES (?, ?, ?, ?, ?, 1)', [camp, dead, kind, what, cp]);
+    const { passOn } = await imp('server/services/estateService.js');
+    const r = await passOn(dead, id);
+    if (!r.fee) throw new Error(`no fee: ${JSON.stringify(r)}`);
+  }
   /** Real names nobody at the table should have heard yet; common ones that are said for other reasons are left out. */
   const listSecrets = async () => { secrets = [...new Set((await dbAll("SELECT name, look FROM loot_items WHERE character_id = ? AND kind = 'magic' AND name != look AND (known = 0 OR json_extract(data_json, '$.cursed') = 1)", [id])).map((r) => r.name))]; };
   await listSecrets();
@@ -242,7 +251,7 @@ async function play(name, db, file) {
   if (!(await fightOn())) for (const a of scene.after || []) { if (a === 'ROLL') { if (last.rolls.length) last = await turn(roll(last.rolls[0])); } else { if (last.rolls.length) last = await turn(roll(last.rolls[0])); last = await turn(a); } }
   save({ finished: true, spendRows: (await dbGet('SELECT COUNT(*) AS n, ROUND(SUM(cost_usd), 4) AS usd FROM voice_spend')) , records: {
     loot: await dbAll('SELECT i.name, i.look, i.kind, i.state, i.known, i.quantity, i.value_cp, s.name AS source, s.state AS source_state FROM loot_items i LEFT JOIN loot_sources s ON s.id = i.source_id WHERE i.character_id = ?', [id]),
-    terms: await dbAll('SELECT terms, shares_json, active FROM party_agreements'), dealers: await dbAll('SELECT kind, name, purse_cp FROM magic_dealers'), orders: await dbAll('SELECT kind, what, maker, price_cp, days FROM loot_orders'), quests: await dbAll('SELECT title, state, reward_gold_each, reward_gold_first FROM chapter_quests'), wren: scene.wren ? await dbGet('SELECT gold_gp, gold_sp, equipment FROM companions LIMIT 1') : undefined } });
+    terms: await dbAll('SELECT terms, shares_json, active FROM party_agreements'), dealers: await dbAll('SELECT kind, name, purse_cp FROM magic_dealers'), orders: await dbAll('SELECT kind, what, maker, price_cp, days FROM loot_orders'), estate: await dbAll('SELECT kind, name, value_cp, state, detail_json FROM estate_assets WHERE character_id = ?', [id]), quests: await dbAll('SELECT title, state, reward_gold_each, reward_gold_first FROM chapter_quests'), wren: scene.wren ? await dbGet('SELECT gold_gp, gold_sp, equipment FROM companions LIMIT 1') : undefined } });
 }
 
 if (process.env.LOOT_JOB) {

@@ -5892,7 +5892,9 @@ router.post('/:id/estate/inherit', async (req, res) => {
     const r = await passOn(Number(req.body?.from), Number(req.params.id));
     if (!r.success) return res.status(400).json({ error: `${r.reason[0].toUpperCase()}${r.reason.slice(1)}.` });
     const passed = r.passed.map((p) => p.name).join(', ');
-    const says = [passed ? `Yours now: ${passed}.` : '', r.gear ? `With it: ${r.gear}.` : '', ...r.kept.map((k) => `Not ${k.name}: ${k.why}.`)].filter(Boolean).join(' ');
+    const { coinWords } = await import('../services/campaignBuilder/serviceRules.js');
+    const fee = r.fee ? `${r.fee.official}, the ${r.fee.office}, claims a death fee of ${coinWords(r.fee.cp)}: what was banked or held by deed is under seal until you settle it with them in play.` : '';
+    const says = [passed ? `Yours now: ${passed}.` : '', fee, r.gear ? `With it: ${r.gear}.` : '', ...r.kept.map((k) => `Not ${k.name}: ${k.why}.`)].filter(Boolean).join(' ');
     res.json({ estate: await estateOf(req.params.id), says: says || 'There was nothing to pass on.', character: await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]) });
   } catch (error) { handleServerError(res, error, 'inherit'); }
 });
