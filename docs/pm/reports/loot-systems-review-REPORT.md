@@ -167,7 +167,7 @@ Live scenes: $2.40 of the $3 cap. This session's own Claude Code usage could not
 
 ## Verification evidence
 
-Starting the server applies migration 143 to the real database. It only adds tables and columns.
+**Before the first start:** starting the server applies migration 143 to the real database. It adds tables and columns, and it rewrites one thing: an unidentified item already in a character's pack is renamed to its look, with its real name moved to the new ledger. Nothing is deleted. To go back to 1.0.303 afterward, those items would need their names put back, so copy `local.db` first.
 
 **At :5173**
 1. Open a character sheet, then Inventory. An unknown item shows its look and an "unidentified" tag, never a name.
