@@ -61,6 +61,10 @@ async function fight(opts) {
     { name: 'Wolf', type: 'enemy', key: `enemy:${f.wolf}`, initiative: 15 },
     { name: f.ally, type: 'companion', key: await ledgerKeyForCompanion({ id: f.companionId, npc_id: f.npcId }), initiative: 10 },
   ])
+  // A companion who could cast Revivify breaks like any other (Zach, 2026-12-24). These cases are
+  // about the cast, so this one has already stood the party's nerve test (HB-MORALE).
+  const { changeFacts } = await import('../server/services/combatFactsService.js')
+  await changeFacts(f.sessionId, 1, (x) => { x.moraleTested = { party: true } })
   // The third failed save: the player's own d20.
   f.die = async (...replies) => {
     await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [J({ pendingDeathSave: { characterId: f.characterId, postedAt: 1 } }), f.sessionId])

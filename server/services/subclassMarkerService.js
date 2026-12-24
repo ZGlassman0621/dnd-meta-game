@@ -358,13 +358,10 @@ export function parsePreserveLifeAllocations(raw) {
 async function applyHealToTarget(kind, id, amount) {
   if (kind === 'player') {
     const { applyHpChange } = await import('./characterHpService.js');
-    const res = await applyHpChange(id, amount, 'preserve life');
+    const res = await applyHpChange(id, amount, 'preserve life', { over: true });
     return res ? { applied: amount } : { applied: 0 };
   }
-  await dbRun(
-    'UPDATE companions SET companion_current_hp = MIN(companion_max_hp, companion_current_hp + ?) WHERE id = ?',
-    [amount, id],
-  );
+  await (await import('./lifeHouseRules.js')).healCompanion(id, amount);
   return { applied: amount };
 }
 

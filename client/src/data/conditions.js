@@ -39,6 +39,34 @@ export const CONDITIONS = {
     autoClear: [],
     category: 'movement'
   },
+  slowed: {
+    name: 'Slowed',
+    description: 'Speed halved, no reactions, and an action or a bonus action each turn, not both.',
+    color: '#3b82f6',
+    autoClear: ['combat_end'],
+    category: 'movement'
+  },
+  outlined: {
+    name: 'Outlined',
+    description: 'Lit by faerie fire: attacks against them have advantage.',
+    color: '#a855f7',
+    autoClear: ['combat_end'],
+    category: 'sensory'
+  },
+  baned: {
+    name: 'Baned',
+    description: 'Takes 1d4 off attack rolls and saving throws.',
+    color: '#ef4444',
+    autoClear: ['combat_end'],
+    category: 'mental'
+  },
+  commanded: {
+    name: 'Commanded',
+    description: 'Spends the turn obeying the word spoken to them.',
+    color: '#a855f7',
+    autoClear: ['combat_end'],
+    category: 'mental'
+  },
   frightened: {
     name: 'Frightened',
     description: 'Gripped by fear. Disadvantage on ability checks and attacks while the source of fear is in line of sight. Cannot willingly move closer to it.',

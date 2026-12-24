@@ -195,11 +195,11 @@ const START_LOC = { name: 'Ashford ruins', description: 'A collapsed watchtower 
   let r = await post(`/api/dm-session/${sessionId}/message`, { action: 'I step back into the rubble and hold my ground, watching the goblin.' });
   steps.push({ action: 'hold', status: r.status, rollPrompts: r.body?.rollPrompts || [], rollMath: r.body?.rollMath || [], narrative: String(r.body?.narrative || '').slice(-900) });
   // The goblin may not attack, or may miss: give it up to two more rounds.
-  for (let i = 0; i < 2 && !(steps.at(-1).rollPrompts || []).some((p) => /Cast Shield/.test(p)); i++) {
+  for (let i = 0; i < 2 && !(steps.at(-1).rollPrompts || []).some((p) => /Shield/.test(p)); i++) {
     r = await post(`/api/dm-session/${sessionId}/message`, { action: 'I keep my distance and watch the goblin.' });
     steps.push({ action: 'wait', status: r.status, rollPrompts: r.body?.rollPrompts || [], rollMath: r.body?.rollMath || [], narrative: String(r.body?.narrative || '').slice(-900) });
   }
-  const asked = (steps.at(-1).rollPrompts || []).some((p) => /Cast Shield/.test(p));
+  const asked = (steps.at(-1).rollPrompts || []).some((p) => /Shield/.test(p));
   const hpBefore = (await dbGet('SELECT current_hp FROM characters WHERE id = ?', [pcId]))?.current_hp;
   if (asked) {
     r = await post(`/api/dm-session/${sessionId}/message`, { action: 'Shield' });

@@ -331,7 +331,7 @@ group('6. Topple: snapshot CON saves, both branches deterministic');
   let frailOutcome = null;
   for (let i = 0; i < 60 && !frailOutcome; i++) {
     const o = await pas.resolveCompanionAttack(sessionId, pc.id, mauler, await enemyRow(frail.id), {});
-    if (o.hit) frailOutcome = o;
+    if (o.hit && o.topple?.roll !== 20) frailOutcome = o; // a natural 20 always saves (Q35)
   }
   assert(frailOutcome && frailOutcome.topple && frailOutcome.topple.dc === 13,
     `topple DC = 8 + STR 3 + PB 2 = 13 (got ${frailOutcome?.topple?.dc})`);
@@ -343,7 +343,8 @@ group('6. Topple: snapshot CON saves, both branches deterministic');
   let steadyOutcome = null;
   for (let i = 0; i < 60 && !steadyOutcome; i++) {
     const o = await pas.resolveCompanionAttack(sessionId, pc.id, mauler, await enemyRow(steady.id), {});
-    if (o.hit) steadyOutcome = o;
+    if (o.hit && o.topple?.roll !== 1) steadyOutcome = o; // a natural 1 never does
+    else if (o.topple?.roll === 1) await cs.removeCondition('enemy', steady.id, 'prone');
   }
   assert(steadyOutcome && steadyOutcome.topple && steadyOutcome.topple.saved === true
     && steadyOutcome.topple.applied === false, 'a +20 CON save always saves');

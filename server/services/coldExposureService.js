@@ -563,7 +563,7 @@ export function formatColdSavePrompt(pending, conMod) {
   const pair = adv
     ? ` You have ${adv} (${adv === 'advantage' ? 'cold resistance' : 'wet clothes'}): roll two d20s per hour, ${dice} numbers in all, two per hour.`
     : '';
-  return `🎲 ${hours} hour${hours === 1 ? '' : 's'} in the cold — roll ${hours} Constitution saving throw${hours === 1 ? '' : 's'} (a d20 each, one per hour) and send all ${dice} numbers in one message, in order (e.g. "${Array.from({ length: Math.min(dice, 4) }, (_, i) => [12, 7, 15, 3][i]).join(' ')}").${pair} The engine adds your CON modifier (${sign} now; frost can lower it) after.`;
+  return `🎲 ${hours} hour${hours === 1 ? '' : 's'} in the cold — roll ${hours} Constitution saving throw${hours === 1 ? '' : 's'} (a d20 each, one per hour) and send all ${dice} numbers in one message, in order (e.g. "${Array.from({ length: Math.min(dice, 4) }, (_, i) => [12, 7, 15, 3][i]).join(' ')}").${pair} I add your CON modifier (${sign} now; frost can lower it) after.`;
 }
 
 /**

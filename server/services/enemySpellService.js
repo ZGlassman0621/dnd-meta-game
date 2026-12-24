@@ -27,7 +27,7 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { lookupSpell, isConcentrationSpell, spellSaveAbility, spellEffectSpec, REPEAT_SAVE_SPELLS, COUNTING_SAVE_SPELLS } from '../data/spellCatalog.js';
-import { getConditions, addCondition, removeCondition, conditionRollEffects, findCompanionIdByName, normalizeConditionKey, resolveActorId, saveDisadvantageFromMarks, targetSaveMarksActive } from './conditionService.js';
+import { getConditions, addCondition, removeCondition, conditionRollEffects, findCompanionIdByName, normalizeConditionKey, resolveActorId, saveDisadvantageFromMarks, targetSaveMarksActive, banePenalty, slowAcPenalty } from './conditionService.js';
 import { applyResistanceForActor } from './resistanceService.js';
 import { combatFallbackId } from './worldIdService.js';
 import { findActiveEnemy, applyPartyDamageToEnemy } from './enemyCombatService.js';
@@ -37,6 +37,8 @@ import { spellProfileFor } from './combatStatsService.js';
 import { hellishRebukeDamage } from './ancestryFeatEngineService.js';
 import { getTurnState } from './combatTurnService.js';
 import { ledgerKeyForPlayer, ledgerKeyForCompanion, getBudget, updateBudget } from './turnLedgerService.js';
+import { coverBonus } from './battlefieldService.js';
+import { saveMade, rolledSaveMade, damageAfterSave, rollCritical } from './combatHouseRules.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 const ABILITY_SHORT = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
@@ -313,7 +315,8 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
   const { enemySaveModifier } = await import('./spellCastService.js');
   const conds = safeParse(enemyRow?.active_conditions, []);
   const fx = conditionRollEffects(Array.isArray(conds) ? conds : [], 'save', ABILITY_FULL[ability]);
-  const modifier = await enemySaveModifier(enemyRow, ability);
+  const behind = ability === 'dex' && !/sacred flame/i.test(spellName) ? coverBonus(enemyRow.cover) : 0;
+  const modifier = await enemySaveModifier(enemyRow, ability) + behind;
   let dodgeAdv = false;
   if (ability === 'dex') {
     try {
@@ -353,14 +356,18 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
     takenDie = rollD20(`spell save: ${enemyRow.name}`);
     dice = [takenDie];
   }
-  const total = autoFail ? null : takenDie + modifier + (fx.penalty || 0);
-  const success = !autoFail && total >= dc;
+  const total = autoFail ? null : takenDie + modifier + (fx.penalty || 0) + banePenalty(Array.isArray(conds) ? conds : []);
+  let success = !autoFail && saveMade(takenDie, total, dc);
+  // Q40: a creature with Legendary Resistance may turn a failure that would finish it.
+  const { shrugsOff } = await import('./legendaryResistanceService.js');
+  const legendary = !success && await shrugsOff(sessionId, encounterSeq, enemyRow, { spell: spellName, condition: opts.condition || lookupSpell(spellName)?.appliesCondition || null });
+  if (legendary) success = true;
   await stashRoll(sessionId, {
     spell: spellName, actor: enemyRow.name, check: ABILITY_FULL[ability], kind: 'save',
     dc, modifier, dice, takenDie, total, outcome: success ? 'success' : 'failure', autoFail,
     subclassMarks: markReasons,
   });
-  return { success, autoFail, dice, takenDie, total, modifier, dc, subclassDisadvantage: markDisadvantage, subclassMarks: markReasons };
+  return { success, ...(legendary ? { legendary } : {}), autoFail, dice, takenDie, total, modifier, dc, subclassDisadvantage: markDisadvantage, subclassMarks: markReasons };
 }
 
 /** Server save for a companion target (rollForNpc handles conditions).
@@ -370,7 +377,7 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
 export async function rollCompanionSave(sessionId, characterId, compName, ability, dc, spellName, opts = {}) {
   const res = await rollForNpc({ sessionId, characterId, actorName: compName, kind: 'save', name: ABILITY_FULL[ability], dc, rerollWithHeroic: opts.rerollWithHeroic || false,
     against: lookupSpell(spellName)?.appliesCondition || null, advantage: opts.disadvantage ? 'disadvantage' : null });
-  const success = res.autoFail ? false : (typeof res.total === 'number' ? res.total >= dc : res.outcome === 'success');
+  const success = res.autoFail ? false : rolledSaveMade({ ...res, dc });
   await stashRoll(sessionId, {
     spell: spellName, actor: compName, check: ABILITY_FULL[ability], kind: 'save',
     dc, modifier: res.modifier, dice: res.dice, takenDie: res.takenDie, total: res.total,
@@ -389,7 +396,7 @@ export async function rollCompanionSave(sessionId, characterId, compName, abilit
  */
 export async function postPendingSave(sessionId, characterId, abilityFull, dc, effectSlot, effect, kind = 'save', { advantage = null, advantageReason = null } = {}) {
   const cfg = await readCfg(sessionId);
-  for (const slot of ['pendingEnemySpellEffect', 'pendingRetaliation', 'pendingCounteredCast', 'pendingBacklashReduction']) {
+  for (const slot of ['pendingEnemySpellEffect', 'pendingRetaliation', 'pendingCounteredCast', 'pendingBacklashReduction', 'pendingManoeuvre']) {
     const old = cfg[slot];
     if (old?.spell) {
       await pushDmNotice(sessionId, `The awaited save for ${old.spell} was superseded by a newer request — its effect was not applied; adjudicate it if the fiction needs it.`);
@@ -438,6 +445,9 @@ export async function postPendingSave(sessionId, characterId, abilityFull, dc, e
  *  never fails the damage call. The returned `resistance` names the
  *  source when one applied, so the damage line can say what halved it.
  */
+/** What a blow left somebody, for whoever says it out loud. */
+const hpLeft = (d) => (d?.currentHp == null ? null : { currentHp: d.currentHp, maxHp: d.maxHp ?? null, ...(d.concentrationCheck ? { concentrationCheck: d.concentrationCheck } : {}), ...(d.deathSaveFailuresAdded ? { deathSaveFailuresAdded: d.deathSaveFailuresAdded } : {}) });
+
 export async function damageToPc(sessionId, encounterSeq, pcId, amount, { type = null, attacker = null, spell = '', crit = false } = {}) {
   const { applyHpChange } = await import('./characterHpService.js');
   let adjusted = Number(amount) || 0;
@@ -460,7 +470,7 @@ export async function damageToPc(sessionId, encounterSeq, pcId, amount, { type =
       attackerName: attacker?.name || null, encounterSeq,
     });
   }
-  return { applied: hpDamage, currentHp: res?.currentHp ?? null, concentrationCheck: res?.concentrationCheck || null, resistance };
+  return { applied: hpDamage, currentHp: res?.currentHp ?? null, maxHp: res?.maxHp ?? null, concentrationCheck: res?.concentrationCheck || null, resistance, ...(res?.deathSaveFailuresAdded ? { deathSaveFailuresAdded: res.deathSaveFailuresAdded } : {}) };
 }
 
 /** Damage to a companion: direct HP update + companion concentration.
@@ -497,7 +507,7 @@ export async function damageToCompanion(sessionId, encounterSeq, compId, amount,
       attackerName: attacker?.name || null, encounterSeq,
     });
   }
-  return { applied, currentHp: next, concentrationCheck, resistance, ...(comp.deathSaveFailuresAdded ? { deathSaveFailuresAdded: comp.deathSaveFailuresAdded, deathSaveFailures: comp.deathSaveFailures, dead: comp.dead } : {}) };
+  return { applied, currentHp: next, maxHp: row.companion_max_hp, concentrationCheck, resistance, ...(comp.deathSaveFailuresAdded ? { deathSaveFailuresAdded: comp.deathSaveFailuresAdded, deathSaveFailures: comp.deathSaveFailures, dead: comp.dead } : {}) };
 }
 
 /** Healing to an enemy ally: clamped at max; the dead stay dead. */
@@ -562,8 +572,12 @@ export async function createSpellEffect(sessionId, encounterSeq, target, spell, 
 
 /** Apply a catalog condition + its spell_effects row (upsert by spell). */
 export async function applySpellCondition(sessionId, encounterSeq, target, spell, caster, { condition, saveAbility, saveDc, choice = null } = {}) {
-  const cond = choice || condition;
+  // Command's Choice= is the word spoken, not a condition: whatever the word, the turn is spent
+  // obeying, and Grovel also puts them on the ground.
+  const command = String(spell).toLowerCase() === 'command';
+  const cond = command ? condition : choice || condition;
   if (!cond) return null;
+  if (command && /grovel/i.test(choice || '')) await addCondition(target.kind, target.id, 'prone').catch(() => null);
   // Combat item 8: spell-applied charmed/grappled inherit the spell
   // caster as source (marker-applied ones carry Charmer=/Grappler=).
   // The caster reference carries the row id when resolvable so escape
@@ -591,7 +605,7 @@ export async function applySpellCondition(sessionId, encounterSeq, target, spell
   }
   const key = String(spell).toLowerCase();
   const repeat = REPEAT_SAVE_SPELLS.has(key) || COUNTING_SAVE_SPELLS.has(key) ? 'end_of_turn' : 'none';
-  const rounds = durationRoundsFor(spell);
+  const rounds = command ? 1 : durationRoundsFor(spell);
   const concentration = isConcentrationSpell(spell);
   const id = await createSpellEffect(sessionId, encounterSeq, target, spell, caster, {
     condition: cond, saveAbility, saveDc, repeat, rounds, concentration,
@@ -761,7 +775,7 @@ export async function firePartyCounter(context, counter) {
     return { fired: false, reason: rc.reason };
   }
   const { spendSpellSlot } = await import('./spellCastService.js');
-  const spent = await spendSpellSlot(context.characterId, counter.casterRaw, counter.isPc, counter.compId, counter.level);
+  const spent = await spendSpellSlot(context.characterId, counter.casterRaw, counter.isPc, counter.compId, counter.level, { exhaustion: counter.exhaustion });
   if (!spent.ok) {
     await pushDmNotice(sessionId, `${counter.counterspeller}'s Counterspell did not fire: no level-${counter.level} spell slot left.`);
     return { fired: false, reason: spent.reason };
@@ -954,7 +968,7 @@ async function retaliate(sessionId, encounterSeq, reactor, attacker, { spell, sa
     save = await rollEnemySave(sessionId, encounterSeq, row, saveAbility, dc, spell, { casterKind: reactor.kind, casterClass });
   }
   const total = flat ?? roll(diceSides, diceCount, { reason: `retaliation: ${spell}` }).total;
-  const applied = save.success ? Math.floor(total / 2) : total;
+  const applied = damageAfterSave(total, save);
   const dmg = await damageToTarget(sessionId, encounterSeq, attacker, applied, { type: damageType, attacker: reactor, spell, sessionCharacterId });
   await stashSpellOutcome(sessionId, { spell, kind: 'damage', caster: reactor.name, target: attacker.name, total, applied: dmg.applied, saveSuccess: save.success, killed: dmg.killed || false });
   return { save, total, applied: dmg.applied, killed: dmg.killed || false };
@@ -1080,26 +1094,30 @@ export async function resolveTrioReaction(sessionId, encounterSeq, reactor, spel
 // Enemy cast resolution (Tiers A–D)
 // ---------------------------------------------------------------------------
 
-function critSpec(specStr) {
-  return String(specStr || '').replace(/(\d+)d(\d+)/g, (_, c, s) => `${Number(c) * 2}d${s}`);
+/** A critical spell attack: its dice doubled, rolled and one turned (combatHouseRules), plus the flat part once. */
+function rollCritSpec(specStr) {
+  const terms = [...String(specStr || '').matchAll(/(\d+)d(\d+)/g)].map((m) => ({ count: Number(m[1]) * 2, sides: Number(m[2]) }));
+  const flat = parseInt(String(specStr || '').replace(/(\d+)d(\d+)/g, '').replace(/\s+/g, ''), 10) || 0;
+  return rollCritical(terms, 'spell critical').total + flat;
 }
 
 async function targetAcFor(sessionId, encounterSeq, target) {
+  const slow = await slowAcPenalty(target.kind, target.id);
   const { getPartyCover } = await import('./combatTurnService.js');
   if (target.kind === 'player') {
     const row = await dbGet('SELECT armor_class FROM characters WHERE id = ?', [target.id]);
     const cover = await getPartyCover(sessionId, encounterSeq, target.name).catch(() => null);
     const coverBonus = cover === 'half' ? 2 : cover === 'three-quarters' ? 5 : 0;
-    return (row?.armor_class || 10) + coverBonus;
+    return (row?.armor_class || 10) + coverBonus + slow;
   }
   if (target.kind === 'companion') {
     const row = await dbGet('SELECT armor_class FROM companions WHERE id = ?', [target.id]);
     const cover = await getPartyCover(sessionId, encounterSeq, target.name).catch(() => null);
     const coverBonus = cover === 'half' ? 2 : cover === 'three-quarters' ? 5 : 0;
-    return (row?.armor_class || 10) + coverBonus;
+    return (row?.armor_class || 10) + coverBonus + slow;
   }
   const row = await dbGet('SELECT armor_class FROM combat_enemies WHERE id = ?', [target.id]);
-  return row?.armor_class || 10;
+  return (row?.armor_class || 10) + slow;
 }
 
 /**
@@ -1171,7 +1189,7 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
       const applied = shielded ? 0 : total;
       const dmg = shielded ? { applied: 0 } : await damageToTarget(sessionId, encounterSeq, target, applied, { type: 'force', attacker: caster, spell: spellName, sessionCharacterId });
       await stashSpellOutcome(sessionId, { spell: spellName, kind: 'damage', caster: enemyRow.name, target: target.name, total, applied: dmg.applied, saveSuccess: null, shielded, killed: dmg.killed || false });
-      results.push({ target: target.name, kind: target.kind, darts, total, applied: dmg.applied, shielded, killed: dmg.killed || false });
+      results.push({ target: target.name, kind: target.kind, darts, total, applied: dmg.applied, shielded, killed: dmg.killed || false, hp: hpLeft(dmg) });
     }
     return { type: 'enemy_cast', success: true, spell: spellName, level, targets: results };
   }
@@ -1222,6 +1240,7 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
       const target = await resolveTarget(sessionId, encounterSeq, name, sessionCharacterId);
       if (!target) { results.push({ target: name, skipped: 'target not found' }); continue; }
       let save = null;
+      let hp = null;
       if (target.kind === 'player') {
         const effect = { spell: spellName, spec: spec?.spec || null, addCastingMod: spec?.addCastingMod || false, mod, damageOnSave: spec?.damageOnSave || null, damageType: spec?.damageType || null, choice: opts.choice || null, target, caster, encounterSeq, sessionCharacterId };
         const posted = await postPendingSave(sessionId, target.id, ABILITY_FULL[saveAbility], dc, 'pendingEnemySpellEffect', effect);
@@ -1245,11 +1264,12 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
           ? (spec.flatAmount === 'full' ? 0 : spec.flatAmount + (spec.addCastingMod ? mod : 0))
           : rollSpecString(spec.spec) + (spec.addCastingMod ? mod : 0);
         const onSave = spec.damageOnSave || 'half';
-        applied = save.success ? (onSave === 'none' ? 0 : Math.floor(total / 2)) : total;
+        applied = damageAfterSave(total, save, onSave);
         if (applied > 0) {
           const dmg = await damageToTarget(sessionId, encounterSeq, target, applied, { type: spec.damageType, attacker: caster, spell: spellName, sessionCharacterId });
           applied = dmg.applied;
           killed = dmg.killed || false;
+          hp = hpLeft(dmg);
         } else {
           applied = 0;
         }
@@ -1261,11 +1281,9 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
         condition = await applySpellCondition(sessionId, encounterSeq, target, spellName, caster, { condition: catalogCondition, saveAbility, saveDc: dc, choice });
       } else if (key === 'sleep' && !save.success) {
         condition = { note: 'two-stage rule — condition DM-applied (incapacitated, then unconscious on a second failed save)' };
-      } else if (key === 'slow' && !save.success) {
-        condition = { note: 'multi-part effects DM-narrated (no catalog condition)' };
       }
       await stashSpellOutcome(sessionId, { spell: spellName, kind: spec?.kind === 'damage' ? 'damage' : 'effect', caster: enemyRow.name, target: target.name, total, applied, saveSuccess: save.success, killed, condition: condition?.condition || null });
-      results.push({ target: target.name, kind: target.kind, save, total, applied, killed, condition });
+      results.push({ target: target.name, kind: target.kind, save, total, applied, killed, condition, hp });
     }
     return { type: 'enemy_cast', success: true, spell: spellName, level, targets: results };
   }
@@ -1292,17 +1310,18 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
       let total = 0;
       let applied = 0;
       let killed = false;
+      let hp = null;
       if (hit) {
-        const specStr = isCrit ? critSpec(spec.spec) : spec.spec;
         total = spec.flat
           ? (spec.flatAmount === 'full' ? 0 : spec.flatAmount + (spec.addCastingMod ? mod : 0))
-          : rollSpecString(specStr) + (spec.addCastingMod ? mod : 0);
+          : (isCrit ? rollCritSpec(spec.spec) : rollSpecString(spec.spec)) + (spec.addCastingMod ? mod : 0);
         const dmg = await damageToTarget(sessionId, encounterSeq, target, total, { type: spec.damageType, attacker: caster, spell: spellName, sessionCharacterId, crit: isCrit });
         applied = dmg.applied;
         killed = dmg.killed || false;
+        hp = hpLeft(dmg);
       }
       await stashSpellOutcome(sessionId, { spell: spellName, kind: 'damage', caster: enemyRow.name, target: target.name, total, applied, saveSuccess: null, hit, isCrit, targetAc, killed });
-      results.push({ target: target.name, kind: target.kind, attackRoll: die, attackBonus: atk, totalToHit, targetAc, hit, isCrit, total, applied, killed });
+      results.push({ target: target.name, kind: target.kind, attackRoll: die, attackBonus: atk, totalToHit, targetAc, hit, isCrit, total, applied, killed, hp });
     }
     return { type: 'enemy_cast', success: true, spell: spellName, level, targets: results };
   }
@@ -1472,9 +1491,7 @@ export async function resolvePcRepeatSave(sessionId, rollOutcome) {
   if (!short) return null;
   const row = await dbGet("SELECT * FROM spell_effects WHERE session_id = ? AND target_kind = 'player' AND target_id = ? AND repeat_save = 'end_of_turn' AND save_ability = ? ORDER BY id ASC LIMIT 1", [sessionId, pcId, short]);
   if (!row) return null;
-  const success = (typeof rollOutcome.total === 'number' && typeof rollOutcome.dc === 'number')
-    ? rollOutcome.total >= rollOutcome.dc
-    : rollOutcome.outcome === 'success';
+  const success = rolledSaveMade(rollOutcome);
   return applyRepeatSaveResult(sessionId, row.encounter_seq, row, success);
 }
 
@@ -1493,9 +1510,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     if (cfg[s]?.key === effectKey) { slot = s; effect = cfg[s]; break; }
   }
   if (!effect) return null;
-  const success = (typeof rollOutcome?.total === 'number' && typeof rollOutcome?.dc === 'number')
-    ? rollOutcome.total >= rollOutcome.dc
-    : rollOutcome?.outcome === 'success';
+  const success = rolledSaveMade(rollOutcome);
   const clear = async () => {
     const fresh = await readCfg(sessionId);
     delete fresh[slot];
@@ -1504,7 +1519,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   if (slot === 'pendingEnemySpellEffect') {
     let total = 0;
     if (effect.spec) total = rollSpecString(effect.spec) + (effect.addCastingMod ? (effect.mod || 0) : 0);
-    const damage = success ? (effect.damageOnSave === 'none' ? 0 : Math.floor(total / 2)) : total;
+    const damage = damageAfterSave(total, { success, takenDie: rollOutcome?.takenDie }, effect.damageOnSave);
     const dmg = await damageToPc(sessionId, effect.encounterSeq, effect.target.id, damage, { type: effect.damageType, attacker: effect.caster, spell: effect.spell });
     await stashSpellOutcome(sessionId, { spell: effect.spell, kind: 'damage', caster: effect.caster?.name, target: effect.target.name, total, applied: dmg.applied, saveSuccess: success });
     // Failed saves also land the spell's condition (except Sleep,
@@ -1519,11 +1534,11 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
       }
     }
     await clear();
-    return { slot, applied: dmg.applied, total, saveSuccess: success, condition };
+    return { slot, applied: dmg.applied, total, saveSuccess: success, condition, spell: effect.spell, caster: effect.caster?.name || null, target: effect.target.name, hp: hpLeft(dmg) };
   }
   if (slot === 'pendingRetaliation') {
     const total = effect.flat ?? roll(effect.diceSides, effect.diceCount, { reason: `retaliation: ${effect.spell}` }).total;
-    const damage = success ? Math.floor(total / 2) : total;
+    const damage = damageAfterSave(total, { success, takenDie: rollOutcome?.takenDie });
     const dmg = await damageToTarget(sessionId, effect.encounterSeq, effect.target, damage, { type: effect.damageType, attacker: effect.reactor, spell: effect.spell, sessionCharacterId: effect.sessionCharacterId });
     await stashSpellOutcome(sessionId, { spell: effect.spell, kind: 'damage', caster: effect.reactor?.name, target: effect.target.name, total, applied: dmg.applied, saveSuccess: success });
     await clear();
@@ -1537,7 +1552,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     // reserved the slot at declaration — give it back. A readied hold
     // (effect.hold) never spent one.
     let slotRefunded = false;
-    if (!effect.hold && Number(effect.level) > 0) {
+    if (!effect.hold && !effect.beyond && Number(effect.level) > 0) { // a cast past the slots used none
       const { restoreSpellSlot } = await import('./spellCastService.js');
       const isPc = effect.casterKind !== 'companion';
       const r = await restoreSpellSlot(isPc ? effect.casterId : (effect.characterId ?? null), isPc ? null : effect.casterName, isPc, isPc ? null : effect.casterId, effect.level).catch(() => null);

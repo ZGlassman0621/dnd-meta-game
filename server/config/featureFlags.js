@@ -155,6 +155,30 @@ export const FEATURE_FLAGS = {
     return flag('FF_HOMEBREW_AASIMAR_PATHS', true);
   },
 
+  // HOMEBREW combat rules (combat-systems-review, Zach 2026-12-23; combatHouseRules.js).
+  // All ON. Off, each gives the 2024 book's rule, or nothing where the book has none.
+  /** A natural 20 always saves and takes no half damage; a natural 1 always fails. */
+  get HOMEBREW_SAVE_NATURALS() { return flag('FF_HOMEBREW_SAVE_NATURALS', true); },
+  /** Criticals: every damage die twice, then one turned to its highest face. */
+  get HOMEBREW_PERKINS_CRIT() { return flag('FF_HOMEBREW_PERKINS_CRIT', true); },
+  /** +2 to attack rolls for declared flanking. */
+  get HOMEBREW_FLANKING() { return flag('FF_HOMEBREW_FLANKING', true); },
+  /** Morale: sides break at half down or the leader's fall; the other side gains +1. */
+  get HOMEBREW_MORALE() { return flag('FF_HOMEBREW_MORALE', true); },
+  /** Ammunition as a usage die instead of a count. */
+  get HOMEBREW_USAGE_DIE() { return flag('FF_HOMEBREW_USAGE_DIE', true); },
+  /** 2d6 for how somebody who could pause takes to the party. */
+  get HOMEBREW_REACTION_ROLL() { return flag('FF_HOMEBREW_REACTION_ROLL', true); },
+  /** Running from a fight is a chase in initiative order. Off, one contested check. */
+  get HOMEBREW_CHASE() { return flag('FF_HOMEBREW_CHASE', true); },
+  /** A level of exhaustion on every drop to 0 hit points. */
+  /** A level of exhaustion buys a reroll, stops the bleeding, or turns a natural 1 into a pass. */
+  get HOMEBREW_EXHAUSTION_COIN() { return flag('FF_HOMEBREW_EXHAUSTION_COIN', true); },
+  /** An action in a fight: spend a Hit Die and heal. */
+  get HOMEBREW_HEALING_SURGE() { return flag('FF_HOMEBREW_HEALING_SURGE', true); },
+  /** Healing past a wound becomes temporary hit points, up to the target's level. */
+  get HOMEBREW_OVERHEAL() { return flag('FF_HOMEBREW_OVERHEAL', true); },
+
   /**
    * Reconciles canon-fact deaths into NPC lifecycle state at session start.
    * ON: this is a consistency reconciler, not simulation. Disabling it lets an

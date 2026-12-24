@@ -79,7 +79,7 @@ try {
   assert(cfg.pendingHitDice?.dice?.join(',') === 'd10,d10,d10' && cfg.pendingHitDice.conMod === 2, 'the ask is posted: three d10s, +2 CON after')
   const ask = (res.body.rollPrompts || []).join('\n')
   assert(/Short rest: you're at 10\/30 HP with 3 Hit Dice left \(d10, d10, d10\)/.test(ask), 'the player is told their HP and the dice they can spend')
-  assert(/send 0 to spend none/.test(ask) && /adds \+2 \(CON\) to each after/.test(ask), 'the ask offers 0 and says the engine adds CON after')
+  assert(/send 0 to spend none/.test(ask) && /I add \+2 \(CON\) to each after/.test(ask), 'the ask offers 0 and says I add CON after')
   assert(/Short rest:/.test(res.body.narrative), 'the ask is in the narrative')
 
   llm.reply('You shake out your sword arm.')
@@ -187,7 +187,7 @@ try {
   llm.reply('The ledge is slick with ice. [ROLL_REQUEST: Skill="Athletics" DC=15 Looks="a hard climb up wet ice"]')
   res = await post({ action: 'I try to climb the icy ledge.' })
   const checkAsk = (res.body.rollPrompts || []).join('\n')
-  assert(/🎲 Roll a d20 for an Athletics check — the engine adds \+\d after\./.test(checkAsk), 'the player is told what to roll and what the engine adds')
+  assert(/🎲 Roll a d20 for an Athletics check — I add \+\d after\./.test(checkAsk), 'the player is told what to roll and what I add')
   assert(!/\bDC\b|15/.test(checkAsk), 'the ask shows no DC')
   llm.reply('You haul yourself up.')
   res = await post({ action: '12' })

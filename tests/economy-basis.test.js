@@ -125,8 +125,9 @@ try {
     r = await f.turn('I ask for a curse to be lifted.', 'She nods. [SERVICE_BOUGHT: Service="spell" Spell="Remove Curse" From="Brother Alden"]');
     check(await f.purse() === 95000 && /⚙ Not bought/.test(r.narrative) && (await f.log()).length === 1, 'nobody there casts a 3rd-level spell: nothing taken, nothing logged');
     const block = await f.block();
-    check(/A PLACE THIS SIZE: nothing dearer than 20 gp is for sale, and nobody casts a spell above level 2/.test(block), 'the DM knows both limits before it speaks');
-    check((await f.shops()).every((s) => s.stock.every((i) => S.itemCp(i) <= 2000)), 'nothing on its shelves is over 20 gp');
+    // A village apothecary may be rolled, and it sells a Potion of Healing at 50 gp.
+    check(/A PLACE THIS SIZE: nothing dearer than 20 gp is for sale(, but for the Potion of Healing on the shelf above)?, and nobody casts a spell above level 2/.test(block), 'the DM knows both limits before it speaks');
+    check((await f.shops()).every((s) => s.stock.every((i) => i.name === 'Potion of Healing' || S.itemCp(i) <= 2000)), 'nothing on its shelves is over 20 gp, but the healing potion');
     r = await f.turn('I buy a steel lantern of the best kind.', 'He wraps it. [SERVICE_BOUGHT: Service="other" What="Chain Shirt" From="the smith" Price_GP=10]');
     check(await f.purse() === 95000 && /nothing so dear is for sale/i.test(r.narrative), 'a 50 gp thing is not sold there as a "service" either');
     const shop = (await f.shops()).find((s) => s.merchant_type === 'general');

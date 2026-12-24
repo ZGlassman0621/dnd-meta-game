@@ -874,6 +874,7 @@
       "concentration": true,
       "ritual": false,
       "save": "cha",
+      "appliesCondition": "baned",
       "classes": [
         "Bard",
         "Blackguard",
@@ -2005,6 +2006,7 @@
       "concentration": false,
       "ritual": false,
       "save": "wis",
+      "appliesCondition": "commanded",
       "classes": [
         "Bard",
         "Blackguard",
@@ -4641,6 +4643,7 @@
       "concentration": true,
       "ritual": false,
       "save": "dex",
+      "appliesCondition": "outlined",
       "classes": [
         "Artificer",
         "Bard",
@@ -11435,13 +11438,14 @@
       "concentration": true,
       "ritual": false,
       "save": "wis",
+      "appliesCondition": "slowed",
       "classes": [
         "Bard",
         "Sorcerer",
         "Wizard"
       ],
       "source": "PHB 2024",
-      "description": "You seize the flow of time around up to six creatures in a 40-foot cube that fail a Wisdom save: their speed halves, their AC and Dexterity saves drop, they lose reactions, and each turn they can manage only an action or a bonus action, with spells risking a delayed casting. The save repeats at the end of each turn."
+      "description": "You seize the flow of time around up to six creatures in a 40-foot cube that fail a Wisdom save: their speed halves, they take a -2 penalty to AC and Dexterity saves, they lose reactions, and each turn they can manage only an action or a bonus action, with spells risking a delayed casting. The save repeats at the end of each turn."
     },
     {
       "key": "snare",

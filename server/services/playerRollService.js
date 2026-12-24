@@ -6,6 +6,7 @@
  * message, adding every modifier after the roll:
  *
  *   pendingHitDice   — a short rest's Hit Dice (restTimeService)
+ *   pendingUsageDice — the quiver, after a fight (usageDieService)
  *   pendingColdSaves — the hourly cold-exposure CON saves, one batch
  *                      per stretch (coldExposureService)
  *
@@ -21,6 +22,7 @@ import {
   applyReportedColdSaves, formatColdSaveMath, formatColdSavePrompt, erodedConModifier,
 } from './coldExposureService.js';
 import { applyReportedRecoveryDie } from './healersKitService.js';
+import { applyReportedUsageDie, usagePrompt } from './usageDieService.js';
 
 async function readCfg(sessionId) {
   const s = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
@@ -41,7 +43,7 @@ export function reportedNumberList(action) {
 /** Which out-of-combat asks are waiting, in settlement order. */
 export async function pendingOutOfCombatRolls(sessionId) {
   const cfg = await readCfg(sessionId);
-  return ['pendingHitDice', 'pendingColdSaves', 'pendingRecoveryDie'].filter((k) => cfg[k]);
+  return ['pendingUsageDice', 'pendingHitDice', 'pendingColdSaves', 'pendingRecoveryDie'].filter((k) => cfg[k]);
 }
 
 /**
@@ -55,6 +57,7 @@ export async function settleOutOfCombatRoll(sessionId, action) {
   const numbers = reportedNumberList(action);
   if (!numbers) return null;
   const cfg = await readCfg(sessionId);
+  if (cfg.pendingUsageDice?.length) return { kind: 'usage_die', ...(await applyReportedUsageDie(sessionId, cfg, numbers)) };
   if (cfg.pendingHitDice) {
     const ask = cfg.pendingHitDice;
     const r = await applyReportedHitDice(ask.characterId, ask, numbers);
@@ -106,11 +109,12 @@ export async function settleOutOfCombatRoll(sessionId, action) {
 /** The player-facing asks for whatever out-of-combat roll is waiting. */
 export async function outOfCombatRollPrompts(sessionId) {
   const cfg = await readCfg(sessionId);
+  if (cfg.pendingUsageDice?.length) return [usagePrompt(cfg.pendingUsageDice[0])];
   if (cfg.pendingHitDice) {
     const a = cfg.pendingHitDice;
     const sign = a.conMod >= 0 ? `+${a.conMod}` : `${a.conMod}`;
     const n = a.dice.length;
-    return [`🎲 Short rest: you're at ${a.hp}/${a.maxHp} HP with ${n} Hit ${n === 1 ? 'Die' : 'Dice'} left (${a.dice.join(', ')}). Spend as many as you like: roll them and send the numbers in that order (e.g. "${a.dice.slice(0, 2).map((_, i) => [6, 4][i]).join(' ')}"), or send 0 to spend none. The engine adds ${sign} (CON) to each after.`];
+    return [`🎲 Short rest: you're at ${a.hp}/${a.maxHp} HP with ${n} Hit ${n === 1 ? 'Die' : 'Dice'} left (${a.dice.join(', ')}). Spend as many as you like${a.exhausted ? ' (spending two clears a level of exhaustion)' : ''}: roll them and send the numbers in that order (e.g. "${a.dice.slice(0, 2).map((_, i) => [6, 4][i]).join(' ')}"), or send 0 to spend none. I add ${sign} (CON) to each after.`];
   }
   if (cfg.pendingColdSaves) {
     let conMod = 0;

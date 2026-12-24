@@ -36,7 +36,9 @@ import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { lookupSpell, isConcentrationSpell, spellSaveAbility, spellEffectSpec } from '../data/spellCatalog.js';
 import { getSpellSlots } from '../config/levelProgression.js';
 import { spellProfileFor } from './combatStatsService.js';
-import { findCompanionIdByName, conditionRollEffects, hasIncapacitatingCondition, charmerFor } from './conditionService.js';
+import { castBeyondSlots } from './lifeHouseRules.js';
+import { coverBonus } from './battlefieldService.js';
+import { findCompanionIdByName, conditionRollEffects, hasIncapacitatingCondition, charmerFor, banePenalty } from './conditionService.js';
 import { findActiveEnemy, getCurrentEncounterSeq, applyPartyDamageToEnemy } from './enemyCombatService.js';
 import { lookupBestiary } from './bestiaryService.js';
 import { damageAdjustmentFor } from './bestiaryLookupService.js';
@@ -61,6 +63,7 @@ import {
   lifePreserveLifePool,
   featuresForActor, hasSubclassFeature, featureByKey } from './subclassService.js';
 import { rollWildMagicSurge, applySurgeRow } from './wildMagicService.js';
+import { saveMade, damageAfterSave } from './combatHouseRules.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 
@@ -105,7 +108,9 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
   const profile = spellProfileFor(actorShape, className, subclassName);
   if (!profile) return null;
   const dc = profile.saveDc;
-  const modifier = await enemySaveModifier(enemy, saveAbility);
+  // Cover adds to a Dexterity save; Sacred Flame ignores it.
+  const behind = saveAbility === 'dex' && !/sacred flame/i.test(spellName) ? coverBonus(enemy.cover) : 0;
+  const modifier = await enemySaveModifier(enemy, saveAbility) + behind;
   const conds = safeParse(enemy.active_conditions, []);
   const fx = conditionRollEffects(Array.isArray(conds) ? conds : [], 'save', ABILITY_FULL[saveAbility]);
 
@@ -168,9 +173,12 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
     takenDie = dice[0];
   }
   // 2024 exhaustion: the target's penalty folds into the save total.
-  const penalty = fx.penalty || 0;
+  const penalty = (fx.penalty || 0) + banePenalty(Array.isArray(conds) ? conds : []);
   const total = autoFail ? null : takenDie + modifier + penalty;
-  const success = !autoFail && total >= dc;
+  let success = !autoFail && saveMade(takenDie, total, dc);
+  const { shrugsOff } = await import('./legendaryResistanceService.js');
+  const legendary = !success && await shrugsOff(sessionId, seq, enemy, { spell: spellName, condition: lookupSpell(spellName)?.appliesCondition || null });
+  if (legendary) success = true;
 
   const outcome = {
     actorKind: 'enemy', actor: enemy.name, kind: 'save',
@@ -196,7 +204,7 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
        JSON.stringify(dice), takenDie, modifier + penalty, total, success ? 'success' : 'failure']
     );
   } catch { /* audit trail only */ }
-  return { enemy: enemy.name, ability: saveAbility, dc, dice, takenDie, modifier, penalty, total, success, autoFail };
+  return { enemy: enemy.name, ability: saveAbility, dc, dice, takenDie, modifier, penalty, total, success, autoFail, ...(legendary ? { legendary } : {}) };
 }
 
 async function maybeSpellSave(opts, casterKind, casterRow, spellName) {
@@ -301,7 +309,7 @@ export function formatSpellEffectBlock(outcomes) {
     }
     const saveNote = o.saveSuccess === true ? ' (save made)' : o.saveSuccess === false ? ' (save failed)' : '';
     const radiant = o.revelation ? ` Celestial Revelation adds ${o.revelation.dealt} ${o.revelation.damageType} damage.` : '';
-    return `${o.spell} — ${o.target} takes ${o.applied} damage${saveNote}${o.killed ? ' — KILLED' : ''}.${radiant} (Reported roll: ${o.total}.)`;
+    return `${o.spell} — ${o.target} takes ${o.applied} damage${saveNote}${o.killed ? ` — ${o.target} is DEAD` : ''}.${!o.killed && o.wound ? ` ${o.target} is still up, and looks ${o.wound}.` : ''}${radiant} (Reported roll: ${o.total}.)`;
   });
   return `\n\n[SPELL EFFECT — system facts from the spell engine. Narrate exactly these outcomes; do not re-judge saves, damage, or healing.]\n${lines.join('\n')}`;
 }
@@ -330,22 +338,36 @@ async function resolveHealTarget(characterId, targetName, selfTarget) {
   return null;
 }
 
-export async function applyHealing(target, amount, spellName) {
+export async function applyHealing(target, amount, spellName, { by = null, over = true } = {}) {
   if (!target || amount <= 0) return 0;
+  // "All your hit points back" fills the wound and spills nothing over (HB-OVERHEAL).
+  const spills = over && amount < 9999;
   if (target.kind === 'player') {
     const { applyHpChange } = await import('./characterHpService.js');
-    const res = await applyHpChange(target.id, amount, `healing: ${spellName}`);
+    const res = await applyHpChange(target.id, amount, `healing: ${spellName}`, { over: spills });
+    if (res?.roseAboveZero) await noteHealer(target, by);
     if (res && typeof res.currentHp === 'number' && typeof res.previousHp === 'number') {
       return Math.max(0, res.currentHp - res.previousHp);
     }
     return amount;
   }
-  const row = await dbGet('SELECT companion_current_hp, companion_max_hp, status, death_save_failures FROM companions WHERE id = ?', [target.id]);
   // Healing does nothing for the dead, as with the player character (applyHpChange).
+  const row = await dbGet('SELECT status, death_save_failures FROM companions WHERE id = ?', [target.id]);
   if (!row || isDeadCompanion(row)) return 0;
-  const next = Math.min(row.companion_max_hp, row.companion_current_hp + amount);
-  await dbRun('UPDATE companions SET companion_current_hp = ? WHERE id = ?', [next, target.id]);
-  return Math.max(0, next - row.companion_current_hp);
+  const { healCompanion } = await import('./lifeHouseRules.js');
+  const got = await healCompanion(target.id, amount);
+  if (got.rose) await noteHealer(target, by);
+  return got.applied;
+}
+
+/** Somebody fallen is back on their feet: an enemy with wits remembers who did it (Q9). */
+async function noteHealer(target, by) {
+  if (!by) return;
+  try {
+    const pcId = target.kind === 'player' ? target.id : (await dbGet('SELECT recruited_by_character_id AS pc FROM companions WHERE id = ?', [target.id]))?.pc;
+    const t = await dbGet("SELECT t.session_id AS sid, t.encounter_seq AS seq FROM combat_turn_state t JOIN dm_sessions s ON s.id = t.session_id WHERE s.character_id = ? AND s.status = 'active' ORDER BY t.encounter_seq DESC LIMIT 1", [pcId]);
+    if (t) await (await import('./combatFactsService.js')).noteRevival(t.sid, t.seq, by);
+  } catch (e) { console.error('[spells] the healer was not noted (non-fatal):', e.message); }
 }
 
 // ---------------------------------------------------------------------------
@@ -749,7 +771,7 @@ async function applyFlatPcSpellEffect(sessionId, characterId, charRow, spellName
     // flat spell.
     const life = lifeHealingForCast({ ...actorSubclass(charRow, false), slotLevel: lvl, targetName, casterName: charRow.name });
     const bonus = life.isLife ? life.discipleBonus : 0;
-    const applied = await applyHealing(target, flat === 'full' ? 99999 : flat + bonus, spellName);
+    const applied = await applyHealing(target, flat === 'full' ? 99999 : flat + bonus, spellName, { by: charRow.name || null });
     const outcome = { spell: spellName, kind: 'healing', caster: charRow.name || 'Player', target: target.name, total: flat === 'full' ? applied : flat + bonus, applied };
     if (life.isLife) outcome.life = { discipleBonus: bonus, diceMaxed: life.diceMaxed };
     await stashSpellEffectOutcome(sessionId, outcome);
@@ -763,16 +785,18 @@ async function applyFlatPcSpellEffect(sessionId, characterId, charRow, spellName
   if (!enemy) return null;
   const saveSuccess = spellSave ? !!spellSave.success : null;
   let applied = flat === 'full' ? 0 : flat;
-  if (saveSuccess) applied = spec.damageOnSave === 'none' ? 0 : Math.floor(applied / 2);
+  if (saveSuccess) applied = damageAfterSave(applied, spellSave, spec.damageOnSave);
   let killed = false;
+  let wound = null;
   let damageAdjustment = null;
   if (applied > 0) {
     const res = await applyPartyDamageToEnemy(sessionId, seq, enemy.name, applied, characterId,
       { damageType: spec.damageType, magical: true });
     killed = !!res?.killed;
+    wound = res?.woundFact || null;
     if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
   }
-  const outcome = { spell: spellName, kind: 'damage', caster: charRow.name || 'Player', target: enemy.name, total: flat, applied, saveSuccess, killed, damageAdjustment };
+  const outcome = { spell: spellName, kind: 'damage', caster: charRow.name || 'Player', target: enemy.name, total: flat, applied, saveSuccess, killed, wound, damageAdjustment };
   await stashSpellEffectOutcome(sessionId, outcome);
   return outcome;
 }
@@ -800,7 +824,7 @@ async function notePcSpellEffect(sessionId, characterId, charRow, spellName, lvl
       const seq = await getCurrentEncounterSeq(sessionId);
       const enemy = seq ? await findActiveEnemy(sessionId, seq, targetName) : null;
       if (!enemy) return null;
-      target = { kind: 'enemy', name: enemy.name, saveSuccess: spellSave ? !!spellSave.success : null };
+      target = { kind: 'enemy', name: enemy.name, saveSuccess: spellSave ? !!spellSave.success : null, saveDie: spellSave?.takenDie ?? null };
     }
   }
   const { cfg } = await readSessionCfg(sessionId);
@@ -866,7 +890,7 @@ async function applyCompanionSpellEffect(sessionId, characterId, compRow, caster
     const self = { kind: 'companion', id: compRow.id, name: casterName };
     const target = await resolveHealTarget(characterId, targetName, self);
     if (!target) return null;
-    const applied = await applyHealing(target, total, spellName);
+    const applied = await applyHealing(target, total, spellName, { by: casterName });
     const outcome = { spell: spellName, kind: 'healing', caster: casterName, target: target.name, total: spec.flat && spec.flatAmount === 'full' ? applied : total, applied };
     if (life.isLife) outcome.life = { discipleBonus: life.discipleBonus, diceMaxed: life.diceMaxed };
     await stashSpellEffectOutcome(sessionId, outcome);
@@ -880,8 +904,9 @@ async function applyCompanionSpellEffect(sessionId, characterId, compRow, caster
   if (!enemy) return null;
   const saveSuccess = spellSave ? !!spellSave.success : null;
   let applied = total;
-  if (saveSuccess) applied = spec.damageOnSave === 'none' ? 0 : Math.floor(total / 2);
+  if (saveSuccess) applied = damageAfterSave(total, spellSave, spec.damageOnSave);
   let killed = false;
+  let wound = null;
   let damageAdjustment = null;
   let parts = null;
   if (spec.parts && partRolls && partRolls.every(p => p.damageType)) {
@@ -892,7 +917,7 @@ async function applyCompanionSpellEffect(sessionId, characterId, compRow, caster
     const snap = safeParse(enemy.stats_json, null);
     parts = partRolls.map(p => {
       let amt = Math.max(0, p.amount);
-      if (saveSuccess) amt = spec.damageOnSave === 'none' ? 0 : Math.floor(amt / 2);
+      if (saveSuccess) amt = damageAfterSave(amt, spellSave, spec.damageOnSave);
       const adj = snap ? damageAdjustmentFor(snap, p.damageType, { magical: true }) : null;
       if (adj?.immune) amt = 0;
       else {
@@ -907,14 +932,16 @@ async function applyCompanionSpellEffect(sessionId, characterId, compRow, caster
     if (applied > 0) {
       const res = await applyPartyDamageToEnemy(sessionId, seq, enemy.name, applied, characterId, { magical: true });
       killed = !!res?.killed;
+      wound = res?.woundFact || null;
     }
   } else if (applied > 0) {
     const res = await applyPartyDamageToEnemy(sessionId, seq, enemy.name, applied, characterId,
       { damageType: spec.damageType, magical: true });
     killed = !!res?.killed;
+    wound = res?.woundFact || null;
     if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
   }
-  const outcome = { spell: spellName, kind: 'damage', caster: casterName, target: enemy.name, total, applied, saveSuccess, killed, damageAdjustment, ...(parts ? { parts } : {}) };
+  const outcome = { spell: spellName, kind: 'damage', caster: casterName, target: enemy.name, total, applied, saveSuccess, killed, wound, damageAdjustment, ...(parts ? { parts } : {}) };
   await addRevelationDamage(sessionId, seq, characterId, 'companion', compRow.id, outcome);
   await stashSpellEffectOutcome(sessionId, outcome);
   return outcome;
@@ -929,6 +956,7 @@ async function addRevelationDamage(sessionId, seq, characterId, kind, id, outcom
   const res = await applyPartyDamageToEnemy(sessionId, seq, outcome.target, extra.amount, characterId, { damageType: extra.damageType, magical: true });
   outcome.revelation = { ...extra, dealt: res?.damageDealt ?? 0 };
   outcome.killed = !!res?.killed;
+  outcome.wound = res?.woundFact || null;
   return true;
 }
 
@@ -949,21 +977,23 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
     if (t.kind === 'companion' && pending.kind === 'damage') {
       // A companion caught in the player's Breath Weapon.
       const { damageToCompanion } = await import('./enemySpellService.js');
-      const amount = t.saveSuccess ? Math.floor(total / 2) : total;
+      const amount = damageAfterSave(total, { success: t.saveSuccess, takenDie: t.saveDie }, pending.damageOnSave || 'half');
       const res = await damageToCompanion(sessionId, pending.encounterSeq, t.id, amount, { type: pending.damageType });
       outcomes.push({ spell: pending.spell, kind: 'damage', target: t.name, total, applied: res.applied, saveSuccess: t.saveSuccess, killed: false });
     } else if (t.kind === 'enemy') {
       let applied = total;
-      if (t.saveSuccess) applied = pending.damageOnSave === 'none' ? 0 : Math.floor(total / 2);
+      if (t.saveSuccess) applied = damageAfterSave(total, { success: true, takenDie: t.saveDie }, pending.damageOnSave);
       let killed = false;
+      let wound = null;
       let damageAdjustment = null;
       if (applied > 0 && pending.encounterSeq) {
         const res = await applyPartyDamageToEnemy(sessionId, pending.encounterSeq, t.name, applied, characterId,
           { damageType: pending.damageType, magical: pending.magical !== false });
         killed = !!res?.killed;
+        wound = res?.woundFact || null;
         if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
       }
-      const outcome = { spell: pending.spell, kind: 'damage', target: t.name, total, applied, saveSuccess: t.saveSuccess, killed, damageAdjustment };
+      const outcome = { spell: pending.spell, kind: 'damage', target: t.name, total, applied, saveSuccess: t.saveSuccess, killed, wound, damageAdjustment };
       if (!revelationDone) revelationDone = await addRevelationDamage(sessionId, pending.encounterSeq, characterId, 'player', characterId, outcome);
       outcomes.push(outcome);
     } else if (pending.healer) {
@@ -976,8 +1006,10 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
         concentrationCheck = res.backlash.concentrationCheck;
       }
     } else {
-      const applied = await applyHealing(t, total, pending.spell);
-      outcomes.push({ spell: pending.spell, kind: 'healing', target: t.name, total, applied });
+      const applied = await applyHealing(t, total, pending.spell, { by: (await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]))?.name || null });
+      const now = t.kind === 'player' ? await dbGet('SELECT current_hp AS hp, max_hp AS max, temp_hp AS temp FROM characters WHERE id = ?', [t.id])
+        : await dbGet('SELECT companion_current_hp AS hp, companion_max_hp AS max, companion_temp_hp AS temp FROM companions WHERE id = ?', [t.id]);
+      outcomes.push({ spell: pending.spell, kind: 'healing', target: t.name, total, applied, now });
     }
   }
   if (outcomes.length === 0) {
@@ -1111,11 +1143,15 @@ export async function clampPactRecord(isPc, id, lvl) {
   } catch { /* best-effort */ }
 }
 
-export async function spendSpellSlot(characterId, casterRaw, isPc, compId, level) {
+export async function spendSpellSlot(characterId, casterRaw, isPc, compId, level, { exhaustion = false } = {}) {
   const lvl = Math.trunc(Number(level) || 0);
   if (lvl <= 0) return { ok: true, consumed: false, slotsMax: null, slotsUsed: null, slotsRemaining: null };
   const m = await slotMath(isPc, characterId, compId, casterRaw, lvl);
   if (!m.ok) return m;
+  if (m.used >= m.max && exhaustion) { // HB-EXHAUSTION-COIN: past the slots, for two levels
+    const b = await castBeyondSlots(isPc ? 'player' : 'companion', isPc ? characterId : compId, lvl, { max: m.max });
+    return b.ok ? { ok: true, consumed: false, beyond: b.level, slotsMax: m.max, slotsUsed: m.used, slotsRemaining: 0 } : { ok: false, reason: b.reason };
+  }
   if (m.used >= m.max) return { ok: false, reason: 'no_slots_available', slotsMax: m.max, slotsUsed: m.used, slotsRemaining: m.max - m.used };
   m.usedSlots[String(lvl)] = m.used + 1;
   if (isPc) {
@@ -1150,11 +1186,12 @@ export async function restoreSpellSlot(characterId, casterRaw, isPc, compId, lev
 
 /** Availability peek (no write): the counter path checks this BEFORE
  *  consuming an armed counter, so a slot refusal never eats a counter. */
-export async function peekSpellSlot(characterId, casterRaw, isPc, compId, level) {
+export async function peekSpellSlot(characterId, casterRaw, isPc, compId, level, { exhaustion = false } = {}) {
   const lvl = Math.trunc(Number(level) || 0);
   if (lvl <= 0) return { ok: true };
   const m = await slotMath(isPc, characterId, compId, casterRaw, lvl);
   if (!m.ok) return m;
+  if (exhaustion && m.used >= m.max && m.max > 0) return { ok: true, slotsMax: m.max, slotsUsed: m.used, slotsRemaining: 0 };
   if (m.used >= m.max) return { ok: false, reason: 'no_slots_available', slotsMax: m.max, slotsUsed: m.used, slotsRemaining: m.max - m.used };
   return { ok: true, slotsMax: m.max, slotsUsed: m.used, slotsRemaining: m.max - m.used };
 }
@@ -1192,15 +1229,17 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   let concentrationStarted = false;
   // Family 5: Wild Magic Random Spell casts with no concentration even
   // when the spell normally requires it (opts.concentrationBypass).
-  if (isConcentrationSpell(spellName) && !opts.concentrationBypass) {
+  const concentrate = async () => {
+    if (!isConcentrationSpell(spellName) || opts.concentrationBypass) return;
     try {
       const { startCompanionConcentration } = await import('./concentrationService.js');
       await startCompanionConcentration(compId, spellName);
       concentrationStarted = true;
     } catch (e) { console.error('[spellCastService] Companion concentration failed:', e.message); }
-  }
+  };
   const spellInfo = lookupSpell(spellName);
   if (lvl === 0) {
+    await concentrate();
     const targetNames = opts.targets?.length ? dedupeNames(opts.targets) : (opts.target ? [opts.target] : []);
     // No target named: run once with a null target, as the pre-item-6 code did — healing resolves to the caster, damage resolves untargeted.
     if (targetNames.length === 0) targetNames.push(null);
@@ -1233,13 +1272,20 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
     if (fc?.refused) return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: fc.reason };
     if (fc?.free) freeCast = { source: fc.source, left: fc.left, max: fc.max };
   }
+  let beyond = null;
   if (!opts.skipSlotSpend && !freeCast) {
     if (used >= max) {
-      return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: 'no_slots_available', slotsMax: max, slotsUsed: used };
+      const refused = { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, slotsMax: max, slotsUsed: used };
+      if (!opts.exhaustion) return { ...refused, reason: 'no_slots_available', remedy: 'Exhaustion="true" casts it anyway for two levels of exhaustion, if they choose to push that far.' };
+      const b = await castBeyondSlots('companion', compId, lvl, { max });
+      if (!b.ok) return { ...refused, reason: b.reason };
+      beyond = b.level;
+    } else {
+      usedSlots[String(lvl)] = used + 1;
+      await dbRun('UPDATE companions SET companion_spell_slots_used = ? WHERE id = ?', [JSON.stringify(usedSlots), compId]);
     }
-    usedSlots[String(lvl)] = used + 1;
-    await dbRun('UPDATE companions SET companion_spell_slots_used = ? WHERE id = ?', [JSON.stringify(usedSlots), compId]);
   }
+  await concentrate();
   const targetNames = opts.targets?.length ? dedupeNames(opts.targets) : (opts.target ? [opts.target] : []);
   // No target named: run once with a null target, as the pre-item-6 code did — healing resolves to the caster, damage resolves untargeted.
   if (targetNames.length === 0) targetNames.push(null);
@@ -1269,8 +1315,8 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   return {
     type: 'spell_cast', caster: casterName, spell: spellName, level: lvl,
     ...(materialSpent ? { materialSpent } : {}),
-    slotConsumed: !freeCast, success: true, slotsMax: max, slotsUsed: used + (freeCast ? 0 : 1),
-    slotsRemaining: max - used - (freeCast ? 0 : 1), concentration: concentrationStarted, ...(freeCast ? { freeCast } : {}),
+    slotConsumed: !freeCast && beyond == null, success: true, slotsMax: max, slotsUsed: used + (freeCast || beyond != null ? 0 : 1),
+    slotsRemaining: Math.max(0, max - used - (freeCast || beyond != null ? 0 : 1)), ...(beyond != null ? { beyondSlots: beyond } : {}), concentration: concentrationStarted, ...(freeCast ? { freeCast } : {}),
     castTime: spellInfo?.castTime || 'action', components: spellInfo?.components || [],
     ...(saves.length === 1 && saves[0] ? { spellSave: saves[0] } : {}), ...(saves.length > 1 ? { spellSaves: saves } : {}),
     ...(effects.length === 1 && effects[0] ? { effect: effects[0] } : {}), ...(effects.length > 1 ? { effects } : {}),
@@ -1459,14 +1505,21 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
     } catch (e) { console.error('[spellCastService] species free cast failed:', e.message); }
   }
   // A readied release (skipSlotSpend) already paid at ready time.
+  let beyond = null;
   if (!opts.skipSlotSpend && !freeCast) {
     if (used >= max) {
-      return { type: 'spell_cast', spell: spellName, level: lvl, slotConsumed: false, success: false, reason: 'no_slots_available', slotsMax: max, slotsUsed: used };
+      const refused = { type: 'spell_cast', spell: spellName, level: lvl, slotConsumed: false, success: false, slotsMax: max, slotsUsed: used };
+      if (!opts.exhaustion) return { ...refused, reason: 'no_slots_available' };
+      // HB-EXHAUSTION-COIN: past the slots, for two levels.
+      const b = await castBeyondSlots('player', characterId, lvl, { max });
+      if (!b.ok) return { ...refused, reason: b.reason };
+      beyond = b.level;
+    } else {
+      usedSlots[String(lvl)] = used + 1;
+      await dbRun('UPDATE characters SET spell_slots_used = ? WHERE id = ?', [JSON.stringify(usedSlots), characterId]);
+      // class-audit gap 7: note a Pact Magic spend (Pact="true" asks for one).
+      await recordPactSpend(true, characterId, lvl, used, !!opts.pact);
     }
-    usedSlots[String(lvl)] = used + 1;
-    await dbRun('UPDATE characters SET spell_slots_used = ? WHERE id = ?', [JSON.stringify(usedSlots), characterId]);
-    // class-audit gap 7: note a Pact Magic spend (Pact="true" asks for one).
-    await recordPactSpend(true, characterId, lvl, used, !!opts.pact);
   }
 
   // Combat Pipeline #12: Auto-start concentration for concentration spells
@@ -1525,11 +1578,12 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
     spell: spellName,
     level: lvl,
     ...(materialSpent ? { materialSpent } : {}),
-    slotConsumed: !freeCast,
+    slotConsumed: !freeCast && beyond == null,
     success: true,
     slotsMax: max,
-    slotsUsed: freeCast ? used : used + 1,
-    slotsRemaining: freeCast ? max - used : max - (used + 1),
+    slotsUsed: freeCast || beyond != null ? used : used + 1,
+    slotsRemaining: Math.max(0, freeCast || beyond != null ? max - used : max - (used + 1)),
+    ...(beyond != null ? { beyondSlots: beyond } : {}),
     ...(freeCast ? { freeCast } : {}),
     concentration: concentrationStarted,
     castTime: spellInfo?.castTime || 'action',
@@ -1718,6 +1772,9 @@ async function castAnySpell(context, parsed, spell, level) {
   const info = lookupSpell(spell);
   // A reaction-only spell (Shield, Counterspell, …) implies Reaction="true".
   const reaction = parsed?.Reaction === true || parsed?.Reaction === 'true' || ess.isReactionOnlySpell(spell);
+  // HB-EXHAUSTION-COIN: the player's own words must say they push past; the DM cannot spend it for them.
+  const exhaustion = /^(true|yes|1)$/i.test(String(parsed?.Exhaustion || ''))
+    && (!isPc || /exhaust|push(?:ing)? (?:past|beyond|through)|past (?:my|the) (?:limit|slot)/i.test(String(context.playerAction || '')));
   // (2) Reaction validity (catalog spells only; non-catalog tracks).
   const v = ess.validateReactionUsage(spell, reaction);
   if (!v.allowed) return { type: 'spell_cast', success: false, reason: v.reason, remedy: v.remedy };
@@ -1731,17 +1788,17 @@ async function castAnySpell(context, parsed, spell, level) {
       // mechanical-reactions item 2: arming checks the slot and the
       // reaction (above) but spends neither — both are spent when the
       // counter fires on the enemy cast it answers (firePartyCounter).
-      const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+      const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
       if (!peek.ok) return slotFail(peek);
       const prof = ess.partySpellProfile(casterKind, isPc ? charRow : compRow);
       ess.armPartyCounter(context, {
         counterspeller: casterName, dc: prof?.saveDc ?? null, targetName: parsed?.Target || null,
-        deferred: true, level, casterRaw, isPc, compId, reactionName, encounterSeq,
+        deferred: true, level, casterRaw, isPc, compId, reactionName, encounterSeq, exhaustion,
       });
       return { type: 'spell_cast', spell, level, slotConsumed: false, success: true, counterArmed: true, dc: prof?.saveDc ?? null, note: 'the slot and reaction are spent when the counter fires on an enemy cast in this same message' };
     }
     if (key === 'shield') {
-      const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+      const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
       if (!spent.ok) return slotFail(spent);
       await ess.setShield(sessionId, encounterSeq, casterKey);
       await ess.spendReaction(sessionId, encounterSeq, reactionName);
@@ -1750,7 +1807,7 @@ async function castAnySpell(context, parsed, spell, level) {
     if (['absorb elements', 'hellish rebuke', 'backlash'].includes(key)) {
       // Availability peek first: a slot refusal must not eat the
       // last-damage record the trio would answer.
-      const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+      const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
       // A species spell (the Infernal legacy's Hellish Rebuke) has its free
       // cast as a reaction too: asked for, or used when no slot is left.
       const reactorId = isPc ? context.characterId : compId;
@@ -1767,7 +1824,7 @@ async function castAnySpell(context, parsed, spell, level) {
         await speciesFreeCast(reactorId, spell, level, freeOpts);
         spent = { ok: true, consumed: false, freeCast: { source: free.source, left: free.left, max: free.max } };
       } else {
-        spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+        spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
         if (!spent.ok) return slotFail(spent);
       }
       await ess.spendReaction(sessionId, encounterSeq, reactionName);
@@ -1775,7 +1832,7 @@ async function castAnySpell(context, parsed, spell, level) {
       return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, ...trioRest, success: true, ...(spent.freeCast ? { freeCast: spent.freeCast } : slotOk(spent)) };
     }
     // Generic reaction spells: slot + reaction, effects DM-narrated.
-    const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+    const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
     if (!spent.ok) return slotFail(spent);
     await ess.spendReaction(sessionId, encounterSeq, reactionName);
     return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, success: true, tracking: true, note: 'reaction spell effects are DM-narrated (not wired)', ...slotOk(spent) };
@@ -1845,6 +1902,21 @@ async function castAnySpell(context, parsed, spell, level) {
   // cast below (castSpell) re-checks and spends it.
   const materialGate = await checkSpellMaterial(context.characterId, spell);
   if (!materialGate.ok) return { type: 'spell_cast', componentRefusal: true, spell, level, slotConsumed: false, success: false, reason: materialGate.reason, remedy: materialGate.remedy };
+  // Total cover: a harmful spell reaches nobody behind it, whether aimed or caught in a blast.
+  if (sessionId && encounterSeq && deduped.length && spellIsHarmful(spell)) {
+    const walled = [];
+    for (const t of deduped) if ((await findActiveEnemy(sessionId, encounterSeq, t))?.cover === 'full') walled.push(t);
+    if (walled.length === deduped.length) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: `${walled.join(' and ')} ${walled.length === 1 ? 'is' : 'are'} behind total cover and cannot be reached` };
+    for (const t of walled) deduped.splice(deduped.indexOf(t), 1);
+    if (walled.length) await ess.pushDmNotice(sessionId, `${walled.join(' and ')} ${walled.length === 1 ? 'is' : 'are'} behind total cover: ${spell} does not reach them.`);
+    if (walled.length && parsed?.Target && walled.includes(String(parsed.Target))) parsed = { ...parsed, Target: deduped[0] };
+  }
+  // (6c) Q15: the player hears who an area spell would catch before a slot goes.
+  if (isPc) {
+    const { warnFirst } = await import('./blastService.js');
+    const warning = await warnFirst(sessionId, encounterSeq, casterKey, spell, deduped);
+    if (warning) return { ...warning, level };
+  }
   // (7) Armed enemy counter — after gating, so a counter never
   // launders an illegal off-turn cast. Slot peek first so a slot
   // refusal never eats an armed counter.
@@ -1857,7 +1929,7 @@ async function castAnySpell(context, parsed, spell, level) {
       } else {
         // Caster slot peek first, so a slot refusal never eats the
         // armed counter (and never makes the counterspeller pay).
-        const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+        const peek = await peekSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
         if (!peek.ok) {
           await rearm();
           return slotFail(peek);
@@ -1870,9 +1942,9 @@ async function castAnySpell(context, parsed, spell, level) {
         if (fired.fired && isPc) {
           // The slot is reserved at declaration: a made save completes
           // the cast without a second spend, a failed save refunds it.
-          const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level);
+          const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
           await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
-          const effect = { spell, level, casterKind: 'player', casterId: context.characterId, casterName, targets: deduped.length ? deduped : (parsed?.Target ? [parsed.Target] : []), castTime, choice: parsed?.Choice || null };
+          const effect = { spell, level, casterKind: 'player', casterId: context.characterId, casterName, targets: deduped.length ? deduped : (parsed?.Target ? [parsed.Target] : []), castTime, choice: parsed?.Choice || null, ...(spent.beyond != null ? { beyond: true } : {}) };
           await ess.postPendingSave(sessionId, context.characterId, 'Constitution', counter.dc, 'pendingCounteredCast', effect);
           await ess.pushDmNotice(sessionId, `Ask ${casterName} for a Constitution save vs counterspell DC ${counter.dc} — ${spell} completes on a success; on a failure it has no effect and its slot is not expended.`);
           return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, success: true, countered: 'pending', counterspeller: counter.enemyName, ...slotOk(spent) };
@@ -1894,7 +1966,7 @@ async function castAnySpell(context, parsed, spell, level) {
   const res = await castSpell(context.characterId, spell, level, {
     caster: casterRaw, target: parsed?.Target || null,
     targets: deduped.length ? deduped : null,
-    choice: parsed?.Choice || null, sessionId: sessionId || null,
+    choice: parsed?.Choice || null, sessionId: sessionId || null, exhaustion,
     free: parsed?.Free === true || /^(true|yes|1)$/i.test(String(parsed?.Free || '')),
     pact: parsed?.Pact === true || /^(true|yes|1)$/i.test(String(parsed?.Pact || '')),
   });
@@ -1902,6 +1974,11 @@ async function castAnySpell(context, parsed, spell, level) {
     if (!inAttack) await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
     try { await mfs.noteSpell(sessionId, encounterSeq, casterKind, casterRow, casterKey, spell, deduped, inAttack); }
     catch (e) { console.error('[spellCast] martial feat note failed:', e.message); }
+    try {
+      const { catchFriends } = await import('./blastService.js');
+      const said = await catchFriends({ sessionId, encounterSeq, characterId: context.characterId, casterKind, casterKey, casterName, casterRow, spell, level, targets: deduped });
+      if (said.length) return { ...res, house: true, line: said.join(' '), fact: `${casterName}'s ${spell}: ${said.join(' ')}` };
+    } catch (e) { console.error('[spellCast] friends in the area failed:', e.message); }
   }
   return res;
 }
@@ -1947,6 +2024,11 @@ registerMarkerHandler('SPELL_CAST', async (parsed, context) => {
           }
         }
       } catch { /* verbal-clear never breaks a cast */ }
+    }
+    // Q41: Summon Beast, Fey and Undead bring their spirit with them.
+    if (res?.success && !res.countered && !res.counterArmed && !(parsed?.Reaction) && context.sessionId) {
+      const { isSpiritSpell, summonSpirit } = await import('./summonService.js');
+      if (isSpiritSpell(spell)) res.summoned = await summonSpirit(context, { spell, caster: parsed?.Caster, level: res.level ?? level, choice: parsed?.Choice || parsed?.Target });
     }
     // light-and-components: Light, Daylight, Continual Flame and Darkvision
     // change what the party sees.

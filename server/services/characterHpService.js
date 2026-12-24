@@ -50,7 +50,7 @@ import { potionCeiling } from './campaignBuilder/serviceRules.js';
  * @returns {Promise<object|null>} Null when the character is missing or the
  *   delta is not a usable non-zero number.
  */
-export async function applyHpChange(characterId, delta, reason = null, { crit = false } = {}) {
+export async function applyHpChange(characterId, delta, reason = null, { crit = false, over = false } = {}) {
   if (!characterId) return null;
   if (!Number.isFinite(delta) || delta === 0) return null;
 
@@ -130,6 +130,13 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     }
   }
 
+  // HOMEBREW HB-OVERHEAL (lifeHouseRules.js).
+  let overhealed = 0;
+  if (d > 0 && over && after.current_hp === after.max_hp) {
+    const { keepOverheal } = await import('./lifeHouseRules.js');
+    overhealed = await keepOverheal('player', characterId, { hpBefore: before.current_hp, hpMax: after.max_hp, healed: d });
+    if (overhealed) after.temp_hp = overhealed;
+  }
   if (droppedToZero) {
     // Entering the dying state resets the counters — a fresh set of saves.
     await dbRun(
@@ -178,6 +185,7 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     roseAboveZero,
     isUnconscious: droppedToZero ? true : roseAboveZero ? false : Boolean(before.is_unconscious),
     concentrationCheck,
+    ...(overhealed ? { overheal: overhealed } : {}),
     // S2: present only when damage landed while already at 0 HP.
     ...(atZeroDamage ? {
       deathSaveFailuresAdded: atZeroDamage.failuresAdded,
@@ -371,6 +379,8 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
   if (saved) { failures = 0; successes = 3; }
   const died = failures >= 3;
   const stabilised = !died && successes >= 3;
+  const counted = failures;
+  if (stabilised) failures = 0; // 2024: both counts start again once stable
 
   await dbRun(
     `UPDATE characters
@@ -398,7 +408,7 @@ export async function rollDeathSave(characterId, reportedD20, { sessionId = null
     outcome: died ? 'died' : saved ? 'saved' : stabilised ? 'stabilised' : outcome,
     ...(saved ? { savedFromDeath: saved } : {}),
     successes,
-    failures,
+    failures: counted,
     died,
     stabilised,
     currentHp: 0,
@@ -506,7 +516,7 @@ registerMarkerHandler('HP_CHANGE', async (parsed, context) => {
         reason: `HP_CHANGE refused: healing is never a number you choose ("${parsed?.reason || 'no reason given'}"), and no hit points came back. A healer's tending or a spell cast for pay is [SERVICE_BOUGHT: Service="tending" From="..."], a party member's spell is SPELL_CAST, a rest is REST. The engine rolls each.`,
       };
     }
-    return applyHpChange(context.characterId, Math.min(delta, most), parsed.reason);
+    return applyHpChange(context.characterId, Math.min(delta, most), parsed.reason, { over: true });
   }
 
   // F2 (combat-loop fix): damage the PLAYER deals is never player HP

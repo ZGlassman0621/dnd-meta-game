@@ -283,6 +283,7 @@ export function materialIsEnforced(material) {
  * are NOT here — their triggers need their own hooks, deferred.
  */
 export const REPEAT_SAVE_SPELLS = new Set([
+  'slow',
   'blindness/deafness',
   'cause fear',
   'hold monster',

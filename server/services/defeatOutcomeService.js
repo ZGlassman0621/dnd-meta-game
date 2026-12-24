@@ -35,7 +35,11 @@ import {
   currentChapter, dangerName, declaredDefeats, evaluateChapter, isRowBuilt, markPersonDead, markPersonFled,
   moveToSafety, nextWave, openObjectives, peopleInChapter, placeById, placeDangers, recordPlaceFight, settleObjective,
 } from './campaignChapterService.js';
-import { addLastingCost, takeSavedEnding } from './lastChanceService.js';
+import { addLastingCost, rollLastChance, takeSavedEnding } from './lastChanceService.js';
+import { readFacts } from './combatFactsService.js';
+import { rollAfterFight } from './usageDieService.js';
+import * as chasing from './chaseService.js';
+import { answerTo, captiveLine, midnightFrom, pickOpening, REFUSES, takeGear } from './captureService.js';
 
 export const WANTS = ['kill', 'loot', 'capture', 'drive_off', 'talk', 'flee'];
 const OUTCOME_OF_WANT = { kill: 'death', loot: 'robbed', capture: 'captured', drive_off: 'driven_off', talk: 'spared' };
@@ -56,8 +60,10 @@ export const HELP_DC = { here: 10, near: 15 };
 const HELP_ROLES = ['patron', 'ally', 'mentor', 'guide', 'merchant', 'companion_candidate'];
 
 /** Intents the player may declare with a button (message body: combatIntent). */
-export const COMBAT_INTENTS = ['run', 'hide', 'call_help', 'surrender', 'ambush', 'escape_captivity', 'pay_ransom'];
+export const COMBAT_INTENTS = ['run', 'chase', 'hide', 'call_help', 'surrender', 'ambush', 'escape_captivity', 'pay_ransom'];
 
+const listNames = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+const captureHour = async (characterId) => { try { const { absoluteHour, clockFor } = await import('./healersKitService.js'); return absoluteHour(await clockFor(characterId)); } catch { return null; } };
 const groupOf = (name) => String(name || '').replace(/\s+\d+$/, '').trim().toLowerCase();
 const names = (list) => list.map((e) => e.name).join(' and ');
 const refuse = (reason) => ({ success: false, reason, lines: [`⚙ ${reason}`], facts: [] });
@@ -81,6 +87,9 @@ export async function runningFight(sessionId) {
 }
 
 // ── Wants ──────────────────────────────────────────────────────────────────
+
+/** "bandit" → "bandits", for a sentence about all of them. */
+export const manyOf = (g) => (/s$/i.test(g) ? g : /(?:lf|[^o]af)$/i.test(g) ? g.replace(/f$/, 'ves') : /man$/i.test(g) && !/(?:human|shaman)$/i.test(g) ? g.replace(/an$/, 'en') : /[^aeiou]y$/i.test(g) ? g.replace(/y$/, 'ies') : /(?:x|ch|sh)$/i.test(g) ? `${g}es` : `${g}s`);
 
 /** One group's want. A creature the engine has no stat block for counts as not sentient. */
 export function rollWant(sentient, die = roll(100, 1, { reason: 'enemy want' }).total) {
@@ -166,6 +175,13 @@ function splitEnemies(text) {
   return out;
 }
 
+/** Q24: arms taken up again within the hour of surrendering. Word gets round, and nobody trusts the next one. */
+async function notePromiseBroken(characterId) {
+  const held = await captivity(characterId);
+  if (!held?.surrendered || held.since == null || held.since !== await captureHour(characterId)) return;
+  await dbRun('UPDATE characters SET false_surrenders = COALESCE(false_surrenders, 0) + 1, captive_json = NULL WHERE id = ?', [characterId]);
+}
+
 /** After the fight's rows exist: link the place, snapshot aliased stat blocks, roll wants, roll who comes back. */
 export async function onFightStarted({ sessionId, encounterSeq, characterId, plan = null, fresh = true }) {
   if (plan?.place) {
@@ -177,6 +193,7 @@ export async function onFightStarted({ sessionId, encounterSeq, characterId, pla
   }
   const started = await recordFightStart({ sessionId, encounterSeq, characterId, place: plan?.wave ? plan.place : null, wave: plan?.wave ?? null });
   if (fresh) await rollRegroup(characterId);
+  if (fresh) await notePromiseBroken(characterId);
   return started;
 }
 
@@ -197,21 +214,25 @@ export async function sparesTheDowned(sessionId, encounterSeq, enemy, target) {
  * stable instead, when a sentient enemy's want allows it. The 2024 book's own
  * knockout (1 HP, melee only) is not used: the brief says stable at 0 HP.
  */
-export async function maybeKnockOut(sessionId, encounterSeq, enemy, characterId) {
+export async function maybeKnockOut(sessionId, encounterSeq, enemy, id, kind = 'player') {
   if (!(await fightRecord(sessionId, encounterSeq))) return null;
   const { want, sentient } = await effectiveWant(sessionId, encounterSeq, enemy.name);
   if (!sentient || want === 'kill' || want === 'flee') return null;
-  await dbRun('UPDATE characters SET is_unconscious = 1, death_save_successes = 3, death_save_failures = 0 WHERE id = ? AND current_hp = 0 AND COALESCE(is_dead, 0) = 0', [characterId]);
+  await dbRun(kind === 'companion' ? 'UPDATE companions SET death_save_successes = 3, death_save_failures = 0 WHERE id = ? AND companion_current_hp = 0' : 'UPDATE characters SET is_unconscious = 1, death_save_successes = 3, death_save_failures = 0 WHERE id = ? AND current_hp = 0 AND COALESCE(is_dead, 0) = 0', [id]);
   const { startStableRecovery } = await import('./healersKitService.js');
-  await startStableRecovery({ kind: 'player', id: characterId, sessionId });
+  await startStableRecovery({ kind, id, sessionId });
   const reason = `${enemy.name} wants ${WANT_TEXT[want]}`;
+  if (kind === 'companion') return { knockedOut: true, want, reason };
   await dbRun('UPDATE fight_records SET knockout_json = ? WHERE session_id = ? AND encounter_seq = ?', [JSON.stringify({ enemy: enemy.name, want, reason }), sessionId, encounterSeq]);
   return { knockedOut: true, want, reason };
 }
 
 /** Is anyone of the party still up (a companion or a summoned or called ally)? */
 async function partyStillUp(sessionId, characterId) {
-  const comp = await dbGet("SELECT 1 AS ok FROM companions WHERE recruited_by_character_id = ? AND status = 'active' AND COALESCE(companion_current_hp, 0) > 0 LIMIT 1", [characterId]);
+  // A companion who broke and ran is out of this fight, however well they are.
+  const seq = await runningFight(sessionId);
+  const left = (seq ? await readFacts(sessionId, seq) : {}).left || {};
+  const comp = (await dbAll("SELECT n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND COALESCE(c.companion_current_hp, 0) > 0", [characterId])).some((c) => !left[c.name]);
   const ally = await dbGet("SELECT 1 AS ok FROM combat_allies WHERE session_id = ? AND status = 'active' AND current_hp > 0 LIMIT 1", [sessionId]);
   return !!(comp || ally);
 }
@@ -225,20 +246,34 @@ async function takeCoin(characterId) {
 const coinText = (c) => [c.gp && `${c.gp} gp`, c.sp && `${c.sp} sp`, c.cp && `${c.cp} cp`].filter(Boolean).join(', ') || 'nothing';
 
 /** Put a beaten (or yielding) party through what the winners wanted. */
-async function applyDefeat(sessionId, encounterSeq, characterId, outcome, group) {
+async function applyDefeat(sessionId, encounterSeq, characterId, outcome, group, { worse = false, surrendered = false } = {}) {
   const rec = await fightRecord(sessionId, encounterSeq);
+  const many = (await standingEnemies(sessionId, encounterSeq)).filter((e) => groupOf(e.name) === group).length > 1;
   if (outcome === 'robbed') {
     const coin = await takeCoin(characterId);
-    return { line: `The ${group} take your coin (${coinText(coin)}) and leave you.`, detail: { coin } };
+    return { line: `The ${many ? `${manyOf(group)} take` : `${group} takes`} your coin (${coinText(coin)}) and ${many ? 'leave' : 'leaves'} you.`, detail: { coin } };
   }
   if (outcome === 'captured') {
     const place = await placeById(rec?.place_id);
     const captor = (await standingEnemies(sessionId, encounterSeq)).find((e) => groupOf(e.name) === group);
     const block = safeParse(captor?.stats_json, null);
     const passive = 10 + perceptionMod(block);
-    await dbRun('UPDATE characters SET captive_json = ? WHERE id = ?',
-      [JSON.stringify({ captors: group, place: place?.name || null, sessionId, escapeDc: passive, triedDay: null }), characterId]);
-    return { line: `You are taken prisoner by the ${group}.`, detail: { captors: group } };
+    // Q24: disarmed and stripped of what matters, on record with where it is kept, and a way out at once.
+    const facts = await readFacts(sessionId, encounterSeq);
+    const leader = (await standingEnemies(sessionId, encounterSeq)).find((e) => e.id === facts.leader)?.name || null;
+    const opening = pickOpening(safeParse((await pcRow(characterId))?.inventory, []));
+    const them = many ? manyOf(group) : group;
+    const gear = await takeGear(characterId, group, { leader, them, keepBlade: opening.key === 'blade' });
+    const party = (await dbAll("SELECT n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active'", [characterId])).map((c) => c.name);
+    const away = party.filter((n) => facts.left?.[n]);
+    const captive = {
+      captors: group, place: place?.name || null, sessionId, escapeDc: passive, triedDay: null, keptAt: gear.keptAt, opening,
+      companions: party.filter((n) => !away.includes(n)), away, surrendered, since: await captureHour(characterId),
+      ...(worse ? { deadline: await midnightFrom(characterId) } : {}),
+    };
+    await dbRun('UPDATE characters SET captive_json = ? WHERE id = ?', [JSON.stringify(captive), characterId]);
+    const took = gear.names.length || gear.coin.gp + gear.coin.sp + gear.coin.cp ? ` They bind your hands and take ${gear.names.length ? `your ${listNames(gear.names)}` : 'your coin'}${gear.names.length && gear.coin.gp + gear.coin.sp + gear.coin.cp ? ' and your coin' : ''}. It goes into ${gear.keptAt}.` : ' They bind your hands.';
+    return { line: `You are taken prisoner by the ${them}.${took}`, fact: await captiveLine(characterId, captive), detail: { captors: group, keptAt: gear.keptAt, opening: opening.key } };
   }
   if (outcome === 'driven_off') {
     await moveToSafety(rec?.campaign_id);
@@ -286,8 +321,8 @@ async function bestSkill(characterId, skills) {
 }
 
 /** Ask the player for a skill check through the ordinary pending roll. */
-async function ask(sessionId, characterId, skill, dc, intent) {
-  const res = await requestPcRoll({ sessionId, characterId, kind: 'skill', name: skill, dc });
+async function ask(sessionId, characterId, skill, dc, intent, { kind = 'skill', advantage = null, advantageReason = null } = {}) {
+  const res = await requestPcRoll({ sessionId, characterId, kind, name: skill, dc, advantage, advantageReason });
   if (!res?.success) return refuse(res?.reason || 'that check could not be asked for');
   const cfg = await readCfg(sessionId);
   const key = `intent-${intent.kind}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -334,14 +369,131 @@ export async function beginRun(sessionId, characterId) {
     const applied = ending === 'driven_off' ? await applyDefeat(sessionId, seq, characterId, 'driven_off', groupOf(standing[0].name)) : null;
     return { success: true, ending, lines: [`⚙ ${names(standing)} do not follow. ${applied?.line || 'You get away.'}`.trim()], facts: [`[SYSTEM FACT: the party left the fight and nobody gave chase.]`] };
   }
+  // A party fleeing together is settled as a whole; somebody running alone is followed stride by stride.
+  if (chasing.chaseOn() && !(await chasing.chaseNow(sessionId, seq))) {
+    const together = await companionsUp(sessionId, characterId);
+    if (together.length) {
+      const flight = { kind: 'group_flight', say: 'get the whole party away', encounterSeq: seq, step: 0, wins: 0, losses: 0,
+        speedDc: contest(standing, (e) => Number(e.dex_mod) || 0, 'pursuit').total + 1,
+        enduranceDc: contest(standing, (e) => abilityMod(Number(safeParse(e.stats_json, {})?.abilities?.con) || 10), 'pursuit, keeping it up').total + 1 };
+      return askFlight(sessionId, characterId, flight);
+    }
+  }
+  if (chasing.chaseOn()) return runForIt(sessionId, seq, characterId, standing.filter((_, i) => wants[i] !== 'drive_off' && wants[i] !== 'flee').map((e) => e.name));
   const chase = contest(standing, (e) => Number(e.dex_mod) || 0, 'pursuit');
   const skill = await bestSkill(characterId, ['Athletics', 'Acrobatics']);
   return ask(sessionId, characterId, skill, chase.total + 1, { kind: 'run', say: 'run from the fight', encounterSeq: seq });
 }
 
-export async function beginHide(sessionId, characterId) {
+// ── Group flight (Zach 2026-12-24): best of three group checks ────────────
+// Speed, then endurance, then speed again if it is split. A group check succeeds when at least
+// half of those running succeed. Nobody gains exhaustion from it.
+async function companionsUp(sessionId, characterId) {
+  const seq = await runningFight(sessionId);
+  const left = (seq ? await readFacts(sessionId, seq) : {}).left || {};
+  return (await dbAll("SELECT n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND COALESCE(c.companion_current_hp, 0) > 0", [characterId]))
+    .map((c) => c.name).filter((n) => !left[n]);
+}
+const enduring = (flight) => flight.step === 1;
+async function askFlight(sessionId, characterId, flight) {
+  const skill = enduring(flight) ? 'Constitution' : await bestSkill(characterId, ['Athletics', 'Acrobatics']);
+  return ask(sessionId, characterId, skill, enduring(flight) ? flight.enduranceDc : flight.speedDc, flight, { kind: enduring(flight) ? 'check' : 'skill' });
+}
+/** The player's die for this leg is in: the companions roll theirs, and the leg is judged. */
+async function settleFlight(sessionId, characterId, flight, won) {
+  const { rollForNpc, getNpcCheckModifier } = await import('./rollRequestService.js');
+  const runners = await companionsUp(sessionId, characterId);
+  let made = won ? 1 : 0;
+  for (const name of runners) {
+    let [kind, skill] = ['check', 'Constitution'];
+    if (!enduring(flight)) {
+      const [a, b] = [await getNpcCheckModifier(name, 'skill', 'Athletics', characterId), await getNpcCheckModifier(name, 'skill', 'Acrobatics', characterId)];
+      [kind, skill] = ['skill', (b?.modifier ?? 0) > (a?.modifier ?? 0) ? 'Acrobatics' : 'Athletics'];
+    }
+    const r = await rollForNpc({ sessionId, characterId, actorName: name, kind, name: skill, dc: enduring(flight) ? flight.enduranceDc : flight.speedDc });
+    if (['success', 'critical_success'].includes(r?.outcome)) made += 1;
+  }
+  const held = made * 2 >= runners.length + 1;
+  const next = { ...flight, step: flight.step + 1, wins: flight.wins + (held ? 1 : 0), losses: flight.losses + (held ? 0 : 1) };
+  delete next.key; delete next.dc;
+  const leg = `${made} of ${runners.length + 1} of you ${enduring(flight) ? 'keep it up' : 'keep ahead'}`;
+  if (next.wins >= 2) return { kind: 'group_flight', success: true, ending: 'escaped', lines: [`⚙ ${leg}. You all get away.`], facts: ['[SYSTEM FACT: the whole party outran its pursuers and escaped the fight.]'] };
+  if (next.losses >= 2) {
+    await exposeParty(sessionId, characterId, flight.encounterSeq);
+    return { kind: 'group_flight', success: false, lines: [`⚙ ${leg}. They run you down. Until the start of your next turn, attacks against your side have advantage.`], facts: ['[SYSTEM FACT: the party failed to get away together. The fight goes on; the player has used their turn, and attacks against the party have advantage until the start of the player\'s next turn (the engine applies it).]'] };
+  }
+  await askFlight(sessionId, characterId, next);
+  return { kind: 'group_flight', success: held, keepsTurn: true, lines: [`⚙ ${leg}. They are still coming.`], facts: ['[SYSTEM FACT: the flight is not decided yet. The engine is asking the player for their next check; do not narrate its outcome.]'] };
+}
+
+// ── HOMEBREW HB-CHASE (Q18, Q19): the player's side of it ─────────────────
+
+const told = (r, more = {}) => ({ success: true, lines: [r.line], facts: [r.fact], speaks: true, ...more });
+
+/** The player runs this turn, starting the chase if there is none. */
+async function runForIt(sessionId, seq, characterId, pursuers) {
+  const key = await ledgerKeyForPlayer(characterId);
+  let results = [];
+  if (!(await chasing.chaseNow(sessionId, seq))) {
+    results = await chasing.playerBreaksAway({ sessionId, characterId }, seq, key);
+    if ((await pcRow(characterId)).current_hp <= 0) return { success: true, results, lines: ['You turn to run and never get clear.'], facts: ['[SYSTEM FACT: the player was struck down turning to run. There is no chase.]'], speaks: true };
+    await chasing.startChase(sessionId, seq, characterId, 'party', pursuers);
+  }
+  return { ...await takeStride(sessionId, seq, characterId, key), results };
+}
+
+/** After somebody who got away: the one who fled last, in this fight or the one just over. */
+export async function beginChase(sessionId, characterId) {
+  if (!chasing.chaseOn()) return refuse('They are gone.');
+  let seq = await runningFight(sessionId);
+  if (seq && await chasing.chaseNow(sessionId, seq)) {
+    const { reason } = await canAct(sessionId, characterId, { inFight: true });
+    return reason ? refuse(reason) : takeStride(sessionId, seq, characterId, await ledgerKeyForPlayer(characterId));
+  }
+  const { reason } = await canAct(sessionId, characterId, { inFight: !!seq });
+  if (reason) return refuse(reason);
+  const last = await getCurrentEncounterSeq(sessionId);
+  const gone = last ? (await fullEnemies(sessionId, last)).filter((e) => e.status === 'fled' && e.current_hp > 0) : [];
+  const { heardFight } = await import('./meetingService.js');
+  if (!gone.length || (!seq && !(await heardFight(sessionId, characterId)))) return refuse('There is nobody left in sight to go after.');
+  const runner = gone[gone.length - 1];
+  await dbRun("UPDATE fled_enemies SET status = 'returned' WHERE enemy_id = ?", [runner.id]);
+  if (seq) {
+    await dbRun("UPDATE combat_enemies SET status = 'active' WHERE id = ?", [runner.id]);
+    const row = await dbGet('SELECT turn_order_json FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, seq]);
+    const order = safeParse(row.turn_order_json, []).map((c) => { if (String(c.key || '').endsWith(`:${runner.id}`)) delete c.out; return c; });
+    await dbRun('UPDATE combat_turn_state SET turn_order_json = ? WHERE session_id = ? AND encounter_seq = ?', [JSON.stringify(order), sessionId, seq]);
+    await chasing.startChase(sessionId, seq, characterId, 'enemies', [runner.name]);
+    return takeStride(sessionId, seq, characterId, await ledgerKeyForPlayer(characterId));
+  }
+  await startFightWith(sessionId, characterId, [runner]);
+  seq = await runningFight(sessionId);
+  await chasing.startChase(sessionId, seq, characterId, 'enemies');
+  return { success: true, started: true, speaks: true, lines: [`You go after ${runner.name}.`], facts: [`[SYSTEM FACT: a chase has begun: the party is after ${runner.name}, who runs. Initiative is being rolled.]`] };
+}
+
+/** One turn of running: whatever is in the way first, then the ground covered, then the breath it cost. */
+async function takeStride(sessionId, seq, characterId, key) {
+  const ob = await chasing.playerObstacle(sessionId, seq, key);
+  if (!ob) return stride(sessionId, seq, characterId, key, false);
+  const asked = await ask(sessionId, characterId, await bestSkill(characterId, ob.skills), chasing.OBSTACLE_DC, { kind: 'chase_obstacle', say: 'keep running', encounterSeq: seq });
+  if (!asked.success) return asked;
+  const line = `You run, and ${ob.what}.`;
+  return { ...asked, speaks: true, lines: [line], facts: [`[SYSTEM FACT: the player is running, and ${ob.what}. They are rolling to get past it.]`] };
+}
+async function stride(sessionId, seq, characterId, key, stopped) {
+  const r = await chasing.playerRuns(sessionId, seq, key, { stopped });
+  if (!r.tiring) return told(r);
+  const asked = await ask(sessionId, characterId, 'Constitution', chasing.DASH_DC, { kind: 'chase_dash', say: 'keep up the pace', encounterSeq: seq }, { kind: 'check' });
+  return asked.success ? { ...asked, speaks: true, lines: [`${r.line} Your lungs are burning.`], facts: [r.fact] } : told(r);
+}
+
+export async function beginHide(sessionId, characterId, action = '') {
   const { reason, seq } = await canAct(sessionId, characterId, { inFight: true });
   if (reason) return refuse(reason);
+  const road = chasing.chaseOn() ? await chasing.outOfSight(sessionId, seq, action) : null;
+  if (road?.reason) return refuse(road.reason);
+  if (road) return ask(sessionId, characterId, 'Stealth', road.dc, { kind: 'hide', say: 'drop out of sight', encounterSeq: seq }, road.clever ? { advantage: 'advantage', advantageReason: 'a good place to vanish' } : {});
   const standing = await standingEnemies(sessionId, seq);
   const watch = contest(standing, (e) => perceptionMod(safeParse(e.stats_json, null)), 'perception');
   return ask(sessionId, characterId, 'Stealth', watch.total + 1, { kind: 'hide', say: 'break away and hide', encounterSeq: seq });
@@ -428,16 +580,18 @@ export async function surrender(sessionId, characterId) {
   const judged = [];
   for (const [group, list] of Object.entries(groups)) judged.push({ group, count: list.length, ...(await effectiveWant(sessionId, seq, list[0].name)) });
   const lead = judged.filter((g) => g.sentient).sort((a, b) => b.count - a.count)[0];
-  if (!lead) return { success: true, accepted: false, lines: ['⚙ You throw down your arms. They do not understand surrender, and come on.'], facts: ['[SYSTEM FACT: the player surrendered; these creatures cannot accept one. The fight goes on.]'] };
-  if (lead.want === 'kill') return { success: true, accepted: false, lines: [`⚙ You surrender. The ${lead.group} will not have it.`], facts: [`[SYSTEM FACT: the player surrendered and the ${lead.group} refused: they want to kill. The fight goes on.]`] };
+  // Q24: what they are decides, never a roll.
+  const pc = await pcRow(characterId);
+  const answer = answerTo(lead ? groups[lead.group] : Object.values(groups).flat(), { sentient: !!lead, sworn: (await readFacts(sessionId, seq)).sworn || [], falseSurrenders: pc.false_surrenders || 0 });
+  if (!answer.takes) return { success: true, accepted: false, lines: [REFUSES[answer.why].line], facts: [`[SYSTEM FACT: the player surrendered; ${REFUSES[answer.why].fact}.]`] };
   if (lead.want === 'flee') {
     for (const e of await standingEnemies(sessionId, seq)) await setEnemyStatus(sessionId, seq, e.id, 'fled');
     return { success: true, accepted: true, ending: 'enemy_fled', lines: [`⚙ You surrender, and the ${lead.group} take the chance to run.`], facts: [`[SYSTEM FACT: the player surrendered and the ${lead.group} fled.]`] };
   }
-  const outcome = OUTCOME_OF_WANT[lead.want];
-  const applied = await applyDefeat(sessionId, seq, characterId, outcome, lead.group);
+  const outcome = answer.worse || lead.want === 'kill' ? 'captured' : OUTCOME_OF_WANT[lead.want];
+  const applied = await applyDefeat(sessionId, seq, characterId, outcome, lead.group, { worse: answer.worse, surrendered: true });
   return { success: true, accepted: true, ending: outcome === 'captured' ? 'surrendered_captured' : `surrendered_${outcome}`, detail: { group: lead.group, want: lead.want, ...applied.detail },
-    lines: [`⚙ You surrender. ${applied.line}`], facts: [`[SYSTEM FACT: the player surrendered and the ${lead.group} accepted. ${applied.line}]`] };
+    lines: [`⚙ You surrender. ${applied.line}`], facts: [`[SYSTEM FACT: the player surrendered and the ${lead.group} accepted. ${applied.line}${applied.fact ? ` ${applied.fact}` : ''}]`] };
 }
 
 // ── Captivity ──────────────────────────────────────────────────────────────
@@ -467,7 +621,9 @@ async function beginEscape(sessionId, characterId) {
   if (held.triedDay === day) return refuse('They are watching you closely now. Try again another day.');
   await dbRun('UPDATE characters SET captive_json = ? WHERE id = ?', [JSON.stringify({ ...held, triedDay: day }), characterId]);
   const skill = await bestSkill(characterId, ['Stealth', 'Sleight of Hand', 'Athletics', 'Acrobatics']);
-  return ask(sessionId, characterId, skill, held.escapeDc, { kind: 'escape_captivity', say: 'escape their captors' });
+  // The first try has the opening they were left with; after it they are watched.
+  const edge = held.opening && !held.triedDay ? { advantage: 'advantage', advantageReason: 'the opening they left' } : {};
+  return ask(sessionId, characterId, skill, held.escapeDc, { kind: 'escape_captivity', say: 'escape their captors' }, edge);
 }
 
 /** Ransom: all the coin carried, or a living patron who pays it and is owed. */
@@ -489,13 +645,13 @@ async function payRansom(characterId) {
 }
 
 /** One declared intent. Returns { success, lines, facts, ending?, asked? }. */
-export async function handleIntent(sessionId, characterId, intent) {
+export async function handleIntent(sessionId, characterId, intent, action = '') {
   if (!COMBAT_INTENTS.includes(intent)) return refuse('That is not something the engine can do.');
   const fn = {
-    run: beginRun, hide: beginHide, ambush: beginAmbush, call_help: callForHelp, surrender,
+    run: beginRun, chase: beginChase, hide: beginHide, ambush: beginAmbush, call_help: callForHelp, surrender,
     escape_captivity: beginEscape, pay_ransom: (_s, c) => payRansom(c),
   }[intent];
-  return fn(sessionId, characterId);
+  return fn(sessionId, characterId, action);
 }
 
 /** Settle the player's reported check for an intent. Returns null when the roll is not one. */
@@ -506,10 +662,25 @@ export async function settleIntentRoll(sessionId, characterId, effectKey, outcom
   delete cfg.pendingIntent;
   await writeCfg(sessionId, cfg);
   const won = outcome.outcome === 'success' || outcome.outcome === 'critical_success';
+  if (intent.kind === 'group_flight') return settleFlight(sessionId, characterId, intent, won);
   if (intent.kind === 'run') {
     if (won) return { kind: 'run', success: true, ending: 'escaped', lines: ['⚙ You outrun them. You get away.'], facts: ['[SYSTEM FACT: the party outran its pursuers and escaped the fight.]'] };
     await exposeParty(sessionId, characterId, intent.encounterSeq);
     return { kind: 'run', success: false, lines: ['⚙ They run you down. Until the start of your next turn, attacks against your side have advantage.'], facts: ['[SYSTEM FACT: the escape failed. The fight goes on; the player has used their turn, and attacks against the party have advantage until the start of the player\'s next turn (the engine applies it). COMBAT_ESCAPE is refused until then.]'] };
+  }
+  if (intent.kind === 'improvise') {
+    const { settleImprovised } = await import('./improvisationService.js');
+    const r = await settleImprovised(sessionId, characterId, intent, won);
+    // The turn is still theirs: there may be a step or a quick spell left in it.
+    return { kind: 'improvise', success: r.success, keepsTurn: true, lines: r.lines, facts: [`[SYSTEM FACT: ${r.fact}.]`] };
+  }
+  if (intent.kind === 'chase_obstacle' || intent.kind === 'chase_dash') {
+    const seq = intent.encounterSeq;
+    if (!(await chasing.chaseNow(sessionId, seq)) && intent.kind === 'chase_obstacle') return { kind: intent.kind, success: won, lines: ['The chase is already over.'], facts: [] };
+    if (intent.kind === 'chase_obstacle') return { kind: intent.kind, ...await stride(sessionId, seq, characterId, await ledgerKeyForPlayer(characterId), !won) };
+    if (won) return { kind: intent.kind, success: true, speaks: true, lines: ['You find your wind and keep running.'], facts: ['[SYSTEM FACT: the player kept up the pace of the chase.]'] };
+    const level = await chasing.playerTires(characterId);
+    return { kind: intent.kind, success: false, speaks: true, lines: [`Your legs are going. The running has cost you a level of exhaustion, now ${level}.`], facts: [`[SYSTEM FACT: the player is wearing out: exhaustion ${level}.]`] };
   }
   if (intent.kind === 'hide') {
     if (!won) return { kind: 'hide', success: false, lines: ['⚙ They keep you in sight. The fight goes on.'], facts: ['[SYSTEM FACT: the player failed to slip away and is still in the fight; their turn is used.]'] };
@@ -568,7 +739,8 @@ async function startFightWith(sessionId, characterId, rows) {
   await processResponseMarkers(`[COMBAT_START: Enemies="${list}"]`, { characterId, sessionId, engineStart: true });
   const made = await dbAll('SELECT id FROM combat_enemies WHERE session_id = ? AND id > ? ORDER BY id', [sessionId, last]);
   for (const [i, m] of made.entries()) {
-    if (rows[i]) await dbRun('UPDATE combat_enemies SET max_hp = ?, stats_json = ? WHERE id = ?', [rows[i].max_hp, rows[i].stats_json, m.id]);
+    if (rows[i]) await dbRun('UPDATE combat_enemies SET max_hp = ?, stats_json = ?, record_id = ?, spent_json = ?, ammo_json = ?, enemy_spell_slots_json = ? WHERE id = ?',
+      [rows[i].max_hp, rows[i].stats_json, rows[i].record_id, rows[i].spent_json, rows[i].ammo_json, rows[i].enemy_spell_slots_json, m.id]);
   }
   return made.length;
 }
@@ -625,7 +797,7 @@ async function hpSnapshot(sessionId, encounterSeq, characterId) {
 /** Both sides break off after STALEMATE_ROUNDS full rounds in which nobody on either side was hurt. */
 async function checkStalemate(sessionId, encounterSeq, characterId, round) {
   const rec = await fightRecord(sessionId, encounterSeq);
-  if (!rec || (await pcRow(characterId)).current_hp <= 0) return false;
+  if (!rec || (await pcRow(characterId)).current_hp <= 0 || await chasing.chaseNow(sessionId, encounterSeq)) return false;
   const was = safeParse(rec.quiet_json, {});
   const now = await hpSnapshot(sessionId, encounterSeq, characterId);
   const hurt = was.hp ? Object.entries(was.hp).some(([k, hp]) => now[k] !== undefined && now[k] < hp) : false;
@@ -671,6 +843,24 @@ async function checkAlarms(sessionId, encounterSeq, rec, round) {
  * after the NPC turns. Returns { ending, detail, lines, facts }; ending is set
  * when this fight is over.
  */
+/** A party (not a hero alone, whose moment is the last failed save) with nobody left standing: the one roll. */
+async function rescueParty(sessionId, characterId) {
+  const pc = await pcRow(characterId);
+  if (!pc || pc.is_dead || pc.current_hp > 0 || await partyStillUp(sessionId, characterId)) return null;
+  const down = await dbAll("SELECT id FROM companions WHERE recruited_by_character_id = ? AND status = 'active' AND COALESCE(companion_current_hp, 0) <= 0", [characterId]);
+  if (!down.length) return null;
+  const saved = await rollLastChance(characterId, sessionId);
+  if (!saved) return null;
+  const { startStableRecovery } = await import('./healersKitService.js');
+  await dbRun('UPDATE characters SET is_unconscious = 1, death_save_successes = 3, death_save_failures = 0 WHERE id = ?', [characterId]);
+  await startStableRecovery({ kind: 'player', id: characterId, sessionId });
+  for (const c of down) {
+    await dbRun('UPDATE companions SET death_save_successes = 3, death_save_failures = 0 WHERE id = ?', [c.id]);
+    await startStableRecovery({ kind: 'companion', id: c.id, sessionId });
+  }
+  return saved;
+}
+
 export async function checkRunningFight(sessionId, characterId) {
   const out = { ending: null, detail: {}, lines: [], facts: [] };
   const seq = await runningFight(sessionId);
@@ -688,7 +878,7 @@ export async function checkRunningFight(sessionId, characterId) {
   if (saved) {
     out.ending = 'saved';
     out.detail = saved;
-    say(`${saved.savior.name} gets you out of the fight alive. It leaves a lasting ${saved.cost}.`);
+    say(`${saved.savior.name} gets you out of the fight alive. ${saved.price}`);
     return out;
   }
   if ((await pcRow(characterId))?.is_dead && !(await partyStillUp(sessionId, characterId))) {
@@ -700,6 +890,15 @@ export async function checkRunningFight(sessionId, characterId) {
     out.ending = defeat.ending;
     out.detail = defeat.detail;
     say(`${defeat.detail.knockout ? `You were knocked out: ${defeat.detail.knockout}. ` : ''}${defeat.line}`);
+    return out;
+  }
+  // HB-LAST-CHANCE (Q25): the last of the party is down and the winners mean to finish it.
+  const rescue = await rescueParty(sessionId, characterId);
+  if (rescue) {
+    await takeSavedEnding(sessionId, seq);
+    out.ending = 'saved';
+    out.detail = { savior: rescue.savior, cost: rescue.cost };
+    say(`${rescue.savior.name} gets the party out of the fight alive. ${rescue.price}`);
     return out;
   }
   if (await checkStalemate(sessionId, seq, characterId, round)) {
@@ -714,6 +913,8 @@ export async function checkRunningFight(sessionId, characterId) {
 function endingFromEnemies(rows) {
   const has = (s) => rows.some((e) => e.status === s);
   if (rows.some(isStanding)) return 'ended';
+  // Nobody made a deal with somebody lying unconscious.
+  if (rows.every((e) => e.status === 'dead' || e.out_reason === 'unconscious')) return 'won';
   if (has('settled')) return 'settled';
   if (has('surrendered')) return 'enemy_surrendered';
   if (has('fled')) return 'enemy_fled';
@@ -743,7 +944,14 @@ export async function finishFight(sessionId, encounterSeq, { ending = null, deta
   await dbRun("UPDATE combat_allies SET status = 'dismissed' WHERE session_id = ? AND kind = 'helper'", [sessionId]);
   const { endMinuteStates } = await import('./speciesTraitService.js');
   await endMinuteStates(sessionId);
-  const lines = [];
+  const lines = await rollAfterFight(sessionId, encounterSeq, rec.character_id);
+  // Q22, Q31: everybody in it is written down as they are, and whoever is close by heard it.
+  try {
+    const { recordEnemies } = await import('./enemyRecordService.js');
+    const { noteFightNoise } = await import('./meetingService.js');
+    await recordEnemies(sessionId, encounterSeq, rec.character_id);
+    await noteFightNoise(sessionId, rec.character_id);
+  } catch (e) { console.error('[defeat] the enemies were not written down:', e.message); }
   if (!rec.chapter_id) return { ending: how, lines };
   for (const e of rows) {
     if (e.status === 'fled' && e.current_hp > 0) {
@@ -796,6 +1004,12 @@ export async function gateCombatEscape(sessionId, characterId) {
   const cfg = await readCfg(sessionId);
   if (cfg.pendingIntent && cfg.pendingRoll?.effectKey === cfg.pendingIntent.key) return { reason: 'the engine is asking the player to roll for it' };
   const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]);
+  const seq = await runningFight(sessionId);
+  if (chasing.chaseOn() && seq) {
+    const wants = [];
+    for (const e of await standingEnemies(sessionId, seq)) wants.push((await effectiveWant(sessionId, seq, e.name)).want);
+    if (wants.some((w) => w !== 'drive_off' && w !== 'flee')) return { reason: 'they would come after you: say that you run, and it is a chase' };
+  }
   if (!(await isRowBuilt(pc?.campaign_id))) return null;
   const run = await beginRun(sessionId, characterId);
   if (run.ending) return { ending: run.ending };

@@ -183,7 +183,65 @@ export const MARKER_SCHEMAS = {
       // encounter. A failed link surfaces in roomLink and stores nothing;
       // combat still starts (legacy, not a wrong room).
       Scene: { type: 'number', required: false },
-      Room: { type: 'string', required: false }
+      Room: { type: 'string', required: false },
+      // Q13, Q49: the ground (battlefieldService). Who leads, who starts near or far off, what
+      // there is to stand behind, whether there is room to get round anybody, who will not yield.
+      Leader: { type: 'string', required: false },
+      Near: { type: 'string', required: false },
+      Far: { type: 'string', required: false },
+      Landmarks: { type: 'string', required: false },
+      Narrow: { type: 'bool', required: false },
+      Sworn: { type: 'string', required: false },
+      // Q3, the 2024 book: whoever is surprised rolls initiative with disadvantage.
+      Surprised: { type: 'string', required: false },
+      // Why these act without stopping to size the party up, or Defending="young" (meetingService).
+      NoRoll: { type: 'string', required: false },
+      Defending: { type: 'string', required: false }
+    }
+  },
+  // How somebody feels about the party has changed; it stands until it changes again.
+  ATTITUDE_CHANGE: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Now: { type: 'enum', enum: ['hostile', 'unsure', 'peaceful'], required: true },
+      Why: { type: 'enum', enum: ['attacked', 'insulted', 'helped', 'betrayed', 'persuaded'], required: true }
+    }
+  },
+  // Q32: strangers who could go either way; the engine rolls how they take to the party.
+  MEETING: { position: 'last', fields: { Who: { type: 'string', required: true } } },
+  // Q26: somebody in the fight calls for help that is already in the world.
+  ALARM_RAISED: { position: 'inline', fields: { By: { type: 'string', required: true }, Who: { type: 'string', required: true } } },
+  // Q24: the player got to where the captors keep what they took.
+  GEAR_RECOVERED: { position: 'inline', fields: { From: { type: 'string', required: false } } },
+  // Q22: somebody met before did something about their wounds since.
+  ENEMY_HEALED: { position: 'inline', fields: { Enemy: { type: 'string', required: true }, How: { type: 'string', required: true } } },
+  // Q23: something no rule covers (improvisationService).
+  IMPROVISE: {
+    position: 'inline',
+    fields: {
+      Actor: { type: 'string', required: true },
+      What: { type: 'string', required: true },
+      Check: { type: 'string', required: false },
+      Difficulty: { type: 'string', required: false },
+      Shape: { type: 'string', required: false },
+      Ability: { type: 'string', required: false },
+      Target: { type: 'string', required: false },
+      Oiled: { type: 'string', required: false },
+      Damage: { type: 'string', required: false },
+      Severity: { type: 'string', required: false },
+      Condition: { type: 'string', required: false },
+      Effect: { type: 'string', required: false }
+    }
+  },
+  // A ruling that proved broken, changed between sessions (improvisationService).
+  RULING_ADJUST: {
+    position: 'inline',
+    fields: {
+      What: { type: 'string', required: true },
+      Why: { type: 'string', required: true },
+      Severity: { type: 'string', required: false },
+      Difficulty: { type: 'string', required: false }
     }
   },
 
@@ -263,7 +321,9 @@ export const MARKER_SCHEMAS = {
       LegendaryTotal: { type: 'number', required: false },
       Bonus: { type: 'bool', required: false },
       // The attack's damage type, when the statblock does not name one.
-      Type: { type: 'string', required: false }
+      Type: { type: 'string', required: false },
+      // Through="Name": another creature stands in the way (half cover).
+      Through: { type: 'string', required: false }
     }
   },
 
@@ -293,6 +353,13 @@ export const MARKER_SCHEMAS = {
       // reach — positioning is the DM's attestation until item 4
       // checks adjacency in the engine).
       Hand: { type: 'string', required: false },
+      // Through="Name": another creature stands in the way (half cover).
+      Through: { type: 'string', required: false },
+      // Filled in by the engine for an IMPROVISE strike.
+      Improvised: { type: 'string', required: false },
+      ImprovisedName: { type: 'string', required: false },
+      // Ammo="+1 Arrows" shoots one of those; counted, unlike ordinary ammunition.
+      Ammo: { type: 'string', required: false },
       Thrown: { type: 'bool', required: false },
       Cleave: { type: 'bool', required: false },
       // Combat item 3, Tier 2: Bonus="true" declares a bonus-action
@@ -305,6 +372,8 @@ export const MARKER_SCHEMAS = {
       Ready: { type: 'bool', required: false },
       Advantage: { type: 'bool', required: false },
       Disadvantage: { type: 'bool', required: false },
+      // Q17: leave the target alive if this melee blow drops it.
+      Knockout: { type: 'bool', required: false },
       Ally: { type: 'bool', required: false },
       AllyAdjacent: { type: 'bool', required: false },
       Smite: { type: 'int', required: false, min: 1, max: 9 },
@@ -415,6 +484,8 @@ export const MARKER_SCHEMAS = {
       // feat-addition-14 (Trapper): cast Hunter's Mark with one of the
       // feat's free casts instead of a slot.
       Free: { type: 'bool', required: false },
+      // HB-EXHAUSTION-COIN: cast with no slot of this level left, for two levels of exhaustion.
+      Exhaustion: { type: 'bool', required: false },
       // class-audit gap 7: pay with a Pact Magic slot (a warlock multiclass
       // casting at its pact slot level); otherwise the Spellcasting slot
       // pays first and the pact slot only when those are spent.
@@ -651,6 +722,14 @@ export const MARKER_SCHEMAS = {
   // handler spends the pool and re-issues the SAME pending roll — the
   // new roll stands even if lower. One reroll per roll, enforced by
   // requestHeroicReroll.
+  // Q42: the DM rewards play with Heroic Inspiration; a second one goes to an ally who has none.
+  INSPIRATION_AWARD: {
+    position: 'inline',
+    fields: {
+      Target: { type: 'string', required: false },
+      For: { type: 'string', required: false }
+    }
+  },
   HEROIC_REROLL: {
     position: 'inline',
     fields: {
@@ -1394,6 +1473,78 @@ PERCEPTION_PREROLL: {
     }
   },
 
+  // A healing potion drunk: the engine asks for its dice and waits (lifeHouseRules).
+  POTION: {
+    position: 'inline',
+    fields: {
+      Target: { type: 'string', required: false },
+      Potion: { type: 'string', required: false }
+    }
+  },
+  // HOMEBREW HB-EXHAUSTION-COIN and HB-FAIL-FORWARD (Zach 2026-12-24): lifeHouseRules.js.
+  SPEND_EXHAUSTION: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      For: { type: 'enum', enum: ['reroll', 'pass', 'stable'], required: true }
+    }
+  },
+  FAIL_FORWARD: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      What: { type: 'string', required: false }
+    }
+  },
+
+  // HOMEBREW HB-HEALING-SURGE (combat-systems-review): lifeHouseRules.js.
+  HEALING_SURGE: {
+    position: 'inline',
+    fields: {
+      Target: { type: 'string', required: true }
+    }
+  },
+
+  // combat-systems-review (2026-12-23): manoeuvres, summons, rulings.
+  FLANK: {
+    position: 'inline',
+    fields: {
+      Attacker: { type: 'string', required: true },
+      Target: { type: 'string', required: true },
+      With: { type: 'string', required: true },
+      Past: { type: 'string', required: false }
+    }
+  },
+  FORMATION: {
+    position: 'inline',
+    fields: {
+      Members: { type: 'string', required: false },
+      Broken: { type: 'string', required: false }
+    }
+  },
+  UNARMED_STRIKE: {
+    position: 'inline',
+    fields: {
+      Attacker: { type: 'string', required: true },
+      Target: { type: 'string', required: true },
+      Choice: { type: 'string', required: true },
+      Multiattack: { type: 'string', required: false }
+    }
+  },
+  DROP_PRONE: { position: 'inline', fields: { Target: { type: 'string', required: true } } },
+  STAND: { position: 'inline', fields: { Target: { type: 'string', required: true } } },
+  SUMMON: {
+    position: 'inline',
+    fields: {
+      Summoner: { type: 'string', required: true },
+      Creature: { type: 'string', required: true },
+      Kind: { type: 'string', required: true },
+      Name: { type: 'string', required: false },
+      Level: { type: 'int', required: false },
+      Count: { type: 'int', required: false }
+    }
+  },
+
   LAY_ON_HANDS: {
     position: 'inline',
     fields: {
@@ -1699,7 +1850,9 @@ PERCEPTION_PREROLL: {
     fields: {
       Zones: { type: 'string', required: true },
       Edges: { type: 'string', required: false },
-      Places: { type: 'string', required: false }
+      Places: { type: 'string', required: false },
+      Landmarks: { type: 'string', required: false },
+      Narrow: { type: 'bool', required: false }
     }
   },
   MOVE: {

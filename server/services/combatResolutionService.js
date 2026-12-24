@@ -33,7 +33,7 @@ const STATUS_WORD = { dead: 'is dead', fled: 'fled', surrendered: 'surrendered',
 export async function encounterEnemies(sessionId, encounterSeq) {
   if (!sessionId || !encounterSeq) return [];
   return dbAll(
-    'SELECT id, name, current_hp, max_hp, status FROM combat_enemies WHERE session_id = ? AND encounter_seq = ? ORDER BY id',
+    'SELECT id, name, current_hp, max_hp, status, out_reason FROM combat_enemies WHERE session_id = ? AND encounter_seq = ? ORDER BY id',
     [sessionId, encounterSeq]).catch(() => []);
 }
 
@@ -127,7 +127,7 @@ export async function fightOutcome(sessionId, encounterSeq, { escaped = false } 
   const rows = await encounterEnemies(sessionId, encounterSeq);
   if (!rows.length) return null;
   const standingWord = escaped ? 'still standing (the party got away)' : 'still standing';
-  const parts = rows.map((e) => `${e.name} ${STATUS_WORD[e.status] || (isStanding(e) ? standingWord : e.status)}`);
+  const parts = rows.map((e) => `${e.name} ${(e.out_reason && { unconscious: 'is out cold, alive', captured: 'is a prisoner' }[e.out_reason]) || STATUS_WORD[e.status] || (isStanding(e) ? standingWord : e.status)}`);
   return { enemies: rows.map((e) => ({ name: e.name, status: e.status })), text: (escaped ? 'the party escaped — ' : '') + parts.join('; '), escaped };
 }
 

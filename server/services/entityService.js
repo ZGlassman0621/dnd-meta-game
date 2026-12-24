@@ -61,6 +61,8 @@ export const FRIENDLY_ACTOR_KINDS = [
   'ox', 'desert_spirit', 'stilled_spirit', 'ego_clone',
   // Defeat outcomes: someone who answered a call for help.
   'helper',
+  // Q41 (combat-systems-review): spirits, familiars, 2014 hordes.
+  'summoned', 'familiar', 'horde',
 ];
 
 export const ALLY_EXPIRY_KINDS = [
@@ -307,7 +309,7 @@ export async function dismissByExpiryKind(sessionId, expiryKind) {
 // Bestiary extraction (no invented numbers — the entry IS the statblock)
 // ---------------------------------------------------------------------------
 
-function bestiaryNumbers(entry) {
+export function bestiaryNumbers(entry) {
   if (!entry) return null;
   const actions = Array.isArray(entry.actions) ? entry.actions : [];
   const primary = primaryActionFor(entry) || actions[0] || null;

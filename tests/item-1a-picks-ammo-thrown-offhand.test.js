@@ -151,6 +151,8 @@ group('2. Mastery picks: setting them (function + MASTERY_SET marker)');
 }
 
 // ---------------------------------------------------------------------------
+// The book's count, which holds with the usage die off (tests/combat-review-manoeuvres.test.js has the die).
+process.env.FF_HOMEBREW_USAGE_DIE = 'false';
 group('3. Ammunition: spend, refuse at zero, spent tracked, refusal is clean');
 {
   ok(pas.ammoTypeForWeapon('Longbow', ['ammunition', 'two-handed']) === 'arrows', 'longbow → arrows');

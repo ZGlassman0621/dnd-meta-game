@@ -35,8 +35,11 @@ export function waitingOn(messages) {
   if (last?.type !== 'narrative') return { rolls: [], reaction: null };
   const lines = String(last.content || '').split('\n').map((l) => l.trim());
   const offer = lines.find((l) => l.startsWith('⚡ Reaction:'));
-  const m = offer?.match(/^⚡ Reaction: (.*?)\s*Reply "([^"]+)" or "([^"]+)"\.?$/u);
-  return { rolls: lines.filter((l) => l.startsWith('🎲')), reaction: m ? { line: offer, text: m[1], accept: m[2], pass: m[3] } : null };
+  // Everything the player holds is one question: Reply "shield", "uncanny dodge" or "pass".
+  const m = offer?.match(/^⚡ Reaction: (.*?)\s*Reply ((?:"[^"]+"(?:, | or )?)+)\.?$/u);
+  const words = m ? [...m[2].matchAll(/"([^"]+)"/g)].map((w) => w[1]) : [];
+  return { rolls: lines.filter((l) => l.startsWith('🎲')), reaction: words.length > 1
+    ? { line: offer, text: m[1], accepts: words.slice(0, -1), pass: words.at(-1), asksDie: /send what it shows/.test(m[1]) } : null };
 }
 
 /** One box for the numbers the player's own dice show. */
@@ -63,16 +66,29 @@ export function RollCard({ rolls, disabled, onSend, children }) {
   );
 }
 
-const ANSWERS = { Shield: 'Cast Shield', counter: 'Cast Counterspell', yes: 'Use your reaction' };
+const ANSWERS = { counter: 'Cast Counterspell', yes: 'Use your reaction' };
+const answerLabel = (word) => ANSWERS[word] || word.replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
 
 /** The fight waits while the player decides. The buttons send the very words the engine asks for. */
 export function ReactionCard({ reaction, disabled, onSend }) {
+  const [die, setDie] = useState('');
+  const shows = Number(die) >= 1 && Number(die) <= 20;
   return (
     <section className="reaction-card" role="alertdialog" aria-label="Reaction">
       <div className="lab">The fight pauses while you decide</div>
       <p><b>{reaction.text}</b></p>
+      {reaction.asksDie && (
+        <form className="roll-row" onSubmit={(e) => { e.preventDefault(); if (shows && !disabled) onSend(String(Number(die))); }}>
+          <label>What your d20 shows
+            <input type="text" inputMode="numeric" autoComplete="off" value={die} disabled={disabled} onChange={(e) => setDie(e.target.value)} />
+          </label>
+          <button type="submit" className="tbtn" disabled={disabled || !shows}>Try to place it</button>
+        </form>
+      )}
       <div className="roll-row">
-        <button type="button" className="tbtn take" disabled={disabled} onClick={() => onSend(reaction.accept)}>{ANSWERS[reaction.accept] || reaction.accept}</button>
+        {reaction.accepts.map((word) => (
+          <button key={word} type="button" className="tbtn take" disabled={disabled} onClick={() => onSend(word)}>{answerLabel(word)}</button>
+        ))}
         <button type="button" className="tbtn ghost" disabled={disabled} onClick={() => onSend(reaction.pass)}>Let it happen</button>
       </div>
     </section>

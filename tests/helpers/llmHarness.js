@@ -56,6 +56,16 @@ import { requiredModels, modelFor } from '../../server/services/localModels.js'
 
 const OLLAMA_DEFAULT_PORT = ':11434'
 
+/** The turn recap (combatRecapService): one call as the player's turn begins in a
+ *  fight. The stub answers it by itself, with `llm.recapReply` when set, and logs
+ *  it on `llm.recaps`, never on `calls`: a script is of what the DM plays. */
+const isRecap = (messages) => /^\[SYSTEM: TURN RECAP\b/.test([...(messages || [])].reverse().find((m) => m.role === 'user')?.content || '')
+
+// Two rules change how a fight starts and how running works (combat-systems-review). Suites that
+// script a fight word for word play without them; tests/combat-review-*.test.js turn them on.
+process.env.FF_HOMEBREW_REACTION_ROLL ??= 'false'
+process.env.FF_HOMEBREW_CHASE ??= 'false'
+
 /** Captured before patching so passthrough can never recurse into the stub. */
 const REAL_FETCH = globalThis.fetch
 
@@ -141,6 +151,8 @@ export function installLlmStub(opts = {}) {
     /** Scripted Kimi (Moonshot) replies and the calls that consumed them. */
     kimiQueue: [],
     kimiCalls: [],
+    recaps: [],
+    recapReply: null,
     /** Count of `/api/tags` probes (the availability check). */
     statusProbes: 0
   }
@@ -191,6 +203,10 @@ export function installLlmStub(opts = {}) {
       /** Last user turn — the player action for a gameplay turn. */
       lastUserMessage: [...messages].reverse().find((m) => m.role === 'user')?.content || ''
     }
+    if (isRecap(messages)) {
+      state.recaps.push(call)
+      return toResponse(state.recapReply ?? 'You take in the fight.', body)
+    }
     state.calls.push(call)
 
     const responder = state.queue.shift()
@@ -223,8 +239,9 @@ export function installLlmStub(opts = {}) {
     let body = {}
     try { body = JSON.parse(init?.body || '{}') } catch { /* asserted on by tests */ }
     const call = { url, body, headers: init?.headers || {}, messages: body.messages || [], effort: body.reasoning_effort }
-    state.kimiCalls.push(call)
-    const responder = state.kimiQueue.shift()
+    const recap = isRecap(call.messages)
+    ;(recap ? state.recaps : state.kimiCalls).push(call)
+    const responder = recap ? (state.recapReply ?? 'You take in the fight.') : state.kimiQueue.shift()
     if (responder === undefined) {
       throw new Error(`llmHarness: unscripted Kimi call #${state.kimiCalls.length}. Script it with llm.kimiReply(...)`)
     }
@@ -296,6 +313,13 @@ export function installLlmStub(opts = {}) {
     get calls() {
       return state.calls
     },
+    get recaps() {
+      return state.recaps
+    },
+    /** What the DM answers the recap with, from here on (null: a stock line). */
+    set recapReply(v) {
+      state.recapReply = v
+    },
     get lastCall() {
       return state.calls[state.calls.length - 1] || null
     },
@@ -312,6 +336,7 @@ export function installLlmStub(opts = {}) {
     reset() {
       state.calls.length = 0
       state.queue.length = 0
+      state.recaps.length = 0
       state.kimiCalls.length = 0
       state.kimiQueue.length = 0
       state.statusProbes = 0

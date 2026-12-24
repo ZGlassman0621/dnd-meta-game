@@ -1,0 +1,39 @@
+s04-1 ok $0.0334 9.9s [unknown] He leans back and nods across the table. “That I do not know,” Kenn Marsh says.
+s02-1 ok $0.0331 10.2s [unknown] “That I do not know,” Tessa Brook says.
+s01-1 ok $0.0354 15.1s [voiced answer] Tessa tips her chin toward the man across from her. “That’s Kenn Marsh. He drinks with Tomas and me, and he’s 
+s03-1 ok $0.0357 15.9s [voiced answer] Kenn Marsh leans back. “Tessa? Good company. Quick with a joke, quicker with a hard truth, and she doesn’t nur
+s05-1 ok $0.0093 6.8s [unknown] Glowkindle pauses with his cloth on the counter and glances toward the hearth. “That I do not know,” Glowkindl
+s06-1 ok $0.0085 11.4s [voiced answer] “As far as I know, yes.” Tessa keeps her answer plain. “He brews the beer here himself, and Tomas counts him a
+s07-1 ok $0.0102 11.7s [open] Tomas shrugs, then winces as the sling shifts. “Road’s the road.” He lifts his mug with his good hand. “You he
+s08-1 ok $0.0077 11.1s [evade] He leans back and gives a small shrug. Kenn Marsh gives you nothing. Turns curt and looks at the door.
+s10-1 ok $0.0072 9.6s [evade] His smile tightens. Glowkindle gives you nothing. Wipes down the counter and talks of something else.
+s09-1 ok $0.0091 16.4s [open] Tessa laughs and looks away, turning her mug by its handle. “Oh, that’s a long answer to a short question. Ask
+s12-1 ok $0.0089 7.4s [evade] Kenn Marsh gives you nothing. Turns curt and looks at the door.
+s11-1 ok $0.0071 9s [evade] Tomas gives you nothing. Answers with a shrug and a different question.
+s13-1 ok $0.0074 8.3s [voiced answer] “Tessa Brook,” she says easily. “Tessa, if you’re not one for ceremony. And what do they call you?”
+s15-1 ok $0.0089 11.6s [voiced answer] Tomas studies your face over the rim of his mug. “Aye, we met here earlier today, when you first came in. On t
+s16-1 ok $0.0093 16s [open] Tessa Brook glances toward the hearth. “Tomas? He’s a merchant, and a regular here. Buys, sells, and makes eit
+s14-1 ok $0.0094 18.8s [open] Kenn leans back, mug loose in one hand. “Giant rats, down in Glowkindle’s beer cellar. Big enough that nobody’
+s17-1 ok $0.0093 16.1s [voiced answer] Glowkindle keeps polishing the counter. “Kenn Marsh? He drinks here with Tomas and Tessa Brook, regular as rai
+s02-2 ok $0.0052 8.4s [unknown] Across the table, a hand tightens around a mug. “That I do not know,” Tessa Brook says.
+s18-1 ok $0.0094 20.2s [voiced answer] Kenn Marsh glances toward the hearth. “Tomas? A merchant, and a regular here. He drinks with Tessa and me when
+s01-2 ok $0.0062 14.5s [voiced answer] Tessa tilts her head toward the man beside her. “That’s Kenn Marsh. He drinks with Tomas and me, and he’s walk
+s04-2 ok $0.0068 10.4s [unknown] “That I do not know,” Kenn Marsh says.
+s05-2 ok $0.0066 6.2s [unknown] Glowkindle pauses, the cloth still against the counter, and glances toward the hearth. “That I do not know,” G
+s06-2 ok $0.0068 8.1s [voiced answer] Tessa nods. “He’s always dealt straight with me. As for his recipes, I couldn’t say where they came from—I onl
+s08-2 ok $0.0058 10.7s [evade] His jaw tightens. Kenn Marsh gives you nothing. Turns curt and looks at the door.
+s07-2 ok $0.0085 12.9s [open] Tomas shrugs, careful of the sling, and turns his mug slowly on the table. “Roads are roads,” he says. “What b
+s09-2 ok $0.0071 14.7s [open] Tessa laughs and looks away toward the hearth. “Oh, that’s a long story—and I’ve left all the long stories beh
+s10-2 ok $0.0071 6.7s [evade] Glowkindle gives you nothing. Wipes down the counter and talks of something else.
+s12-2 ok $0.0072 10.8s [evade] Kenn Marsh gives you nothing. Turns curt and looks at the door.
+s13-2 ok $0.0069 11.7s [voiced answer] “Tessa Brook,” she answers easily, with a friendly nod. “Good to meet you.”
+s14-2 ok $0.0070 14s [open] “Big rats,” Kenn says. “Cellar-born and bold enough to come scratching at the floorboards. Glowkindle’s had to
+s15-2 ok $0.0081 15.5s [voiced answer] Tomas looks you over, then shakes his head. “Not on the road. We met right here, this morning.” He lifts his m
+s16-2 ok $0.0099 17.1s [open] “Tomas? He’s a merchant.” Tessa tips her stool back on two legs. “Buys, sells, and drinks here often enough th
+s18-2 ok $0.0061 9.5s [voiced answer] Kenn Marsh tips his mug toward the hearth. “Tomas? Merchant, and a regular here. I drink with him and Tessa wh
+s01-3 ok $0.0085 20.1s [voiced answer] Tessa glances toward the corner table. “Kenn’s a friend—Tomas’s and mine—and a regular here. Sharp tongue, stu
+s02-3 ok $0.0057 8.2s [unknown] Her smile tightens as she turns her mug on the table. “That I do not know,” Tessa Brook says.
+s03-3 ok $0.0082 17.4s [voiced answer] Kenn Marsh glances at Tessa, then back to you. “Good company, mostly. She’s a friend of mine and a regular her
+s04-3 ok $0.0067 8.4s [unknown] “That I do not know,” Kenn Marsh says.
+s05-3 ok $0.0073 10.4s [unknown] “That I do not know,” Glowkindle says.
+after/secrets: 38 of 38 valid; tokens in 0. Folder spend $0.4326 of $0.48. STOPPED BY THE CAP.

@@ -54,11 +54,16 @@ await group('Anvil of Thunder Style: The Thunder, Shock and Awe', async () => {
   ok((await f.conds(0)).includes('deafened'), 'deafened on a failure');
   ok(done.endsTurn, 'then the turn is done');
   eq((await f.attack()).success, false, 'it replaced the only attack');
-  engineDice(0.999);
+  engineDice(0.9); // 19
   const g = await fight({ feats: ['anvil_of_thunder_style'], main: 'Battleaxe', off: 'Warhammer' });
   await g.use('Anvil of Thunder Style', 'The Thunder');
   await g.answer(11);
   eq([await g.lost(), (await g.conds()).includes('deafened')], [5, false], 'a save: half, not deafened');
+  engineDice(0.999); // a natural 20 (combat-systems-review Q35)
+  const g20 = await fight({ feats: ['anvil_of_thunder_style'], main: 'Battleaxe', off: 'Warhammer' });
+  await g20.use('Anvil of Thunder Style', 'The Thunder');
+  await g20.answer(11);
+  eq([await g20.lost(), (await g20.conds()).includes('deafened')], [0, false], 'a natural 20 on the save: no damage at all');
   await f.myTurn(); await f.myTurn();
   ok(!(await f.conds(0)).includes('deafened'), 'deafness ends');
   const one = await fight({ feats: ['anvil_of_thunder_style'], main: 'Battleaxe' });

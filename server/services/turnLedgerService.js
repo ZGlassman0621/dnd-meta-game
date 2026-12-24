@@ -19,7 +19,7 @@
  * changes no other service's no-row semantics (reactions,
  * advanceTurn) — no skeleton rows are ever created here.
  */
-import { dbGet, dbRun } from '../database.js';
+import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { getTurnState } from './combatTurnService.js';
 import { combatFallbackId } from './worldIdService.js';
@@ -63,7 +63,12 @@ export async function getBudget(sessionId, encounterSeq, combatantKey) {
   const slot = await currentSlotKey(sessionId, encounterSeq);
   if (!slot) return null;
   const ledger = await readLedger(sessionId, encounterSeq);
-  return budgetIn(ledger, slot, combatantKey);
+  const budget = budgetIn(ledger, slot, combatantKey);
+  // Slow, the other way round: the bonus action went first, so there is no action left.
+  if (budget?.bonusSpent && !budget.attackActionTaken && !budget.spellActionTaken && !budget.actionSpentBy && await isSlowed(sessionId, encounterSeq, combatantKey)) {
+    return { ...budget, actionSpentBy: 'a bonus action (slowed)' };
+  }
+  return budget;
 }
 
 /** Merge a patch into one combatant's budget in one slot. Returns the
@@ -191,7 +196,10 @@ export function attackBudgetDecision(budget, { extraAttacks = 0, isLoading = fal
     // gate is the cleaveReady flag, checked by the caller.
     return { allowed: true };
   }
-  const actionsAvailable = 1 + surgesSpent;
+  if (b.actionSpentBy && !b.attackActionTaken && !surgesSpent) {
+    return { allowed: false, reason: `the action went on ${b.actionSpentBy} this turn`, remedy: 'Spend Action Surge for another action, or end the turn.' };
+  }
+  const actionsAvailable = 1 + surgesSpent - (b.actionSpentBy ? 1 : 0);
   const maxAttacks = actionsAvailable * (1 + Number(extraAttacks || 0));
   if (attacksTaken >= maxAttacks) {
     return { allowed: false, reason: `no attacks left this turn (${attacksTaken}/${maxAttacks} used)`, remedy: 'Spend Action Surge for another action, or end the turn.' };
@@ -199,6 +207,19 @@ export function attackBudgetDecision(budget, { extraAttacks = 0, isLoading = fal
   if (isLoading && loadingShots >= actionsAvailable) {
     return { allowed: false, reason: 'a Loading weapon can fire only once per Attack action', remedy: 'Use a non-Loading weapon for the remaining attacks, or spend Action Surge for another action.' };
   }
+  return { allowed: true };
+}
+
+/**
+ * An action that is neither an attack nor a spell (a healing surge, an improvised
+ * act). dry: only ask whether it is free. With no turn order it always is.
+ */
+export async function takeAction(sessionId, encounterSeq, combatantKey, label, { dry = false } = {}) {
+  const b = await getBudget(sessionId, encounterSeq, combatantKey);
+  if (b == null) return { allowed: true };
+  const spent = (b.attackActionTaken ? 1 : 0) + (b.spellActionTaken ? 1 : 0) + (b.actionSpentBy ? 1 : 0);
+  if (spent >= 1 + Number(b.surgesSpent || 0)) return { allowed: false, reason: 'the action for this turn is already spent' };
+  if (!dry) await updateBudget(sessionId, encounterSeq, combatantKey, { actionSpentBy: label });
   return { allowed: true };
 }
 
@@ -253,7 +274,18 @@ export async function checkBonus(sessionId, encounterSeq, combatantKey, slotOver
   const slot = slotOverride || await currentSlotKey(sessionId, encounterSeq);
   if (!slot) return { allowed: true, noSlot: true };
   const ledger = await readLedger(sessionId, encounterSeq);
-  return bonusDecision(budgetIn(ledger, slot, combatantKey));
+  const budget = budgetIn(ledger, slot, combatantKey);
+  // Slow: an action or a bonus action in a turn, never both.
+  if ((budget?.attackActionTaken || budget?.spellActionTaken || budget?.actionSpentBy) && await isSlowed(sessionId, encounterSeq, combatantKey)) {
+    return { allowed: false, reason: 'slowed: an action or a bonus action this turn, not both', remedy: 'Wait until the slowing ends.' };
+  }
+  return bonusDecision(budget);
+}
+
+async function isSlowed(sessionId, encounterSeq, combatantKey) {
+  const rows = await dbAll("SELECT target_kind, target_id FROM spell_effects WHERE session_id = ? AND encounter_seq = ? AND condition_name = 'slowed'", [sessionId, encounterSeq]);
+  for (const r of rows) if (await ledgerKeyForTarget(r.target_kind, r.target_id) === combatantKey) return true;
+  return false;
 }
 
 /** Spend the bonus action in the current slot (or slotOverride).
@@ -325,7 +357,7 @@ export function spellCastDecision(budget, { castTime = 'action', level = 0 } = {
   }
   if (ct.includes('action')) {
     const actionsAvailable = 1 + Number(b.surgesSpent || 0);
-    const actionsUsed = (b.attackActionTaken ? 1 : 0) + (b.spellActionTaken ? 1 : 0);
+    const actionsUsed = (b.attackActionTaken ? 1 : 0) + (b.spellActionTaken ? 1 : 0) + (b.actionSpentBy ? 1 : 0);
     if (actionsUsed >= actionsAvailable) {
       return {
         allowed: false,
@@ -356,8 +388,7 @@ export function spellCastDecision(budget, { castTime = 'action', level = 0 } = {
 export async function checkSpellEconomy(sessionId, encounterSeq, combatantKey, opts = {}) {
   const slot = await currentSlotKey(sessionId, encounterSeq);
   if (!slot) return { allowed: true, noSlot: true };
-  const ledger = await readLedger(sessionId, encounterSeq);
-  return spellCastDecision(budgetIn(ledger, slot, combatantKey), opts);
+  return spellCastDecision(await getBudget(sessionId, encounterSeq, combatantKey), opts);
 }
 
 /** Commit spell economy after a successful cast. Null when no slot. */
@@ -386,17 +417,23 @@ export async function spendSpellEconomy(sessionId, encounterSeq, combatantKey, {
 
 export function formatTurnStateBlock(turnState) {
   if (!turnState || !Array.isArray(turnState.turnOrder) || turnState.turnOrder.length === 0) return '';
-  const order = turnState.turnOrder.map((c, i) =>
-    i === turnState.currentIndex ? `▶ ${c.name}` : c.name).join(', ');
+  // Everybody is marked with what the record says of them (A3): the DM's copy
+  // and the player's strip come from the same combatFactsService.markedTurnState.
+  const order = turnState.turnOrder.map((c, i) => {
+    const mark = c.out ? String(c.out).toUpperCase() : c.cover ? `${c.cover} cover` : null;
+    return `${i === turnState.currentIndex ? '▶ ' : ''}${c.name}${mark ? ` (${mark})` : ''}`;
+  }).join(', ');
+  const gone = turnState.turnOrder.filter((c) => c.out).map((c) => `${c.name} is ${c.out}`);
+  const goneText = gone.length ? ` Out of it, and doing nothing: ${gone.join('; ')}.` : '';
   const current = turnState.currentTurn?.name || turnState.turnOrder[turnState.currentIndex]?.name || 'unknown';
   // Combat-loop fix (P1, 2026-11-23): the ENGINE advances turns and asks
   // the DM for each NPC's action on that NPC's turn — the DM never emits
   // TURN_ADVANCE. On the player's turn the DM handles only the player.
   const current_ = turnState.turnOrder[turnState.currentIndex] || turnState.currentTurn || null;
   const playerTurn = current_?.type === 'player'
-    ? ` It is the player's turn: respond to ${current} only. If ${current} attacks, emit [ATTACK: Attacker="Player" Target="<enemy name>"] and stop — the engine asks the player for every roll (the d20, then the damage dice) and adds every modifier itself, so never tell the player what to roll or which modifiers to add. Do not act for any NPC now; the engine gives each NPC its own turn.`
+    ? ` It is the player's turn: respond to ${current} only. The turn stays theirs until they end it: tell what came of what they did, then stop and let them go on. If ${current} attacks, emit [ATTACK: Attacker="Player" Target="<enemy name>"] and stop before the blow lands or misses, with nobody wounded or dead by it — the engine asks the player for every roll (the d20, then the damage dice) and adds every modifier itself, so never tell the player what to roll or which modifiers to add. Do not act for any NPC now; the engine gives each NPC its own turn, and the fight ends when the engine says so.`
     : '';
-  return `[COMBAT TURN STATE — system facts. Round ${turnState.round}. It is ${current}'s turn. Turn order: ${order}. Only the current combatant acts. The engine advances the turns — never emit [TURN_ADVANCE].${playerTurn}]`;
+  return `[COMBAT TURN STATE — system facts. Round ${turnState.round}. It is ${current}'s turn. Turn order: ${order}.${goneText} Only the current combatant acts. The engine advances the turns — never emit [TURN_ADVANCE].${playerTurn}]`;
 }
 
 export default {

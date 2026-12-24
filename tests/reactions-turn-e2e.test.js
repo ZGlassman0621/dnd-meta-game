@@ -43,14 +43,14 @@ async function run() {
       ])
       llm.reply('A shimmering veil of arcane force snaps into existence around you as the goblin lunges.')
       llm.reply('The goblin swings its rusted blade at you. [ENEMY_ATTACK: Enemy="Goblin" Target="Player"]')
-      const r = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Shield (1st-level slot) as my reaction.' })
+      const r = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Shield (1st-level slot) as my reaction.', combatIntent: 'end_turn' })
       assert(r.status === 200, `turn succeeds (status ${r.status})`)
       const used = safeParse((await dbGet('SELECT spell_slots_used FROM characters WHERE id = ?', [f.characterId]))?.spell_slots_used, {})
       assert(Number(used['1'] || 0) === 1, 'the engine opened Shield: one 1st-level slot spent')
       // The round wraps back to the player, whose turn start ends Shield and
       // resets the reaction — so the proof is the goblin's judged AC.
       const text = String(r.body?.narrative || r.body?.response || '')
-      assert(/⚙ Shield: \+5 AC/.test(text), 'the player sees the engine line for Shield')
+      assert(/Shield: \+5 AC/.test(text), 'the player is told what Shield gives')
       assert(/vs AC 17/.test(JSON.stringify(r.body?.rollMath || [])), `the goblin's attack was judged against AC 12 + 5 (rollMath: ${JSON.stringify(r.body?.rollMath)})`)
     }
 
@@ -68,7 +68,7 @@ async function run() {
       ])
       llm.reply('A veil of force rises. [SPELL_CAST: Spell="Shield" Level=1 Reaction="true"]')
       llm.reply('The goblin hesitates. [ENEMY_ATTACK: Enemy="Goblin" Target="Player"]')
-      const r = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Shield as my reaction.' })
+      const r = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Shield as my reaction.', combatIntent: 'end_turn' })
       assert(r.status === 200, 'turn succeeds')
       const used = safeParse((await dbGet('SELECT spell_slots_used FROM characters WHERE id = ?', [f.characterId]))?.spell_slots_used, {})
       assert(Number(used['1'] || 0) === 1, 'exactly one slot spent (no double cast)')
@@ -89,7 +89,7 @@ async function run() {
       ])
       await ess.armEnemyCounter(f.sessionId, 1, { enemyName: 'Archmage', dc: 17, targetName: null, deferred: true, level: 3, enemyId: mage.id })
       llm.reply('Three darts streak toward the Archmage. [SPELL_CAST: Spell="Magic Missile" Level=1 Target="Archmage"]')
-      const r1 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Magic Missile at the Archmage.' })
+      const r1 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I cast Magic Missile at the Archmage, and that is my turn.' })
       assert(r1.status === 200, 'cast turn succeeds')
       const cfg1 = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [f.sessionId]))?.session_config, {})
       assert(!!cfg1.pendingCounteredCast, 'the counter fired: the player owes a Constitution save')
@@ -119,11 +119,11 @@ async function run() {
       llm.reply('You steady your stance and wait.')
       llm.reply('The brute swings a heavy club at you. [ENEMY_ATTACK: Enemy="Brute" Target="Player"]')
       const hp0 = (await dbGet('SELECT current_hp FROM characters WHERE id = ?', [f.characterId])).current_hp
-      const r1 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I hold my ground and watch the brute.' })
+      const r1 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I hold my ground and watch the brute.', combatIntent: 'end_turn' })
       assert(r1.status === 200, 'first turn succeeds')
-      const offered = (r1.body?.rollPrompts || []).some((p) => /Cast Shield/.test(p))
+      const offered = (r1.body?.rollPrompts || []).some((p) => /Shield/.test(p))
       if (!offered) {
-        assert(/MISS/.test(String(r1.body?.narrative || '')), 'no question only on a natural 1 (a miss)')
+        assert(/misses you/.test(String(r1.body?.narrative || '')), 'no question only on a natural 1 (a miss)')
       } else {
         assert((String(r1.body?.narrative || '').match(/⚡ Reaction/g) || []).length === 1, 'the player sees the Shield question exactly once')
         assert((await dbGet('SELECT current_hp FROM characters WHERE id = ?', [f.characterId])).current_hp === hp0, 'no damage while the player decides')
@@ -134,7 +134,7 @@ async function run() {
         const r2 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'Shield' })
         assert(r2.status === 200, `answer turn succeeds (status ${r2.status})`)
         const text = String(r2.body?.narrative || '')
-        assert(/⚙ Shield: \+5 AC/.test(text), 'the player sees Shield resolve')
+        assert(/force snaps up in front of you: Shield/.test(text), 'the player sees Shield resolve')
         assert(/vs AC 17/.test(JSON.stringify(r2.body?.rollMath || [])), 'the paused attack lands against AC 17')
         const used = safeParse((await dbGet('SELECT spell_slots_used FROM characters WHERE id = ?', [f.characterId]))?.spell_slots_used, {})
         assert(Number(used['1'] || 0) === 1, 'one slot spent')

@@ -10,6 +10,8 @@ export async function hasReactionAvailable(sessionId, encounterSeq, combatantNam
   const row = await dbGet('SELECT reactions_used_json FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, encounterSeq]);
   if (!row) return false;
   const used = safeParse(row.reactions_used_json, {});
+  // Slow: no reactions while it holds.
+  if (await dbGet("SELECT 1 AS ok FROM spell_effects WHERE session_id = ? AND encounter_seq = ? AND condition_name = 'slowed' AND LOWER(target_name) = LOWER(?)", [sessionId, encounterSeq, combatantName])) return false;
   return !used[combatantName.toLowerCase()];
 }
 

@@ -277,7 +277,6 @@ try {
       for (const e of (await foes(seq)).filter((x) => x.status === 'active').slice(0, n)) await dbRun("UPDATE combat_enemies SET current_hp = 0, status = 'dead' WHERE id = ?", [e.id]);
     };
     await killAll(seq1);
-    llm.reply('The last one drops.');
     r = await turn('12');
     check(r.body.combatEnd === true && /More are coming at Beer Cellar/.test(r.body.narrative), 'the first wave ends the fight, and more are coming');
     let cellar = await place(two, 'Beer Cellar');
@@ -288,7 +287,6 @@ try {
     const seq2 = await D.runningFight(sid);
     check(seq2 === seq1 + 1 && (await foes(seq2)).length === 4, 'the second wave is four more');
     await killAll(seq2, 1);
-    llm.reply('One falls.');
     r = await turn('15');
     rats = await foes(seq2);
     check(rats.filter((e) => e.status === 'fled').length === 3 && rats.filter((e) => e.status === 'dead').length === 1, 'on the fifth death the rest flee');

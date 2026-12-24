@@ -29,10 +29,12 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { rollD20, roll } from '../utils/rng.js';
+import { companionPush } from './lifeHouseRules.js';
+import { partySaveCover } from './battlefieldService.js';
 import { lookupBestiary } from './bestiaryService.js';
 import { ensureCompanionSheet, isFlatSheet } from './companionSheetService.js';
 import { findProfessionByKey, professionCompetence } from '../data/professions.js';
-import { getConditions, findCompanionIdByName, conditionRollEffects, mergeAdvantageState, normalizeConditionKey, subclassSaveEffectsForActor } from './conditionService.js';
+import { getConditions, findCompanionIdByName, conditionRollEffects, mergeAdvantageState, normalizeConditionKey, subclassSaveEffectsForActor, banePenalty } from './conditionService.js';
 import { getEntry, setField, clearField } from './actionStateService.js'; // Help for ability checks (audit item 2)
 import { ledgerKeyForPlayer, ledgerKeyForCompanion } from './turnLedgerService.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes scores at this one math site
@@ -332,12 +334,17 @@ export async function spendHeroicInspiration(kind, id) {
 /**
  * Grant Heroic Inspiration (Heroic Warrior turn-start grant, Musician
  * feat, DM grant). Max 1: granting while one is already held is a
- * no-op success — the second instance is never stored.
+ * no-op success — the second instance is never stored. With `pass` (an award or a
+ * song, 2024 book) a second goes to somebody in the party who holds none.
  */
-export async function grantHeroicInspiration(kind, id) {
+export async function grantHeroicInspiration(kind, id, { pass = false } = {}) {
   try {
     const got = await readHeroicUsed(kind, id);
     if (!got) return { success: false, reason: 'unknown actor' };
+    if (got.used < HEROIC_INSPIRATION_MAX && pass) {
+      const to = await passInspiration(kind, id);
+      if (to) return { success: true, alreadyHeld: true, passedTo: to, used: got.used, max: HEROIC_INSPIRATION_MAX };
+    }
     if (got.used < HEROIC_INSPIRATION_MAX) return { success: true, alreadyHeld: true, used: got.used, max: HEROIC_INSPIRATION_MAX };
     await writeHeroicUsed(kind, id, got.raw, 0);
     return { success: true, used: 0, max: HEROIC_INSPIRATION_MAX };
@@ -345,6 +352,47 @@ export async function grantHeroicInspiration(kind, id) {
     return { success: false, reason: `grant failed: ${e.message}` };
   }
 }
+
+/** Give a second Heroic Inspiration to somebody in the party without one: their name, or null. */
+async function passInspiration(kind, id) {
+  const pcId = kind === 'player' ? id : (await dbGet('SELECT recruited_by_character_id AS pc FROM companions WHERE id = ?', [id]))?.pc;
+  if (!pcId) return null;
+  const pc = await dbGet('SELECT id, name FROM characters WHERE id = ?', [pcId]);
+  const comps = await dbAll("SELECT c.id, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id", [pcId]);
+  for (const one of [{ kind: 'player', ...pc }, ...comps.map((c) => ({ kind: 'companion', ...c }))]) {
+    if (one.kind === kind && Number(one.id) === Number(id)) continue;
+    if ((await hasHeroicInspiration(one.kind, one.id)).held) continue;
+    if ((await grantHeroicInspiration(one.kind, one.id)).success) return one.name;
+  }
+  return null;
+}
+
+/** Musician (2024 origin feat): the song after a rest inspires as many allies as the proficiency bonus. Returns their names. */
+export async function musicianSong(characterId) {
+  const pc = await dbGet('SELECT feats, level FROM characters WHERE id = ?', [characterId]);
+  const plays = (safeParse(pc?.feats, []) || []).some((f) => /^musician$/i.test(String(f?.name || f?.key || f)));
+  if (!plays) return [];
+  const comps = await dbAll("SELECT c.id, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id LIMIT ?", [characterId, 2 + Math.floor((Number(pc.level || 1) - 1) / 4)]);
+  const heard = [];
+  for (const c of comps) { const g = await grantHeroicInspiration('companion', c.id); if (g.success && !g.alreadyHeld) heard.push(c.name); }
+  return heard;
+}
+
+/** The DM rewards play: [INSPIRATION_AWARD: Target= For=]. */
+registerMarkerHandler('INSPIRATION_AWARD', async (parsed, context) => {
+  if (!context?.characterId) return null;
+  const pc = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
+  const raw = String(parsed?.Target || 'Player').trim();
+  const mine = isPlayerRef(raw, pc?.name);
+  const compId = mine ? null : await findCompanionIdByName(context.characterId, raw);
+  if (!mine && !compId) return { type: 'inspiration_award', success: false, reason: `nobody in the party is called ${raw}` };
+  const got = await grantHeroicInspiration(mine ? 'player' : 'companion', mine ? pc.id : compId, { pass: true });
+  if (!got.success) return { type: 'inspiration_award', success: false, reason: got.reason };
+  const who = mine ? 'You have' : `${raw} has`;
+  const line = got.passedTo ? `${mine ? 'You already hold' : `${raw} already holds`} Heroic Inspiration, so it goes to ${got.passedTo === pc.name ? 'you' : got.passedTo}.`
+    : got.alreadyHeld ? null : `${who} earned Heroic Inspiration.`;
+  return { type: 'inspiration_award', success: true, house: true, line, ...got };
+});
 
 /**
  * Reroll the session's pending PC roll with Heroic Inspiration: spends
@@ -512,6 +560,10 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   let effAdvantage = advantage;
   let effReason = advantageReason;
   let penalty = 0;
+  if (kind === 'save' && /^dex/i.test(String(name))) {
+    const me = await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]);
+    featBonus += await partySaveCover(sessionId, me?.name);
+  }
   try {
     const fx = conditionRollEffects(await getConditions('player', characterId), kind, name);
     if (fx.disadvantage) {
@@ -621,6 +673,7 @@ export async function resolveReportedRoll(sessionId, dice) {
   // class-audit gap 8 (Bend Luck): a Bend Luck d4 waiting on this roll joins too.
   const subclassBonus = (pending.subclassBonus || 0) + (pending.featBonus || 0) + (pending.bendLuck || 0);
   const res = resolveDice({ dice, modifier: pending.modifier + penalty + subclassBonus, dc: pending.dc, advantage: pending.advantage });
+  if (pending.forcedPass) Object.assign(res, { outcome: 'success', forcedPass: true }); // HB-EXHAUSTION-COIN
   const rollId = await logRoll({
     sessionId, campaignId: character?.campaign_id ?? null,
     characterId: session?.character_id ?? null,
@@ -751,7 +804,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
                    total: null, outcome: 'failure', autoFail: true, conditions: fx.reasons };
         }
         if (fx.disadvantage) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
-        penalty = fx.penalty || 0;
+        penalty = (fx.penalty || 0) + (kind === 'save' ? banePenalty(compConds) : 0);
         // light-and-components: the companion's own eyes in this room's light.
         if (isSightPerception(kind, name, { hearing, sense })) {
           const lit = await perceptionLight({ characterId, sessionId, kind: 'companion', id: compId, distance });
@@ -827,6 +880,11 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
   }
   // feat-addition-14: a flat feat bonus (Sage Advice) rides the subclass
   // bonus slot, so the log's total = takenDie + modifier still holds.
+  // Cover helps a Dexterity save as it helps armour class.
+  if (kind === 'save' && /^dex/i.test(String(name))) {
+    const behind = await partySaveCover(sessionId, actorName);
+    if (behind) { featBonus += behind; featReason = [featReason, `cover +${behind}`].filter(Boolean).join('; '); }
+  }
   if (featBonus) {
     subBonus += featBonus;
     if (featReason) { subReasons = [...subReasons, featReason]; context = [context, featReason].filter(Boolean).join('; '); }
@@ -878,10 +936,34 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
       }
     } catch { /* a failed reroll leaves the first roll standing */ }
   }
+  // HB-EXHAUSTION-COIN: a companion who said they would push through pays only if the die calls for it.
+  let forcedPass = false;
+  if (dc != null && modInfo.actorType === 'companion' && characterId) {
+    const compId = await findCompanionIdByName(characterId, actorName);
+    const use = compId ? await companionPush(compId, { takenDie: res.takenDie, failed: ['failure', 'critical_failure'].includes(res.outcome) }) : null;
+    if (use === 'pass') {
+      forcedPass = true;
+      res = { ...res, outcome: 'success' };
+      await dbRun('UPDATE roll_log SET outcome = ? WHERE id = ?', ['success', rollId]);
+    } else if (use === 'reroll') {
+      const dice2 = await lucky(effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
+                                             : [rollD20(`roll-request:${actorName}`)]);
+      const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage });
+      firstRoll = { rollId, dice, takenDie: res.takenDie, total: res.total, outcome: res.outcome };
+      rollId = await logRoll({
+        sessionId, campaignId: character?.campaign_id ?? null, characterId,
+        actorType: modInfo.actorType, actorName,
+        checkKind: kind, checkName: name, dc, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal,
+        dice: dice2, takenDie: res2.takenDie, total: res2.total, outcome: res2.outcome,
+        source: 'server', context: [context, 'rolled again for a level of exhaustion'].filter(Boolean).join('; ')
+      });
+      dice = dice2; res = res2;
+    }
+  }
   return { rollId, actor: actorName, actorType: modInfo.actorType, check: name,
            kind, dc, modifier: modInfo.modifier, penalty, subclassBonus: subBonus,
            subclassBonusDice: subBonusDiceTotal || null, subclassReasons: subReasons,
-           dice, ...res, ...(firstRoll ? { rerolled: true, firstRoll } : {}) };
+           dice, ...res, ...(forcedPass ? { forcedPass: true } : {}), ...(firstRoll ? { rerolled: true, firstRoll } : {}) };
 }
 
 /** Silent passive check for the PC (sleeping, unaware): no dice, no crits —
@@ -939,7 +1021,7 @@ export function formatRollOutcomeBlock(o) {
   return `\n\n══════════════ ROLL RESULT (system — this outcome is fact) ══════════════\n` +
     `${o.actor ? `${o.actor} — ` : ''}${o.check} check: rolled [${diceStr}] → ${o.takenDie} ${modStr}${penStr} = ${o.total} vs DC ${o.dc}.\n${verdict}\n` +
     (o.heroicInspiration?.available
-      ? `The player holds Heroic Inspiration and may reroll this d20 (write [HEROIC_REROLL] if they say so); until they do, this result stands.\n`
+      ? 'The player holds Heroic Inspiration and did not spend it on this roll: the result stands.\n'
       : '') +
     `═══════════════════════════════════════════════════════════════════════\n`;
 }

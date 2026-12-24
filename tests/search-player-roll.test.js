@@ -75,7 +75,7 @@ let res = await openSearch(1);
 assert(await waiting(), 'the goblin is still hidden and a roll is waiting');
 let pending = await getPendingRoll(sessionId);
 assert(pending.name === 'Perception' && pending.advantage == null, 'a straight Perception check in bright light');
-assert((res.body?.rollPrompts || []).some((p) => /Roll a d20 for a Perception check — the engine adds \+6 after/.test(p)), `the usual roll prompt (got ${JSON.stringify(res.body?.rollPrompts)})`);
+assert((res.body?.rollPrompts || []).some((p) => /Roll a d20 for a Perception check — I add \+6 after/.test(p)), `the usual roll prompt (got ${JSON.stringify(res.body?.rollPrompts)})`);
 assert((await getTurnState(sessionId, seq)).currentTurn.type === 'player', 'the fight holds on the player');
 assert((await reported()).length === 0 && await serverRolls() === 0, 'no die was rolled by anyone');
 
@@ -111,7 +111,7 @@ group('6. A valid die that succeeds: found');
 res = await openSearch(15);
 res = await say('18');
 assert(!(await getPendingRoll(sessionId)) && !(await hidden()), 'resolved: 18 + 6 = 24, the goblin is found');
-assert(/⚙ Search: d20 18 \+ 6 = 24 — Goblin found\./.test(res.body?.narrative || ''), 'the engine says so');
+assert(/You find Goblin\./.test(res.body?.narrative || '') && (res.body?.rollMath || []).some((m) => /Search: d20 18 \+ 6 = 24 — Goblin found/.test(m)), 'the page says so in words, and the panel has the sum');
 assert(showsNoDc(res, 15), 'no difficulty number');
 assert(!(await config()).pendingSearch, 'nothing is left waiting');
 

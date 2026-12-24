@@ -6,6 +6,9 @@
 // Real services, markers and the real turn route over a throwaway database
 // (the runner's redirect); only the model transport is stubbed. Enemy saves
 // are random, so asserts on them cover both outcomes.
+// The book's saves: a natural 20 that takes no damage at all is a house rule (HB-SAVE-NATURALS),
+// tested in combat-review-rules. Read at access time, so it holds although imports run first.
+process.env.FF_HOMEBREW_SAVE_NATURALS = 'false';
 import { initDatabase, dbRun, dbGet } from '../server/database.js';
 import { safeParse } from '../server/utils/safeParse.js';
 import { processResponseMarkers } from '../server/services/markerPipeline.js';

@@ -89,7 +89,7 @@ await group('The whole way: roster, sheet, campaign, before we play, play, a fig
     { narrative: 'The boards are scored.\n\n🎲 Roll a d20 for a Survival check — the engine adds +1 after.' },
     { narrative: 'They run to the far wall. A rat drops from the rafters.\n\n⚙ Survival: d20 14 + 1 = 15.', combatStart: FIGHT(0), turnState: FIGHT(0) },
     { narrative: 'You swing.\n\n🎲 Roll a d20 to attack Giant Rat 1 with your Longsword — the engine adds +5 and checks it against Giant Rat 1\'s AC.', turnState: FIGHT(0) },
-    { narrative: 'It bites back.\n\n⚡ Reaction: Giant Rat 1\'s attack hits you (17 vs AC 16). Cast Shield with a level-1 slot? With +5 AC the attack misses. Reply "Shield" or "pass".', turnState: FIGHT(1) },
+    { narrative: 'It bites back.\n\n⚡ Reaction: Giant Rat 1 strikes at you. Does a 17 hit? You could use your reaction: Shield, for a level 1 slot. Reply "shield" or "pass".', turnState: FIGHT(1) },
     (b, wd) => { wd.pc.current_hp = 5; return { narrative: 'Teeth close on your arm.', turnState: FIGHT(0) } },
     { narrative: 'You break for the stairs.', turnState: FIGHT(0) },
     { narrative: 'The last rat drops.', combatEnd: true },
@@ -143,9 +143,9 @@ await group('The whole way: roster, sheet, campaign, before we play, play, a fig
   await enter(app, '12')
 
   const reaction = await app.until(() => app.$('.reaction-card'))
-  check(reaction.textContent.includes('hits you') && !reaction.textContent.includes('Reply'), 'a reaction stops the page and asks')
-  await app.click('Cast Shield')
-  check(await app.until(() => sent(app).length === 5) && sent(app)[4].action === 'Shield', 'its button sends the word the engine reads')
+  check(reaction.textContent.includes('Does a 17 hit?') && !reaction.textContent.includes('Reply'), 'a reaction stops the page and asks')
+  await app.click('Shield')
+  check(await app.until(() => sent(app).length === 5) && sent(app)[4].action === 'shield', 'its button sends the word the engine reads')
   check(await app.until(() => app.$('.play-strip').textContent.includes('5/12')), 'the wound shows beside the story')
 
   await app.until(() => app.button('Run') && !app.button('Run').disabled)

@@ -182,10 +182,11 @@ for (const file of files) {
   let r = await runOne(file)
   // Windows only: libSQL's native module occasionally crashes the
   // process MID-run (0xC0000005, no results line) — a different file
-  // each run, and the same file passes when re-run. Retry such a file
-  // ONCE, never when it printed a ✗/FAIL line, and name it in the
-  // summary. A real failure fails both attempts; macOS/Linux never retry.
-  if (process.platform === 'win32' && !r.timedOut && r.code === 3221225477 && r.passed === null && !/✗|FAIL:/.test(r.detail)) {
+  // each run, and the same file passes when re-run. One retry was not
+  // enough (a file crashed twice in a row on 2026-12-24), so such a file
+  // gets up to TWO, never when it printed a ✗/FAIL line, and is named in
+  // the summary. A real failure fails every attempt; macOS/Linux never retry.
+  for (let again = 0; again < 2 && process.platform === 'win32' && !r.timedOut && r.code === 3221225477 && r.passed === null && !/✗|FAIL:/.test(r.detail); again++) {
     const retry = await runOne(file)
     retry.retriedAfterNativeCrash = true
     r = retry
@@ -217,7 +218,7 @@ console.log(
 const retried = results.filter((r) => r.retriedAfterNativeCrash)
 if (retried.length > 0) {
   console.log(
-    `Retried once after a Windows native crash mid-run (result shown is the retry's): ` +
+    `Retried after a Windows native crash mid-run (result shown is the retry's): ` +
       retried.map((r) => `${r.file} → ${r.code === 0 ? 'pass' : 'FAIL'}`).join(', ')
   )
 }

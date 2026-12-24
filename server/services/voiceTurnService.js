@@ -116,4 +116,35 @@ export async function repairMarkers(text, { sessionId = null, ask = null } = {})
   return out;
 }
 
-export default { turnEffort, repairMarkers, isNegotiation, isBoss, BOSS_MIN_HP };
+/**
+ * A blow with no fight on record (combat-systems-review, scene 1 live): the DM wrote the
+ * attack and forgot to open the fight, so it was refused and the player's charge came to
+ * nothing. The fight is opened here instead. On the main voice the DM names everybody who
+ * is in it, in one marker; failing that, whoever was struck at is.
+ */
+export async function openMissingFight(text, { sessionId = null, action = '', scene = '', isPlayer = () => false, online = false, ask = null } = {}) {
+  const src = String(text || '');
+  if (/\[COMBAT_START\b/i.test(src)) return { text: src, opened: null };
+  const { validByKey } = validateDmMarkers(src);
+  const list = (k) => [].concat(validByKey?.[k] || []);
+  const foes = [...new Set([...list('ATTACK').filter((a) => isPlayer(a.Attacker) && !isPlayer(a.Target)).map((a) => a.Target), ...list('ENEMY_ATTACK').map((a) => a.Enemy)].filter(Boolean).map(String))];
+  if (!foes.length) return { text: src, opened: null };
+  let marker = null;
+  if (ask || (online && kimiKeyPresent() && !(await ceilingReached()))) {
+    try {
+      const prompt = `The scene so far:\n${String(scene).slice(-1500)}\n\nThe player: ${String(action).slice(0, 600)}\n\nThe reply: ${src.slice(0, 1500)}\n\nA fight has begun and nobody opened it. Write [COMBAT_START: Enemies="name, name, name"] with everybody who is in it against the player, each one listed, plain names without numbers.`;
+      const answer = ask ? await ask(prompt) : await (async () => {
+        const r = await kimiChat({ systemPrompt: 'You write one game marker. Reply with only the marker in square brackets, on one line, and nothing else.', messages: [{ role: 'user', content: prompt }], maxTokens: 600, effort: 'low' });
+        await recordSpend({ sessionId, role: 'dm', purpose: 'open_fight', effort: r.effort, usage: r.usage, costUsd: r.costUsd, latencyMs: r.latencyMs });
+        return r.text;
+      })();
+      const m = String(answer || '').match(/\[COMBAT_START\b[^\]]*\]/i)?.[0];
+      if (m && validateDmMarkers(m).validByKey.COMBAT_START) marker = m;
+    } catch (e) { console.warn(`[open-fight] ask failed: ${e?.message}`); }
+  }
+  marker ||= `[COMBAT_START: Enemies="${foes.map((n) => n.replace(/\s+\d+$/, '')).join(', ')}"]`;
+  console.log(`[open-fight] session ${sessionId}: ${marker}`);
+  return { text: `${src.trim()}\n${marker}`, opened: marker };
+}
+
+export default { turnEffort, repairMarkers, openMissingFight, isNegotiation, isBoss, BOSS_MIN_HP };

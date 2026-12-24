@@ -30,6 +30,7 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { conditionImmunityMatch } from './bestiaryLookupService.js';
+import { roll } from '../utils/rng.js';
 
 export const CONDITION_KEYS = [
   'blinded', 'charmed', 'deafened', 'frightened', 'grappled',
@@ -38,6 +39,8 @@ export const CONDITION_KEYS = [
   // light-and-components: not book conditions. silenced stops verbal
   // spells; hands_bound stops somatic and material ones.
   'silenced', 'hands_bound',
+  // What a failed save against Slow, Faerie Fire, Bane or Command leaves behind.
+  'slowed', 'outlined', 'baned', 'commanded',
   'exhaustion_1', 'exhaustion_2', 'exhaustion_3',
   'exhaustion_4', 'exhaustion_5', 'exhaustion_6'
 ];
@@ -99,7 +102,19 @@ export async function clearConditionMeta(kind, id, condition) {
 export async function hasIncapacitatingCondition(kind, id) {
   const conds = await getConditions(kind, id).catch(() => []);
   const set = new Set((conds || []).map((c) => normalizeConditionKey(c)).filter(Boolean));
-  return INCAPACITATING_CONDITIONS.some((k) => set.has(k));
+  // A commanded creature spends its turn obeying; it can still be moved, and keeps concentration.
+  return set.has('commanded') || INCAPACITATING_CONDITIONS.some((k) => set.has(k));
+}
+
+/** Bane's d4 off an attack roll or save, for whoever the engine rolls for (0 without it). */
+export function banePenalty(conditions) {
+  return (conditions || []).some((c) => normalizeConditionKey(c) === 'baned') ? -roll(4, 1, { reason: 'Bane' }).total : 0;
+}
+
+/** Slow's -2 to armour class (2024). Its -2 to Dexterity saves is in conditionRollEffects. */
+export async function slowAcPenalty(kind, id) {
+  const conds = await getConditions(kind, id).catch(() => []);
+  return conds.some((c) => normalizeConditionKey(c) === 'slowed') ? -2 : 0;
 }
 
 /** The charmer recorded for a charmed actor, or null. */
@@ -340,7 +355,7 @@ function abilityKeyOf(name) {
 }
 
 const AUTO_FAIL_CONDITIONS = ['paralyzed', 'stunned', 'unconscious', 'petrified'];
-const ATTACKED_WITH_ADVANTAGE = ['prone', 'blinded', 'restrained', ...AUTO_FAIL_CONDITIONS];
+const ATTACKED_WITH_ADVANTAGE = ['prone', 'blinded', 'restrained', 'outlined', ...AUTO_FAIL_CONDITIONS];
 
 /**
  * What a condition list does to the actor's OWN checks and saves.
@@ -381,7 +396,9 @@ export function conditionRollEffects(conditions, kind, name) {
     if (set.has('restrained') && ability === 'dex') { disadvantage = true; reasons.push('restrained'); }
   }
   // 2024 exhaustion: -2 per level to every d20 test (no disadvantage).
-  const penalty = d20Penalty(conditions);
+  const slow = kind === 'save' && ability === 'dex' && set.has('slowed') ? -2 : 0;
+  const penalty = d20Penalty(conditions) + slow;
+  if (slow) reasons.push('slowed');
   if (ex >= 1) reasons.push(`exhaustion_${ex}`);
   if (ordealLevel(conditions)) reasons.push('back from death');
   return { autoFail, disadvantage, penalty, reasons: [...new Set(reasons)] };
@@ -394,12 +411,17 @@ export function conditionRollEffects(conditions, kind, name) {
  * enemy attacks carry no range flag in this system (cover already
  * handles ranged defense through AC).
  */
-export function conditionDefenseEffects(conditions) {
+/** ranged: the attack comes from range. Prone helps only an attacker close by; from range it hinders (2024). */
+export function conditionDefenseEffects(conditions, { ranged = false } = {}) {
   const set = new Set(conditions || []);
   const reasons = [];
   let attackerAdvantage = false;
   let attackerDisadvantage = false;
   for (const k of ATTACKED_WITH_ADVANTAGE) {
+    if (k === 'prone' && ranged) {
+      if (set.has(k)) { attackerDisadvantage = true; reasons.push('prone, at range'); }
+      continue;
+    }
     if (set.has(k)) { attackerAdvantage = true; reasons.push(k); }
   }
   if (set.has('invisible')) { attackerDisadvantage = true; reasons.push('invisible'); }
@@ -926,6 +948,12 @@ registerMarkerHandler('CONDITION_ADD', async (parsed, context) => {
 
 registerMarkerHandler('CONDITION_REMOVE', async (parsed, context) => {
   try {
+    // Q36: during a fight, somebody getting up on their own turn pays half their speed.
+    if (/^\s*prone\s*$/i.test(String(parsed?.Condition || ''))) {
+      const { getUp } = await import('./manoeuvreService.js');
+      const up = await getUp(parsed?.Target, context);
+      if (up) return up;
+    }
     return await applyConditionMarker(parsed, context, 'remove');
   } catch (e) {
     console.error('[conditionService] CONDITION_REMOVE handler failed:', e.message);

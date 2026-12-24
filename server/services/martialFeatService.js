@@ -33,6 +33,7 @@ import {
 import { featUseMax } from './featMechanicsService.js';
 import { extraAttackCount } from './classFeatureService.js';
 import { lookupSpell, spellEffectSpec } from '../data/spellCatalog.js';
+import { damageAfterSave } from './combatHouseRules.js';
 
 const low = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const letters = (s) => low(s).replace(/[^a-z0-9]+/g, '');
@@ -716,12 +717,12 @@ export async function settleAttack({ sessionId, seq, characterId, kind, id, enem
   const using = (n) => data.uses.some((u) => u.name === n);
   const k = data.kind;
   const { applyPartyDamageToEnemy } = await import('./enemyCombatService.js');
+  const { noteTargetAfter } = await import('./partyAttackService.js');
   const type = outcome.damageType;
   const strike = async (target, amount, damageType, ignoreResistance = false) => {
     const res = await applyPartyDamageToEnemy(sessionId, seq, target.name, amount, characterId, { damageType, magical: false, attacker, ignoreResistance });
     if (target.id === enemy.id && res) {
-      outcome.targetHpAfter = res.currentHp ?? outcome.targetHpAfter;
-      if (res.killed) outcome.killed = true;
+      noteTargetAfter(outcome, res);
     }
     return res;
   };
@@ -928,7 +929,7 @@ async function spreadTargets(sessionId, seq, data, enemy) {
 async function acAgainst(sessionId, seq, e, data) {
   const { shieldBonusFor } = await import('./enemySpellService.js');
   const shield = await shieldBonusFor(sessionId, seq, combatFallbackId(sessionId, seq, e.id));
-  return (Number(e.armor_class) || 10) + (await partyCover(sessionId, seq, e)) + shield - acSetAside(data, shield);
+  return (Number(e.armor_class) || 10) + (await partyCover(sessionId, seq, e)) + shield - acSetAside(data, shield) + await (await import('./conditionService.js')).slowAcPenalty('enemy', e.id);
 }
 
 /**
@@ -1485,7 +1486,7 @@ export async function applyMartialDie(sessionId, a, total) {
     const enemy = await dbGet("SELECT * FROM combat_enemies WHERE id = ? AND status = 'active'", [id]);
     if (!enemy) continue;
     const save = await enemySave(sessionId, seq, enemy, 'con', a.dc, 'The Thunder');
-    const r = await applyPartyDamageToEnemy(sessionId, seq, enemy.name, save.success ? Math.floor(total / 2) : total, a.characterId, { damageType: 'thunder', magical: true, attacker });
+    const r = await applyPartyDamageToEnemy(sessionId, seq, enemy.name, damageAfterSave(total, save), a.characterId, { damageType: 'thunder', magical: true, attacker });
     let deaf = false;
     if (!save.success && !r?.killed) deaf = !!(await timedCondition(sessionId, seq, 'enemy', enemy.id, 'deafened', until))?.success;
     said.push(`${enemy.name} ${save.success ? 'makes' : 'fails'} the save: ${r?.damageDealt ?? 0} thunder damage${deaf ? ', deafened' : ''}${r?.killed ? ', dead' : ''}`);
@@ -1493,7 +1494,7 @@ export async function applyMartialDie(sessionId, a, total) {
   for (const f of a.friends || []) {
     const { rollCompanionSave, damageToCompanion } = await import('./enemySpellService.js');
     const save = await rollCompanionSave(sessionId, a.characterId, f.name, 'con', a.dc, 'The Thunder');
-    const r = await damageToCompanion(sessionId, seq, f.id, save.success ? Math.floor(total / 2) : total, { type: 'thunder', attacker });
+    const r = await damageToCompanion(sessionId, seq, f.id, damageAfterSave(total, save), { type: 'thunder', attacker });
     if (!save.success) await timedCondition(sessionId, seq, 'companion', f.id, 'deafened', until);
     said.push(`${f.name} ${save.success ? 'makes' : 'fails'} the save: ${r?.applied ?? 0} thunder damage${save.success ? '' : ', deafened'}`);
   }

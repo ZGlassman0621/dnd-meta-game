@@ -4658,6 +4658,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <div className="inventory-list equipped-list">
                     {equippedItems.map((item, idx) => {
                       const itemName = typeof item === 'string' ? item : item.name
+                      // What nobody has identified is not named here either.
+                      const shownName = item.identified === false ? 'Something unidentified' : itemName
                       return (
                         <div key={idx} className="inventory-item equipped" onClick={() => {
                           const newInventory = inventory.map(i =>
@@ -4678,7 +4680,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             .catch(err => console.error('Error updating inventory:', err))
                         }} style={{ cursor: 'pointer' }}>
                           <span className="equip-indicator">⚔️</span>
-                          <span className="item-name">{itemName}</span>
+                          <span className="item-name">{shownName}</span>
                           <span className="item-quantity-controls" onClick={(e) => e.stopPropagation()}>
                             <button
                               className="qty-btn"
@@ -4700,7 +4702,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             className="remove-item-btn"
                             onClick={(e) => {
                               e.stopPropagation()
-                              if (confirm(`Remove ${itemName} from inventory?`)) {
+                              if (confirm(`Remove ${shownName} from inventory?`)) {
                                 removeItemFromInventory(itemName)
                               }
                             }}
@@ -4728,6 +4730,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <div className="inventory-list backpack-list">
                     {backpackItems.map((item, idx) => {
                       const itemName = typeof item === 'string' ? item : item.name
+                      // What nobody has identified is not named here either.
+                      const shownName = item.identified === false ? 'Something unidentified' : itemName
                       return (
                         <div key={idx} className="inventory-item" onClick={() => {
                           const newInventory = inventory.map(i =>
@@ -4748,7 +4752,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             .catch(err => console.error('Error updating inventory:', err))
                         }} style={{ cursor: 'pointer' }}>
                           <span className="equip-indicator">🎒</span>
-                          <span className="item-name">{itemName}</span>
+                          <span className="item-name">{shownName}</span>
                           <span className="item-quantity-controls" onClick={(e) => e.stopPropagation()}>
                             <button
                               className="qty-btn"
@@ -4770,7 +4774,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             className="remove-item-btn"
                             onClick={(e) => {
                               e.stopPropagation()
-                              if (confirm(`Remove ${itemName} from inventory?`)) {
+                              if (confirm(`Remove ${shownName} from inventory?`)) {
                                 removeItemFromInventory(itemName)
                               }
                             }}

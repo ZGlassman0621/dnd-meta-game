@@ -535,15 +535,13 @@ async function tryAddCondition(actor, condition, meta) {
 async function tryHeal(actor, amount, spellName) {
   try {
     if (actor.kind === 'companion') {
-      const { dbGet, dbRun } = await import('../database.js');
+      const { dbGet } = await import('../database.js');
       const row = await dbGet('SELECT companion_current_hp, companion_max_hp FROM companions WHERE id = ?', [actor.id]);
       if (!row) return { success: false, reason: 'unknown_companion' };
-      const next = Math.min(row.companion_max_hp, row.companion_current_hp + amount);
-      await dbRun('UPDATE companions SET companion_current_hp = ? WHERE id = ?', [next, actor.id]);
-      return { success: true, applied: Math.max(0, next - row.companion_current_hp) };
+      return { success: true, applied: (await (await import('./lifeHouseRules.js')).healCompanion(actor.id, amount)).applied };
     }
     const { applyHpChange } = await import('./characterHpService.js');
-    const res = await applyHpChange(actor.id, amount, `healing: ${spellName}`);
+    const res = await applyHpChange(actor.id, amount, `healing: ${spellName}`, { over: true });
     if (res && typeof res.currentHp === 'number' && typeof res.previousHp === 'number') {
       return { success: true, applied: Math.max(0, res.currentHp - res.previousHp) };
     }

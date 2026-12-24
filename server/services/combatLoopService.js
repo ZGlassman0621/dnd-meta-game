@@ -25,6 +25,10 @@ import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { getTurnState, advanceTurn, initializeTurnOrder } from './combatTurnService.js';
 import { formatTurnStateBlock } from './turnLedgerService.js';
+import { fightFactsBlock, markedTurnState, readFacts } from './combatFactsService.js';
+import { isAfter } from './allyCombatService.js';
+import { turnNote } from './summonService.js';
+import { enemyAttackSaid, refusalSaid } from './tableVoice.js';
 
 // ---------------------------------------------------------------------------
 // session_config helpers
@@ -62,16 +66,25 @@ export async function getPendingInitiative(sessionId) {
   return (await readCfg(sessionId)).pendingInitiative || null;
 }
 
-function sortOrder(order) {
-  // Initiative descending; ties by modifier; then the player first, then
-  // the order already held (stable — no random re-shuffle of the NPCs).
-  return order
+/** Highest initiative first. Ties go to the higher Dexterity (Q48), then the
+ *  player, then the order already held (stable: nobody is reshuffled). */
+export function sortOrder(all) {
+  const dexOf = (c) => c.dex ?? c.modifier ?? 0;
+  const order = all.filter((c) => !c.after);
+  const sorted = order
     .map((c, i) => ({ c, i }))
     .sort((a, b) => (b.c.initiative - a.c.initiative)
-      || ((b.c.modifier || 0) - (a.c.modifier || 0))
+      || (dexOf(b.c) - dexOf(a.c))
       || ((b.c.type === 'player') - (a.c.type === 'player'))
       || (a.i - b.i))
     .map(({ c }) => c);
+  // A 2024 summon shares its summoner's count and acts right after them (Q41).
+  for (const s of all.filter((c) => c.after).reverse()) {
+    const at = sorted.findIndex((c) => isAfter(s, c));
+    if (at < 0) sorted.push({ ...s, initiative: s.initiative ?? 0 });
+    else sorted.splice(at + 1, 0, { ...s, initiative: sorted[at].initiative });
+  }
+  return sorted;
 }
 
 /**
@@ -79,12 +92,19 @@ function sortOrder(order) {
  * modifier, slots the player into the order, and restarts round 1 at the
  * top. Returns { entry, state, math } or null when nothing is pending.
  */
-export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null, swapWith = null } = {}) {
-  const die = Number(d20);
+export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null, swapWith = null, dice = null } = {}) {
+  let die = Number(d20);
   if (!Number.isInteger(die) || die < 1 || die > 20) return null;
   const cfg = await readCfg(sessionId);
   const p = cfg.pendingInitiative;
   if (!p) return null;
+  // Q3, the 2024 book: surprised means disadvantage. Two dice, and the lower one counts.
+  const pair = p.surprised ? (dice || []).slice(0, 2).map(Number) : null;
+  if (pair) {
+    if (pair.length < 2 || pair.some((x) => !Number.isInteger(x) || x < 1 || x > 20)) return { needsTwo: true, extraDie: p.extraDie || null, name: p.name };
+    die = Math.min(...pair);
+    extraRoll = dice[2] ?? null;
+  }
   // feat-addition-14 (Tactician): the player's own d4 joins the d20. A
   // report without it leaves the initiative pending (refused, not guessed).
   let extra = 0;
@@ -101,7 +121,7 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   const state = await getTurnState(sessionId, p.encounterSeq);
   const npcs = (state?.turnOrder || []).filter((c) => c.type !== 'player');
   const total = die + extra + (p.modifier || 0);
-  const entry = { name: p.name, type: 'player', key: p.key, roll: die, modifier: p.modifier || 0, initiative: total, ...(p.extraDie ? { extraDie: p.extraDie, extraRoll: extra } : {}) };
+  const entry = { name: p.name, type: 'player', key: p.key, roll: die, modifier: p.modifier || 0, dex: p.dexScore ?? 10 + 2 * (p.dexModifier ?? p.modifier ?? 0), initiative: total, ...(p.extraDie ? { extraDie: p.extraDie, extraRoll: extra } : {}) };
   let order = sortOrder([...npcs, entry]);
   // Alert / Tactician swap: right after rolling, before the first turn,
   // with a willing party member — once per combat (this is the one roll).
@@ -131,7 +151,7 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
   const featPart = (p.featReasons || []).length ? ` ${(p.featReasons || []).map((r) => r.replace(/\+(\d+)/, '+ $1')).join(' ')}` : '';
   const penPart = p.penalty ? ` ${signed(p.penalty)} (${p.penaltySource})` : '';
-  const math = `Initiative: d20 ${die}${p.extraDie ? ` + ${p.extraDie} ${extra} (Tactician)` : ''} ${signed(dex)} (Dex)${featPart}${penPart} = ${total}` +
+  const math = `Initiative: d20 ${die}${pair ? ` (lower of ${pair.join(' and ')}, surprised)` : ''}${p.extraDie ? ` + ${p.extraDie} ${extra} (Tactician)` : ''} ${signed(dex)} (Dex)${featPart}${penPart} = ${total}` +
     (swap && !swap.error ? `; swapped with ${swap.with} (${swap.source}) → ${swap.playerNow}` : '');
   return { entry, state: fresh, encounterSeq: p.encounterSeq, math, swap };
 }
@@ -210,9 +230,9 @@ export async function resolvePendingConcentration(sessionId, d20) {
   const p = cfg.pendingConcentration;
   if (!p?.dcs?.length) return null;
   const { resolveConcentrationSave } = await import('./concentrationService.js');
-  const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0]);
+  const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0], { forcedPass: !!p.forcedPass });
   const rest = p.dcs.slice(1);
-  if (res && !res.broken && rest.length) cfg.pendingConcentration = { ...p, dcs: rest };
+  if (res && !res.broken && rest.length) cfg.pendingConcentration = { ...p, dcs: rest, forcedPass: false };
   else delete cfg.pendingConcentration;
   await writeCfg(sessionId, cfg);
   if (!res) return null;
@@ -242,9 +262,9 @@ export async function resolvePendingHeal(sessionId, total) {
   if (!p) return null;
   delete cfg.pendingHeal;
   await writeCfg(sessionId, cfg);
-  const heal = total + (Number(p.flat) || 0);
+  const heal = Math.max(Number(p.least) || 0, total + (Number(p.flat) || 0));
   const { applyHpChange } = await import('./characterHpService.js');
-  const hp = await applyHpChange(p.characterId, heal, (p.feature || 'heal').toLowerCase());
+  const hp = await applyHpChange(p.characterId, heal, (p.feature || 'heal').toLowerCase(), { over: p.feature !== 'Healing surge' }); // a surge's excess is lost (Zach 2026-12-24)
   const math = `${p.feature}: rolled ${total} + ${Number(p.flat) || 0} = ${heal} HP`;
   return { feature: p.feature, rolled: total, flat: Number(p.flat) || 0, heal, math, hp };
 }
@@ -255,7 +275,7 @@ export async function resolvePendingHeal(sessionId, total) {
 /** A bare d20 ("15", "15 and 9") or the structured field. */
 export function reportedD20(action, structured = null) {
   if (Number.isInteger(structured) && structured >= 1 && structured <= 20) return [structured];
-  const m = String(action || '').trim().match(/^(\d{1,2})(?:\s*(?:and|,|\+)\s*(\d{1,2}))?\s*$/);
+  const m = String(action || '').trim().match(/^(\d{1,2})(?:(?:\s*(?:and|,|\+)\s*|\s+)(\d{1,2}))?\s*$/);
   if (!m) return null;
   const d1 = parseInt(m[1], 10);
   const d2 = m[2] ? parseInt(m[2], 10) : null;
@@ -293,6 +313,9 @@ export async function combatantCanAct(sessionId, entry) {
       `SELECT c.companion_current_hp AS hp, c.status FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE LOWER(n.name) = LOWER(?) ORDER BY c.id DESC LIMIT 1`,
       [entry.name]).catch(() => null);
     if (!row) return true;
+    // One who broke and ran is out of this fight (Q38).
+    const seq = (await dbGet('SELECT MAX(encounter_seq) AS m FROM combat_turn_state WHERE session_id = ?', [sessionId]))?.m;
+    if (seq && (await readFacts(sessionId, seq)).left?.[entry.name]) return false;
     return row.status === 'active' && (row.hp == null || row.hp > 0);
   }
   // class-audit gap 8: a summon acts while it is alive and still summoned.
@@ -310,17 +333,30 @@ export async function activeEnemyCount(sessionId, encounterSeq) {
   return Number(row?.n || 0);
 }
 
+const NPC_ACTIONS = ['ENEMY_ATTACK', 'ENEMY_CAST', 'MULTIATTACK', 'ATTACK', 'SPELL_CAST', 'LAIR_ACTION', 'LEGENDARY_SPEND', 'HEALERS_KIT'];
+/** Why nothing this NPC tried went through, or null when something did (or it tried nothing). */
+export function refusedTurn(handlerResults) {
+  const tried = (handlerResults || []).filter((hr) => NPC_ACTIONS.includes(hr?.schemaKey) && hr.result && !hr.result.held && !hr.result.queued);
+  if (!tried.length || !tried.every((hr) => hr.result.success === false)) return null;
+  return String(tried[0].result.reason || 'the engine refused it');
+}
+/** What the table sees when an NPC finds nothing it can do. */
+export const heldBack = (entry) => (entry.type === 'enemy' ? `${entry.name} circles, looking for an opening.` : `${entry.name} holds back, watching for a chance.`);
+
 /** The DM's instruction for one NPC's turn (Q2: the DM chooses). */
 export function npcTurnDirective(entry, state, playerName, cue = null) {
   const who = entry.name;
   const player = playerName || 'Player';
   const markerHint = (entry.type === 'companion' || entry.type === 'ally')
     ? `for an attack emit [ATTACK: Attacker="${who}" Target="<enemy name>"] (the engine rolls and resolves a companion's attack at once); to stabilize an ally at 0 HP with a Healer's Kit (no check), emit [HEALERS_KIT: User="${who}" Target="<ally name>"]`
-    : `for an attack emit [ENEMY_ATTACK: Enemy="${who}" Target="${player}"] (or a companion's name as Target); for a spell, [ENEMY_CAST: …]; if ${who} runs off, [ENEMY_FLEE: Enemy="${who}"]; if ${who} gives up, [ENEMY_SURRENDER: Enemy="${who}"]; if ${who}'s side takes a deal, a bribe or a truce the party offered, [COMBAT_SETTLE: Terms="what was agreed"] (every enemy still standing stands down)`;
+    : `for an attack emit [ENEMY_ATTACK: Enemy="${who}" Target="${player}"] (or whoever ${who} would go for as Target); for a spell, [ENEMY_CAST: …]; if ${who} runs off, [ENEMY_FLEE: Enemy="${who}"]; if ${who} gives up, [ENEMY_SURRENDER: Enemy="${who}"]; if ${who}'s side takes a deal, a bribe or a truce the party offered, [COMBAT_SETTLE: Terms="what was agreed"] (every enemy still standing stands down)`;
   return `[SYSTEM — COMBAT TURN (round ${state.round}): It is ${who}'s turn. You control ${who}: choose what ${who} does now — attack, move, cast, flee, talk, anything that fits the fight. ` +
     `Write one to three sentences describing ${who}'s action and ${markerHint}. ` +
     `Describe the attempt only — do NOT say whether it hits or how much damage it does: the engine resolves it and states the result. ` +
     `Never emit HP_CHANGE for an attack, and never emit TURN_ADVANCE — the engine moves the turn. Act for ${who} only, then stop. Do not describe ${player}'s actions.` +
+    (entry.type === 'ally' ? turnNote(entry) : '') +
+    // Q14, Q8: a companion sees the fight for themselves, and is nobody's puppet.
+    (entry.type === 'companion' ? ` Open with one sentence of the fight as ${who} sees it: who is closest, what is in reach, what there is to stand behind. If ${player} called something out to ${who}, ${who} decides as themselves whether to do it, and how; ${who} may also ask ${player} what to do, if that is like them, and still acts.` : '') +
     // healers-kit-stabilize (live probe): who is dying now, and the kit's uses — an offer, the DM chooses.
     ((entry.type === 'companion' || entry.type === 'ally') && cue?.dying?.length
       ? ` Right now ${cue.dying.join(' and ')} ${cue.dying.length === 1 ? 'is' : 'are'} at 0 HP and DYING (death saves running).${cue.kitUses > 0 ? ` The party carries a Healer's Kit (${cue.kitUses} use${cue.kitUses === 1 ? '' : 's'} left): ${who} can kneel and stabilize ${cue.dying.length === 1 ? 'them' : 'one of them'} this turn with no check — [HEALERS_KIT: User="${who}" Target="${cue.dying[0]}"].` : ''}`
@@ -341,9 +377,12 @@ const ENEMY_ATTACK_RE = /\[ENEMY_ATTACK\s*:[^\]]*\]/i;
  * carries an ENEMY_ATTACK, any damaging HP_CHANGE — the engine already
  * applies the enemy's damage, so the DM's HP_CHANGE for the same blow
  * would count it twice. Healing HP_CHANGEs (positive deltas) stay.
+ * The same for the party's blows: an ENEMY_DAMAGE with a number of its own, beside
+ * the ATTACK or SPELL_CAST that deals it, or in the reply that tells of dice the
+ * engine has just counted (`dealt`). A fall, a trap or a hazard is its own harm.
  * Returns { text, dropped: [markers removed] }. Display text is untouched.
  */
-export function combatDispatchText(text, { combatActive } = {}) {
+export function combatDispatchText(text, { combatActive, dealt = false } = {}) {
   const src = String(text || '');
   if (!combatActive) return { text: src, dropped: [] };
   const dropped = [];
@@ -353,6 +392,13 @@ export function combatDispatchText(text, { combatActive } = {}) {
       const d = m.match(/delta\s*=\s*"?(-?\d+)/i);
       if (d && Number(d[1]) < 0) { dropped.push(m.trim()); return ''; }
       return m;
+    });
+  }
+  if (dealt || /\[(?:ATTACK|SPELL_CAST)\s*:/i.test(out)) {
+    out = out.replace(/\[ENEMY_DAMAGE\s*:[^\]]*\]\s*/gi, (m) => {
+      if (/\b(?:Fall|Trap|Hazard)\s*=/i.test(m)) return m;
+      dropped.push(m.trim());
+      return '';
     });
   }
   return { text: out, dropped };
@@ -367,7 +413,8 @@ function signed(n) { return `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`; }
 export function enemyAttackResultText(r, playerName = null) {
   if (!r) return null;
   if (r.success === false) {
-    return { line: `⚙ ${r.enemyName || 'The enemy'}'s attack did not go through: ${r.reason}.`, note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Enemy attack refused: ${r.reason}.`, math: null };
+    // The player never hears of a move that did not happen (A4).
+    return { line: null, note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Enemy attack refused: ${r.reason}. It did not happen.`, math: null };
   }
   if (r.type !== 'enemy_attack' || r.attackRoll == null) return null;
   // The engine names the PC target "Player"; the player reads their own name.
@@ -375,14 +422,10 @@ export function enemyAttackResultText(r, playerName = null) {
   const dice = Array.isArray(r.attackRolls) && r.attackRolls.length > 1 ? `d20 ${r.attackRolls.join('/')} (${r.attackMode}, took ${r.attackRoll})` : `d20 ${r.attackRoll}`;
   const bonus = Number(r.attackBonus || 0) + Number(r.penalty || 0);
   const hpAfter = r.hpResult && r.hpResult.currentHp != null ? ` ${target} is at ${r.hpResult.currentHp}${r.hpResult.maxHp ? `/${r.hpResult.maxHp}` : ''} HP.` : '';
-  const ko = `${r.hpResult?.knockedOut ? ` You are knocked out, not killed: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`;
-  const hitText = r.hit
-    ? `${r.isCrit ? 'CRITICAL HIT' : 'HIT'} for ${r.damage} damage${r.resisted ? ` (${r.resisted.result} to ${r.resisted.damageType}: ${r.resisted.rolled} rolled)` : ''}.${hpAfter}`
-    : `MISS${r.isFumble ? ' (natural 1)' : ''}.`;
   const math = `${r.enemyName} → ${target}: ${dice} ${signed(bonus)} = ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? (r.isCrit ? 'CRIT' : 'HIT') : 'MISS'}` +
     (r.hit ? `; damage ${r.damageDice || ''}${Array.isArray(r.damageRolls) && r.damageRolls.length ? ` [${r.damageRolls.join(', ')}]` : ''} = ${r.damage}` : '');
   return {
-    line: `⚙ ${r.enemyName} attacks ${target}: ${hitText}${ko}`,
+    line: enemyAttackSaid(r, playerName),
     note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${r.hpResult?.knockedOut ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`,
     math,
   };
@@ -399,7 +442,7 @@ export function partyAttackMath(o) {
 function partyAttackBaseMath(o) {
   if (!o || o.type !== 'party_attack' || o.takenDie == null) return null;
   const dice = (o.dice || []).length > 1 ? `d20 ${o.dice.join('/')} (took ${o.takenDie})` : `d20 ${o.takenDie}`;
-  const head = `${o.attacker} → ${o.target} (${o.weapon}): ${dice} ${signed(Number(o.attackBonus || 0))} = ${o.total} vs AC ${o.targetAc} — ${o.hit ? (o.critical === 'hit' ? 'CRIT' : 'HIT') : 'MISS'}`;
+  const head = `${o.attacker} → ${o.target} (${o.weapon}): ${dice} ${signed(Number(o.attackBonus || 0))} = ${o.total} — ${o.hit ? (o.critical === 'hit' ? 'CRIT' : 'HIT') : 'MISS'}`;
   if (o.awaitingDamage) return `${head}; roll ${o.damageDiceText} for damage`;
   if (!o.hit) return head;
   if (o.damageRoll != null) {
@@ -415,7 +458,7 @@ function partyAttackBaseMath(o) {
 export function partyAttackRefusalText(r) {
   if (!r || r.type !== 'party_attack' || r.success !== false) return null;
   return {
-    line: `⚙ That attack did not go through: ${r.reason}`,
+    line: refusalSaid(r.reason),
     note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: The ATTACK marker was refused: ${r.reason}. Do not narrate it as a hit or a miss.`,
   };
 }
@@ -430,14 +473,19 @@ export function partyAttackRefusalText(r) {
  *   callDm(directive, systemPrompt, combatant) -> Promise<string> (the DM's raw reply)
  *   shouldPause() -> Promise<bool>: true stops the loop where it is (a
  *     reaction offer to the player is waiting).
- *   dispatch(rawText) -> Promise<{ handlerResults }> (the normal pipeline,
- *     already wrapped with combatDispatchText by the caller)
+ *   dispatch(rawText, combatant) -> Promise<{ handlerResults }> (the normal
+ *     pipeline, already wrapped with combatDispatchText by the caller)
+ *   told(turn) -> Promise: the turn is settled; the caller makes its text true
+ *     and keeps it for whoever acts next
  *
- * Returns { turns: [{ combatant, raw, handlerResults }], advanced: [state], state, ended, stoppedOn }.
+ * What an NPC tries and the engine refuses never reaches the player (A4): the DM
+ * is told why and asked once more, and failing that the NPC holds back.
+ *
+ * Returns { turns: [{ combatant, directive, raw, plain?, handlerResults }], advanced: [state], state, ended, stoppedOn }.
  * Never throws: a failed DM call stops the loop where it is, so the
  * player can carry on (the next player turn retries).
  */
-export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, playerName, baseSystemPrompt, callDm, dispatch, alreadyActed = [], shouldPause = null }) {
+export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, playerName, baseSystemPrompt, callDm, dispatch, alreadyActed = [], shouldPause = null, told = null }) {
   // NPCs whose ordinary attack already resolved in this message's main
   // reply (the DM narrated the NPC's turn itself): their turn is taken.
   const acted = new Set((alreadyActed || []).map((n) => String(n).toLowerCase()));
@@ -446,8 +494,13 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
   let state = await getTurnState(sessionId, encounterSeq).catch(() => null);
   if (!state?.turnOrder?.length) return { turns, advanced, state, ended: false, stoppedOn: 'no-turn-order' };
   if (await getPendingInitiative(sessionId)) return { turns, advanced, state, ended: false, stoppedOn: 'awaiting-initiative' };
+  const { chaseTurn, chaseTurnEnds } = await import('./chaseService.js');
+  const over = async () => { await chaseTurnEnds(sessionId, encounterSeq).catch((e) => console.error('[combatLoop] chase failed:', e.message)); };
   if (isPlayerEntry(state.currentTurn)) {
     if (!playerTurnDone) return { turns, advanced, state, ended: false, stoppedOn: 'player-turn' };
+    // Q26: they have had their turn to stop whoever was calling for help.
+    await (await import('./meetingService.js')).settleAlarm(sessionId, encounterSeq).catch((e) => console.error('[combatLoop] alarm failed:', e.message));
+    await over();
     state = await advanceTurn(sessionId, encounterSeq);
     if (state) advanced.push(state);
   }
@@ -459,7 +512,25 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
     if (acted.has(String(entry.name).toLowerCase())) {
       acted.delete(String(entry.name).toLowerCase());
     } else if (await combatantCanAct(sessionId, entry)) {
-      const systemPrompt = `${baseSystemPrompt}\n\n${formatTurnStateBlock(state)}`;
+      // HOMEBREW HB-CHASE: running is the engine's to work out. A turn it uses up needs no DM.
+      const { character_id: heroId } = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
+      const ran = await chaseTurn(sessionId, encounterSeq, entry, heroId).catch((e) => { console.error('[combatLoop] chase turn failed:', e.message); return null; });
+      if (ran?.say) {
+        const turn = { combatant: entry, directive: ran.note || '', raw: '', plain: ran.say, handlerResults: [] };
+        turns.push(turn);
+        if (told) await told(turn);
+      }
+      if (ran?.spent) {
+        await over();
+        state = await advanceTurn(sessionId, encounterSeq);
+        if (state) advanced.push(state);
+        continue;
+      }
+      // Built from the record as it stands now: who is up, how they look, how this one thinks.
+      const now = await markedTurnState(sessionId, encounterSeq).catch(() => null) || state;
+      const facts = await fightFactsBlock(sessionId, encounterSeq, entry.key).catch((e) => { console.error('[combatLoop] fight facts failed:', e.message); return ''; });
+      const systemPrompt = `${baseSystemPrompt}\n\n${formatTurnStateBlock(now)}${facts ? `\n\n${facts}` : ''}`;
+      let directive;
       let raw;
       try {
         let cue = null;
@@ -470,14 +541,35 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
             cue = await dyingPartyCue(sess?.character_id);
           } catch { cue = null; }
         }
-        raw = String(await callDm(npcTurnDirective(entry, state, playerName, cue), systemPrompt, entry) || '');
+        directive = npcTurnDirective(entry, state, playerName, cue);
+        if (ran?.note) directive = `${ran.note}\n${directive}`;
+        raw = String(await callDm(directive, systemPrompt, entry) || '');
       } catch (e) {
         console.error('[combatLoop] NPC turn call failed:', e.message);
         return { turns, advanced, state, ended: false, stoppedOn: 'dm-call-failed' };
       }
-      let handlerResults = [];
-      try { handlerResults = (await dispatch(raw))?.handlerResults || []; } catch (e) { console.error('[combatLoop] NPC dispatch failed:', e.message); }
-      turns.push({ combatant: entry, raw, handlerResults });
+      const settle = async (text) => { try { return (await dispatch(text, entry))?.handlerResults || []; } catch (e) { console.error('[combatLoop] NPC dispatch failed:', e.message); return []; } };
+      let handlerResults = await settle(raw);
+      let plain = null;
+      let refused = refusedTurn(handlerResults);
+      if (refused && !(shouldPause && await shouldPause())) {
+        console.warn(`[combatLoop] ${entry.name}'s move was refused (${refused}); asked once more`);
+        try { raw = String(await callDm(`${directive}\n[SYSTEM: What you wrote for ${entry.name} cannot happen: ${refused}. Nobody was told of it. Choose something ${entry.name} can do now, and tell that alone.]`, systemPrompt, entry) || ''); }
+        catch (e) { console.error('[combatLoop] NPC second call failed:', e.message); raw = ''; }
+        const second = raw ? await settle(raw) : [];
+        handlerResults = [...handlerResults, ...second];
+        refused = raw ? refusedTurn(second) : 'no answer';
+        if (refused) { raw = ''; plain = heldBack(entry); }
+      }
+      const turn = { combatant: entry, directive, raw, plain, handlerResults };
+      turns.push(turn);
+      // HOMEBREW HB-MORALE (Q38): the party's own nerve, when half of them are down.
+      try {
+        const { checkPartyMorale } = await import('./moraleService.js');
+        const nerve = await checkPartyMorale(sessionId, encounterSeq);
+        if (nerve) handlerResults.push({ schemaKey: 'PARTY_MORALE', ok: true, result: nerve });
+      } catch (e) { console.error('[combatLoop] party morale failed:', e.message); }
+      if (told) await told(turn);
       // mechanical-reactions (PM decision 2026-11-25): a reaction offer to
       // the player pauses the loop mid-turn — no advance; the next message
       // answers it and the loop resumes past this combatant.
@@ -491,6 +583,7 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
         return { turns, advanced, state, ended: true, stoppedOn: 'combat-end' };
       }
     }
+    await over();
     state = await advanceTurn(sessionId, encounterSeq);
     if (state) advanced.push(state);
   }

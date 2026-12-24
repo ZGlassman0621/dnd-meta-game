@@ -10,6 +10,8 @@ import { proficiencyBonusForLevel } from './combatStatsService.js';
 import { classSaveProficiencies } from './rollRequestService.js';
 import { getConditions, d20Penalty, d20PenaltySource, removeCondition } from './conditionService.js';
 import { combatFallbackId } from './worldIdService.js';
+import { saveMade } from './combatHouseRules.js';
+import { companionPush } from './lifeHouseRules.js';
 
 export async function startConcentration(characterId, spellName) {
   if (!characterId || !spellName) return null;
@@ -35,11 +37,11 @@ export async function breakConcentration(characterId, reason = 'unknown') {
 }
 
 /** Settle a pending player concentration save with the player's d20. */
-export async function resolveConcentrationSave(characterId, reportedD20, dc) {
+export async function resolveConcentrationSave(characterId, reportedD20, dc, { forcedPass = false } = {}) {
   const c = await dbGet('SELECT concentrating_on, ability_scores FROM characters WHERE id = ?', [characterId]);
   if (!c?.concentrating_on) return null;
   // DC 10 or half the damage: the damage that yields this DC is 2 × DC.
-  return checkConcentration(characterId, Math.max(1, Number(dc) * 2), reportedD20);
+  return checkConcentration(characterId, Math.max(1, Number(dc) * 2), reportedD20, { forcedPass });
 }
 
 export async function getConcentration(characterId) {
@@ -60,7 +62,7 @@ export async function getConcentration(characterId) {
  * @param {number|null} reportedD20 - the player's die, when reported.
  * @returns {Promise<object|null>} Null if not concentrating.
  */
-export async function checkConcentration(characterId, damageTaken, reportedD20 = null) {
+export async function checkConcentration(characterId, damageTaken, reportedD20 = null, { forcedPass = false } = {}) {
   if (!characterId || damageTaken <= 0) return null;
   const c = await dbGet('SELECT concentrating_on, ability_scores FROM characters WHERE id = ?', [characterId]);
   if (!c?.concentrating_on) return null;
@@ -76,7 +78,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
   }
   const roll = die;
   const total = roll + conMod + penalty;
-  const success = total >= dc;
+  const success = forcedPass || saveMade(roll, total, dc);
   if (!success) {
     await breakConcentration(characterId, 'failed_save');
   }
@@ -144,7 +146,17 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
   const penalty = d20Penalty(await getConditions('companion', companionId));
   const total = roll + saveBonus + penalty;
-  const success = total >= dc;
+  let die = roll;
+  let finalTotal = total;
+  let success = saveMade(die, finalTotal, dc);
+  // HB-EXHAUSTION-COIN: this save is one a companion may spend on.
+  const use = await companionPush(companionId, { takenDie: die, failed: !success });
+  if (use === 'pass') success = true;
+  if (use === 'reroll') {
+    die = rollD20('companion concentration save');
+    finalTotal = die + saveBonus + penalty;
+    success = saveMade(die, finalTotal, dc);
+  }
   if (!success) {
     await breakCompanionConcentration(companionId, 'failed_save');
   }
@@ -154,10 +166,10 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
     spell: c.concentrating_on,
     damageTaken,
     dc,
-    roll,
+    roll: die,
     saveBonus,
     penalty,
-    total,
+    total: finalTotal,
     success,
     broken: !success,
   };
@@ -173,6 +185,9 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
  * this even though it is defined here.
  */
 async function clearCasterEffects(kind, id, sessionId = null, encounterSeq = null) {
+  if (kind !== 'enemy') {
+    try { await (await import('./summonService.js')).endWithConcentration(kind, id); } catch (e) { console.error('[concentration] summons not dismissed:', e.message); }
+  }
   let key = null;
   try {
     if (kind === 'player') {
@@ -243,7 +258,7 @@ export async function checkEnemyConcentration(sessionId, encounterSeq, combatEne
   const dc = Math.max(10, Math.floor(damageTaken / 2));
   const roll = rollD20('enemy concentration save');
   const total = roll + saveBonus + penalty;
-  const success = total >= dc;
+  const success = saveMade(roll, total, dc);
   if (!success) {
     await breakEnemyConcentration(sessionId, encounterSeq, combatEnemyId, 'failed_save');
   }

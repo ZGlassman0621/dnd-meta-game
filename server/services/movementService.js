@@ -34,6 +34,7 @@ import { currentSlotKey, readLedger, budgetIn, updateBudgetForSlot } from './tur
 import { combatFallbackId } from './worldIdService.js';
 import { walkSpeedFor } from './speciesService.js';
 import { lookupWeaponData } from './combatStatsService.js';
+import { exhaustionSpeedReduction, getConditions } from './conditionService.js';
 
 const DEFAULT_ZONE = 'the fight';
 
@@ -62,12 +63,15 @@ export async function readZones(sessionId, encounterSeq) {
       zones: Array.isArray(parsed.zones) ? parsed.zones : [],
       edges: parsed.edges && typeof parsed.edges === 'object' ? parsed.edges : {},
       positions: parsed.positions && typeof parsed.positions === 'object' ? parsed.positions : {},
+      landmarks: parsed.landmarks && typeof parsed.landmarks === 'object' ? parsed.landmarks : {},
     };
   } catch { return null; }
 }
 
 export async function writeZones(sessionId, encounterSeq, data) {
   try {
+    // Moving about does not take the landmarks away (Q13): whoever leaves them out keeps them.
+    if (!data.landmarks) data = { ...data, landmarks: (await readZones(sessionId, encounterSeq))?.landmarks || {} };
     const r = await dbRun(
       'UPDATE combat_turn_state SET zones_json = ? WHERE session_id = ? AND encounter_seq = ?',
       [JSON.stringify(data), sessionId, encounterSeq]
@@ -206,7 +210,10 @@ export function speedForSpecies(race, subrace) {
 }
 
 export async function speedFor(sessionId, kind, id) {
-  const speed = await stateSpeedFor(sessionId, kind, id);
+  // 2024 exhaustion: 5 feet slower for every level.
+  const slower = exhaustionSpeedReduction(await getConditions(kind, id).catch(() => []));
+  let speed = Math.max(0, await stateSpeedFor(sessionId, kind, id) - slower);
+  if ((await getConditions(kind, id).catch(() => [])).includes('slowed')) speed = Math.floor(speed / 2); // Slow
   // HOMEBREW weapon-mastery and weapon-pair feats: +5 for one style, 0 for a
   // braced shortsword, half for an enemy left reeling.
   try {
@@ -253,6 +260,8 @@ async function baseSpeedFor(sessionId, kind, id) {
     }
     const row = await dbGet('SELECT * FROM combat_enemies WHERE id = ?', [id]);
     if (row) {
+      const own = parseInt(String(safeParse(row.stats_json, null)?.speed ?? ''), 10);
+      if (own > 0) return own;
       if (Number.isFinite(Number(row.speed)) && Number(row.speed) > 0) return Number(row.speed);
       try {
         const { lookupBestiary } = await import('./bestiaryService.js');

@@ -25,7 +25,7 @@ import { checkTurnIdentity, checkBonus, spendBonus, ledgerKeyForPlayer, ledgerKe
 import { getEntry, setField, clearField, untilFor } from './actionStateService.js'; // Combat item 3, Tier 3
 import { parseEnemyStats, createEncounterEnemies, getNextEncounterSeq, applyPartyDamageToEnemy, resolveEnemyAttack, getCurrentEncounterSeq, findActiveEnemy } from './enemyCombatService.js';
 import { initializeTurnOrder, advanceTurn, getTurnState, getPartyCover, setPartyCover } from './combatTurnService.js';
-import { setPendingInitiative } from './combatLoopService.js'; // combat-loop fix P4: the player's own initiative d20
+import { setPendingInitiative, sortOrder } from './combatLoopService.js'; // combat-loop fix P4: the player's own initiative d20
 import { hasReactionAvailable, useReaction } from './reactionService.js';
 import { getCoverAcBonus } from './enemyCombatService.js';
 import { attackBlockedByConditions, hasIncapacitatingCondition, findCompanionIdByName, charmerFor, d20Penalty, d20PenaltySource, getConditions } from './conditionService.js'; // Combat item 8: action/refusal sweep
@@ -37,6 +37,16 @@ import { getPlayerCombatAc, abilityModifier } from './combatStatsService.js';
 // Initiative is mechanically meaningful, so it routes through the central RNG
 // (Phase 3.3) rather than a local Math.random wrapper.
 const rollD20 = () => rngRollD20('initiative');
+/** Q3, the 2024 book: somebody caught off guard rolls initiative with disadvantage. */
+const rollInitiative = (caught) => (caught ? Math.min(rollD20(), rollD20()) : rollD20());
+/** Who the DM says was caught off guard: names, "the party" or "the enemies". */
+export function surprisedBy(text) {
+  const said = String(text || '').toLowerCase().split(',').map((s) => s.trim().replace(/^the /, '')).filter(Boolean);
+  const bare = (n) => String(n || '').toLowerCase().trim().replace(/^the /, '').replace(/\s+\d+$/, '');
+  return (name, side) => said.some((s) => s === String(name || '').toLowerCase() || s === bare(name)
+    || (side === 'enemy' ? /^(?:all )?enem(?:y|ies)$/.test(s) : /^(?:all )?(?:party|heroes)$/.test(s))
+    || (side === 'player' && /^(?:player|you)$/.test(s)));
+}
 
 /**
  * COMBAT_START handler. Single-instance per response. Heaviest handler
@@ -62,7 +72,12 @@ const rollD20 = () => rngRollD20('initiative');
  * Known edge: turn hooks keyed on the turn index (Slow expiry) set
  * before a join can be off by the inserted count.
  */
-async function joinRunningFight(sessionId, encounterSeq, state, parsedStats, enemyStats, enemyDigests) {
+/** The Dexterity score that breaks an initiative tie (Q48): the stat block's, else the modifier's own. */
+function dexScoreOf(enemy, mod) {
+  return Number(safeParse(enemy.statsJson, null)?.abilities?.dex) || 10 + 2 * mod;
+}
+
+async function joinRunningFight(sessionId, encounterSeq, state, parsedStats, enemyStats, enemyDigests, { summoned = false } = {}) {
   const existing = await dbAll('SELECT name FROM combat_enemies WHERE session_id = ? AND encounter_seq = ?', [sessionId, encounterSeq]);
   const baseOf = (n) => String(n).replace(/\s+\d+$/, '').toLowerCase();
   const taken = new Set(existing.map((e) => String(e.name).toLowerCase()));
@@ -84,6 +99,16 @@ async function joinRunningFight(sessionId, encounterSeq, state, parsedStats, ene
   if (keep.length === 0) {
     return { type: 'combat_start', joined: [], encounterSeq, combatStart: null,
       systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Everyone you listed is already in the fight — no one joined. The fight goes on; never emit [TURN_ADVANCE].` };
+  }
+  // Q26: nobody comes who was not called where the player could hear it and stop it.
+  if (!summoned) {
+    const { gateReinforcements, alarmAnswered } = await import('./meetingService.js');
+    const why = await gateReinforcements(sessionId, encounterSeq);
+    if (why) {
+      return { type: 'combat_start', joined: [], refusedJoin: keep.map((i) => String(parsedStats[i]?.name ?? enemyStats[i].name).replace(/\s+\d+$/, '')), encounterSeq, combatStart: null,
+        systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: No one joined the fight: ${why}. Nobody new is here.` };
+    }
+    await alarmAnswered(sessionId, encounterSeq);
   }
   const newCount = {};
   for (const i of keep) newCount[baseOf(parsedStats[i].name)] = (newCount[baseOf(parsedStats[i].name)] || 0) + 1;
@@ -117,9 +142,10 @@ async function joinRunningFight(sessionId, encounterSeq, state, parsedStats, ene
     const entry = {
       name: e.name, type: 'enemy',
       key: created[i] ? combatFallbackId(sessionId, encounterSeq, created[i].id) : `enemy:${String(e.name).toLowerCase()}`,
-      roll, modifier: dexMod, initiative: roll + dexMod,
+      roll, modifier: dexMod, dex: dexScoreOf(e, dexMod), initiative: roll + dexMod,
     };
-    let pos = order.findIndex((c) => (c.initiative ?? 0) < entry.initiative);
+    let pos = order.findIndex((c) => (c.initiative ?? 0) < entry.initiative
+      || ((c.initiative ?? 0) === entry.initiative && (c.dex ?? 0) < entry.dex));
     if (pos < 0) pos = order.length;
     order.splice(pos, 0, entry);
     if (pos <= current) current += 1;
@@ -150,6 +176,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     const playerDexMod = abilityModifier(charAbilities.dex ?? charAbilities.dexterity ?? 10);
 
     const turnOrder = [];
+    const caught = surprisedBy(parsed?.Surprised);
 
     // Item 3, Tier 1: every entry carries its ledger key (world ID
     // for party/companions, combat fallback for enemies) so the turn
@@ -178,9 +205,10 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       key: playerKey,
       modifier: playerDexMod + initFeats.flat + d20Penalty(heldBack),
       penalty: d20Penalty(heldBack), penaltySource: d20PenaltySource(heldBack),
-      dexModifier: playerDexMod,
+      dexModifier: playerDexMod, dexScore: Number(charAbilities.dex ?? charAbilities.dexterity ?? 10),
       featBonus: initFeats.flat, featReasons: initFeats.flatReasons,
       extraDie: initFeats.extraDie, canSwap: initFeats.canSwap, swapSources: initFeats.swapSources,
+      ...([character.name, character.nickname].some((n) => n && caught(n, 'player')) ? { surprised: true } : {}),
     };
 
     // Companion initiatives. Schema notes preserved from the legacy
@@ -201,7 +229,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         : (comp.companion_ability_scores || {});
       const compDexMod = abilityModifier(compAbilities.dex ?? compAbilities.dexterity ?? 10) + d20Penalty(await getConditions('companion', comp.companionId));
       // Halfling Luck: a companion's 1 is rerolled and the new die stands.
-      const compRoll = luckyDie(await loadSpeciesActor('companion', comp.companionId), rollD20());
+      const compRoll = luckyDie(await loadSpeciesActor('companion', comp.companionId), rollInitiative(caught(comp.name, 'companion')));
       let compKey = comp.npcWorldId || `companion:${comp.companionId}`;
       if (!comp.npcWorldId) {
         try { compKey = (await ensureWorldId('npcs', comp.npcId)) || compKey; } catch { /* fallback stands */ }
@@ -212,6 +240,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         key: compKey,
         roll: compRoll,
         modifier: compDexMod,
+        dex: Number(compAbilities.dex ?? compAbilities.dexterity ?? 10),
         initiative: compRoll + compDexMod
       });
     }
@@ -256,7 +285,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       nameSeen[k] = (nameSeen[k] || 0) + 1;
       return `${p.name} ${nameSeen[k]}`;
     });
-    const enemyStats = [];
+    let enemyStats = [];
     const enemyDigests = [];
     let parsedIdx = -1;
     for (const p of parsedStats) {
@@ -297,6 +326,23 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       enemyStats.push({ ...spec, name: uniqueNames[parsedIdx] });
     }
 
+    // Q22: whoever was met before is the same creature, with the same wounds. A wave the
+    // place itself sends is new; somebody named and on record as dead does not come.
+    let recalled = { back: [], dead: [] };
+    if (!context?.engineStart && enemyStats.length) {
+      try {
+        const { recallEnemies } = await import('./enemyRecordService.js');
+        recalled = await recallEnemies(context.characterId, enemyStats, { places: !placePlan?.wave });
+        const kept = new Set(recalled.specs.map((s) => s.name));
+        for (let i = parsedStats.length - 1; i >= 0; i--) if (!kept.has(enemyStats[i].name)) parsedStats.splice(i, 1);
+        enemyStats = recalled.specs;
+      } catch (e) { console.error('[combatMarkerService] nobody recalled:', e.message); }
+      if (!enemyStats.length) {
+        return { type: 'combat_start', joined: [], refusedJoin: recalled.dead, combatStart: null,
+          systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${recalled.dead.join(', ')} ${recalled.dead.length === 1 ? 'is' : 'are'} dead on record. No fight started.` };
+      }
+    }
+
     // A fight already running (it has a turn state): the listed enemies
     // JOIN it (PM decision, Muse 2026-11-23) — same encounter, initiative
     // rolled for them, slotted into the current order, every existing
@@ -305,7 +351,10 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       const runningSeq = await getCurrentEncounterSeq(context.sessionId);
       const running = runningSeq ? await getTurnState(context.sessionId, runningSeq).catch(() => null) : null;
       if (running?.turnOrder?.length) {
-        const joined = await joinRunningFight(context.sessionId, runningSeq, running, parsedStats, enemyStats, enemyDigests);
+        const joined = await joinRunningFight(context.sessionId, runningSeq, running, parsedStats, enemyStats, enemyDigests, { summoned: !!context.engineStart });
+        if (joined.refusedJoin) return joined;
+        const { layOut } = await import('./battlefieldService.js');
+        await layOut(context.sessionId, runningSeq, parsed).catch((e) => console.error('[combatMarkerService] ground not recorded:', e.message));
         const more = await onFightStarted({ sessionId: context.sessionId, encounterSeq: runningSeq, characterId: context.characterId, fresh: false });
         if (more.note) joined.systemNote += `\n${more.note}`;
         return joined;
@@ -325,13 +374,14 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       try {
         const started = await onFightStarted({ sessionId: context.sessionId, encounterSeq, characterId: context.characterId, plan: placePlan, fresh: !context.engineStart });
         if (started.note) wantsNote = `\n${started.note}`;
+        if (recalled.back.length) wantsNote += `\nMet before, and the same creature${recalled.back.length === 1 ? '' : 's'}, with the wounds they had: ${recalled.back.join(', ')}. Play them knowing the party.`;
         if (placePlan) wantsNote += `\nThe engine set this fight: ${createdEnemies.map((e) => e.name).join(', ')}.`;
       } catch (e) { console.error('[combatMarkerService] fight record failed:', e.message); }
     }
     for (let ei = 0; ei < enemyStats.length; ei++) {
       const enemy = enemyStats[ei];
       const enemyDexMod = enemy.dexMod || estimateEnemyDexMod(enemy.name);
-      const enemyRoll = rollD20();
+      const enemyRoll = rollInitiative(caught(enemy.name, 'enemy'));
       const enemyKey = createdEnemies[ei]
         ? combatFallbackId(context.sessionId, encounterSeq, createdEnemies[ei].id)
         : `enemy:${String(enemy.name).toLowerCase()}`;
@@ -341,6 +391,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         key: enemyKey,
         roll: enemyRoll,
         modifier: enemyDexMod,
+        dex: dexScoreOf(enemy, enemyDexMod),
         initiative: enemyRoll + enemyDexMod
       });
     }
@@ -354,12 +405,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       for (const e of allyTurnEntries(await listActiveFriendlyActors(context.sessionId))) turnOrder.push(e);
     } catch { /* summons are best-effort; the fight starts either way */ }
 
-    // Sort: initiative descending; ties broken by modifier; remaining ties random.
-    turnOrder.sort((a, b) => {
-      if (b.initiative !== a.initiative) return b.initiative - a.initiative;
-      if (b.modifier !== a.modifier) return b.modifier - a.modifier;
-      return Math.random() - 0.5;
-    });
+    turnOrder.splice(0, turnOrder.length, ...sortOrder(turnOrder));
 
     const orderStr = turnOrder.map(c => `${c.name} (${c.initiative})`).join(', ');
     const digestText = enemyDigests.length
@@ -372,6 +418,8 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
       try {
         await initializeTurnOrder(context.sessionId, encounterSeq, turnOrder);
         await setPendingInitiative(context.sessionId, { ...pendingPlayer, encounterSeq, characterId: context.characterId });
+        const { layOut } = await import('./battlefieldService.js');
+        await layOut(context.sessionId, encounterSeq, parsed);
       } catch (e) {
         console.error('[combatMarkerService] Failed to store turn order:', e.message);
       }
@@ -587,7 +635,7 @@ registerMarkerHandler('ENEMY_ATTACK', async (parsed, context) => {
       bonus: actionTruthy(parsed?.Bonus),
       damageType: parsed?.Type || null,
     };
-    const result = await resolveEnemyAttack(context.sessionId, encounterSeq, enemyName, target, economyOpts);
+    const result = await resolveEnemyAttack(context.sessionId, encounterSeq, enemyName, target, { ...economyOpts, through: parsed?.Through || null, story: context.narrative });
     if (result?.held) context.reactionHeld = true;
     return result;
   } catch (e) {
@@ -982,7 +1030,9 @@ registerMarkerHandler('ZONES', async (parsed, context) => {
         placed.push({ name: target.name, zone });
       }
     }
-    const ok = await writeZones(context.sessionId, encounterSeq, { zones, edges, positions });
+    const { parseLandmarks } = await import('./battlefieldService.js');
+    const ok = await writeZones(context.sessionId, encounterSeq, { zones, edges, positions, ...(parsed?.Landmarks ? { landmarks: { ...existing.landmarks, ...parseLandmarks(parsed.Landmarks) } } : {}) });
+    if (parsed?.Narrow !== undefined) await (await import('./combatFactsService.js')).changeFacts(context.sessionId, encounterSeq, (f) => { f.narrow = !!parsed.Narrow; });
     if (!ok) return { type: 'zones', success: false, reason: 'could not store the zone graph' };
     return { type: 'zones', success: true, zones, edges: Object.keys(edges).length, placed };
   } catch (e) {
@@ -1009,6 +1059,8 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
       const gateErr = await gateActionTarget(context, encounterSeq, mover);
       if (gateErr) return { type: 'move', success: false, reason: gateErr };
     }
+    // Prone: the only way on is to crawl, at twice the cost (2024).
+    const crawling = (await getConditions(mover.kind, mover.id)).includes('prone');
     // Speed 0 (grappled / restrained) cannot move at all.
     if (await isSpeedZero(context.sessionId, mover.kind, mover.id)) return { type: 'move', success: false, reason: `${mover.name} cannot move (speed 0)` };
     const to = normalizeZone(toRaw);
@@ -1041,6 +1093,7 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
     if (!budget) return { type: 'move', success: false, reason: 'no movement budget — move after COMBAT_START' };
     const allowance = speed * (budget.dashed ? 2 : 1);
     const remaining = allowance - budget.spent;
+    if (crawling) cost *= 2;
     if (cost > remaining) return { type: 'move', success: false, reason: `${mover.name} has ${remaining} ft of movement left, but ${to} costs ${cost} ft` };
     const spent = await spendMove(context.sessionId, encounterSeq, mover.key, cost);
     if (!spent) return { type: 'move', success: false, reason: 'could not record the movement' };
@@ -1073,7 +1126,11 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
       try { braced = await enemyMoved(context.sessionId, encounterSeq, context.characterId, mover.id, path); }
       catch (e) { console.error('[combatMarkerService] braced spear failed:', e.message); }
     }
-    return { type: 'move', success: true, mover: mover.name, from, to, feet: cost, remaining: remaining - cost, provoked: provoked.map((p) => p.name), roomLink, ...(braced.length ? { braced } : {}) };
+    // Whatever they stood in is over once they have gone; leaving somebody's reach costs a blow.
+    const { breakPositions, takeOpportunities } = await import('./manoeuvreService.js');
+    if (from !== to) await breakPositions(context.sessionId, encounterSeq, mover.key);
+    const opportunities = await takeOpportunities(context, provoked, mover.kind === 'player' ? 'Player' : mover.name, encounterSeq);
+    return { type: 'move', success: true, opportunities, mover: mover.name, from, to, feet: cost, remaining: remaining - cost, provoked: provoked.map((p) => p.name), roomLink, ...(braced.length ? { braced } : {}) };
   } catch (e) {
     console.error('[combatMarkerService] MOVE handler failed:', e.message);
     return null;
@@ -1144,7 +1201,7 @@ registerMarkerHandler('DASH', async (parsed, context) => {
 // Tier 2 bonus instead, and is checked before the state is set so
 // a refused bonus spends nothing and sets nothing.
 // ---------------------------------------------------------------------------
-async function resolveActionTarget(context, encounterSeq, targetRaw) {
+export async function resolveActionTarget(context, encounterSeq, targetRaw) {
   const wanted = String(targetRaw || '').trim();
   const c = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
   if (c && isPlayerRef(wanted, c.name)) {
@@ -1164,7 +1221,7 @@ function actionTruthy(v) {
   return ['true', 'yes', '1'].includes(String(v || '').toLowerCase().trim());
 }
 
-async function gateActionTarget(context, encounterSeq, target) {
+export async function gateActionTarget(context, encounterSeq, target) {
   if (target.kind === 'enemy') return null;
   const id = await checkTurnIdentity(context.sessionId, encounterSeq, target.key);
   return id.allowed ? null : `${id.reason} ${id.remedy}`;
@@ -1467,7 +1524,7 @@ export async function applyPendingHide(sessionId, effectKey, rollOutcome) {
       : ` Their attack on ${heldAttack.Target}, which waited for this roll, was refused.`;
   return {
     hidden, math, released,
-    line: `⚙ ${math}.`,
+    line: hidden ? 'Nobody sees you: you are hidden.' : spotters.length ? `${seenBy} ${spotters.length === 1 ? 'sees' : 'see'} you: you are not hidden.` : 'That will not hide you: you are still in plain view.',
     fact: `[HIDE — system fact: ${hiderName} ${hidden ? 'is now HIDDEN' : `is NOT hidden${spotters.length ? ` (${seenBy} spotted them)` : ''}`}. This Hide is resolved: do not emit HIDE for it again.${attackFact} Narrate the Hide.]`,
     attackWaited: !!heldAttack,
     // A bonus-action Hide leaves the action; so does a waiting attack.
@@ -1610,7 +1667,7 @@ export async function applyPendingSearch(sessionId, effectKey, rollOutcome) {
   const math = `Search: d20 ${takenDie}${taken} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${total} — ${found ? `${effect.targetName} found` : `${effect.targetName} stays hidden`}`;
   return {
     found, math,
-    line: `⚙ ${math}.`,
+    line: found ? `You find ${effect.targetName}.` : `You look hard, and ${effect.targetName} stays out of your sight.`,
     fact: `[SEARCH — system fact: ${effect.searcherName} ${found ? `FOUND ${effect.targetName}, who is no longer hidden` : `did NOT find ${effect.targetName}, who stays hidden`}. This Search is resolved: do not emit SEARCH for it again. Narrate it.]`,
   };
 }

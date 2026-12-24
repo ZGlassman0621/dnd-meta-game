@@ -205,6 +205,8 @@ try {
       const fx = await seedTurnFixture(dbRun, { prefix: 'TEST_S2_TURN' });
       made.turnFixture = fx;
       await dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, death_save_failures = 2 WHERE id = ?', [fx.characterId]);
+      // The one-in-ten rescue is already rolled and lost: it is not what is tested here.
+      for (const key of [0, 1]) await dbRun("INSERT INTO last_chance_rolls (session_id, fight_key, character_id, roll, saved, savior_json) VALUES (?, ?, ?, 99, 0, '{}')", [fx.sessionId, key, fx.characterId]);
       llm.reply('The goblin drives its blade down into you. [HP_CHANGE: delta=-5 reason="goblin blade"]');
       const res = await server.post(`/api/dm-session/${fx.sessionId}/message`, { action: 'I lie still.' });
       check(res.status === 200, `the turn runs (got ${res.status})`);

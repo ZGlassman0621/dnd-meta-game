@@ -71,6 +71,7 @@ console.log('\n=== Fix-as-found: a nested quote inside a marker value no longer 
 const llm = installLlmStub()
 const server = await startTurnServer()
 const fixtures = []
+const { processResponseMarkers } = await import('../server/services/markerPipeline.js')
 try {
   const f = await seedTurnFixture(dbRun, { prefix: 'TEST_CRES', hp: 60, maxHp: 60 })
   fixtures.push(f)
@@ -82,9 +83,10 @@ try {
   const startFight = async () => {
     llm.reply('Two thugs kick back their chairs, knives out. [COMBAT_START: Enemies="Thug (HP 11, AC 12, ATK +4, DMG 1d6+2), Thug (HP 11, AC 12, ATK +4, DMG 1d6+2)"]')
     await post({ action: 'I stand and draw my sword.' })
-    llm.reply('You move first.')
-    return post({ action: '20' }) // initiative 20 + 2: the player acts first
+    return post({ action: '20' }) // initiative 20 + 2: the player acts first, and no call is made
   }
+  /** What the player says or does, then the turn is over. */
+  const andEnd = { combatIntent: 'end_turn' }
 
   // -------------------------------------------------------------------------
   console.log('\n=== Item 1: COMBAT_END with both thugs standing is refused ===\n')
@@ -93,15 +95,15 @@ try {
   llm.reply('You lower your blade and step back. "Enough." [COMBAT_END]')
   llm.reply(npc({ 'Thug 1': 'Thug 1 sneers and circles.', 'Thug 2': 'Thug 2 spits on the floor.' }))
   llm.reply(npc({ 'Thug 1': 'Thug 1 sneers and circles.', 'Thug 2': 'Thug 2 spits on the floor.' }))
-  res = await post({ action: 'I lower my weapon and step back. "We call it off."' })
+  res = await post({ action: 'I lower my weapon and step back. "We call it off."', ...andEnd })
   assert(!res.body.combatEnd, 'the fight does NOT end')
   assert(!!(await turnRow(sid)), 'the turn state is still there')
   assert((await enemiesOf(sid)).every((e) => e.status === 'active'), 'both thugs are still active')
-  assert(/⚙ The fight isn't over — Thug 1 and Thug 2 are still standing\./.test(res.body.narrative), 'the player sees why, in plain words')
+  assert(!/isn't over|refused/i.test(res.body.narrative) && /lower your blade/.test(res.body.narrative), 'the player hears nothing of it (A4)')
   let notes = await storedNotes(sid)
-  const refusal = notes.find((n) => /\[COMBAT_END\] was REFUSED/.test(n))
-  assert(!!refusal && /Thug 1, Thug 2 are still standing/.test(refusal), 'the DM is told the fight is not over and who stands')
-  assert(/ENEMY_FLEE/.test(refusal) && /ENEMY_SURRENDER/.test(refusal) && /COMBAT_SETTLE/.test(refusal), 'the DM is told the resolutions that exist')
+  const refusal = (await processResponseMarkers('[COMBAT_END]', { characterId: f.characterId, sessionId: sid, narrative: '' })).handlerResults[0].result.systemNote
+  assert(/Thug 1, Thug 2 are still standing/.test(refusal), 'a COMBAT_END that does reach the engine is refused, with who stands')
+  assert(/ENEMY_FLEE/.test(refusal) && /ENEMY_SURRENDER/.test(refusal) && /COMBAT_SETTLE/.test(refusal), 'and the resolutions that exist')
   assert(res.body.turnState?.turnOrder?.[res.body.turnState.currentTurn]?.type === 'player', 'the NPCs took their turns; it is the player\'s turn again')
 
   // -------------------------------------------------------------------------
@@ -109,9 +111,9 @@ try {
   llm.reply('You hold your ground.')
   llm.reply(npc({ 'Thug 1': 'Thug 1 takes one look at your blade and bolts for the door. [ENEMY_FLEE: Enemy="Thug 1"]', 'Thug 2': 'Thug 2 growls and holds his ground.' }))
   llm.reply(npc({ 'Thug 1': 'Thug 1 takes one look at your blade and bolts for the door. [ENEMY_FLEE: Enemy="Thug 1"]', 'Thug 2': 'Thug 2 growls and holds his ground.' }))
-  res = await post({ action: 'I wait, sword ready.' })
+  res = await post({ action: 'I wait, sword ready.', ...andEnd })
   assert(await statusOf(sid, 'Thug 1') === 'fled' && await statusOf(sid, 'Thug 2') === 'active', 'Thug 1 is recorded as fled; Thug 2 still stands')
-  assert(/⚙ Thug 1 flees the fight\./.test(res.body.narrative), 'the player sees Thug 1 flee')
+  assert(/Thug 1 turns and runs from the fight\./.test(res.body.narrative), 'the player sees Thug 1 flee')
   assert(!res.body.combatEnd, 'one thug still stands: the fight goes on')
   const out1 = (res.body.turnState?.turnOrder || []).find((c) => c.name === 'Thug 1')
   assert(out1?.out === 'fled', 'the tracker marks Thug 1 out of the fight (fled)')
@@ -122,12 +124,12 @@ try {
   console.log('\n=== Items 2 + 3: the last thug surrenders; the fight ends cleanly ===\n')
   llm.reply('You press the point toward the last thug.')
   llm.reply(npc({ 'Thug 2': 'Thug 2 drops his knife and raises his hands. "I yield!" [ENEMY_SURRENDER: Enemy="Thug 2"]' }))
-  res = await post({ action: '"Drop it," I tell the last one.' })
+  res = await post({ action: '"Drop it," I tell the last one.', ...andEnd })
   assert(await statusOf(sid, 'Thug 2') === 'surrendered', 'Thug 2 is recorded as surrendered, not standing')
   assert(res.body.combatEnd === true, 'the fight ends on its last resolution')
   assert(!(await turnRow(sid)), 'the turn state is cleared (the tracker clears)')
   assert(!res.body.turnState, 'no turn state goes to the tracker')
-  assert(/⚙ Thug 2 surrenders\./.test(res.body.narrative) && /⚙ The fight is over: Thug 1 fled; Thug 2 surrendered\./.test(res.body.narrative), 'the player sees the surrender and the recorded outcome')
+  assert(/Thug 2 gives up\./.test(res.body.narrative) && /The fight is over\. Thug 1 got away; Thug 2 gave up\./.test(res.body.narrative), 'the player sees the surrender and the recorded outcome')
   notes = await storedNotes(sid)
   assert(notes.some((n) => /COMBAT OVER — system fact: Thug 1 fled; Thug 2 surrendered/.test(n)), 'the outcome is in the stored history (the chronicle reads it)')
 
@@ -144,7 +146,7 @@ try {
   assert(res.body.combatEnd === true && !(await turnRow(sid)), 'the fight ends; the turn state is cleared')
   assert(!/isn't over/.test(res.body.narrative), 'a COMBAT_END beside the settlement is accepted — no contradictory refusal line')
   assert(llm.callCount === callsBefore + 1 || llm.calls.slice(callsBefore).filter((c) => /COMBAT TURN/.test(c.lastUserMessage)).length === 0, 'no NPC turn runs after the settlement')
-  assert(/⚙ The fight is settled — Thug 1 and Thug 2 stand down\./.test(res.body.narrative) && /⚙ The fight is over: Thug 1 stood down \(settled\); Thug 2 stood down \(settled\)\./.test(res.body.narrative), 'the player sees the settlement and the outcome')
+  assert(/The fight is settled: Thug 1 and Thug 2 stand down\./.test(res.body.narrative) && /The fight is over\. Thug 1 and Thug 2 stood down\./.test(res.body.narrative), 'the player sees the settlement and the outcome')
   notes = await storedNotes(sid)
   assert(notes.some((n) => /SETTLED by agreement \(ten gold to walk away\)/.test(n)), 'the DM is told the terms')
 
@@ -154,14 +156,14 @@ try {
   llm.reply('Thug 3 is nowhere in the room. [ENEMY_SURRENDER: Enemy="Thug 9"]')
   llm.reply(npc({ 'Thug 1': 'Thug 1 lunges.', 'Thug 2': 'Thug 2 feints.' }))
   llm.reply(npc({ 'Thug 1': 'Thug 1 lunges.', 'Thug 2': 'Thug 2 feints.' }))
-  res = await post({ action: 'I shout for the watch.' })
+  res = await post({ action: 'I shout for the watch.', ...andEnd })
   notes = await storedNotes(sid)
   assert(notes.some((n) => /ENEMY_SURRENDER not applied: no standing enemy named "Thug 9" \(standing: Thug 1, Thug 2\)/.test(n)), 'a surrender for an enemy who is not there is refused, with the names that are')
   const seq = (await dbGet('SELECT MAX(encounter_seq) AS m FROM combat_enemies WHERE session_id = ?', [sid])).m
   await dbRun("UPDATE combat_enemies SET status = 'dead', current_hp = 0 WHERE session_id = ? AND encounter_seq = ?", [sid, seq])
   llm.reply('The last of them lies still. [COMBAT_END]')
   res = await post({ action: 'I wipe my blade.' })
-  assert(res.body.combatEnd === true && /⚙ The fight is over: Thug 1 is dead; Thug 2 is dead\./.test(res.body.narrative), 'with every enemy dead, COMBAT_END ends the fight and records it')
+  assert(res.body.combatEnd === true && /The fight is over\. Thug 1 and Thug 2 are dead\./.test(res.body.narrative), 'with every enemy dead, the engine ends the fight and records it')
 
   // -------------------------------------------------------------------------
   console.log('\n=== Morale flight writes through the same path as ENEMY_FLEE ===\n')
@@ -200,9 +202,13 @@ try {
   const generic = npc({ 'Thug 1': 'Thug 1 circles.', 'Thug 2': 'Thug 2 circles.', 'Thug 3': 'Thug 3 circles.', 'Thug 4': 'Thug 4 circles.', 'Thug 5': 'Thug 5 circles.' })
   // The live DM re-listed the whole fight when two joined: Thug 1 and 2 are
   // the ones already fighting, Thug 3 and 4 are new.
+  // Nobody joins uncalled (Q26, combat-systems-review): the call was heard and the player had a turn to stop it.
+  const { changeFacts } = await import('../server/services/combatFactsService.js')
+  const heardCall = () => changeFacts(sid, jseq, (f) => { f.called = { by: 0, byName: 'Thug 1', who: 'the thugs outside', warned: true } })
+  await heardCall()
   llm.reply('The door bangs open — two more thugs push in. [COMBAT_START: Enemies="Thug 2 (HP 11, AC 12, ATK +4, DMG 1d6+2), Thug 1 (HP 11, AC 12, ATK +4, DMG 1d6+2), Thug 3 (HP 11, AC 12, ATK +4, DMG 1d6+2), Thug 4 (HP 11, AC 12, ATK +4, DMG 1d6+2)"]')
   for (let i = 0; i < 4; i++) llm.reply(generic)
-  res = await post({ action: 'I back toward the bar.' })
+  res = await post({ action: 'I back toward the bar.', ...andEnd })
   const joinedRows = await enemiesOf(sid)
   assert((await dbGet('SELECT MAX(encounter_seq) AS m FROM combat_enemies WHERE session_id = ?', [sid])).m === jseq, 'no new fight: the encounter is the same')
   assert(joinedRows.map((e) => e.name).join(',') === 'Thug 1,Thug 2,Thug 3,Thug 4', `the joiners are numbered on: Thug 3, Thug 4 (got ${joinedRows.map((e) => e.name).join(',')})`)
@@ -213,16 +219,17 @@ try {
   assert(notes.some((n) => /Thug 3 \(initiative -?\d+\), Thug 4 \(initiative -?\d+\) JOINED the fight already running — no new fight started \(2 of those you listed were already in it\)/.test(n)), 'the DM is told they joined the active fight (and that two it listed were already in it)')
   assert(res.body.turnState?.turnOrder?.[res.body.turnState.currentTurn]?.type === 'player', 'after the NPC turns it is the player\'s turn again')
   // An unnumbered newcomer is numbered on from the fight: Thug 5.
+  await heardCall()
   llm.reply('A fifth thug drops from the balcony. [COMBAT_START: Enemies="Thug (HP 11, AC 12, ATK +4, DMG 1d6+2)"]')
   for (let i = 0; i < 5; i++) llm.reply(generic)
-  res = await post({ action: 'I keep my back to the wall.' })
+  res = await post({ action: 'I keep my back to the wall.', ...andEnd })
   assert((await enemiesOf(sid)).map((e) => e.name).join(',') === 'Thug 1,Thug 2,Thug 3,Thug 4,Thug 5', 'a lone unnumbered "Thug" joins as Thug 5')
   llm.reply('You vault the bar, crash through the kitchen and out into the night. [COMBAT_ESCAPE: How="out through the kitchen"]')
   res = await post({ action: 'I vault the bar and run for the kitchen door.' })
   assert(res.body.combatEnd === true && !(await turnRow(sid)), 'the escape ends the fight; the tracker clears')
   assert((await enemiesOf(sid)).every((e) => e.status === 'active'), 'all five thugs stay standing where they were (status active), no pursuit')
-  assert(/⚙ You get away — Thug 1 and Thug 2 and Thug 3 and Thug 4 and Thug 5 are left behind, still standing\./.test(res.body.narrative), 'the player sees the escape')
-  assert(/⚙ The fight is over: the party escaped — Thug 1 still standing \(the party got away\)/.test(res.body.narrative), 'the outcome records the escape')
+  assert(/You get away: Thug 1 and Thug 2 and Thug 3 and Thug 4 and Thug 5 are left behind, still standing\./.test(res.body.narrative), 'the player sees the escape')
+  assert(/The fight is over: the party escaped\. Thug 1, Thug 2, Thug 3, Thug 4 and Thug 5 are still standing\./.test(res.body.narrative), 'the outcome records the escape')
   notes = await storedNotes(sid)
   assert(notes.some((n) => /The party ESCAPED \(out through the kitchen\)/.test(n)) && notes.some((n) => /COMBAT OVER — system fact: the party escaped/.test(n)), 'the DM and the stored history get the escape')
   llm.reply('Three more thugs appear in the street. [COMBAT_START: Enemies="Thug (HP 11, AC 12, ATK +4, DMG 1d6+2)"]')

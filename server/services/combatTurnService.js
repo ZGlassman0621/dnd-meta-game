@@ -51,6 +51,18 @@ export async function advanceTurn(sessionId, encounterSeq) {
       }
     } catch (e) { console.error('[combatTurn] martial feat turn hook failed:', e.message); }
   }
+  // Q27: the round count is the clock on every spell somebody holds.
+  if (newState) {
+    try {
+      const { combatants } = await import('./combatFactsService.js');
+      const { windClocks } = await import('./fightTimersService.js');
+      const ended = await windClocks(sessionId, encounterSeq, newState.round, await combatants(sessionId, encounterSeq));
+      if (ended.length) {
+        const { pushDmNotice } = await import('./enemySpellService.js');
+        await pushDmNotice(sessionId, ended.map((e) => `${e.name}'s ${e.type === 'enemy' ? 'spell' : e.spell} has run its time and ends`).join('. ') + '.');
+      }
+    } catch (e) { console.error('[combatTurn] spell clocks failed:', e.message); }
+  }
   // Combat item 1: Slow expiry — a Slow penalty ends at the start of
   // its slower's next turn, which is exactly when the order lands on
   // them. Dynamic import, same pattern as the reaction reset above:

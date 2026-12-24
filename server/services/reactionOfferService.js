@@ -6,9 +6,15 @@
  * available). The DM no longer spends the player's reaction unasked."
  *
  * One pending offer at a time, on session_config.pendingReactionOffer:
- *   shield         — an enemy attack HIT the player; damage waits.
+ *   hit            — an enemy attack HIT the player; damage waits. Every
+ *                    answer they hold is offered at once, with the attack's
+ *                    real total (hitReactionService); an answer with a die
+ *                    in it then waits for that die.
+ *   harm           — the damage landed, and could be answered.
  *   counterspell   — an enemy is casting; the spell waits (its slot and
  *                    action are already spent, as the cast is under way).
+ *                    The player is not told which spell: a free Arcana roll,
+ *                    DC 15 + its level, places it (Q11, Q12, Q30).
  *   replay         — the DM wrote a player reaction during an NPC turn
  *                    (opportunity attack, readied action firing, a damage-
  *                    answer spell, Bend Luck, Flash of Genius): the marker
@@ -22,6 +28,7 @@
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { isPlayerRef } from '../utils/playerName.js';
+import { answersToHit, answersToHarm, chosen, effectOf, harmQuestion, hitQuestion, payFor } from './hitReactionService.js';
 
 async function readCfg(sessionId) {
   const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
@@ -128,19 +135,33 @@ export async function playerSpellReady(characterId, spell, minLevel = 1) {
 // ---------------------------------------------------------------------------
 
 export function offerPrompt(o) {
-  if (o.kind === 'shield') {
-    const j = o.held.judged;
-    const turns = !j.isCrit && j.totalToHit < j.targetAc + 5;
-    return `⚡ Reaction: ${o.held.enemyName}'s attack hits you (${j.totalToHit} vs AC ${j.targetAc}${j.isCrit ? ', a critical hit' : ''}). Cast Shield with a level-${o.level} slot? ${turns ? 'With +5 AC the attack misses.' : 'It still hits even with +5 AC, but Shield lasts until your next turn.'} Reply "Shield" or "pass".`;
+  if (o.kind === 'hit') {
+    if (o.die) return `🎲 Roll ${o.die.dice} for ${o.die.name} and send what it shows.`;
+    return `⚡ Reaction: ${hitQuestion(o.held, o.options)}`;
   }
+  if (o.kind === 'harm') return `⚡ Reaction: ${harmQuestion(o.held, o.options)}`;
   if (o.kind === 'counterspell') {
-    return `⚡ Reaction: ${o.enemyName} is casting ${o.spell}. Cast Counterspell with a level-${o.level} slot? Reply "counter" or "pass".`;
+    const cost = `Counterspell would take a level ${o.level} slot and your reaction.`;
+    if (o.placed === undefined) return `⚡ Reaction: ${o.enemyName} is casting something, and you do not know what yet. You may roll for Arcana first, free, to place the spell: send two d20s (the higher counts if it is a spell you know yourself, otherwise the first). ${cost} Reply "counter" or "pass".`;
+    return `⚡ Reaction: ${o.placed ? `You know those words: ${o.enemyName} is casting ${o.spell}.` : `You cannot place the spell ${o.enemyName} is casting.`} ${cost} Reply "counter" or "pass".`;
   }
   return `⚡ Reaction: ${o.label}. Use your reaction? Reply "yes" or "pass".`;
 }
 
-/** 'accept' | 'pass' | null (not an answer — the offer stays open). */
+/** 'accept' | 'pass' | a chosen option | { d20 } | { rolled } | null (not an answer — the offer stays open). */
 export function parseOfferAnswer(text, offer) {
+  const number = String(text || '').trim().match(/^\d{1,3}$/) ? Number(String(text).trim()) : null;
+  if (offer?.kind === 'hit' && offer.die) {
+    const [n, sides] = offer.die.dice.split('d').map(Number);
+    return number != null && number >= n && number <= n * sides ? { rolled: number } : null;
+  }
+  if (offer?.kind === 'counterspell') {
+    // One or two d20s: knowing the spell yourself is advantage on recognising it (Zach 2026-12-24).
+    const dice = String(text || '').trim().match(/^(\d{1,2})(?:\s*(?:and|,|&|\+)?\s+(\d{1,2}))?$/)?.slice(1).filter((d) => d != null).map(Number);
+    if (dice) return offer.placed === undefined && dice.every((d) => d >= 1 && d <= 20) ? { d20: dice[0], ...(dice.length > 1 ? { second: dice[1] } : {}) } : null;
+    if (number != null) return null;
+  }
+  if (offer?.options) return chosen(text, offer.options);
   const t = String(text || '').toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || !offer) return null;
   // Only a short reply is an answer; a longer message (a question, a plan)
@@ -151,22 +172,23 @@ export function parseOfferAnswer(text, offer) {
   return null;
 }
 
-/** An enemy attack hit the player: hold it for Shield when available. */
-export async function maybeOfferShield(sessionId, encounterSeq, held) {
+async function offerBlow(kind, find, sessionId, encounterSeq, held) {
   const sess = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
   const characterId = held.target?.id;
   if (!sess || Number(sess.character_id) !== Number(characterId)) return null;
   if (await getOffer(sessionId)) return null;
-  const { shieldBonusFor } = await import('./enemySpellService.js');
   const rx = await playerReactionState(sessionId, encounterSeq, characterId);
   if (!rx.ok) return null;
-  if ((await shieldBonusFor(sessionId, encounterSeq, rx.key)) > 0) return null; // already shielded
-  const sp = await playerSpellReady(characterId, 'Shield', 1);
-  if (!sp.ok) return null;
-  const offer = { kind: 'shield', encounterSeq, characterId, level: sp.level, held, turnOf: rx.currentTurn, queue: [] };
+  const options = await find(sessionId, encounterSeq, characterId, held);
+  if (!options.length) return null;
+  const offer = { kind, encounterSeq, characterId, held, options, turnOf: rx.currentTurn, queue: [] };
   if (!(await setOffer(sessionId, offer))) return null;
   return { ...offer, prompt: offerPrompt(offer) };
 }
+/** An enemy attack hit the player: hold it while they decide. */
+export const maybeOfferHit = (sessionId, encounterSeq, held) => offerBlow('hit', answersToHit, sessionId, encounterSeq, held);
+/** The blow has landed: a rebuke or a blow back, if they hold one. */
+export const maybeOfferHarm = (sessionId, encounterSeq, held) => offerBlow('harm', answersToHarm, sessionId, encounterSeq, held);
 
 /** An enemy is casting: hold the spell for Counterspell when available. */
 export async function maybeOfferCounterspell(sessionId, encounterSeq, characterId, data) {
@@ -193,6 +215,14 @@ function fieldsOf(body) {
   return out;
 }
 const truthy = (v) => /^(true|yes|1)$/i.test(String(v || '').trim());
+
+/** An enemy is slipping out of the player's reach: ask, when they can answer it. */
+export async function offerOpportunity(sessionId, encounterSeq, characterId, enemyName) {
+  if (await getOffer(sessionId)) return false;
+  const rx = await playerReactionState(sessionId, encounterSeq, characterId);
+  if (!rx.ok || rx.currentTurn === rx.name) return false;
+  return setOffer(sessionId, { kind: 'replay', encounterSeq, characterId, marker: `[OPPORTUNITY_ATTACK: Attacker="Player" Target="${enemyName}"]`, label: `${enemyName} is leaving your reach: take an opportunity attack`, turnOf: rx.currentTurn, queue: [] });
+}
 
 /** Classify one marker: null (not a player reaction) or { drop|offer }. */
 async function classify(key, f, pcName) {
@@ -278,7 +308,7 @@ export async function extractPlayerReactions(sessionId, encounterSeq, characterI
 
 /**
  * Resolve the pending offer. Returns
- *   { lines: [⚙ lines for the player], facts: [binding DM facts],
+ *   { lines: [what the player reads], facts: [binding DM facts],
  *     results: [{schemaKey, ok, result}] (engine results, for the route's
  *     own result-line formatting), replay: marker text to dispatch next
  *     (the accepted marker for a replay offer, then the queue) }.
@@ -286,6 +316,31 @@ export async function extractPlayerReactions(sessionId, encounterSeq, characterI
 export async function resolveOffer(sessionId, answer) {
   const offer = await getOffer(sessionId);
   if (!offer) return null;
+  if (answer === 'accept' && offer.options) answer = offer.options[0];
+  // The free Arcana roll: it costs nothing, and the question stands.
+  if (offer.kind === 'counterspell' && answer?.d20) {
+    const { getPcCheckModifier } = await import('./rollRequestService.js');
+    const { lookupSpell } = await import('../data/spellCatalog.js');
+    const m = (await getPcCheckModifier(offer.characterId, 'skill', 'Arcana'))?.modifier || 0;
+    const { d20Penalty } = await import('./conditionService.js');
+    const row = await dbGet('SELECT active_conditions FROM characters WHERE id = ?', [offer.characterId]);
+    const worn = d20Penalty(safeParse(row?.active_conditions, []) || []);
+    const known = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [offer.characterId]);
+    const mine = [known?.known_spells, known?.prepared_spells].some((l) => listHas(l, offer.spell));
+    const die = mine ? Math.max(answer.d20, answer.second || 0) : answer.d20;
+    const placed = die + m - Math.abs(Number(worn) || 0) >= 15 + (Number(lookupSpell(offer.spell)?.level) || 0);
+    const cfg = await readCfg(sessionId);
+    cfg.pendingReactionOffer = { ...offer, placed };
+    await writeCfg(sessionId, cfg);
+    return { offer, lines: [], facts: [], results: [], replay: '', stillAsking: true };
+  }
+  // An answer with a die in it: the player rolls that first.
+  if (offer.kind === 'hit' && answer?.dice && !offer.die) {
+    const cfg = await readCfg(sessionId);
+    cfg.pendingReactionOffer = { ...offer, die: answer };
+    await writeCfg(sessionId, cfg);
+    return { offer, lines: [], facts: [], results: [], replay: '', stillAsking: true };
+  }
   await clearOffer(sessionId);
   await addResumeActed(sessionId, offer.turnOf);
   const lines = [];
@@ -296,29 +351,32 @@ export async function resolveOffer(sessionId, answer) {
   const seq = offer.encounterSeq;
   const characterId = offer.characterId;
 
-  if (offer.kind === 'shield') {
-    const ecs = await import('./enemyCombatService.js');
-    let extra = 0;
-    if (accept) {
+  if (offer.kind === 'hit' || offer.kind === 'harm') {
+    const option = answer?.rolled != null ? offer.die : (answer && typeof answer === 'object' ? answer : null);
+    let effect = {};
+    if (option) {
       const rx = await playerReactionState(sessionId, seq, characterId);
-      const { spendSpellSlot } = await import('./spellCastService.js');
-      const spent = rx.ok ? await spendSpellSlot(characterId, null, true, null, offer.level) : { ok: false };
-      if (rx.ok && spent.ok) {
-        const { useReaction } = await import('./reactionService.js');
-        const ess = await import('./enemySpellService.js');
-        await useReaction(sessionId, seq, rx.name);
-        await ess.setShield(sessionId, seq, rx.key);
-        extra = 5;
-        lines.push(`⚙ Shield: +5 AC until the start of your next turn (level-${offer.level} slot and your reaction spent).`);
-        facts.push(`[SHIELD — system fact: the player cast Shield as a reaction: +5 AC until the start of their next turn. The attack is judged against the raised AC.]`);
+      const paid = rx.ok && !option.marker ? await payFor(characterId, option) : { ok: rx.ok, reason: rx.reason };
+      if (!paid.ok) lines.push(`${option.name} fails you: ${paid.reason}.`);
+      else if (option.marker) {
+        // The spell or the blow pays for itself, reaction included.
+        if (option.use) await payFor(characterId, { use: option.use, name: option.name });
+        replay.push(option.marker);
       } else {
-        lines.push(`⚙ Shield could not be cast (${rx.ok ? 'no slot left' : rx.reason}); the attack lands as rolled.`);
+        const { useReaction } = await import('./reactionService.js');
+        await useReaction(sessionId, seq, rx.name);
+        effect = effectOf(option, answer?.rolled ?? null);
+        if (option.shield) await (await import('./enemySpellService.js')).setShield(sessionId, seq, rx.key);
+        if (effect.tempHp > 0) await (await import('./characterHpService.js')).gainTempHp(characterId, effect.tempHp);
+        lines.push(option.shield ? 'A shimmer of force snaps up in front of you: Shield, until your next turn.' : `${option.name}!`);
+        facts.push(`[REACTION — system fact: the player answered the blow with ${option.name}${option.shield ? ', which lasts until the start of their next turn' : ''}. The engine has already counted it in the result that follows; tell it as part of that blow.]`);
       }
-    } else {
-      lines.push('⚙ You let the blow come.');
     }
-    const landed = await ecs.resumeHeldEnemyAttack(sessionId, seq, offer.held, extra);
-    results.push({ schemaKey: 'ENEMY_ATTACK', ok: true, parsed: { Enemy: offer.held.enemyName }, result: landed });
+    if (offer.kind === 'hit') {
+      const ecs = await import('./enemyCombatService.js');
+      const landed = await ecs.resumeHeldEnemyAttack(sessionId, seq, offer.held, effect);
+      results.push({ schemaKey: 'ENEMY_ATTACK', ok: true, parsed: { Enemy: offer.held.enemyName }, result: landed });
+    }
   } else if (offer.kind === 'counterspell') {
     const ess = await import('./enemySpellService.js');
     const { findActiveEnemy } = await import('./enemyCombatService.js');
@@ -338,24 +396,24 @@ export async function resolveOffer(sessionId, answer) {
           countered = true;
           const { restoreEnemySlot } = await import('./enemyEconomyService.js');
           await restoreEnemySlot(enemy.id, offer.castLevel ?? 0);
-          lines.push(`⚙ Counterspell (level-${offer.level} slot and your reaction spent): ${offer.enemyName}'s ${offer.spell} is countered and has no effect.`);
+          lines.push(`Your Counterspell tears the magic apart: ${offer.enemyName}'s ${offer.placed ? offer.spell : 'spell'} comes to nothing.`);
           facts.push(`[COUNTERSPELL — system fact: the player countered ${offer.enemyName}'s ${offer.spell}. It has NO effect at all; ${offer.enemyName}'s action is wasted and its slot is not expended. Narrate the spell unravelling.]`);
         } else {
-          lines.push(`⚙ Counterspell (level-${offer.level} slot and your reaction spent): ${offer.enemyName} pushes through — ${offer.spell} goes off.`);
+          lines.push(`Your Counterspell strains against it, and ${offer.enemyName} pushes through: ${offer.spell} goes off.`);
           facts.push(`[COUNTERSPELL — system fact: the player's Counterspell failed: ${offer.enemyName} made the Constitution save and ${offer.spell} takes effect as the engine resolved it.]`);
         }
       } else {
-        lines.push(`⚙ Counterspell could not be cast (${rx.ok ? 'no slot left' : rx.reason}).`);
+        lines.push(`Your Counterspell fails you: ${rx.ok ? 'no spell slot left' : rx.reason}.`);
       }
     }
     if (!countered && enemy) {
       const resolved = await ess.resolveEnemyCast(sessionId, seq, enemy, offer.enemyKey, offer.spell, offer.castLevel, offer.resolveOpts || {});
       results.push({ schemaKey: 'ENEMY_CAST', ok: true, parsed: { Enemy: offer.enemyName }, result: { ...resolved, enemy: offer.enemyName, spell: offer.spell } });
-      if (!accept) lines.push(`⚙ You let ${offer.enemyName}'s ${offer.spell} go.`);
+      if (!accept) lines.push(`You let it come: ${offer.spell}.`);
     }
   } else if (offer.kind === 'replay') {
     if (accept) replay.push(offer.marker);
-    else lines.push(`⚙ You hold your reaction (${offer.label} — passed).`);
+    else lines.push('You let the moment pass.');
   }
   replay.push(...(offer.queue || []));
   return { offer, lines, facts, results, replay: replay.join(' ') };
@@ -364,5 +422,5 @@ export async function resolveOffer(sessionId, answer) {
 export default {
   getOffer, clearOffer, queueBehindOffer, takeResumeActed, rebuildMarker,
   playerReactionState, playerSpellReady, offerPrompt, parseOfferAnswer,
-  maybeOfferShield, maybeOfferCounterspell, extractPlayerReactions, resolveOffer,
+  maybeOfferHit, maybeOfferHarm, maybeOfferCounterspell, extractPlayerReactions, resolveOffer,
 };

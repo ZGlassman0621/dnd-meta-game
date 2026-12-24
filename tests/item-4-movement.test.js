@@ -220,11 +220,11 @@ group('4. Reach: melee refused across zones, reach weapons reach 10 ft');
     { name: 'Near', type: 'enemy', key: `combat:${sessionId}:1:${near.id}` },
     { name: 'Far', type: 'enemy', key: `combat:${sessionId}:1:${far.id}` },
   ]);
-  await markerResult('[ZONES: Zones="arena,ridge" Edges="arena-ridge:10" Places="Swordsman:arena,Near:arena,Far:ridge"]', pc.id, sessionId, 'ZONES');
+  await markerResult('[ZONES: Zones="arena,ridge" Edges="arena-ridge:60" Places="Swordsman:arena,Near:arena,Far:ridge"]', pc.id, sessionId, 'ZONES');
   const aNear = await markerResult('[ATTACK: Attacker="Swordsman" Target="Near"]', pc.id, sessionId, 'ATTACK');
   ok(aNear && aNear.success === true, 'the same-area sword swing resolves');
   const aFar = await markerResult('[ATTACK: Attacker="Swordsman" Target="Far"]', pc.id, sessionId, 'ATTACK');
-  ok(aFar && aFar.success === false && /reach/.test(aFar.reason), 'the 10 ft sword swing is refused for reach');
+  ok(aFar && aFar.success === false && /reach/.test(aFar.reason), 'a sword swing further off than they can walk (60 ft) is refused for reach');
   // (b) A glaive reaches 10 ft but not 20 ft; enemies move gate-free.
   const pc2 = await addPc();
   const s2 = await addSession(pc2.id);
@@ -235,13 +235,13 @@ group('4. Reach: melee refused across zones, reach weapons reach 10 ft');
     { name: 'Pikeman', type: 'companion', key: pk },
     { name: 'Far', type: 'enemy', key: `combat:${s2}:1:${f2.id}` },
   ]);
-  await markerResult('[ZONES: Zones="arena,ridge,far" Edges="arena-ridge:10,ridge-far:10" Places="Pikeman:arena,Far:far"]', pc2.id, s2, 'ZONES');
+  await markerResult('[ZONES: Zones="arena,ridge,far" Edges="arena-ridge:15,ridge-far:30" Places="Pikeman:arena,Far:far"]', pc2.id, s2, 'ZONES');
   const pFar = await markerResult('[ATTACK: Attacker="Pikeman" Target="Far"]', pc2.id, s2, 'ATTACK');
-  ok(pFar && pFar.success === false && /reach/.test(pFar.reason), 'the 20 ft glaive swing is refused for reach');
+  ok(pFar && pFar.success === false && /reach/.test(pFar.reason), 'the 45 ft glaive swing is refused for reach');
   const em = await markerResult('[MOVE: Target="Far" To="ridge"]', pc2.id, s2, 'MOVE');
   ok(em && em.success === true, 'an enemy move is gate-free (DM-governed)');
   const pNear = await markerResult('[ATTACK: Attacker="Pikeman" Target="Far"]', pc2.id, s2, 'ATTACK');
-  ok(pNear && pNear.success === true, 'the 10 ft glaive swing resolves');
+  ok(pNear && pNear.success === true, 'the 15 ft glaive swing resolves, a step taken first');
 }
 
 group('5. Cleave needs the second target near the first and in reach');

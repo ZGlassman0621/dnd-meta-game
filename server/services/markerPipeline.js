@@ -72,17 +72,17 @@ export function registerHandler(schemaKey, handler) {
 }
 
 // Markers dispatch in MARKER_SCHEMAS order. A registered exception moves a
-// marker ahead of another kind in the same reply, when `when` says so.
+// marker ahead of another kind (or of several) in the same reply, when `when` says so.
 const RUNS_BEFORE = new Map()
 
-export function registerRunsBefore(schemaKey, beforeKey, when) {
-  RUNS_BEFORE.set(schemaKey, { beforeKey, when })
+export function registerRunsBefore(schemaKey, beforeKey, when = () => true) {
+  RUNS_BEFORE.set(schemaKey, { beforeKeys: [beforeKey].flat(), when })
 }
 
 async function dispatchOrder(validByKey, context) {
   const queue = Object.entries(validByKey).flatMap(([schemaKey, list]) => list.map((parsed) => ({ schemaKey, parsed })))
-  for (const [schemaKey, { beforeKey, when }] of RUNS_BEFORE) {
-    const at = queue.findIndex((q) => q.schemaKey === beforeKey)
+  for (const [schemaKey, { beforeKeys, when }] of RUNS_BEFORE) {
+    const at = queue.findIndex((q) => beforeKeys.includes(q.schemaKey))
     if (at < 0) continue
     const early = []
     for (let i = queue.length - 1; i > at; i--) {

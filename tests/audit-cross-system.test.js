@@ -134,17 +134,17 @@ group('1. Zones + reach + hidden: cross-zone melee refused, hidden companion sto
     { name: 'Lyra', type: 'companion', key: await tl.ledgerKeyForCompanion(lyra) },
     { name: 'GobA', type: 'enemy', key: `combat:${sessionId}:1:${gA.id}` },
   ]);
-  const zones = await markerResult('[ZONES: Zones="arena,ridge" Edges="arena-ridge:30" Places="Tester:arena,Lyra:arena,GobA:ridge"]', pc.id, sessionId, 'ZONES');
-  ok(zones && zones.success === true, 'ZONES declares arena/ridge with a 30 ft edge');
+  const zones = await markerResult('[ZONES: Zones="arena,gap,ridge" Edges="arena-gap:30,gap-ridge:30" Places="Tester:arena,Lyra:arena,GobA:ridge"]', pc.id, sessionId, 'ZONES');
+  ok(zones && zones.success === true, 'ZONES declares the arena and a ridge 60 ft off');
   const far = await markerResult('[ATTACK: Attacker="Player" Target="GobA"]', pc.id, sessionId, 'ATTACK');
-  ok(far && far.success === false && /reach/.test(far.reason || ''), '30 ft sword swing refused for reach');
+  ok(far && far.success === false && /reach/.test(far.reason || ''), 'a sword swing further off than they can walk (60 ft) is refused for reach');
   await ct.advanceTurn(sessionId, 1); // Lyra's turn: HIDE is turn-gated
   const hide = await markerResult('[HIDE: Target="Lyra" Stealth="18"]', pc.id, sessionId, 'HIDE');
   ok(hide && hide.success === true, 'companion HIDE with Stealth override proceeds on her turn');
   const entry = await asvc.getEntry(sessionId, 1, await tl.ledgerKeyForCompanion(lyra));
   ok(entry && entry.hidden && entry.hidden.total >= 15, 'hidden.total stored in action state at/above the DC 15 bar');
-  const moved = await markerResult('[MOVE: Target="Lyra" To="ridge"]', pc.id, sessionId, 'MOVE');
-  ok(moved && moved.success === true, 'hidden companion can still move to the ridge (movement is not an action refusal)');
+  const moved = await markerResult('[MOVE: Target="Lyra" To="gap"]', pc.id, sessionId, 'MOVE');
+  ok(moved && moved.success === true, 'hidden companion can still move towards the ridge (movement is not an action refusal)');
 }
 
 group('2. Grappled boss + display placement + lair as environment (not boss-gated)');

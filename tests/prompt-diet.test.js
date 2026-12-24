@@ -40,7 +40,7 @@ const FIGHTING = { fightRules: true, peaceRules: false, classes: ['fighter'] };
 /** Every marker taught with its fields. */
 const taught = (text) => new Set([...text.matchAll(/\[([A-Z][A-Z_]+)(?::|\])/g)].map((m) => m[1]));
 const CLASS_RULES = { rogue: 'Sneak Attack (rogue', barbarian: '[RAGE:', paladin: '[LAY_ON_HANDS:', bard: '[INSPIRATION:', fighter: '[SECOND_WIND:', artificer: '[ARTIFICER_CREATE:' };
-const FIGHT_ONLY = ['[ATTACK: Attacker', '[ENEMY_ATTACK:', '[ENEMY_FLEE:', '[ENEMY_SURRENDER:', '[COMBAT_SETTLE:', '[COMBAT_ESCAPE:', '[ZONES:', '[MOVE:', '[OPPORTUNITY_ATTACK:', '[SET_COVER:', '[ENEMY_CAST:', '[MULTIATTACK:', '[LAIR_CREATE:', '[ENEMY_DISPLAY:', 'Per-turn flow'];
+const FIGHT_ONLY = ['[ATTACK: Attacker', '[ENEMY_ATTACK:', '[ENEMY_FLEE:', '[ENEMY_SURRENDER:', '[COMBAT_SETTLE:', '[COMBAT_ESCAPE:', '[ZONES:', '[MOVE:', '[FLANK:', '[IMPROVISE:', '[ALARM_RAISED:', '[SET_COVER:', '[ENEMY_CAST:', '[MULTIATTACK:', '[LAIR_CREATE:', '[ENEMY_DISPLAY:', 'Per-turn flow'];
 
 await purgeLeftovers('TEST_PD');
 const made = [];

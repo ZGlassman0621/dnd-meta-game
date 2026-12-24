@@ -425,7 +425,7 @@ group('7. reactions spend once per round and refresh on your turn');
 // ---------------------------------------------------------------------------
 // 8. ENEMY_DAMAGE — death is an event; loot immediate; kill XP is data only
 // ---------------------------------------------------------------------------
-group('8. enemy death records an event, loots immediately, awards NO xp mid-combat');
+group('8. enemy death records an event, puts nothing in the pack, awards NO xp mid-combat');
 {
   const invBefore = JSON.parse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [pcId])).inventory || '[]');
 
@@ -438,24 +438,23 @@ group('8. enemy death records an event, loots immediately, awards NO xp mid-comb
   const d2 = dmg2.handlerResults.find((h) => h.schemaKey === 'ENEMY_DAMAGE');
   assert(d2 && d2.result?.killed === true && d2.result.status === 'dead', '3 more damage: goblin dead');
   assert(d2.result.deathEvent && d2.result.deathEvent.xpValue === 50, 'death event carries bestiary XP value (50) as data');
-  assert(d2.result.loot && Array.isArray(d2.result.loot.items) && d2.result.loot.items.length >= 1,
-    'kill loot rolled immediately on death');
+  assert(!d2.result.loot, 'a kill gives no loot: it is found, not awarded (Zach, 2026-12-23)');
 
   const events = await dbAll('SELECT * FROM combat_death_events WHERE session_id = ?', [sessionId]);
   assert(events.length === 1, 'exactly one death event recorded');
   assert(events[0].xp_awarded === 0 || events[0].xp_awarded === null || events[0].xp_awarded === false,
     'death event NOT marked xp_awarded — session-end scoring owns XP (2026-10-16 decision)');
-  assert(events[0].looted === 1, 'death event marked looted');
+  assert(!events[0].looted, 'the body has not been searched');
   const pcXp = await dbGet('SELECT experience FROM characters WHERE id = ?', [pcId]);
   assert((pcXp.experience ?? 0) === 0, 'character XP unchanged mid-combat — session-end scoring owns XP (kill XP removed)');
 
   const invAfter = JSON.parse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [pcId])).inventory || '[]');
-  assert(invAfter.length > invBefore.length, 'loot items landed in the character inventory');
+  assert(JSON.stringify(invAfter) === JSON.stringify(invBefore), 'the pack is exactly as it was');
   assert((await enemySvc.getActiveEnemies(sessionId, SEQ)).length === 2, '2 goblins remain active');
 }
 
 // ---------------------------------------------------------------------------
-// 9. Morale — symmetric: losers check to break, winners check to rally
+// 9. Morale — when they break, the party has +1 (Zach, 2026-12-23)
 // ---------------------------------------------------------------------------
 group('9. morale triggers at 50% casualties with consistent outcomes');
 {
@@ -479,7 +478,6 @@ group('9. morale triggers at 50% casualties with consistent outcomes');
   const m = await moraleSvc.checkMorale(sessionId, SEQ2, 'enemies');
   assert(m && m.triggered === true, 'morale check triggered at 50%');
   assert(m.breakChecks.length === 1, 'one break check for the one survivor');
-  assert(m.rallyChecks.length === 1 && m.rallyChecks[0].side === 'friendlies', 'one friendly rally check');
 
   const survivor = await dbGet(
     'SELECT status FROM combat_enemies WHERE session_id = ? AND encounter_seq = ? AND name = ?',
@@ -489,8 +487,8 @@ group('9. morale triggers at 50% casualties with consistent outcomes');
   assert(survivor.status === expectedStatus, `survivor status matches break outcome (${m.breakChecks[0].outcome})`);
 
   const buff = await moraleSvc.getMoraleBuff(sessionId, SEQ2, 'friendlies');
-  const expectedBuff = m.rallyChecks[0].outcome === 'rallied' ? 1 : 0;
-  assert(buff === expectedBuff, `friendly morale buff matches rally outcome (${m.rallyChecks[0].outcome})`);
+  const expectedBuff = m.breakChecks[0].outcome === 'fled' ? 1 : 0;
+  assert(buff === expectedBuff, `the +1 comes with the break itself (${m.breakChecks[0].outcome})`);
   assert((await moraleSvc.getMoraleBuff(sessionId, SEQ2, 'enemies')) === 0, 'losing side has no buff');
 }
 

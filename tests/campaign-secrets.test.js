@@ -462,7 +462,7 @@ try {
     const search = await server.post(`/api/dm-session/${sid}/message`, { action: 'I search.', sceneIntent: { kind: 'search' } });
     check(/Not while a fight is running|Settle the roll/.test(search.body.narrative), 'no pressing or searching in a fight');
     await turn('12');
-    for (let n = 0; n < 3; n++) await turn('I hold my ground.');
+    for (let n = 0; n < 3; n++) await turn('I hold my ground and end my turn.');
     const fights = await dbAll("SELECT user_message, system_prompt FROM ai_call_log WHERE session_id = ? AND call_purpose = 'combat_npc_turn'", [sid]);
     const cutTo = (c) => (/Sera/.test(c.user_message) ? c.system_prompt.includes('SPEAKING NOW: TEST_CK Sera') && !/Sister Gerri/.test(c.system_prompt) : !/Vexmoor|Sister Gerri|avoids the subject/.test(c.system_prompt));
     check(fights.length > 0 && fights.every((c) => c.system_prompt.includes('They know what is in this record') && cutTo(c)), `each NPC's turn in a fight is cut to what they know (${fights.map((c) => (/Sera/.test(c.user_message) ? 'companion' : 'enemy'))})`);

@@ -19,15 +19,17 @@
  *     (enemyCombatService), damage through entityService.applyDamageToAlly.
  *   - the hound's rule: the creature it hunts has disadvantage on saves
  *     against its sorcerer's spells while the hound is within 5 ft.
- * Only these three kinds join turn order (the brief names them); other
- * friendly actors (Steel Defender, Echo, Eldritch Cannon) keep their own
- * act-on-the-owner's-turn rules and are untouched.
+ * Q41 (summonService): 2024 summons follow their summoner, familiars roll for
+ * themselves, 2014 hordes share one roll, pets act in their owner's turn.
  */
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
+import { rollCritical } from './combatHouseRules.js';
 
-export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast', 'helper']);
+export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast', 'helper', 'summoned', 'familiar', 'horde']);
+/** These act in their owner's turn and never hold a place of their own (Q41). */
+export const PET_KINDS = new Set(['steel_defender', 'primal_companion']);
 
 async function activeAllies(sessionId) {
   const { listActiveFriendlyActors } = await import('./entityService.js');
@@ -49,24 +51,31 @@ const allyKey = (a) => `ally:${a.id}`;
 /** Turn-order entries for summons (one per hound/specter; the beasts share one roll). */
 export function allyTurnEntries(allies) {
   const entries = [];
-  let beastGroup = null; // one initiative count for the whole group (first beast's roll + Dex)
+  const groups = {}; // one initiative count for a whole group (its first member's roll + Dex)
   for (const a of allies) {
     if (!TURN_TAKING_KINDS.has(a.kind)) continue;
-    if (a.kind === 'faithful_beast') {
-      if (!beastGroup) {
-        const die = rollD20('initiative (Faithful Summons, as a group)');
+    const who = { name: a.name, type: 'ally', key: allyKey(a), kind: a.kind, owner: a.ownerName };
+    // 2024 summons share their summoner's count: placed right behind them (sortOrder).
+    if (a.kind === 'summoned') { entries.push({ ...who, attacks: a.flags?.attacks || 1, after: { kind: a.ownerKind, name: a.ownerName } }); continue; }
+    if (a.kind === 'faithful_beast' || a.kind === 'horde') {
+      const g = `${a.kind}:${a.ownerKind}:${a.ownerId}`;
+      if (!groups[g]) {
+        const die = rollD20('initiative (a summoned group)');
         const mod = Number(a.dexMod) || 0;
-        beastGroup = { roll: die, modifier: mod, initiative: die + mod };
+        groups[g] = { roll: die, modifier: mod, initiative: die + mod };
       }
-      entries.push({ name: a.name, type: 'ally', key: allyKey(a), ...beastGroup });
+      entries.push({ ...who, ...groups[g] });
       continue;
     }
     const die = rollD20(`initiative: ${a.name}`);
     const mod = Number(a.dexMod) || 0;
-    entries.push({ name: a.name, type: 'ally', key: allyKey(a), roll: die, modifier: mod, initiative: die + mod });
+    entries.push({ ...who, roll: die, modifier: mod, initiative: die + mod });
   }
   return entries;
 }
+
+/** Is `c` the summoner this entry follows? */
+export const isAfter = (entry, c) => (entry.after?.kind === 'player' ? c.type === 'player' : c.type === entry.after?.kind && String(c.name).toLowerCase() === String(entry.after?.name).toLowerCase());
 
 /** Slot summons into a running fight's order by initiative (no restart). */
 export async function joinAlliesToFight(sessionId, encounterSeq, allies) {
@@ -79,7 +88,9 @@ export async function joinAlliesToFight(sessionId, encounterSeq, allies) {
     const already = new Set(order.map((c) => c.key));
     const joined = [];
     for (const entry of allyTurnEntries(allies.filter((a) => !already.has(allyKey(a))))) {
-      let pos = order.findIndex((c) => (c.initiative ?? 0) < entry.initiative);
+      const owner = entry.after ? order.findIndex((c) => isAfter(entry, c)) : -1;
+      if (owner >= 0) entry.initiative = order[owner].initiative;
+      let pos = owner >= 0 ? owner + 1 : order.findIndex((c) => (c.initiative ?? 0) < (entry.initiative ?? 0));
       if (pos < 0) pos = order.length;
       order.splice(pos, 0, entry);
       if (pos <= currentIndex) currentIndex += 1;
@@ -103,10 +114,15 @@ export async function allyCanAct(entry) {
 
 /** A summon's attack: the engine rolls (an NPC's dice). Returns a party_attack outcome. */
 export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, characterId) {
+  const { attackGate } = await import('./summonService.js');
+  const barred = await attackGate(sessionId, encounterSeq, ally);
+  if (barred) return { type: 'party_attack', success: false, attackerKind: 'ally', attacker: ally.name, target: enemy.name, reason: barred };
   const { getCoverAcBonus, applyPartyDamageToEnemy, parseDamageDice } = await import('./enemyCombatService.js');
   const die = rollD20(`attack: ${ally.name}`);
-  const attackBonus = Number(ally.attackBonus) || 0;
-  const targetAc = (Number(enemy.armor_class) || 10) + getCoverAcBonus(enemy.cover);
+  const { flankBonus } = await import('./manoeuvreService.js');
+  const { combatFallbackId } = await import('./worldIdService.js');
+  const attackBonus = (Number(ally.attackBonus) || 0) + await flankBonus(sessionId, encounterSeq, allyKey(ally), combatFallbackId(sessionId, encounterSeq, enemy.id), { ranged: !!ally.flags?.ranged }).catch(() => 0);
+  const targetAc = (Number(enemy.armor_class) || 10) + getCoverAcBonus(enemy.cover) + await (await import('./conditionService.js')).slowAcPenalty('enemy', enemy.id);
   const total = die + attackBonus;
   const critical = die === 20 ? 'hit' : die === 1 ? 'miss' : null;
   const hit = die === 20 || (die !== 1 && total >= targetAc);
@@ -117,12 +133,12 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   if (!hit) return out;
   const spec = parseDamageDice(String(ally.damageDice || '').replace(/\s+/g, ''));
   if (!spec) return { ...out, damage: 0, note: `${ally.name} has no damage dice on record — the DM narrates the hit` };
-  const count = spec.count * (critical === 'hit' ? 2 : 1);
-  const r = roll(spec.sides, count, { reason: `damage: ${ally.name}` });
+  const reason = `damage: ${ally.name}`;
+  const r = critical === 'hit' ? rollCritical([{ count: spec.count * 2, sides: spec.sides }], reason) : roll(spec.sides, spec.count, { reason });
   const damage = Math.max(0, r.total + (spec.modifier || 0));
   const applied = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, damage, characterId,
     { attacker: { kind: 'ally', id: ally.id, name: ally.name } });
-  return { ...out, damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, enemyKilled: !!applied?.killed };
+  return { ...out, damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
 }
 
 /**

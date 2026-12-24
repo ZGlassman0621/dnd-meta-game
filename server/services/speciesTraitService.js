@@ -25,6 +25,7 @@ import { dbGet, dbAll, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { isPlayerRef } from '../utils/playerName.js';
+import { damageAfterSave } from './combatHouseRules.js';
 import {
   FEAT_POOLS, holdsEngineFeat, breathProfile, RECHARGE_ON, healingHandsProfile, LISTED_CURES, UNTRACKED_CURES,
   extraUseForms, revelationMinutes, revelationExtraDamage, revelationFlySpeed, ASPECTS, aspectIntimidationCr,
@@ -586,7 +587,7 @@ async function useBreathWeapon(sessionId, characterId, actor, opts) {
     const save = t.kind === 'enemy'
       ? await rollEnemySave(sessionId, seq, t.row, 'dex', dc, T, saveOpts)
       : await rollCompanionSave(sessionId, characterId, t.name, 'dex', dc, T, saveOpts);
-    saved.push({ kind: t.kind, id: t.id, name: t.name, saveSuccess: !!save.success });
+    saved.push({ kind: t.kind, id: t.id, name: t.name, saveSuccess: !!save.success, saveDie: save.takenDie ?? null });
   }
   const stunned = profile.stun ? await stunFailed(sessionId, actor, saved) : [];
   const saveText = saved.map((s) => `${s.name} ${s.saveSuccess ? 'saves' : 'fails'}`).join(', ')
@@ -606,7 +607,7 @@ async function useBreathWeapon(sessionId, characterId, actor, opts) {
   const total = r.total * profile.damageMult;
   const hits = [];
   for (const s of saved) {
-    const amount = s.saveSuccess ? Math.floor(total / 2) : total;
+    const amount = damageAfterSave(total, { success: s.saveSuccess, takenDie: s.saveDie });
     if (s.kind === 'enemy') {
       const { applyPartyDamageToEnemy } = await import('./enemyCombatService.js');
       const res = await applyPartyDamageToEnemy(sessionId, seq, s.name, amount, characterId, { damageType: type });
@@ -811,7 +812,7 @@ async function useHealingHands(sessionId, characterId, actor, opts) {
   const cured = await applyCure(target, cure);
   const gift = profile.halve ? " Mourner's Gift: half the healing lands, and half of that comes back to the healer as necrotic damage." : '';
   if (actor.kind === 'player') {
-    const notes = [profile.flat ? `the engine adds +${profile.flat}` : null, profile.halve ? "Mourner's Gift halves it and wounds you" : null].filter(Boolean);
+    const notes = [profile.flat ? `I add +${profile.flat}` : null, profile.halve ? "Mourner's Gift halves it and wounds you" : null].filter(Boolean);
     await pendDice(sessionId, {
       spell: T, kind: 'healing', spec, targets: [{ kind: target.kind, id: target.id, name: target.name }], encounterSeq: seq,
       flat: profile.flat, halve: profile.halve, healer: { kind: 'player', id: actor.id, name: actor.name }, note: notes.join('; ') || null,
@@ -1196,7 +1197,7 @@ export function luckyDie(row, die, reason = 'Halfling Luck reroll') {
   return die === 1 && hasHalflingLuck(row) ? rollD20(reason) : die;
 }
 
-const PAIR_RE = /^(\d{1,2})(?:\s*(?:and|,|\+)\s*(\d{1,2}))?\s*$/;
+const PAIR_RE = /^(\d{1,2})(?:(?:\s*(?:and|,|\+)\s*|\s+)(\d{1,2}))?\s*$/;
 const isD20 = (n) => Number.isInteger(n) && n >= 1 && n <= 20;
 
 function numberList(action) {

@@ -191,7 +191,7 @@ export async function buyService(parsed, context) {
   if (rolled && patient && !patient.dead) {
     const { applyHealing } = await import('./spellCastService.js');
     row.patient = patient.name;
-    row.healed = await applyHealing(patient, rolled.amount, service === 'spell' ? clean(parsed.Spell) : "a healer's tending");
+    row.healed = await applyHealing(patient, rolled.amount, service === 'spell' ? clean(parsed.Spell) : "a healer's tending", { over: service === 'spell' });
     mended = ` ${patient.name}: ${rolled.dice} → ${rolled.amount}, +${row.healed} HP.`;
   }
   if (service === 'goods') await handOver(characterId, shelved, count, pay === 'coin' ? row.price : 0);

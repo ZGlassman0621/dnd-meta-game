@@ -270,7 +270,7 @@ group('8a. Heroic Reroll: the reroll happens (player pending, player resolved, c
   check(req1.success === true, 'a pending Athletics check');
   const res1 = await rolls.resolveReportedRoll(sid, [5]);
   check(res1?.heroicInspiration?.available === true, 'resolved roll: Heroic Inspiration held → reroll available');
-  check(/may reroll this d20/.test(rolls.formatRollOutcomeBlock(res1)), 'the DM roll block states the reroll is available');
+  check(/did not spend it on this roll: the result stands/.test(rolls.formatRollOutcomeBlock(res1)), 'once it is told, the roll stands (Q42)');
   const hr = await first('[HEROIC_REROLL]', ctx);
   check(hr?.ok === true && /roll that d20 again/.test(hr.systemNote || ''), 'HEROIC_REROLL after the result re-issues the roll');
   const pend = await rolls.getPendingRoll(sid);
@@ -426,7 +426,7 @@ group('8f. The DM hears every class-feature marker result');
   for (const k of ['HEROIC_REROLL', 'BEND_LUCK', 'TIDES_OF_CHAOS', 'TAMED_SURGE', 'HOUND_OF_ILL_OMEN', 'ACCURSED_SPECTER', 'FAITHFUL_SUMMONS']) {
     check(new RegExp(`CLASS_FEATURE_NOTE_KEYS = new Set\\([^)]*'${k}'`).test(src), `${k} results are folded into the DM's messages`);
   }
-  check(/You hold Heroic Inspiration: you can reroll that d20/.test(src), 'the player is told a reroll is available');
+  check(!/you can reroll that d20/.test(src), 'nothing is offered after the roll is told: the ask itself says how');
 }
 
 server.close();

@@ -93,8 +93,8 @@ try {
 
   // -------------------------------------------------------------------------
   console.log('\n=== P4: the player\'s d20 sets their initiative ===\n')
-  llm.reply('You are quicker than they are.')
   calls = llm.callCount
+  llm.recapReply = 'Thug 1 and Thug 2 stand between you and the door.'
   res = await post({ action: '20' })
   cfg = await cfgOf(sid)
   assert(!cfg.pendingInitiative, 'the pending initiative is settled')
@@ -102,8 +102,11 @@ try {
   const ts = res.body.turnState
   assert(ts && ts.turnOrder[ts.currentTurn]?.type === 'player', 'P5: the turn state says it is the player\'s turn')
   assert(ts.turnOrder.length === 3, 'the order holds the player and both thugs')
-  assert(/INITIATIVE — system fact/.test(llm.lastCall.lastUserMessage), 'the DM is told the initiative result this turn')
-  assert(llm.callCount === calls + 1, 'the player acts first, so no NPC turn runs')
+  assert(/^24 for your initiative\. You move first; the order is Kell Varrow, /.test(res.body.narrative), 'the player hears the order in plain words')
+  assert(llm.callCount === calls, 'a number alone settles it: the DM is not asked to tell what the dice decide, and no NPC turn runs')
+  assert(llm.recaps.length === 1 && /stand between you and the door/.test(res.body.narrative), 'the player\'s turn opens with one recap, in the DM\'s words (Q14)')
+  assert(/THE FIGHT NOW/.test(llm.recaps[0].lastUserMessage) && /Thug 1: unscathed/.test(llm.recaps[0].lastUserMessage), 'told over the engine\'s facts')
+  assert(res.body.turnOpen === true, 'and the page knows the turn is open')
 
   // -------------------------------------------------------------------------
   console.log('\n=== P1 fallback: an attack with no ATTACK marker still asks for the d20 ===\n')
@@ -117,23 +120,30 @@ try {
 
   // -------------------------------------------------------------------------
   console.log('\n=== P4 damage: a hit asks for the damage dice ===\n')
-  llm.reply('Your blade finds a gap in his guard. [ATTACK RESULT: Hit]')
   calls = llm.callCount
   res = await post({ action: '15' })
-  // P2: the DM narrates the engine's judged result this same turn — the
-  // ATTACK RESULT block was an unawaited Promise before this job.
-  assert(/Kell Varrow attacked Thug 1 with Longsword[^\n]*= 20 vs AC 12 — HIT/.test(llm.lastCall.system) && !/\[object Promise\]/.test(llm.lastCall.system), 'the DM is shown the judged hit in the same turn (not "[object Promise]")')
-  assert(!/\[ATTACK RESULT/.test(res.body.narrative) && /finds a gap/.test(res.body.narrative), 'an echoed [ATTACK RESULT: …] header is removed from what the player sees')
+  assert(/^You hit Thug 1\./.test(res.body.narrative), 'the player hears that it landed')
   cfg = await cfgOf(sid)
   assert(!!cfg.pendingDamage && !cfg.pendingAttack, 'the hit waits on the player\'s damage dice')
-  assert((res.body.rollMath || []).some((m) => /d20 15 \+ 5 = 20 vs AC 12 — HIT/.test(m)), 'the math shows d20 15 + 5 = 20 vs AC 12 — HIT')
-  assert((res.body.rollPrompts || []).some((p) => /Roll 1d8 for damage — the engine adds \+3 after/.test(p)), 'the player is told to roll 1d8 (+3 after)')
-  assert(llm.callCount === calls + 1, 'no NPC turn runs while damage is awaited')
+  assert((res.body.rollMath || []).some((m) => /d20 15 \+ 5 = 20 — HIT/.test(m)) && !/\bAC\b/.test(JSON.stringify(res.body.rollMath)), 'the math shows d20 15 + 5 = 20 — HIT, and never the thug\'s armor class')
+  assert((res.body.rollPrompts || []).some((p) => /Roll 1d8 for damage — I add \+3 after/.test(p)), 'the player is told to roll 1d8 (+3 after)')
+  assert(llm.callCount === calls, 'nobody is asked to tell a blow whose damage is not in, and no NPC turn runs')
 
   // -------------------------------------------------------------------------
-  console.log('\n=== P1/P2: the damage ends the turn; the engine runs both thugs ===\n')
+  console.log('\n=== P1/P2: the damage is told; the turn stays open; ending it runs both thugs ===\n')
   const hpBefore = await hpOf(f.characterId)
-  llm.reply('The thug reels, bleeding.')
+  llm.reply('The thug reels, bleeding. [ATTACK RESULT: Hit]')
+  calls = llm.callCount
+  res = await post({ action: '6' })
+  const thug1 = await dbGet("SELECT current_hp FROM combat_enemies WHERE session_id = ? AND name = 'Thug 1'", [sid])
+  assert(thug1.current_hp === 2, `Thug 1 takes 6 + 3 = 9 (11 → ${thug1.current_hp})`)
+  assert((res.body.rollMath || []).some((m) => /damage: rolled 6 \+ 3 = 9/.test(m)), 'the math shows damage rolled 6 + 3 = 9')
+  // P2: the DM narrates the engine's judged result this same turn, wound and all, and no number of it.
+  assert(/Kell Varrow attacked Thug 1 with Longsword/.test(llm.lastCall.system) && /Thug 1 is still up, and looks on death's door/.test(llm.lastCall.system) && !/\[object Promise\]/.test(llm.lastCall.system), 'the DM is shown the judged hit and how the thug looks')
+  assert(!/now rolls damage/.test(llm.lastCall.system), 'and not that damage is still to be rolled')
+  assert(!/\[ATTACK RESULT/.test(res.body.narrative) && /reels, bleeding/.test(res.body.narrative), 'an echoed [ATTACK RESULT: …] header is removed from what the player sees')
+  assert(/You hit Thug 1 for 9 damage\./.test(res.body.narrative) && /What else do you do\?$/.test(res.body.narrative), 'the result is said and the turn handed back')
+  assert(llm.callCount === calls + 1 && res.body.turnOpen === true, 'one call, no NPC turn: the turn is still the player\'s (Q6)')
   // The thugs' initiative is the engine's roll, so either may act first:
   // each NPC reply answers for whichever thug the engine names.
   const npcReply = (call) => {
@@ -145,16 +155,16 @@ try {
   llm.reply(npcReply)
   llm.reply(npcReply)
   calls = llm.callCount
-  res = await post({ action: '6' })
-  const thug1 = await dbGet("SELECT current_hp FROM combat_enemies WHERE session_id = ? AND name = 'Thug 1'", [sid])
-  assert(thug1.current_hp === 2, `Thug 1 takes 6 + 3 = 9 (11 → ${thug1.current_hp})`)
-  assert((res.body.rollMath || []).some((m) => /damage: rolled 6 \+ 3 = 9/.test(m)), 'the math shows damage rolled 6 + 3 = 9')
-  assert(llm.callCount === calls + 3, `one DM call for the player\'s turn and one per thug (got ${llm.callCount - calls})`)
-  const npcCalls = llm.calls.slice(calls + 1)
+  res = await post({ action: 'I end my turn.', combatIntent: 'end_turn' })
+  assert(llm.callCount === calls + 2, `no call for the ending itself, one per thug (got ${llm.callCount - calls})`)
+  const npcCalls = llm.calls.slice(calls)
+  assert(npcCalls.every((c) => !/ATTACK RESULT|now rolls damage/.test(c.system)), 'A2: no NPC turn carries an old attack result')
+  assert(npcCalls.every((c) => (c.system.match(/COMBAT TURN STATE — system facts\. Round/g) || []).length === 1 && (c.lastUserMessage.match(/It is (Thug \d)'s turn/) || [])[1] === (c.system.match(/It is (Thug \d)'s turn/) || [])[1]), 'A2: exactly one turn note, naming whoever acts')
   const turnNames = npcCalls.map((c) => (c.lastUserMessage.match(/It is (Thug \d)'s turn/) || [])[1]).sort().join(',')
   assert(turnNames === 'Thug 1,Thug 2', `each NPC call names that NPC's turn (got ${turnNames})`)
   assert(npcCalls.every((c) => /You control Thug \d: choose what Thug \d does now/.test(c.lastUserMessage)), 'the DM is told it controls the NPC and chooses its action')
-  const lines = (res.body.narrative.match(/⚙ Thug \d attacks Kell Varrow: [^\n]*/g) || [])
+  const lines = (res.body.narrative.match(/Thug \d (?:hits|misses) you[^\n]*/g) || [])
+  assert(!/⚙/.test(res.body.narrative), 'Q21: one voice, no engine mark')
   assert(lines.length === 2, `both thug attacks are stated in plain words (got ${lines.length})`)
   assert(!/did not go through/.test(res.body.narrative), 'P3: Target="Kell" resolved to the player (no refusal)')
   const dealt = lines.reduce((n, l) => n + (Number((l.match(/for (\d+) damage/) || [])[1]) || 0), 0)
@@ -168,31 +178,25 @@ try {
   assert(stored.some((m) => m.role === 'user' && /Thug 1 attacked Kell Varrow: rolled \d+ vs AC/.test(m.content)), 'the DM gets each result as a system note')
 
   // -------------------------------------------------------------------------
-  console.log('\n=== P2: an off-turn enemy attack is refused, in words ===\n')
+  console.log('\n=== A4: an off-turn enemy attack never happens, and is not told ===\n')
   const hpBeforeOff = await hpOf(f.characterId)
-  llm.reply('Thug 2 lunges as you glance around. [ENEMY_ATTACK: Enemy="Thug 2" Target="Player"]')
-  llm.reply('Thug 1 circles, wary.')
-  llm.reply('Thug 2 spits and edges closer.')
+  llm.reply('The door is behind the bar. Thug 2 lunges as you glance around. [ENEMY_ATTACK: Enemy="Thug 2" Target="Player"]')
   res = await post({ action: 'I look for the exit.' })
-  const refusedOk = /⚙ Thug 2's attack did not go through: Out of turn/.test(res.body.narrative)
-  assert(refusedOk, 'the refusal is stated to the player')
-  if (!refusedOk) console.log(JSON.stringify(res.body.narrative))
-  assert(await hpOf(f.characterId) === hpBeforeOff, 'the refused attack did no damage')
+  assert(res.body.narrative.trim() === 'The door is behind the bar.', `the player reads what is so and nothing else (got ${JSON.stringify(res.body.narrative)})`)
+  assert(await hpOf(f.characterId) === hpBeforeOff, 'no damage')
+  assert(res.body.turnOpen === true, 'looking costs nothing: the turn is still open')
 
   // -------------------------------------------------------------------------
   console.log('\n=== P4 concentration: damage asks for the CON save; settling it keeps the turn ===\n')
   {
     await dbRun("UPDATE characters SET concentrating_on = 'Bless' WHERE id = ?", [f.characterId])
-    // Damage on the player's turn (a 10-foot fall: 1d6, so DC 10), then
-    // both thugs act.
+    // Damage on the player's turn: a 10-foot fall, 1d6, so DC 10.
     llm.reply('The floor gives way under you. [HP_CHANGE: Fall=10]')
-    llm.reply('Thug 1 circles, wary.')
-    llm.reply('Thug 2 spits and edges closer.')
     let r = await post({ action: 'I shove the table toward them.' })
     let c = await cfgOf(sid)
     assert(c.pendingConcentration?.dcs?.[0] === 10, 'the damage queues a DC 10 concentration save — nothing rolled')
     assert((await dbGet('SELECT concentrating_on FROM characters WHERE id = ?', [f.characterId])).concentrating_on === 'Bless', 'concentration holds until the player rolls')
-    assert((r.body.rollPrompts || []).some((p) => /Roll a d20 Constitution saving throw to keep concentration on Bless; the engine adds \+2 \(CON\)/.test(p)), 'the player is told the save and the +2 the engine adds')
+    assert((r.body.rollPrompts || []).some((p) => /Roll a d20 Constitution saving throw to keep concentration on Bless; I add \+2 \(CON\)/.test(p)), 'the player is told the save and the +2 added')
     assert(!(r.body.rollPrompts || []).some((p) => /\bDC\b/.test(p)), 'the DC is hidden from the player (Zach, 2026-11-23)')
     llm.reply('You grit your teeth and hold the blessing.')
     const before = llm.callCount
@@ -212,7 +216,7 @@ try {
     let r = await post({ action: 'I use Second Wind.' })
     assert((await cfgOf(sid)).pendingHeal?.dice === '1d10', 'Second Wind waits on the player\'s 1d10')
     assert(await hpOf(f.characterId) === 30, 'no heal is rolled for the player')
-    assert((r.body.rollPrompts || []).some((p) => /Roll 1d10 for Second Wind — the engine adds \+3 after/.test(p)), 'the player is told to roll 1d10 (+3 fighter level after)')
+    assert((r.body.rollPrompts || []).some((p) => /Roll 1d10 for Second Wind — I add \+3 after/.test(p)), 'the player is told to roll 1d10 (+3 fighter level after)')
     llm.reply('Strength floods back into your limbs.')
     const before = llm.callCount
     r = await post({ action: '7' })
@@ -244,8 +248,6 @@ try {
     // player ("Longsword strike") — neither names the player as attacker.
     const before = await hpOf(f.characterId)
     llm.reply('The thug\'s mace connects again. [HP_CHANGE: delta=-5 reason="Thug 1\'s mace"] [HP_CHANGE: delta=-9 reason="Longsword strike"]')
-    llm.reply('Thug 1 circles, wary.')
-    llm.reply('Thug 2 spits and edges closer.')
     const r = await post({ action: 'I watch them both.' })
     assert(await hpOf(f.characterId) === before, `neither HP_CHANGE touched the player during the fight (${before} → ${await hpOf(f.characterId)})`)
     const stored = safeParse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [sid])).messages, [])
@@ -266,19 +268,15 @@ try {
     const hpost = (body) => server.post(`/api/dm-session/${h.sessionId}/message`, body)
     llm.reply('Two thugs rise from a corner table. [COMBAT_START: Enemies="Thug (HP 11, AC 12, ATK +4, DMG 1d6+2), Thug (HP 11, AC 12, ATK +4, DMG 1d6+2)"]')
     await hpost({ action: 'I stand my ground.' })
-    // The initiative turn's own reply narrates the first thug's swing (the
-    // model often does): that IS the first thug's turn, so the engine must
-    // not ask for it again.
-    const firstThug = (call) => (call.system.match(/It is (Thug \d)'s turn/) || [])[1] || 'Thug 1'
-    llm.reply((call) => `The first thug lunges. [ENEMY_ATTACK: Enemy="${firstThug(call)}" Target="Orin"]`)
-    llm.reply((call) => { const who = (call.lastUserMessage.match(/It is (Thug \d)'s turn/) || [])[1]; return `${who} slashes at Orin. [ENEMY_ATTACK: Enemy="${who}" Target="Orin"]` })
+    // A bare number settles initiative with no call; then each thug gets its own.
+    for (let i = 0; i < 2; i++) llm.reply((call) => { const who = (call.lastUserMessage.match(/It is (Thug \d)'s turn/) || [])[1]; return `${who} slashes at Orin. [ENEMY_ATTACK: Enemy="${who}" Target="Orin"]` })
     const before = llm.callCount
     const r = await hpost({ action: '1' })
     const npcCalls = llm.calls.slice(before).filter((c) => /COMBAT TURN/.test(c.lastUserMessage))
     assert(r.body.turnState.turnOrder.at(-1)?.name === 'Orin Slate', 'the player (−4) is last in the order')
-    assert(npcCalls.length === 1, `the thug that already acted in the initiative reply gets no second call (NPC calls: ${npcCalls.length})`)
+    assert(npcCalls.length === 2, `one call each (NPC calls: ${npcCalls.length})`)
     assert(!/already used its action/.test(r.body.narrative), 'no "already used its action" refusal reaches the player')
-    assert((r.body.narrative.match(/⚙ Thug \d attacks Orin Slate/g) || []).length === 2, 'both thugs attack before the player\'s first action')
+    assert((r.body.narrative.match(/Thug \d (?:hits|misses) you/g) || []).length === 2, 'both thugs attack before the player\'s first action')
     assert(r.body.turnState.turnOrder[r.body.turnState.currentTurn]?.name === 'Orin Slate', 'then it is the player\'s turn')
   }
 

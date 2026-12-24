@@ -367,7 +367,9 @@ group('10. B4 — companion spellcasting: slots, refusal, concentration');
   assert(bless && bless.success === true && bless.concentration === true, 'Wren casts Bless');
   assert((await dbGet('SELECT concentrating_on FROM companions WHERE id = ?', [wrenId])).concentrating_on === 'Bless',
     'companion concentration is tracked');
-  const check = await conc.checkCompanionConcentration(wrenId, 100);
+  // A natural 20 keeps it whatever the DC (HB-SAVE-NATURALS): try until the die is not one.
+  let check;
+  for (let i = 0; i < 20 && !check?.broken; i++) check = await conc.checkCompanionConcentration(wrenId, 100);
   assert(check && check.broken === true && check.success === false, 'a 100-damage hit breaks concentration (DC 50)');
   assert((await dbGet('SELECT concentrating_on FROM companions WHERE id = ?', [wrenId])).concentrating_on === null,
     'the broken spell is cleared');

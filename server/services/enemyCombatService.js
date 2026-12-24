@@ -4,11 +4,14 @@
  * attacks via rng.js — the AI narrates but does not decide the outcome.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
+import { changeFacts, readFacts } from './combatFactsService.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { safeParse } from '../utils/safeParse.js';
 import { applyHpChange } from './characterHpService.js';
-import { getConditions, conditionDefenseEffects, conditionAttackEffects } from './conditionService.js';
+import { getConditions, conditionDefenseEffects, conditionAttackEffects, banePenalty, slowAcPenalty } from './conditionService.js';
 import { damageAdjustmentFor } from './bestiaryLookupService.js';
+import { woundOf, woundFact } from './woundService.js';
+import { rollCritical } from './combatHouseRules.js';
 import { enemyCritThreshold } from './partyAttackService.js'; // Mechanics hooks D5: DM-declared enemy crit threshold (function declaration — safe across the partyAttackService <-> enemyCombatService import cycle, called only at runtime)
 
 export function parseDamageDice(diceStr) {
@@ -51,6 +54,8 @@ export async function createEncounterEnemies(sessionId, encounterSeq, enemies) {
       `INSERT INTO combat_enemies (session_id, encounter_seq, name, max_hp, current_hp, armor_class, attack_bonus, damage_dice, dex_mod, status, stats_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
       [sessionId, encounterSeq, e.name, e.maxHp, e.maxHp, e.armorClass, e.attackBonus, e.damageDice, e.dexMod, e.statsJson || null]);
+    // Q22: somebody met before comes as they are, wounds and all.
+    if (e.recall) await (await import('./enemyRecordService.js')).applyRecall(Number(r.lastInsertRowid), e.recall);
     created.push({ id: Number(r.lastInsertRowid), sessionId, encounterSeq, name: e.name,
       maxHp: e.maxHp, currentHp: e.maxHp, armorClass: e.armorClass,
       attackBonus: e.attackBonus, damageDice: e.damageDice, dexMod: e.dexMod, status: 'active',
@@ -81,7 +86,15 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
   // exactly as before — a stated approximation.
   let adjustment = null;
   let damage = rawDamage;
-  if (rawDamage > 0 && opts?.damageType) {
+  // Burning oil (DMG): somebody splashed with it takes 5 more from the next fire.
+  if (rawDamage > 0 && String(opts?.damageType || '').toLowerCase() === 'fire') {
+    const who = String(enemy.name).toLowerCase();
+    if (((await readFacts(sessionId, encounterSeq)).oiled || []).includes(who)) {
+      damage += 5;
+      await changeFacts(sessionId, encounterSeq, (f) => { f.oiled = f.oiled.filter((n) => n !== who); });
+    }
+  }
+  if (damage > 0 && opts?.damageType) {
     const snap = safeParse(enemy.stats_json, null);
     adjustment = snap ? damageAdjustmentFor(snap, opts.damageType, { magical: !!opts.magical }) : null;
     if (adjustment?.immune) damage = 0;
@@ -91,17 +104,20 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
     }
   }
   const damageAdjustment = opts.ignoreResistance && adjustment?.resistant && !adjustment.vulnerable ? null : adjustment?.label || null;
-  if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false };
+  if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false, wound: woundOf(enemy)?.word ?? null, woundFact: woundFact(enemy) };
   const newHp = Math.max(0, enemy.current_hp - damage);
-  const killed = newHp === 0;
-  await dbRun('UPDATE combat_enemies SET current_hp = ?, status = ? WHERE id = ?', [newHp, killed ? 'dead' : 'active', enemy.id]);
+  // Q17: a melee blow that drops it may leave it out cold instead of dead.
+  const knockedOut = newHp === 0 && !!opts.knockout;
+  const killed = newHp === 0 && !knockedOut;
+  await dbRun('UPDATE combat_enemies SET current_hp = ?, status = ?, out_reason = ? WHERE id = ?', [newHp, killed ? 'dead' : knockedOut ? 'settled' : 'active', knockedOut ? 'unconscious' : null, enemy.id]);
   // Combat Pipeline #8: Death is an event, not just a flag
   let deathEvent = null;
   if (killed) {
     deathEvent = await recordDeathEvent(sessionId, encounterSeq, enemy).catch(() => null);
   }
   return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: damage, rawDamage, damageAdjustment, currentHp: newHp, maxHp: enemy.max_hp,
-    status: killed ? 'dead' : 'active', killed, bloodied: !killed && newHp <= enemy.max_hp / 2, deathEvent };
+    status: killed ? 'dead' : knockedOut ? 'settled' : 'active', killed, ...(knockedOut ? { knockedOut } : {}), bloodied: !killed && newHp <= enemy.max_hp / 2, deathEvent,
+    wound: woundOf({ ...enemy, current_hp: newHp })?.word ?? null, woundFact: woundFact({ ...enemy, current_hp: newHp }) };
 }
 
 export function getCoverAcBonus(cover) {
@@ -143,9 +159,33 @@ async function enemyAttackDamageType(enemy, declared) {
   } catch { return null; }
 }
 
+const statsPrimary = (enemy) => (safeParse(enemy.stats_json, null)?.actions || []).find((a) => a.attackBonus != null) || null;
+const SHOOTS = /\b(?:shoots?|shooting|shot|loos(?:es?|ing)|fires?|firing|arrows?|bolts?|quarrels?|(?:cross|long|short)?bow(?:string)?|slings?|javelins?|darts? (?:from|across)|throw(?:s|ing)?|flings?|lobs?|hurl(?:s|ing)?(?! (?:itself|himself|herself|themsel\w+)))\b/i;
+/** Does this attack come from range? The chosen action says so, or the DM's words do, or the distance does. */
+async function attackIsRanged(sessionId, encounterSeq, enemy, target, actionName, story = '') {
+  try {
+    const { primaryActionFor } = await import('./bestiaryLookupService.js');
+    const block = safeParse(enemy.stats_json, null);
+    const action = (block?.actions || []).find((a) => actionName && String(a.name).toLowerCase() === String(actionName).toLowerCase()) || primaryActionFor(block);
+    if (action?.kind === 'ranged') return true;
+    const { distanceBetween, reachFor } = await import('./movementService.js');
+    const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+    const { combatFallbackId } = await import('./worldIdService.js');
+    const { feet } = await distanceBetween(sessionId, encounterSeq, combatFallbackId(sessionId, encounterSeq, enemy.id), await ledgerKeyForTarget(target.type, target.id));
+    // From afar it shoots or throws, if it has anything that reaches; a wolf still has to run.
+    const canReach = !block?.actions?.length || block.actions.some((a) => /ranged/i.test(`${a.kind || ''} ${a.range || ''}`) || a.range);
+    const afar = canReach && feet != null && feet > await reachFor(sessionId, 'enemy', enemy.id);
+    // A club swung at somebody's ribs is not a crossbow, however far off the swinger began.
+    const told = String(story || '').replace(/\[[^\]]*\]/g, ' ').trim();
+    return afar && (!told || SHOOTS.test(told));
+  } catch { return false; }
+}
+
 export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, target, opts = {}) {
   const enemy = await findActiveEnemy(sessionId, encounterSeq, enemyName);
   if (!enemy || !target?.id) return null;
+  // Full cover: nobody behind it can be targeted at all (2024), the party included.
+  if (target.cover === 'full') return { type: 'enemy_attack', success: false, reason: `${target.name === 'Player' ? 'the player' : target.name} is behind full cover and cannot be targeted` };
   // Defeat outcomes: a group that does not want the player dead leaves them
   // alone once they are down.
   try {
@@ -161,6 +201,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   // runs before any hidden/help consumption below, so a refused
   // attack consumes nothing.
   let economy = {};
+  const budgetBefore = await dbGet('SELECT turn_budget_json, action_state_json FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [sessionId, encounterSeq]).catch(() => null);
   try {
     const { checkEnemyAction } = await import('./enemyEconomyService.js');
     const { combatFallbackId } = await import('./worldIdService.js');
@@ -168,16 +209,53 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
     if (gate?.error) return { type: 'enemy_attack', success: false, reason: gate.error };
     economy = gate;
   } catch { /* best-effort; economy never blocks an attack on lookup failure */ }
+  const weaponName = economy.actionName || statsPrimary(enemy)?.name || '';
+  const { enemyAmmo, noteShot } = await import('./usageDieService.js');
+  const ammo = await enemyAmmo(enemy, weaponName);
+  if (ammo?.dry) return { type: 'enemy_attack', success: false, reason: ammo.dry };
+  if (ammo) await noteShot(sessionId, encounterSeq, 'enemy', enemy.id, ammo.type);
+  const ranged = await attackIsRanged(sessionId, encounterSeq, enemy, target, economy.actionName, opts.story);
+  // Q13: a blow struck hand to hand brings the enemy to whoever it struck, so the picture stays true.
+  if (!ranged && !opts.reaction) {
+    try {
+      const { closeIn } = await import('./battlefieldService.js');
+      const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+      const { combatFallbackId } = await import('./worldIdService.js');
+      const { geometricDistance, readZones } = await import('./movementService.js');
+      const mine = combatFallbackId(sessionId, encounterSeq, enemy.id);
+      const theirs = target.type === 'ally' ? `ally:${target.id}` : await ledgerKeyForTarget(target.type, target.id);
+      const zones = await readZones(sessionId, encounterSeq);
+      if (zones?.zones?.length && (geometricDistance(zones, mine, theirs).feet ?? 0) > 10) {
+        const { character_id: characterId } = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
+        const why = await closeIn({ sessionId, characterId }, encounterSeq, { key: mine, kind: 'enemy', id: enemy.id, name: enemy.name }, theirs, 'far');
+        // Nobody was struck at, so nothing is spent: it can still come closer, or choose something else.
+        if (why && budgetBefore) await dbRun('UPDATE combat_turn_state SET turn_budget_json = ?, action_state_json = ? WHERE session_id = ? AND encounter_seq = ?', [budgetBefore.turn_budget_json, budgetBefore.action_state_json, sessionId, encounterSeq]);
+        if (why) return { type: 'enemy_attack', success: false, reason: why !== 'far' ? why : `${enemy.name} is too far from ${target.name || 'its target'} to strike this turn: it has to MOVE closer, DASH, or use something that reaches` };
+      }
+    } catch (e) { console.error('[enemyCombat] closing in failed:', e.message); }
+  }
   const usedAttackBonus = economy.actionStats?.attackBonus ?? enemy.attack_bonus;
   const usedDamageDice = economy.actionStats?.damageDice ?? enemy.damage_dice;
   const damageType = await enemyAttackDamageType(enemy, opts.damageType || economy.actionStats?.damageType || null);
   // Combat Pipeline #6: Cover bonus to AC (D&D 2024)
+  if (opts.through) {
+    const { throughCreature } = await import('./battlefieldService.js');
+    const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+    const { combatFallbackId } = await import('./worldIdService.js');
+    const key = await ledgerKeyForTarget(target.type, target.id);
+    target = { ...target, cover: await throughCreature(sessionId, encounterSeq, target.cover, combatFallbackId(sessionId, encounterSeq, enemy.id), key) };
+  }
   const coverBonus = target.cover ? getCoverAcBonus(target.cover) : 0;
   // Combat Pipeline #11: Morale buff to attack (if enemies are rallied)
   let moraleBonus = 0;
   try {
     const { getMoraleBuff } = await import('./moraleService.js');
     moraleBonus = await getMoraleBuff(sessionId, encounterSeq, 'enemies');
+    // HOMEBREW HB-FLANKING: enemies flank too.
+    const { flankBonus } = await import('./manoeuvreService.js');
+    const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+    const { combatFallbackId } = await import('./worldIdService.js');
+    moraleBonus += await flankBonus(sessionId, encounterSeq, combatFallbackId(sessionId, encounterSeq, enemy.id), target.type === 'ally' ? `ally:${target.id}` : await ledgerKeyForTarget(target.type, target.id), { ranged });
   } catch (e) { /* best-effort */ }
   // Conditions (v1.0.190): attacks against a prone / blinded /
   // restrained / incapacitated target are rolled with advantage;
@@ -190,13 +268,22 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   // regardless of source counts. Collect flags, resolve once at end.
   let hasAdvantage = false;
   let hasDisadvantage = false;
+  let autoCrit = false;
   try {
     const targetConds = target.type === 'companion'
       ? await getConditions('companion', target.id)
       : target.type === 'player'
         ? await getConditions('player', target.id)
         : [];
-    const defense = conditionDefenseEffects(targetConds);
+    // Somebody at 0 hit points is unconscious, whether or not the word is on their sheet.
+    const downed = target.type === 'player' ? (await dbGet('SELECT current_hp FROM characters WHERE id = ?', [target.id]))?.current_hp === 0
+      : target.type === 'companion' ? (await dbGet('SELECT companion_current_hp AS hp FROM companions WHERE id = ?', [target.id]))?.hp === 0 : false;
+    if (downed) hasAdvantage = true;
+    const { helplessBlow } = await import('./battlefieldService.js');
+    const { ledgerKeyForTarget } = await import('./turnLedgerService.js');
+    const { combatFallbackId } = await import('./worldIdService.js');
+    autoCrit = (target.type === 'player' || target.type === 'companion') && await helplessBlow(sessionId, encounterSeq, combatFallbackId(sessionId, encounterSeq, enemy.id), await ledgerKeyForTarget(target.type, target.id), targetConds, { ranged, downed });
+    const defense = conditionDefenseEffects(targetConds, { ranged });
     if (defense.attackerAdvantage) hasAdvantage = true;
     if (defense.attackerDisadvantage) hasDisadvantage = true;
   } catch { /* conditions are best-effort; the attack itself must not fail */ }
@@ -210,7 +297,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
     const atk = conditionAttackEffects(Array.isArray(attackerConds) ? attackerConds : []);
     if (atk.advantage) hasAdvantage = true;
     if (atk.disadvantage) hasDisadvantage = true;
-    atkPenalty = atk.penalty || 0;
+    atkPenalty = (atk.penalty || 0) + banePenalty(Array.isArray(attackerConds) ? attackerConds : []);
   } catch { /* best-effort */ }
   // Weapon Mastery — Sap (Step 2, v1.0.195): a Sap weapon hit leaves
   // this enemy's next attack roll disadvantaged. partyAttackService
@@ -300,11 +387,12 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
       aspectBonus = await stateAcBonus(sessionId, target.type, target.id);
     } catch (e) { console.error('[enemyCombat] species AC state failed:', e.message); }
   }
-  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus + aspectBonus + martialAc;
+  const targetAc = (target.armorClass || 10) + coverBonus + shieldBonus + aspectBonus + martialAc + await slowAcPenalty(target.type, target.id);
   const critThreshold = enemyCritThreshold(enemy);
-  const isCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
-  const hit = isCrit || (!isFumble && totalToHit >= targetAc);
-  const judged = { attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType,
+  const rolledCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
+  const hit = rolledCrit || (!isFumble && totalToHit >= targetAc);
+  const isCrit = rolledCrit || (hit && autoCrit);
+  const judged = { autoCrit, attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType, ranged,
     economy: { actionName: economy.actionName ?? null, multiattackRemaining: economy.multiattackRemaining ?? null, legendaryRemaining: economy.legendaryRemaining ?? null, bonusSpent: !!economy.bonusSpent } };
   // mechanical-reactions (PM decision 2026-11-25): a hit on the player
   // pauses BEFORE damage when the player can answer it with Shield
@@ -312,8 +400,8 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   // answers "Shield" or "pass"; resumeHeldEnemyAttack lands it.
   if (hit && target.type === 'player' && !opts.noReactionOffer) {
     try {
-      const { maybeOfferShield } = await import('./reactionOfferService.js');
-      const offer = await maybeOfferShield(sessionId, encounterSeq, { enemyName: enemy.name, target: { type: target.type, id: target.id, name: target.name, armorClass: target.armorClass, cover: target.cover ?? null }, judged });
+      const { maybeOfferHit } = await import('./reactionOfferService.js');
+      const offer = await maybeOfferHit(sessionId, encounterSeq, { enemyName: enemy.name, target: { type: target.type, id: target.id, name: target.name, armorClass: target.armorClass, cover: target.cover ?? null }, judged });
       if (offer) {
         return { type: 'enemy_attack', success: true, held: true, enemyName: enemy.name, targetName: target.name || 'target', targetType: target.type, reactionOffer: offer.prompt };
       }
@@ -329,9 +417,12 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
   let damage = 0, damageRolls = [];
   if (hit) {
     const dice = parseDamageDice(usedDamageDice) || { count: 1, sides: 6, modifier: 0 };
-    const r = roll(dice.sides, isCrit ? dice.count * 2 : dice.count, { reason: `enemy damage: ${enemy.name}` });
+    const reason = `enemy damage: ${enemy.name}`;
+    const r = isCrit ? rollCritical([{ count: dice.count * 2, sides: dice.sides }], reason) : roll(dice.sides, dice.count, { reason });
     damageRolls = r.rolls;
     damage = Math.max(0, r.total + dice.modifier);
+    // What the player's reaction took off it, before any resistance.
+    if (judged.soften?.reduce) damage = Math.max(0, damage - judged.soften.reduce);
   }
   // The target's resistances (species, subclass, feat) against a typed attack.
   let resisted = null;
@@ -345,13 +436,14 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
       if (r.result) { resisted = { result: r.result, source: r.source, rolled: damage, damageType }; damage = r.amount; }
     } catch (e) { console.error('[enemyCombat] resistance read failed:', e.message); }
   }
+  if (judged.soften?.halve) damage = Math.floor(damage / 2);
   let hpResult = null;
   if (damage > 0) {
     // S2: the engine judged the crit; at 0 HP it counts as two failed death saves.
     if (target.type === 'player') hpResult = await applyHpChange(target.id, -damage, `enemy attack: ${enemy.name}`, { crit: isCrit }).then(async (hp) => {
       if (!hp?.droppedToZero) return hp;
       const { maybeKnockOut } = await import('./defeatOutcomeService.js');
-      const ko = await maybeKnockOut(sessionId, encounterSeq, enemy, target.id).catch(() => null);
+      const ko = judged.ranged ? null : await maybeKnockOut(sessionId, encounterSeq, enemy, target.id).catch(() => null);
       return ko ? { ...hp, ...ko } : hp;
     });
     else if (target.type === 'companion') {
@@ -363,6 +455,10 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
       const { applyCompanionDamage } = await import('./characterHpService.js');
       const comp = await applyCompanionDamage(target.id, damage, { crit: isCrit });
       hpResult = { ...comp, applied: true, damage, hpDamage: comp.applied ?? 0 };
+      if (comp.droppedToZero && !judged.ranged) {
+        const { maybeKnockOut } = await import('./defeatOutcomeService.js');
+        Object.assign(hpResult, await maybeKnockOut(sessionId, encounterSeq, enemy, target.id, 'companion').catch(() => null) || {});
+      }
       // Companion concentration (combat-real B4): damage taken forces
       // the same CON save the PC makes in characterHpService.
       try {
@@ -393,6 +489,13 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
       }
     } catch { /* records never break an attack */ }
   }
+  // The blow has landed: what the player could answer it with is theirs to choose (Q29).
+  if (damage > 0 && target.type === 'player' && hpResult && !hpResult.droppedToZero && !hpResult.died) {
+    try {
+      const { maybeOfferHarm } = await import('./reactionOfferService.js');
+      await maybeOfferHarm(sessionId, encounterSeq, { enemyName: enemy.name, target, type: damageType || '', judged: { ranged: !!judged.ranged, damageType } });
+    } catch (e) { console.warn('[enemyCombat] reaction offer failed (non-fatal):', e.message); }
+  }
   return { type: 'enemy_attack', enemyName: enemy.name, targetName: target.name || 'target', targetType: target.type,
     attackRoll, ...(attackRolls ? { attackRolls, attackMode } : {}), ...(sapped ? { sapped: true } : {}), attackBonus: usedAttackBonus, penalty: atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble,
     damage, damageRolls, damageDice: usedDamageDice, hpResult,
@@ -405,22 +508,35 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
 
 /**
  * mechanical-reactions: land an enemy attack that paused for the
- * player's reaction. extraAc is +5 when the player cast Shield; the
- * hit is re-judged against the raised AC (a critical hit still hits).
+ * player's reaction. `answer` is what the reaction does (hitReactionService
+ * .effectOf): armor class, a second die, a miss, less damage. The hit is
+ * re-judged; a critical hit still hits whatever the armor class.
  */
-export async function resumeHeldEnemyAttack(sessionId, encounterSeq, held, extraAc = 0) {
+export async function resumeHeldEnemyAttack(sessionId, encounterSeq, held, answer = {}) {
   const enemy = await findActiveEnemy(sessionId, encounterSeq, held.enemyName);
   if (!enemy) return { type: 'enemy_attack', success: false, reason: `${held.enemyName} is no longer in the fight` };
-  const j = held.judged;
-  const targetAc = j.targetAc + (Number(extraAc) || 0);
-  const hit = j.isCrit || (!j.isFumble && j.totalToHit >= targetAc);
-  return landEnemyAttack(sessionId, encounterSeq, enemy, held.target, { ...j, targetAc, hit });
+  const a = typeof answer === 'number' ? { ac: answer } : answer || {};
+  const j = { ...held.judged };
+  if (a.again) {
+    const second = rollD20(`disadvantage: ${enemy.name}`);
+    const taken = Math.min(j.attackRoll, second);
+    j.attackRolls = [j.attackRoll, second];
+    j.attackMode = 'disadvantage';
+    j.totalToHit += taken - j.attackRoll;
+    j.attackRoll = taken;
+    j.isCrit = taken >= enemyCritThreshold(enemy);
+    j.isFumble = taken === 1;
+  }
+  const targetAc = j.targetAc + (Number(a.ac) || 0);
+  const hit = !a.miss && (j.isCrit || (!j.isFumble && j.totalToHit >= targetAc));
+  if (hit && j.autoCrit) j.isCrit = true;
+  return landEnemyAttack(sessionId, encounterSeq, enemy, held.target, { ...j, targetAc, hit, ...(a.miss ? { isCrit: false } : {}), soften: { reduce: a.reduce || 0, halve: !!(a.halve || (a.elseHalve && hit)) } });
 }
 
 /**
  * Party-caused enemy damage with the full kill follow-through
- * (combat-real B2): applyDamageToEnemy + kill loot + morale, in ONE
- * place. ENEMY_DAMAGE used to inline this in combatMarkerService —
+ * (combat-real B2): applyDamageToEnemy + morale, in ONE place. A kill
+ * puts nothing in anybody's pack: loot is found, not awarded (Zach, 2026-12-23). ENEMY_DAMAGE used to inline this in combatMarkerService —
  * with a latent bug: it read morale.fled, a field checkMorale never
  * returns (the real field is breakChecks), so the flee note never
  * surfaced even though enemies did flee. Party attacks (partyAttack
@@ -446,20 +562,15 @@ export async function applyPartyDamageToEnemy(sessionId, encounterSeq, enemyName
       result.concentrationCheck = await checkEnemyConcentration(sessionId, encounterSeq, result.enemyId, result.damageDealt);
     } catch { /* concentration never breaks damage */ }
   }
-  if (result?.killed && result?.deathEvent && !result.deathEvent.alreadyLooted) {
+  if ((result?.killed && result?.deathEvent) || result?.knockedOut) {
     try {
-      const { generateKillLoot } = await import('./killLootService.js');
       const { checkMorale } = await import('./moraleService.js');
-      const char = await dbGet('SELECT level FROM characters WHERE id = ?', [characterId]);
-      const loot = await generateKillLoot(characterId, result.deathEvent.deathEventId, enemyName, char?.level || 1);
-      if (loot && !loot.alreadyLooted && !loot.noLoot) result.loot = loot;
       const morale = await checkMorale(sessionId, encounterSeq);
-      const fled = (morale?.breakChecks || []).filter(c => c.outcome === 'fled');
-      if (morale?.triggered && fled.length > 0) {
+      if (morale?.announce) {
         result.morale = morale;
         result.systemNote = (result.systemNote || '') + '\n' + (morale.systemNote || '');
       }
-    } catch (e) { console.error('[enemyCombatService] Kill loot/morale failed:', e.message); }
+    } catch (e) { console.error('[enemyCombatService] morale failed:', e.message); }
   }
   return result;
 }

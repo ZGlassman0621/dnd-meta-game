@@ -10,6 +10,9 @@
 // second action leveled spell is exercised only via the ledger patch
 // in group 7 — the ACTION_SURGE marker's exact text was not re-read
 // for this draft; the gate run should confirm it end to end.
+// The book's saves: a natural 20 that takes no damage at all is a house rule (HB-SAVE-NATURALS),
+// tested in combat-review-rules. Read at access time, so it holds although imports run first.
+process.env.FF_HOMEBREW_SAVE_NATURALS = 'false';
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';

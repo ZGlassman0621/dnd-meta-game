@@ -282,6 +282,9 @@ group('10. Combat — prone is advantaged against, invisible is not');
   await es.createEncounterEnemies(sessionId, 1, [
     { name: 'Goblin', maxHp: 7, armorClass: 15, attackBonus: 4, damageDice: '1d6+2', dexMod: 2 }
   ]);
+  // Standing: somebody at 0 is unconscious, which would give the attacker advantage of its own.
+  const whole = () => dbRun('UPDATE companions SET companion_max_hp = 200, companion_current_hp = 200 WHERE id = ?', [lyraId]);
+  await whole();
   await cs.addCondition('companion', lyraId, 'prone');
   for (let i = 0; i < 6; i++) {
     const atk = await es.resolveEnemyAttack(sessionId, 1, 'Goblin',

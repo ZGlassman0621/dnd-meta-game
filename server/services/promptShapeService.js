@@ -53,7 +53,7 @@ const HOSTILE_SCENE = new RegExp([
   String.raw`\b(?:fangs|claws|teeth) (?:bared|out)\b|\bbar(?:es|ed|ing) (?:its|his|her|their) (?:teeth|fangs|claws)\b|\broll (?:for )?initiative\b`,
 ].join('|'), 'i');
 /** A marker only a fight, or a spell, leaves in the DM's replies. */
-const FIGHT_MARKER = /\[(?:COMBAT_|ENEMY_|ATTACK\b|OPPORTUNITY_ATTACK|MULTIATTACK|LEGENDARY_|LAIR_|ZONES\b|MOVE\b|DASH\b|DODGE\b|DISENGAGE|HELP\b|READY\b|HIDE\b|SEARCH\b|SET_COVER|ESCAPE\b|SPELL_CAST|DISPLAY\b)/;
+const FIGHT_MARKER = /\[(?:COMBAT_|ENEMY_|ATTACK\b|OPPORTUNITY_ATTACK|MULTIATTACK|LEGENDARY_|LAIR_|ZONES\b|MOVE\b|DASH\b|DODGE\b|DISENGAGE|HELP\b|READY\b|HIDE\b|SEARCH\b|SET_COVER|ESCAPE\b|SPELL_CAST|DISPLAY\b|MEETING\b|ALARM_RAISED|FLANK\b|FORMATION|UNARMED_STRIKE|IMPROVISE|SUMMON\b|HEALING_SURGE)/;
 /** How many of the DM's last replies are read for those markers: the aftermath of a fight. */
 const AFTERMATH_REPLIES = 2;
 

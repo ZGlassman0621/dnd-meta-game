@@ -88,7 +88,7 @@ export function reactionDiePrompt(a) {
     return `🎲 Roll ${a.dice} for ${a.label} (extra ${a.damageType} damage on ${a.targetName}) and send the total.`;
   }
   if (a.kind === 'splash') {
-    const flat = a.flat ? ` — the engine adds ${signed(a.flat)} after` : '';
+    const flat = a.flat ? ` — I add ${signed(a.flat)} after` : '';
     return `🎲 Roll ${a.dice} for your ${a.label} splashing ${a.targetName} and send the total${flat}.`;
   }
   return `🎲 Roll ${a.dice} for Bend Luck and send it — ${a.direction === 'bonus' ? 'it is added to' : 'it is taken from'} the ${a.rollLabel} roll.`;

@@ -194,7 +194,7 @@ await setConfig({});
 await setInventory([]);
 llm.reply('You raise your hand. [SPELL_CAST: Caster="Player" Spell="Fireball" Level=3]');
 res = await server.post(`/api/dm-session/${sessionId}/message`, { action: 'I throw a fireball down the hall' });
-assert(/⚙ Fireball was not cast/.test(res.body?.narrative || '') && /Nothing was spent/.test(res.body.narrative), 'the refusal reaches the player');
+assert(/⚙ Fireball does not come/.test(res.body?.narrative || '') && /Nothing is spent/.test(res.body.narrative), 'the refusal reaches the player');
 await setInventory([{ name: 'Component Pouch', quantity: 1 }]);
 llm.reply('Light blooms. [SPELL_CAST: Caster="Player" Spell="Light" Level=0]');
 await server.post(`/api/dm-session/${sessionId}/message`, { action: 'I cast Light on my staff' });

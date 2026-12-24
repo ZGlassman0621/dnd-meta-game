@@ -143,6 +143,7 @@ try {
     const fight = async (action, character) => {
       const f = await fixture({ playerTurns: 1 }, character)
       await insertRow('combat_enemies', { session_id: f.sessionId, encounter_seq: 1, name: 'Wolf', status: 'active', current_hp: 20, max_hp: 20 })
+      await insertRow('combat_turn_state', { session_id: f.sessionId, encounter_seq: 1, turn_order_json: J([{ key: `player:${f.characterId}`, type: 'player', name: f.name, playerId: f.characterId, initiative: 20 }, { key: 'enemy:wolf', type: 'enemy', name: 'Wolf', initiative: 5 }]), current_index: 0, round_number: 1 })
       llm.reply('You close in. [ATTACK: Attacker="Player" Target="Wolf"]')
       const r = await f.say(action)
       const cfg = JSON.parse((await f.session()).session_config || '{}')
@@ -313,6 +314,8 @@ try {
 
   await group('W5. The dead take no more turns', async () => {
     const f = await fixture({ playerTurns: 1, hp: 0 }, { is_unconscious: 1, death_save_failures: 2 })
+    // The one-in-ten rescue is already rolled and lost: it is not what is tested here.
+    for (const key of [0, 1]) await dbRun("INSERT INTO last_chance_rolls (session_id, fight_key, character_id, roll, saved, savior_json) VALUES (?, ?, ?, 99, 0, '{}')", [f.sessionId, key, f.characterId])
     llm.reply('The ogre brings the club down. [HP_CHANGE: delta=-9 reason="ogre club"]')
     const r = await f.say('I stand my ground')
     check((await f.hero()).is_dead === 1, 'the blow kills (the rules already did this)')

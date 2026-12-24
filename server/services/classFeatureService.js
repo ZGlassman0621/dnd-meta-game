@@ -342,6 +342,8 @@ export function resetResourcesForRest(resources, { className, level, type, subcl
   if (used.channelDivinity != null) used.channelDivinity = 0;
   if (used.focus != null) used.focus = 0;
   if (cls === 'bard' && l >= 5 && used.bardic != null) used.bardic = 0;
+  // Reactions counted once per short rest (hitReactionService).
+  for (const k of Object.keys(used)) if (k.startsWith('sr_')) used[k] = 0;
   // Subclass short-rest rules: only pools this actor currently has,
   // only keys actually present in used. A stale key (pool the actor
   // no longer has) passes through untouched, like any unknown key.
@@ -640,7 +642,7 @@ registerMarkerHandler('SECOND_WIND', async (parsed, context) => {
     }
     const rolled = roll(10, 1, { reason: 'second wind' });
     const heal = rolled.total + level;
-    await dbRun('UPDATE companions SET companion_current_hp = MIN(companion_max_hp, companion_current_hp + ?) WHERE id = ?', [heal, target.id]);
+    await (await import('./lifeHouseRules.js')).healCompanion(target.id, heal);
     await spendBonusFor(context, target, 'Second Wind');
     return { type: 'second_wind', success: true, target: target.name, heal, usesUsed: spent.used, usesMax: spent.max };
   } catch (e) {
@@ -712,9 +714,9 @@ registerMarkerHandler('LAY_ON_HANDS', async (parsed, context) => {
     if (!target) return { type: 'lay_on_hands', success: false, reason: `unknown target: ${targetRaw}` };
     if (target.kind === 'player') {
       const { applyHpChange } = await import('./characterHpService.js');
-      await applyHpChange(target.id, amount, 'lay on hands');
+      await applyHpChange(target.id, amount, 'lay on hands', { over: true });
     } else {
-      await dbRun('UPDATE companions SET companion_current_hp = MIN(companion_max_hp, companion_current_hp + ?) WHERE id = ?', [amount, target.id]);
+      await (await import('./lifeHouseRules.js')).healCompanion(target.id, amount);
     }
     got.resources.used.layOnHandsSpent = spentSoFar + amount;
     await writeResources(healer.kind, healer.id, got.resources);

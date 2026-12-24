@@ -455,7 +455,7 @@ group('14. Shield offer: a hit on the player pauses before damage; accept re-jud
       ok(r.hit === false && r.isFumble === true, 'only a natural 1 misses at +30 — no hit, no offer');
       continue;
     }
-    ok(/Cast Shield/.test(r.reactionOffer || ''), 'the hit pauses with a Shield question');
+    ok(/Does a \d+ hit\?.*Shield|critical hit.*Shield/.test(r.reactionOffer || ''), 'the hit pauses with a Shield question');
     ok((await pcHp(pc.id)) === hp0, 'no damage while the player decides');
     ok(await reactionFree(sessionId, 'Tester') && (await pcUsed(pc.id, 1)) === 0, 'nothing spent before the answer');
     const out = await ro.resolveOffer(sessionId, answer);
@@ -494,13 +494,13 @@ group('15. Counterspell offer: an enemy cast pauses before it resolves');
     const [mage] = await es.createEncounterEnemies(sessionId, 1, [arch()]);
     await order(sessionId, [{ name: 'Archmage', type: 'enemy', key: enemyKey(sessionId, mage) }, { name: 'Tester', type: 'player', key: await pcKey(pc) }]);
     const r = await markerResult('[ENEMY_CAST: Enemy="Archmage" Spell="Lightning Bolt" Level=3 Target="Player"]', pc.id, sessionId, 'ENEMY_CAST');
-    ok(r && r.held === true && /Cast Counterspell/.test(r.reactionOffer || ''), 'the cast pauses with a Counterspell question');
+    ok(r && r.held === true && /Counterspell/.test(r.reactionOffer || '') && !/Lightning Bolt/.test(r.reactionOffer), 'the cast pauses with a Counterspell question');
     ok(!(await cfg(sessionId)).pendingEnemySpellEffect, 'the spell has not resolved yet');
     ok(Number((await enemySlots(mage.id))['3']) === 2, 'the enemy slot is spent (the casting is under way)');
     const out = await ro.resolveOffer(sessionId, answer);
     if (answer === 'accept') {
       ok((await pcUsed(pc.id, 3)) === 1 && !(await reactionFree(sessionId, 'Tester')), 'accept: the level-3 slot and the reaction spent');
-      const countered = /is countered/.test(out.lines.join(' '));
+      const countered = /comes to nothing/.test(out.lines.join(' '));
       if (countered) {
         ok(Number((await enemySlots(mage.id))['3']) === 3, 'countered: the enemy slot is not expended');
         ok(!(await cfg(sessionId)).pendingEnemySpellEffect, 'countered: no effect');
@@ -542,7 +542,7 @@ group('16. Markers after a paused one queue and replay; DM-written player reacti
   const out = await ro.resolveOffer(s2, 'accept');
   ok(/OPPORTUNITY_ATTACK: Attacker="Player" Target="GobA"/.test(out.replay), 'yes replays the exact marker');
   // Answers.
-  ok(ro.parseOfferAnswer('Shield!', { kind: 'shield' }) === 'accept' && ro.parseOfferAnswer('pass', { kind: 'shield' }) === 'pass', 'Shield / pass parse');
+  ok(ro.parseOfferAnswer('Shield!', { kind: 'hit', options: [{ word: 'shield' }] })?.word === 'shield' && ro.parseOfferAnswer('pass', { kind: 'hit', options: [{ word: 'shield' }] }) === 'pass', 'Shield / pass parse');
   ok(ro.parseOfferAnswer("no, let it hit", {}) === 'pass' && ro.parseOfferAnswer('yes', {}) === 'accept', 'no / yes parse');
   ok(ro.parseOfferAnswer('What would happen if I let the goblin hit me and then ran for the door?', {}) === null, 'a long message is not an answer (the question stays open)');
 }

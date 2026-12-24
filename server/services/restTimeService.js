@@ -31,7 +31,7 @@
 import { isPlayerRef } from '../utils/playerName.js';
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
-import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { registerHandler as registerMarkerHandler, registerRunsBefore } from './markerPipeline.js';
 import { advanceHours, getClock } from './scheduleService.js';
 import { daysBetween } from '../config/harptos.js';
 import { HIT_DICE, getHitDiceBreakdown } from '../config/levelProgression.js';
@@ -47,7 +47,9 @@ import { defaultBlackguardState, onLongRest as blackguardOnLongRest, onShortRest
 import { defaultBloodHunterState, onLongRest as bloodHunterOnLongRest, onShortRest as bloodHunterOnShortRest } from './bloodHunterService.js';
 import { defaultWarlordState, onLongRest as warlordOnLongRest, onShortRest as warlordOnShortRest } from './warlordService.js';
 import { roll } from '../utils/rng.js';
-import { easeOnLongRest, getConditions, removeCondition } from './conditionService.js';
+import { easeOnLongRest, exhaustionLevel, getConditions, removeCondition } from './conditionService.js';
+import { refillQuivers } from './usageDieService.js';
+import { easeByHitDice, endOverheal, REST_DICE_FOR_A_LEVEL } from './lifeHouseRules.js';
 import { resetMythicPower } from './mythicService.js'; // Rest consolidation 2026-11-07: long-rest mythic reset (was the deleted sheet route's)
 import {
   parseSpellbookState, serializeSpellbookState, pendingMemorizeSwap,
@@ -140,7 +142,7 @@ function availableDice(pool, used) {
  * Each die heals roll + CON modifier, floored at 0 per die, capped at
  * max HP. Pure apart from the rng — exported for tests.
  */
-export function spendHitDice({ pool, used, conMod, currentHp, maxHp, diceCount = null }) {
+export function spendHitDice({ pool, used, conMod, currentHp, maxHp, diceCount = null, atLeast = 0 }) {
   const avail = diceList(availableDice(pool, used));
   const half = Math.ceil(maxHp / 2);
   const spent = {};
@@ -150,9 +152,11 @@ export function spendHitDice({ pool, used, conMod, currentHp, maxHp, diceCount =
   const limit = diceCount != null
     ? Math.min(Math.max(0, Math.trunc(diceCount) || 0), avail.length)
     : avail.length;
+  atLeast = Math.min(atLeast, limit);
   for (let i = 0; i < limit; i++) {
-    if (hp >= maxHp) break;
-    if (diceCount == null && hp >= half) break;
+    // atLeast: dice spent to clear exhaustion go even when there is nothing left to heal.
+    if (i >= atLeast && hp >= maxHp) break;
+    if (i >= atLeast && diceCount == null && hp >= half) break;
     const die = avail[i];
     const r = roll(dieSides(die), 1, { reason: 'hit-die' }).total;
     const applied = Math.min(Math.max(0, r + conMod), maxHp - hp);
@@ -199,8 +203,10 @@ export async function applyReportedHitDice(characterId, ask, numbers) {
   const spent = {};
   const rolls = [];
   let unspent = 0;
+  const worn = exhaustionLevel(await getConditions('player', pc.id));
   for (let i = 0; i < list.length; i++) {
-    if (hp >= pc.max_hp) { unspent = list.length - i; break; }
+    // HB-EXHAUSTION-REST: two dice clear a level, even with nothing left to heal.
+    if (hp >= pc.max_hp && !(worn && list.length >= REST_DICE_FOR_A_LEVEL && i < REST_DICE_FOR_A_LEVEL)) { unspent = list.length - i; break; }
     const die = avail[i];
     const applied = Math.min(Math.max(0, list[i] + conMod), pc.max_hp - hp);
     hp += applied;
@@ -209,7 +215,9 @@ export async function applyReportedHitDice(characterId, ask, numbers) {
   }
   const newUsed = mergeUsed(used, spent);
   await dbRun('UPDATE characters SET current_hp = ?, hit_dice_used = ? WHERE id = ?', [hp, JSON.stringify(newUsed), pc.id]);
+  const exhaustion = await easeByHitDice('player', pc.id, rolls.length);
   return {
+    ...(exhaustion != null ? { exhaustion } : {}),
     rolls, healed: hp - pc.current_hp, hpFrom: pc.current_hp, hpTo: hp, maxHp: pc.max_hp,
     remaining: totalDice(availableDice(pool, newUsed)), unspent, conMod,
   };
@@ -222,7 +230,8 @@ export function formatHitDiceMath(r) {
   const sign = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
   const parts = r.rolls.map((x) => `${x.die} ${x.roll} ${sign(x.conMod)} (CON) = ${x.healed}`);
   return `Hit Dice: ${parts.join(', ')} → +${r.healed} HP (${r.hpFrom} → ${r.hpTo}/${r.maxHp}); ${r.remaining} left` +
-    (r.unspent ? `; ${r.unspent} not spent (full HP)` : '');
+    (r.unspent ? `; ${r.unspent} not spent (full HP)` : '') +
+    (r.exhaustion != null ? `; a level of exhaustion clears, ${r.exhaustion ? `${r.exhaustion} left` : 'none left'}` : '');
 }
 
 /**
@@ -256,6 +265,24 @@ export async function spendOneHitDie(characterId) {
   if (!die) return null;
   await dbRun('UPDATE characters SET hit_dice_used = ? WHERE id = ?', [JSON.stringify(mergeUsed(used, { [die]: 1 })), pc.id]);
   return die;
+}
+
+/** The same for a companion. */
+export async function spendCompanionHitDie(companionId) {
+  const c = await dbGet('SELECT id, companion_class, companion_level, companion_hit_dice, companion_hit_dice_used FROM companions WHERE id = ?', [companionId]);
+  if (!c) return null;
+  const used = parseDicePool(c.companion_hit_dice_used);
+  const die = diceList(availableDice(companionPool(c), used))[0];
+  if (!die) return null;
+  await dbRun('UPDATE companions SET companion_hit_dice_used = ? WHERE id = ?', [JSON.stringify(mergeUsed(used, { [die]: 1 })), c.id]);
+  return die;
+}
+
+/** Constitution modifier of the player or a companion. */
+export async function conModifier(kind, id) {
+  const row = kind === 'player' ? await dbGet('SELECT ability_scores AS s FROM characters WHERE id = ?', [id])
+    : await dbGet('SELECT companion_ability_scores AS s FROM companions WHERE id = ?', [id]);
+  return conModOf(row?.s);
 }
 
 function conModOf(scoresJson) {
@@ -454,6 +481,8 @@ async function restPc(pc, type, diceCount) {
   if ((pc.current_hp ?? 0) <= 0) {
     return { kind: 'pc', name, rested: false, note: 'down — a rest grants no benefit at 0 HP' };
   }
+  await endOverheal('player', pc.id);
+  await refillQuivers('player', pc.id);
   const pool = pcHitDicePool(pc);
   const used = parseDicePool(pc.hit_dice_used);
   const detail = { kind: 'pc', name, rested: true, hpFrom: pc.current_hp, hpTo: pc.current_hp };
@@ -644,8 +673,9 @@ async function restPc(pc, type, diceCount) {
     void diceCount;
     const spend = { spent: {}, rolls: [], healed: 0, newHp: pc.current_hp };
     const askDice = diceList(availableDice(pool, used));
-    if (askDice.length > 0 && pc.current_hp < pc.max_hp) {
-      detail.hitDiceAsk = { dice: askDice, conMod: conModOf(pc.ability_scores), hp: pc.current_hp, maxHp: pc.max_hp };
+    const worn = askDice.length >= REST_DICE_FOR_A_LEVEL && exhaustionLevel(await getConditions('player', pc.id)) > 0;
+    if (askDice.length > 0 && (pc.current_hp < pc.max_hp || worn)) {
+      detail.hitDiceAsk = { dice: askDice, conMod: conModOf(pc.ability_scores), hp: pc.current_hp, maxHp: pc.max_hp, ...(worn ? { exhausted: true } : {}) };
     }
     detail.hpTo = spend.newHp;
     detail.healed = spend.healed;
@@ -713,11 +743,14 @@ async function restCompanion(comp, type, diceCount) {
   if (hp <= 0) {
     return { kind: 'companion', name, rested: false, note: 'down — a rest grants no benefit at 0 HP' };
   }
+  await endOverheal('companion', comp.id);
+  await refillQuivers('companion', comp.id);
   const pool = companionPool(comp);
   const used = parseDicePool(comp.companion_hit_dice_used);
   const detail = { kind: 'companion', name, rested: true, hpFrom: hp, hpTo: hp };
 
   if (type === 'long') {
+    await dbRun('UPDATE companions SET exhaustion_spent = 0 WHERE id = ?', [comp.id]);
     const newUsed = hitDiceRegain(pool, used);
     detail.hpTo = comp.companion_max_hp;
     detail.slotsRestored = true;
@@ -758,10 +791,13 @@ async function restCompanion(comp, type, diceCount) {
       if (toClear.length > 0) detail.conditionsCleared = toClear;
     } catch { /* best-effort */ }
   } else {
+    const worn = exhaustionLevel(await getConditions('companion', comp.id)) > 0 && totalDice(availableDice(pool, used)) >= REST_DICE_FOR_A_LEVEL;
     const spend = spendHitDice({
       pool, used, conMod: conModOf(comp.companion_ability_scores),
-      currentHp: hp, maxHp: comp.companion_max_hp, diceCount
+      currentHp: hp, maxHp: comp.companion_max_hp, diceCount, atLeast: worn ? REST_DICE_FOR_A_LEVEL : 0
     });
+    const eased = await easeByHitDice('companion', comp.id, totalDice(spend.spent));
+    if (eased != null) detail.exhaustionAfter = eased;
     detail.hpTo = spend.newHp;
     detail.healed = spend.healed;
     detail.diceSpent = totalDice(spend.spent);
@@ -880,6 +916,12 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
       }
       await writeSessionConfig(sessionId, cfg);
     } catch (e) { console.error('[restTimeService] posting the hit-dice ask failed:', e.message); }
+  }
+
+  if (pcTarget && results.find((r) => r.kind === 'pc')?.rested) {
+    const { musicianSong } = await import('./rollRequestService.js');
+    const heard = await musicianSong(pc.id).catch((e) => { console.error('[restTimeService] the song failed:', e.message); return []; });
+    if (heard.length) results.find((r) => r.kind === 'pc').inspired = heard;
   }
 
   const hours = type === 'long' ? LONG_REST_HOURS : SHORT_REST_HOURS;
@@ -1181,12 +1223,19 @@ registerMarkerHandler('TIME_ADVANCE', async (parsed, context) => {
   }
 });
 
+// What was found or bought in the same reply is in the pack before the rest fills the quiver.
+registerRunsBefore('LOOT_DROP', ['REST']);
 registerMarkerHandler('REST', async (parsed, context) => {
   if (!context?.characterId) return null;
   try {
     const type = String(parsed?.Type || '').toLowerCase();
     if (type !== 'short' && type !== 'long') {
       return { type: 'rest', success: false, reason: 'REST needs Type=short or Type=long' };
+    }
+    // A7: no hour of quiet in the middle of a fight. Everything else about whether they rest is the DM's.
+    if (context.sessionId) {
+      const { runningFight } = await import('./defeatOutcomeService.js');
+      if (await runningFight(context.sessionId)) return { type: 'rest', success: false, reason: 'a fight is on; nobody rests until it is over' };
     }
     const dice = parsed?.Dice != null ? Math.max(0, Math.trunc(Number(parsed.Dice)) || 0) : null;
     const r = await applyRest({

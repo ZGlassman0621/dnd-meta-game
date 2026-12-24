@@ -31,6 +31,7 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { saveMade } from './combatHouseRules.js';
 
 const ABILITY_FULL_NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 
@@ -431,7 +432,7 @@ export async function strikeHazard(lairKey, hazard, { sessionId = null, encounte
     }
     const saveRoll = forced != null && Number.isFinite(forced) ? forced : rollD20('lair hazard save');
     const saveTotal = saveRoll + mod;
-    const avoided = saveTotal >= dc;
+    const avoided = saveMade(saveRoll, saveTotal, dc);
     let hpAfter = c.hp;
     let damageTaken = 0;
     if (!avoided) {

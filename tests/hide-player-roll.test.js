@@ -88,7 +88,7 @@ assert(await waiting(), 'not hidden yet, and a roll is waiting');
 let pending = await getPendingRoll(sessionId);
 assert(pending.name === 'Stealth' && pending.advantage == null, 'a straight Stealth check');
 const bonus = pending.modifier;
-assert(new RegExp(`Roll a d20 for a Stealth check — the engine adds \\+${bonus} after`).test(prompts(res)), `the usual roll prompt (got ${prompts(res)})`);
+assert(new RegExp(`Roll a d20 for a Stealth check — I add \\+${bonus} after`).test(prompts(res)), `the usual roll prompt (got ${prompts(res)})`);
 assert((await getTurnState(sessionId, seq)).currentTurn.type === 'player', 'the fight holds on the player');
 assert((await reported()).length === 0 && await serverRolls() === 0, 'no die was rolled by anyone');
 assert(showsNoDc(res), 'no difficulty number');
@@ -126,7 +126,8 @@ await openHide();
 res = await say('18');
 assert(!(await getPendingRoll(sessionId)) && await hidden(), 'resolved: hidden');
 assert((await getEntry(sessionId, seq, pcKey)).hidden.total === 18 + bonus, 'the total is kept for anyone who searches');
-assert(new RegExp(`⚙ Hide: d20 18 \\+ ${bonus} = ${18 + bonus} — you are hidden\\.`).test(res.body?.narrative || ''), 'the engine says so');
+assert(/Nobody sees you: you are hidden\./.test(res.body?.narrative || '') && !/d20 18/.test(res.body?.narrative || ''), 'the page says so in words');
+assert((res.body?.rollMath || []).includes(`Hide: d20 18 + ${bonus} = ${18 + bonus} — you are hidden`), 'and the panel has the sum');
 assert(!(await config()).pendingHide && showsNoDc(res), 'nothing left waiting, no difficulty number');
 
 group('7. Natural 20 and natural 1');
@@ -228,7 +229,7 @@ await initializeTurnOrder(sessionId, seq, order = [
 ]);
 await openHide();
 res = await say('10'); // 10 + 6 = 16: passes the check, but the Watcher still sees
-assert(!(await hidden()) && /Watcher spots you/.test(res.body?.narrative || ''), `spotted (got ${res.body?.narrative})`);
+assert(!(await hidden()) && /Watcher sees you: you are not hidden/.test(res.body?.narrative || ''), `spotted (got ${res.body?.narrative})`);
 assert(showsNoDc(res), 'no passive score shown');
 assert(await serverRolls() === 0, 'the engine never rolled the player\'s Stealth');
 

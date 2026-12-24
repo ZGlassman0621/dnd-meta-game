@@ -190,7 +190,10 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
   const renderItem = (item, idx) => {
     const itemName = item.name || item;
     const quantity = item.quantity || 1;
-    const rarity = getItemRarity(itemName);
+    // What nobody has identified is not named here either (combat-systems-review, A5).
+    const unknown = item.identified === false;
+    const shownName = unknown ? 'Something unidentified' : itemName;
+    const rarity = unknown ? null : getItemRarity(itemName);
     const isNew = isNewItem(itemName);
     const rarityColor = rarity ? RARITY_COLORS[rarity] : 'var(--ink)';
     const equippedBy = equippedByMap.get((itemName || '').toLowerCase()) || [];
@@ -218,7 +221,7 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
             overflow: 'hidden',
             textOverflow: 'ellipsis'
           }}>
-            {itemName}
+            {shownName}
           </div>
           {rarity && rarity !== 'common' && (
             <div style={{ fontSize: '0.7rem', color: rarityColor, opacity: 0.8 }}>

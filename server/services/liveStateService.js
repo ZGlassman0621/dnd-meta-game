@@ -18,6 +18,7 @@ import { getTimeOfDay } from '../config/harptos.js';
 import { getSpellSlots } from '../config/levelProgression.js';
 import { getHpState } from './characterHpService.js';
 import { captivity } from './defeatOutcomeService.js';
+import { captiveLine } from './captureService.js';
 import { lastingCostLines } from './lastChanceService.js';
 import { purseLines } from './paidServiceService.js';
 import { speciesStatusLines } from './speciesTraitService.js';
@@ -31,8 +32,10 @@ const RULE = '══════════════════════
 export const TURN_SUFFIX_RE =
   /\n*══════════════════════════════════════════════════════════════\n(?:RECENTLY USED IMAGERY|CURRENT VITALS|PERCEPTION PRE-ROLL|LIGHT HERE)[\s\S]*/;
 
+// Ends at the next block: whose turn it is and how the fight stands come after the vitals
+// on an NPC's turn, and a refresh that ran to the end of the prompt deleted both.
 const VITALS_RE =
-  /\n*══════════════════════════════════════════════════════════════\nCURRENT VITALS[^\n]*\n══════════════════════════════════════════════════════════════\n[\s\S]*?(?=\n\n══|$)/;
+  /\n*══════════════════════════════════════════════════════════════\nCURRENT VITALS[^\n]*\n══════════════════════════════════════════════════════════════\n[\s\S]*?(?=\n\n(?:══|\[(?:COMBAT TURN STATE|THE FIGHT NOW))|$)/;
 
 /** Each companion's hit points, death saves and slots. Conditions are the condition note's, except where none is sent. */
 async function companionLines(characterId, { conditions = false } = {}) {
@@ -60,7 +63,7 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
     lines.push(`THE PLAYER IS AT 0 HP AND DYING. Death saves: ${hp.death_save_successes || 0} success(es), ${hp.death_save_failures || 0} failure(s). The player rolls each one when the engine asks — narrate, then stop.`);
   }
   const held = await captivity(characterId);
-  if (held) lines.push(`THE PLAYER CHARACTER IS A CAPTIVE of the ${held.captors}${held.place ? ` (taken at ${held.place})` : ''}. They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.`);
+  if (held) lines.push(`${await captiveLine(characterId, held)} They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.`);
   lines.push(...await purseLines(characterId).catch((e) => { console.error('[live-state] purse failed (non-fatal):', e.message); return []; }));
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);

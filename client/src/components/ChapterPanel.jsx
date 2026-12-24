@@ -113,7 +113,7 @@ export function ChoiceButtons({ inFight, playersTurn, captive, canAmbush, disabl
   const choices = captive
     ? [['escape_captivity', 'Try to escape', 'I try to escape my captors.'], ['pay_ransom', 'Offer a ransom', 'I offer a ransom for my freedom.']]
     : inFight
-      ? [['run', 'Run', 'I run for it.'], ['hide', 'Hide', 'I break away and hide.'], ['call_help', 'Call for help', 'I call for help.'], ['surrender', 'Surrender', 'I surrender.']]
+      ? [['end_turn', 'End turn', 'I end my turn.'], ['run', 'Run', 'I run for it.'], ['hide', 'Hide', 'I break away and hide.'], ['call_help', 'Call for help', 'I call for help.'], ['surrender', 'Surrender', 'I surrender.']]
       : canAmbush ? [['ambush', 'Ambush them', 'I ambush the enemies I hid from.']] : [];
   if (!choices.length) return null;
   return (

@@ -33,7 +33,8 @@ for (const [lvl, floor] of Object.entries(floors)) {
 group('2. completeness — every entry has every field');
 const CLASSES = new Set(['Artificer', 'Bard', 'Blackguard', 'Cleric', 'Druid', 'Magus', 'Paladin', 'Ranger', 'Sorcerer', 'Spellshot', 'Warlock', 'Wizard']);
 const SAVES = new Set(['str', 'dex', 'con', 'int', 'wis', 'cha']);
-const CONDS = new Set(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']);
+const CONDS = new Set(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious',
+  'slowed', 'outlined', 'baned', 'commanded']); // the engine's own, for Slow, Faerie Fire, Bane and Command
 let badFields = 0, badClasses = 0, badSave = 0, badCond = 0, badDesc = 0;
 for (const [name, s] of Object.entries(SPELL_CATALOG)) {
   if (!(typeof s.level === 'number' && s.level >= 0 && s.level <= 9 && s.school && s.castTime && s.range

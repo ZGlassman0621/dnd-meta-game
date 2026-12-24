@@ -37,6 +37,9 @@ import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { findActiveEnemy, getCurrentEncounterSeq, getCoverAcBonus, applyPartyDamageToEnemy, getActiveEnemies } from './enemyCombatService.js';
 import { calculateCombatStats, spellProfileFor, abilityModifier, proficiencyBonusForLevel, classHasMastery, lookupWeaponData, weaponIsMastered, parseMasteredWeapons, withDrawnWeapon } from './combatStatsService.js';
 import { parseFeatList, hasFeat, parseClassResources, rageDamage, improvedDivineSmite, fightingStyleAdjustments, greatWeaponMasterBonus, smiteDice, sneakAttackDice, sneakAttackEligible, spendSpellSlot, extraAttackCount } from './classFeatureService.js'; // Combat item 2
+import { companionPush } from './lifeHouseRules.js';
+import { dieFor } from './usageDieService.js';
+import { helplessBlow, throughCreature } from './battlefieldService.js';
 import { getTurnState } from './combatTurnService.js';
 import { currentSlotKey, readLedger, getBudget, updateBudgetForSlot, ledgerKeyForPlayer, ledgerKeyForCompanion, checkTurnIdentity, attackBudgetDecision, recordAttack, checkBonus, spendBonus } from './turnLedgerService.js'; // Combat item 3, Tier 1 + Tier 2 (bonus action)
 import { getEntry, clearField } from './actionStateService.js'; // Combat item 3, Tier 3 (Dodge / Help / Hide / Ready)
@@ -44,11 +47,13 @@ import { combatFallbackId } from './worldIdService.js';
 import { hasReactionAvailable, useReaction } from './reactionService.js';
 import { lookupBestiaryFull } from './bestiaryLookupService.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes unarmed/heavy scores at this one math site
-import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCompanionIdByName, addCondition, attackBlockedByConditions } from './conditionService.js';
+import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCompanionIdByName, addCondition, attackBlockedByConditions, banePenalty, slowAcPenalty } from './conditionService.js';
 import { getMoraleBuff } from './moraleService.js';
+import FEATURE_FLAGS from '../config/featureFlags.js';
 import { loadSpeciesActor, hasSpeciesTrait, claimRevelationDamage, luckyDie } from './speciesTraitService.js';
 import { crScaledModifier } from './rollRequestService.js';
 import { spellEffectSpec, lookupSpell } from '../data/spellCatalog.js';
+import { saveMade, turnOneDie, critInstruction, IMPROVISED_DAMAGE } from './combatHouseRules.js';
 import { critThresholdFor, featuresAtLevel, survivorHealAtTurnStart, zealotDivineFuryBonus, forgeDivineStrikeDice, orderDivineStrikeDice, featuresForActor, critThresholdForActor, hasSubclassFeature, featureByKey } from './subclassService.js';
 // Re-exported so callers that resolved these through this module (the
 // F1 attack/crit tests, and any live caller doing the same) keep
@@ -221,7 +226,7 @@ function weaponProfileFromStats(stats, abilities, level, feats) {
  * { profile } or { error }.
  * kind: 'player' | 'companion'; row: the characters/companions row.
  */
-export function buildAttackProfile(kind, row, { spellName = null, damageOverride = null, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false } = {}) {
+export function buildAttackProfile(kind, row, { spellName = null, damageOverride = null, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, improvised = null } = {}) {
   const rawAbilities = safeParse(kind === 'player' ? row.ability_scores : row.companion_ability_scores, {});
   // Frost Exhaustion: erode once here for unarmed/heavy checks. Weapon
   // and spell paths erode inside calculateCombatStats/spellProfileFor
@@ -238,6 +243,16 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   const feats = kind === 'player' ? parseFeatList(row.feats) : parseFeatList(row.companion_feats);
   const allyAdjacentFlag = !!allyAdjacent;
 
+  // Something swung or thrown that was never made as a weapon (DMG): Strength, proficiency only
+  // with Tavern Brawler, and damage by its size.
+  if (improvised) {
+    const strMod = abilityModifier(abilities.str ?? abilities.strength ?? 10);
+    const hurled = /\b(?:throw|hurl|toss|fling|lob)/i.test(improvised.name);
+    return { profile: { label: improvised.name, attackBonus: strMod + (hasFeat(feats, 'Tavern Brawler') ? proficiencyBonusForLevel(level || 1) : 0),
+      damageDice: IMPROVISED_DAMAGE[improvised.size] || IMPROVISED_DAMAGE.small, damageModifier: strMod, damageType: improvised.type,
+      properties: [], mastery: null, rangeType: 'melee', range: null, offHandName: null, offHandWeapon: null,
+      ...(hurled ? { thrown: true, thrownRange: '20/60' } : {}) } };
+  }
   if (spellName && (hand === 'off' || thrown || cleave)) return { error: 'a spell attack cannot be an off-hand, thrown, or Cleave attack' };
   if (spellName) {
     const actorShape = { ability_scores: abilities, level };
@@ -598,7 +613,7 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
     penalty = atk.penalty || 0;
   } catch { /* best-effort */ }
   const eConds = safeParse(enemy?.active_conditions, []);
-  const def = conditionDefenseEffects(Array.isArray(eConds) ? eConds : []);
+  const def = conditionDefenseEffects(Array.isArray(eConds) ? eConds : [], { ranged: profile?.rangeType === 'ranged' || profile?.thrown === true });
   if (def.attackerAdvantage) { hasAdvantage = true; reasons.push(...def.reasons.map(r => `target ${r}`)); }
   if (def.attackerDisadvantage) { hasDisadvantage = true; reasons.push(...def.reasons.map(r => `target ${r}`)); }
   if (marker.advantage) hasAdvantage = true;
@@ -760,16 +775,17 @@ export function rollDamageFor(profile, critical) {
   const spec = parseDamageSpec(profile.damageDice) || { count: 1, sides: 4, modifier: 0, flat: 0, terms: [{ count: 1, sides: 4 }] };
   if (spec.flat) return { damage: Math.max(0, spec.flat + (profile.damageModifier || 0)), rolls: [] };
   const terms = spec.terms && spec.terms.length ? spec.terms : [{ count: spec.count, sides: spec.sides }];
-  let total = 0;
-  const rolls = [];
+  const dice = [];
   for (const t of terms) {
     const c = critical === 'hit' ? t.count * (profile.critMult || 2) : t.count; // crits double every dice pool
     const r = roll(t.sides, c, { reason: `party damage: ${profile.label}` });
     // Item 2: Great Weapon Fighting floors every damage die at 3.
-    const termRolls = profile.gwfFloor ? r.rolls.map(v => Math.max(3, v)) : r.rolls;
-    total += termRolls.reduce((a, b) => a + b, 0);
-    rolls.push(...termRolls);
+    for (const v of r.rolls) dice.push({ sides: t.sides, value: profile.gwfFloor ? Math.max(3, v) : v });
   }
+  const { index } = critical === 'hit' ? turnOneDie(dice) : { index: -1 }; // HB-PERKINS-CRIT
+  if (index >= 0) dice[index].value = dice[index].sides;
+  const rolls = dice.map((d) => d.value);
+  const total = rolls.reduce((a, b) => a + b, 0);
   return { damage: Math.max(0, total + spec.modifier + (profile.damageModifier || 0)), rolls };
 }
 
@@ -821,10 +837,35 @@ const AMMO_ALIASES = {
   needles: ['needle', 'needles', 'blowgun needle', 'blowgun needles']
 };
 
-function findAmmoItem(inventory, type) {
+const plainName = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+export function findAmmoItem(inventory, type) {
   const aliases = AMMO_ALIASES[type] || [];
-  return (Array.isArray(inventory) ? inventory : []).find(i =>
-    aliases.includes(String(i?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')));
+  return (Array.isArray(inventory) ? inventory : []).find(i => aliases.includes(plainName(i?.name)));
+}
+
+/** "+1 Arrows", "Arrows +2", "Crossbow Bolts, +1": the bonus, or 0 for anything else. */
+export function magicAmmoBonus(name, type) {
+  const m = plainName(name).match(/^\+([123]) (.+)$/) || plainName(name).match(/^(.+?),? \+([123])$/);
+  if (!m) return 0;
+  const [bonus, base] = /^[123]$/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
+  return (AMMO_ALIASES[type] || []).includes(base) ? Number(bonus) : 0;
+}
+
+/**
+ * Which pile this shot comes from. Magic ammunition goes when the attack names it,
+ * or when there is no ordinary ammunition of that kind to shoot instead.
+ */
+function pickAmmo(inventory, type, wanted) {
+  const magic = inventory.filter((i) => magicAmmoBonus(i?.name, type));
+  if (wanted) {
+    const asked = magic.find((i) => plainName(i.name) === plainName(wanted));
+    if (asked || magicAmmoBonus(wanted, type)) return { item: asked || null, name: asked?.name || wanted, magic: true };
+  }
+  const plain = findAmmoItem(inventory, type);
+  if (Number(plain?.quantity) > 0) return { item: plain, magic: false };
+  const spare = magic.find((i) => Number(i.quantity) > 0);
+  return spare ? { item: spare, name: spare.name, magic: true } : { item: plain, magic: false };
 }
 
 /**
@@ -837,18 +878,29 @@ function findAmmoItem(inventory, type) {
  * the profile carries no ammunition gate (spell, unarmed, npc_stats,
  * or an ammunition weapon with no known ammo type).
  */
-export async function spendAmmo(kind, attackerId, profile) {
+export async function spendAmmo(kind, attackerId, profile, wanted = null) {
   if (profile?.spellAttack) return { ok: true, skipped: true };
   const type = ammoTypeForWeapon(profile?.label, profile?.properties);
   if (!type) return { ok: true, skipped: true };
   const table = kind === 'player' ? 'characters' : kind === 'companion' ? 'companions' : null;
   if (!table || !attackerId) return { ok: true, skipped: true };
-  const row = await dbGet(`SELECT inventory FROM ${table} WHERE id = ?`, [attackerId]);
+  const row = await dbGet(`SELECT inventory, ammo_dice_json FROM ${table} WHERE id = ?`, [attackerId]);
   const inventory = safeParse(row?.inventory, []);
-  const item = findAmmoItem(Array.isArray(inventory) ? inventory : [], type);
+  const { item, name, magic } = pickAmmo(Array.isArray(inventory) ? inventory : [], type, wanted);
   const qty = item ? (Number(item.quantity) || 0) : 0;
   if (!item || qty <= 0) {
-    return { ok: false, reason: `out of ${type} — ${profile.label} cannot be fired until more are carried` };
+    return { ok: false, reason: `out of ${magic ? name : type} — ${profile.label} cannot fire ${magic ? 'one that is not carried' : 'until more are carried'}` };
+  }
+  // HOMEBREW HB-USAGE-DIE (Zach 2026-12-23): ordinary arrows are not counted; the quiver
+  // is rolled for after the fight. Magic ones are counted one by one, like potions (2026-12-24).
+  if (FEATURE_FLAGS.HOMEBREW_USAGE_DIE && !magic) {
+    if (dieFor(row, type, qty) === 0) return { ok: false, reason: `out of ${type} — a short rest, with more to hand, fills the quiver again` };
+    return { ok: true, ammo: { type, by: { kind, id: attackerId } } };
+  }
+  if (magic) {
+    const bonus = magicAmmoBonus(item.name, type);
+    profile.attackBonus += bonus;
+    profile.damageModifier = (profile.damageModifier || 0) + bonus;
   }
   item.quantity = qty - 1;
   await dbRun(`UPDATE ${table} SET inventory = ? WHERE id = ?`, [JSON.stringify(inventory), attackerId]);
@@ -858,7 +910,8 @@ export async function spendAmmo(kind, attackerId, profile) {
 /** Record spent ammo per encounter, for the looting scene (Zach,
  *  2026-10-29: recovery is scavenging in the looting scene, never an
  *  automatic half-back — so item 1 tracks, it does not restore). */
-async function recordAmmoSpent(sessionId, encounterSeq, type) {
+async function recordAmmoSpent(sessionId, encounterSeq, type, by = null) {
+  if (by) { const { noteShot } = await import('./usageDieService.js'); await noteShot(sessionId, encounterSeq, by.kind, by.id, type).catch(() => {}); }
   try {
     const config = await readSessionConfig(sessionId);
     config.ammoSpentByEncounter = config.ammoSpentByEncounter && typeof config.ammoSpentByEncounter === 'object' ? config.ammoSpentByEncounter : {};
@@ -1083,7 +1136,7 @@ async function resolveTopple(enemy, dc, outcome) {
   const modifier = enemyConSaveModifier(enemy);
   const die = rollD20(`topple save: ${enemy.name}`);
   const total = die + modifier;
-  const saved = total >= dc;
+  const saved = saveMade(die, total, dc);
   let applied = false;
   let reason = null;
   if (!saved) {
@@ -1165,8 +1218,7 @@ async function settleSubclassHitEffects(sessionId, encounterSeq, attackerKey, pr
       const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, amount, characterId,
         { damageType, magical: !!magical, attacker });
       dealt = res?.damageDealt ?? 0;
-      if (res?.killed) outcome.killed = true;
-      outcome.targetHpAfter = res?.remainingHp ?? outcome.targetHpAfter ?? null;
+      noteTargetAfter(outcome, res);
       outcome.damage = (outcome.damage || 0) + amount;
       outcome.damageDealt = (outcome.damageDealt ?? 0) + dealt;
     }
@@ -1303,6 +1355,7 @@ async function settleOneMastery(m, { sessionId, encounterSeq, attackerKey, profi
   }
 }
 
+const isRanged = (profile) => !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown;
 const hasMastery = (p, m) => (p?.masteries ? p.masteries.includes(m) : p?.mastery === m);
 
 /**
@@ -1311,6 +1364,10 @@ const hasMastery = (p, m) => (p?.masteries ? p.masteries.includes(m) : p?.master
  * opts }; plan is null when no held feat has a say.
  */
 async function buildWithFeats(sessionId, encounterSeq, kind, row, enemy, ledgerKey, opts) {
+  if (opts.improvised) {
+    const built = buildAttackProfile(kind, row, opts);
+    return built.error ? built : { row, profile: built.profile, plan: null, data: null, opts };
+  }
   const mfs = await import('./martialFeatService.js');
   const prep = await mfs.prepareAttack({ sessionId, seq: encounterSeq, kind, row, enemy, opts, ledgerKey });
   if (prep?.error) return { error: prep.error };
@@ -1334,6 +1391,33 @@ async function enemyShieldBonus(sessionId, encounterSeq, enemy) {
   } catch { return 0; }
 }
 
+/**
+ * What a packet of damage left the target as. `currentHp` is the one field
+ * applyDamageToEnemy returns; reading any other name drops the death from the
+ * DM's facts without an error (combat-systems-review A1).
+ */
+export function noteTargetAfter(outcome, res) {
+  if (!res) return outcome;
+  outcome.targetHpAfter = res.currentHp;
+  outcome.targetWound = res.woundFact || null;
+  outcome.killed = !!outcome.killed || !!res.killed;
+  if (res.knockedOut) outcome.knockedOut = true;
+  return outcome;
+}
+
+/** HOMEBREW HB-FLANKING: +2 in melee from opposite sides. */
+async function flankFor(sessionId, encounterSeq, attackerKey, enemy, profile) {
+  const { flankBonus } = await import('./manoeuvreService.js');
+  return flankBonus(sessionId, encounterSeq, attackerKey, combatFallbackId(sessionId, encounterSeq, enemy.id), { ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown }).catch(() => 0);
+}
+
+/** The target's state in the DM's words: dead, or how hurt it looks. Never a number. */
+export function targetStateText(o) {
+  if (o.killed) return ` ${o.target} is DEAD.`;
+  if (o.knockedOut) return ` ${o.target} is KNOCKED OUT: unconscious, alive, out of the fight.`;
+  return o.targetWound ? ` ${o.target} is still up, and looks ${o.targetWound}.` : '';
+}
+
 async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, opts = {}) {
   if (outcome.hit && outcome.damage > 0) {
     // Step 1 (v1.0.194): typed damage — the enemy's snapshot applies
@@ -1343,14 +1427,13 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
     // magical — outcome.formMagicalAttacks carries it from the
     // profile, for both companions and PCs.
     const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, outcome.damage, characterId,
-      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance });
+      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance, knockout: !!opts.knockout && !opts.ranged });
     outcome.damageResult = res;
     if (res) {
       outcome.damageDealt = res.damageDealt;
       outcome.damageAdjustment = res.damageAdjustment || null;
     }
-    outcome.targetHpAfter = res?.remainingHp ?? null;
-    outcome.killed = !!res?.killed;
+    noteTargetAfter(outcome, res);
   }
   // Graze (Step 2): a missed attack with a Graze weapon still deals
   // the ability modifier as damage of the weapon's type, through the
@@ -1363,8 +1446,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
       outcome.grazeDealt = res.damageDealt;
       outcome.grazeAdjustment = res.damageAdjustment || null;
     }
-    outcome.targetHpAfter = res?.remainingHp ?? outcome.targetHpAfter ?? null;
-    outcome.killed = !!res?.killed;
+    noteTargetAfter(outcome, res);
   }
   // Item 6, Tier F2: a banked Absorb rider adds 1d6 of its type to
   // the next same-zone melee hit and is consumed. Ranged, thrown,
@@ -1399,8 +1481,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
           outcome.riderDamage = riderDamage;
           outcome.riderType = rider.type;
           outcome.riderDealt = res?.damageDealt ?? 0;
-          if (res?.killed) outcome.killed = true;
-          outcome.targetHpAfter = res?.remainingHp ?? outcome.targetHpAfter ?? null;
+          noteTargetAfter(outcome, res);
           await ess.consumeAbsorb(sessionId, encounterSeq, opts.attackerKey);
         }
       }
@@ -1433,7 +1514,15 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // the specific Cleave reasons, so it subsumes the generic check.
   if (!reaction && !cleave) {
     const { checkAttackDistance } = await import('./movementService.js');
-    const dist = await checkAttackDistance(sessionId, encounterSeq, ledgerKey, 'companion', companionRow.id, enemy, profile);
+    let dist = await checkAttackDistance(sessionId, encounterSeq, ledgerKey, 'companion', companionRow.id, enemy, profile);
+    // Q13: the steps to get there are taken, not asked about, when they have them left.
+    if (dist?.reason && !dist.disadvantage && !readyFired) {
+      const { closeIn } = await import('./battlefieldService.js');
+      const { combatFallbackId } = await import('./worldIdService.js');
+      const name = companionRow.display_name || companionRow.name || (await dbGet('SELECT name FROM npcs WHERE id = ?', [companionRow.npc_id]))?.name;
+      const why = await closeIn({ sessionId, characterId }, encounterSeq, { key: ledgerKey, kind: 'companion', id: companionRow.id, name }, combatFallbackId(sessionId, encounterSeq, enemy.id), dist.reason);
+      dist = why ? { reason: why } : null;
+    }
     // NOTE: a disadvantage result also carries a reason label —
     // only a reason WITHOUT disadvantage is a refusal.
     if (dist?.reason && !dist?.disadvantage) return { type: 'party_attack', success: false, reason: dist.reason };
@@ -1513,9 +1602,9 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   if (hand === 'off' && !freeAttack && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
     return { type: 'party_attack', success: false, reason: 'the off-hand attack has already been used this turn' };
   }
-  const spent = await spendAmmo('companion', companionRow.id, profile);
+  const spent = await spendAmmo('companion', companionRow.id, profile, marker.Ammo);
   if (!spent.ok) return { type: 'party_attack', success: false, reason: spent.reason };
-  if (spent.ammo) await recordAmmoSpent(sessionId, encounterSeq, spent.ammo.type);
+  if (spent.ammo) await recordAmmoSpent(sessionId, encounterSeq, spent.ammo.type, spent.ammo.by);
   if (cleave) {
     const consumed = await consumeCleaveFlag(sessionId, encounterSeq, attackerKey, ledgerKey);
     if (!consumed || consumed.stale) return { type: 'party_attack', success: false, reason: 'the Cleave follow-up is no longer available (it belonged to an earlier encounter)' };
@@ -1531,14 +1620,16 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   const { mode, reasons, penalty } = await computeAttackMode('companion', companionRow.id, enemy, marker, sessionId, profile);
   if (longRangeReason) reasons.push(longRangeReason);
   const moraleBuff = await getMoraleBuff(sessionId, encounterSeq, 'friendlies').catch(() => 0);
-  const attackBonus = profile.attackBonus + (moraleBuff || 0) + (penalty || 0);
+  const flank = await flankFor(sessionId, encounterSeq, ledgerKey, enemy, profile);
+  const attackBonus = profile.attackBonus + (moraleBuff || 0) + flank + (penalty || 0) + banePenalty(await getConditions('companion', companionRow.id));
   const shield = await enemyShieldBonus(sessionId, encounterSeq, enemy).catch(() => 0);
-  let targetAc = (enemy.armor_class || 10) + getCoverAcBonus(enemy.cover) + shield - (data ? mfs.acSetAside(data, shield) : 0);
+  const cover = marker.through ? await throughCreature(sessionId, encounterSeq, enemy.cover, ledgerKey, combatFallbackId(sessionId, encounterSeq, enemy.id)) : enemy.cover;
+  let targetAc = (enemy.armor_class || 10) + getCoverAcBonus(cover) + shield - (data ? mfs.acSetAside(data, shield) : 0) + await slowAcPenalty('enemy', enemy.id);
   if (data?.advantage) reasons.push(data.advantage);
   const speciesActor = await loadSpeciesActor('companion', companionRow.id);
   const dice = (mode ? [rollD20(`companion attack: ${profile.label}`), rollD20(`companion attack: ${profile.label}`)] : [rollD20(`companion attack: ${profile.label}`)])
     .map((d) => (speciesActor ? luckyDie(speciesActor, d) : d));
-  const takenDie = takenDieFor(dice, mode);
+  let takenDie = takenDieFor(dice, mode);
   // Family 1: crit threshold from the attacker's class/subclass/level
   // (D6: class_levels). Enemies are not judged here; an enemy row's
   // DM-declared threshold is read by enemyCritThreshold for the
@@ -1547,8 +1638,20 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   let judged = judgeAttack({ takenDie, attackBonus, targetAc, critThreshold });
   if (data && !judged.hit && judged.critical !== 'miss') {
     const other = await mfs.retarget(sessionId, encounterSeq, data, enemy, judged.total);
-    if (other) { enemy = other; targetAc = Math.min(judged.total, other.armor_class || 10); judged = { ...judged, hit: true }; }
+    if (other) { enemy = other; targetAc = Math.min(judged.total, (other.armor_class || 10) + await slowAcPenalty('enemy', other.id)); judged = { ...judged, hit: true }; }
   }
+  // HB-EXHAUSTION-COIN: a companion who said they would push through pays only on a miss.
+  if (!judged.hit) {
+    const use = await companionPush(companionRow.id, { takenDie, failed: true });
+    if (use === 'pass') judged = { ...judged, hit: true, critical: null };
+    if (use === 'reroll') {
+      dice.splice(0, dice.length, ...dice.map(() => rollD20(`companion attack: ${profile.label}`)));
+      takenDie = takenDieFor(dice, mode);
+      judged = judgeAttack({ takenDie, attackBonus, targetAc, critThreshold });
+    }
+  }
+  // A hit on somebody who cannot stir, from arm's length, is a critical one.
+  if (judged.hit && await helplessBlow(sessionId, encounterSeq, ledgerKey, combatFallbackId(sessionId, encounterSeq, enemy.id), await getConditions('enemy', enemy.id), { ranged: isRanged(profile) })) judged = { ...judged, critical: 'hit' };
   if (data) {
     if (data.hiddenDice && reasons.includes('Hidden')) profile.damageDice = `${profile.damageDice}+${data.hiddenDice}`;
     Object.assign(profile, { noDice: !!data.noDice, critMult: data.critMult || 2 });
@@ -1616,7 +1719,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     featureNotes: profile.featureNotes || [], sneakAttack: sneakApplied, smite: smiteApplied, gwm: gwmApplied
   };
   if (!judged.hit && hasMastery(profile, 'graze')) outcome.grazeDamage = data?.graze ?? Math.max(0, profile.damageModifier || 0);
-  await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { ignoreResistance: data?.ignoreResistance, attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
+  await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { knockout: !!marker.knockout, ignoreResistance: data?.ignoreResistance, attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
   const toppleDc = 8 + (data?.mod ?? profile.damageModifier ?? 0) + proficiencyBonusForLevel(companionRow.companion_level || 1);
   await settleMastery(sessionId, encounterSeq, `companion:${companionRow.id}`, profile, enemy, outcome, toppleDc, ledgerKey, characterId);
   await applyRevelationDamage(sessionId, encounterSeq, characterId, 'companion', companionRow.id, enemy.name, outcome);
@@ -1652,7 +1755,13 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   // the specific Cleave reasons, so it subsumes the generic check.
   if (!reaction && !cleave) {
     const { checkAttackDistance } = await import('./movementService.js');
-    const dist = await checkAttackDistance(sessionId, encounterSeq, ledgerKey, 'player', characterId, enemy, profile);
+    let dist = await checkAttackDistance(sessionId, encounterSeq, ledgerKey, 'player', characterId, enemy, profile);
+    if (dist?.reason && !dist.disadvantage && !readyFired) {
+      const { closeIn } = await import('./battlefieldService.js');
+      const { combatFallbackId } = await import('./worldIdService.js');
+      const why = await closeIn({ sessionId, characterId }, encounterSeq, { key: ledgerKey, kind: 'player', id: characterId, name: characterRow.name }, combatFallbackId(sessionId, encounterSeq, enemy.id), dist.reason);
+      dist = why ? { reason: why } : null;
+    }
     if (dist?.reason && !dist?.disadvantage) return { error: dist.reason };
     if (dist?.disadvantage) { marker.disadvantage = dist.reason; longRangeReason = dist.reason; }
   }
@@ -1715,9 +1824,9 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   if (hand === 'off' && !freeAttack && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
     return { error: 'the off-hand attack has already been used this turn' };
   }
-  const spent = await spendAmmo('player', characterId, profile);
+  const spent = await spendAmmo('player', characterId, profile, marker.Ammo);
   if (!spent.ok) return { error: spent.reason };
-  if (spent.ammo) await recordAmmoSpent(sessionId, encounterSeq, spent.ammo.type);
+  if (spent.ammo) await recordAmmoSpent(sessionId, encounterSeq, spent.ammo.type, spent.ammo.by);
   if (cleave) {
     const consumed = await consumeCleaveFlag(sessionId, encounterSeq, attackerKey, ledgerKey);
     if (!consumed || consumed.stale) return { error: 'the Cleave follow-up is no longer available (it belonged to an earlier encounter)' };
@@ -1734,6 +1843,7 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   if (data?.advantage) reasons.push(data.advantage);
   if (data?.hiddenDice && reasons.includes('Hidden')) profile.damageDice = `${profile.damageDice}+${data.hiddenDice}`;
   const moraleBuff = await getMoraleBuff(sessionId, encounterSeq, 'friendlies').catch(() => 0);
+  const flank = await flankFor(sessionId, encounterSeq, ledgerKey, enemy, profile);
   // Item 2, PC track: Sneak is the one feature whose gate needs the
   // roll mode, known only here. It is recorded as an instruction for
   // the player's reported total — never added by the system — and
@@ -1766,9 +1876,10 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     // declaration slot, not whatever slot is current when the dice
     // come back (null = no order, legacy rules at report).
     slotKey: slot || null,
-    weapon: profile.label, attackBonus: profile.attackBonus + (moraleBuff || 0) + (penalty || 0),
-    targetAc: (enemy.armor_class || 10) + getCoverAcBonus(enemy.cover),
+    weapon: profile.label, attackBonus: profile.attackBonus + (moraleBuff || 0) + flank + (penalty || 0), ...(flank ? { flank } : {}),
+    targetAc: (enemy.armor_class || 10) + getCoverAcBonus(marker.through ? await throughCreature(sessionId, encounterSeq, enemy.cover, ledgerKey, combatFallbackId(sessionId, encounterSeq, enemy.id)) : enemy.cover) + await slowAcPenalty('enemy', enemy.id),
     mode, modeReasons: reasons, penalty: penalty || 0,
+    autoCrit: await helplessBlow(sessionId, encounterSeq, ledgerKey, combatFallbackId(sessionId, encounterSeq, enemy.id), await getConditions('enemy', enemy.id), { ranged: isRanged(profile) }),
     damageDice: profile.damageDice, damageModifier: profile.damageModifier, damageType: profile.damageType,
     spellAttack: !!profile.spellAttack,
     mastery: profile.mastery || null,
@@ -1841,7 +1952,7 @@ export async function resolveReportedAttack(sessionId, characterId, reportedDice
         const { getPartyCover } = await import('./combatTurnService.js');
         const cover = await getPartyCover(sessionId, pending.encounterSeq, pending.target).catch(() => null);
         const coverBonus = cover === 'half' ? 2 : cover === 'three-quarters' ? 5 : 0;
-        targetAc = (judgedEnemy.armor_class || 10) + coverBonus + shield;
+        targetAc = (judgedEnemy.armor_class || 10) + coverBonus + shield + await slowAcPenalty('enemy', judgedEnemy.id);
       }
     }
   } catch { /* keep the snapshot on any failure */ }
@@ -1851,12 +1962,14 @@ export async function resolveReportedAttack(sessionId, characterId, reportedDice
   const mfs = data ? await import('./martialFeatService.js') : null;
   if (data) targetAc -= mfs.acSetAside(data, liveShield);
   let judged = judgeAttack({ takenDie, attackBonus: pending.attackBonus, targetAc, critThreshold: pending.critThreshold ?? 20 });
+  if (pending.forcedPass) judged = { ...judged, hit: true, critical: null }; // HB-EXHAUSTION-COIN
+  if (pending.autoCrit && judged.hit) judged = { ...judged, critical: 'hit' };
   if (data && !judged.hit && judged.critical !== 'miss') {
     const first = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
     const other = first ? await mfs.retarget(sessionId, pending.encounterSeq, data, first, judged.total) : null;
     if (other) {
       Object.assign(pending, { target: other.name, targetEnemyId: other.id });
-      targetAc = Math.min(judged.total, other.armor_class || 10);
+      targetAc = Math.min(judged.total, (other.armor_class || 10) + await slowAcPenalty('enemy', other.id));
       judged = { ...judged, hit: true };
     }
   }
@@ -1971,7 +2084,8 @@ export async function playerDamageDiceFor(sessionId, characterId, pending, criti
     const savage = savageDie(await loadSpeciesActor('player', characterId), pending);
     if (savage) { text += ` + ${savage}`; notes.push(`Savage Attacks: one more ${savage}`); }
   }
-  return { text, includesSneak, includesSmite, extraFlat, ...(notes.length ? { notes } : {}) };
+  const turn = critical ? critInstruction(text) : ''; // HB-PERKINS-CRIT: the player turns the die
+  return { text, includesSneak, includesSmite, extraFlat, ...(turn ? { turn } : {}), ...(notes.length ? { notes } : {}) };
 }
 
 /** Savage Attacks: the one extra weapon die a melee critical rolls, or null. */
@@ -1990,6 +2104,7 @@ async function applyRevelationDamage(sessionId, encounterSeq, characterId, kind,
   const extra = await claimRevelationDamage(sessionId, encounterSeq, kind, id);
   if (!extra) return;
   const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, targetName, extra.amount, characterId, { damageType: extra.damageType, magical: true });
+  noteTargetAfter(outcome, res);
   outcome.revelation = { ...extra, dealt: res?.damageDealt ?? 0, killed: !!res?.killed };
 }
 
@@ -1997,7 +2112,7 @@ async function awaitPlayerDamage(sessionId, characterId, pending, judged, target
   const dice = await playerDamageDiceFor(sessionId, characterId, pending, judged.critical === 'hit');
   const flat = flatDamageFor(pending) + (dice.extraFlat || 0);
   const config = await readSessionConfig(sessionId);
-  config.pendingDamage = { pending, judged, targetAc, reportedDice, takenDie, diceText: dice.text, flat, postedAt: Date.now() };
+  config.pendingDamage = { pending, judged, targetAc, reportedDice, takenDie, diceText: dice.text, critTurn: dice.turn || null, flat, postedAt: Date.now() };
   await writeSessionConfig(sessionId, config);
   const outcome = {
     type: 'party_attack', success: true, attackerKind: 'player', attacker: pending.attacker,
@@ -2107,7 +2222,7 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
   if (judged.hit || outcome.grazeDamage > 0 || pending.martial) {
     const enemy = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
     if (enemy) {
-      await applyOutcomeDamage(sessionId, pending.encounterSeq, characterId, enemy, outcome, { ignoreResistance: pending.martial?.ignoreResistance, attackerKey: ledgerKey, ranged: !!pending.spellAttack || pending.rangeType === 'ranged' || !!pending.thrown, attacker: { kind: 'player', id: characterId, name: pending.attacker } });
+      await applyOutcomeDamage(sessionId, pending.encounterSeq, characterId, enemy, outcome, { knockout: !!pending.knockout, ignoreResistance: pending.martial?.ignoreResistance, attackerKey: ledgerKey, ranged: !!pending.spellAttack || pending.rangeType === 'ranged' || !!pending.thrown, attacker: { kind: 'player', id: characterId, name: pending.attacker } });
       await settleMastery(sessionId, pending.encounterSeq, `player:${characterId}`,
         { mastery: pending.mastery, masteries: pending.masteries, label: pending.weapon, rangeType: pending.rangeType, offHandName: pending.offHandName, cleave: pending.cleave, nickAvailable: !!pending.nickAvailable,
           // Family 4: the pending block carries the settle-time
@@ -2170,11 +2285,11 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
       const grazeText = o.grazeDamage > 0
         ? (o.grazeAdjustment === 'immune'
           ? ` Graze: ${o.target} is IMMUNE to ${o.damageType} — no damage got through.`
-          : ` Graze: ${o.target} still takes ${o.grazeDealt != null ? o.grazeDealt : o.grazeDamage} ${o.damageType || ''} damage${o.grazeAdjustment ? ` (${o.grazeAdjustment})` : ''}.${o.killed ? ` ${o.target} is DEAD.` : (o.targetHpAfter != null ? ` ${o.target} has ${o.targetHpAfter} HP left.` : '')}`)
+          : ` Graze: ${o.target} still takes ${o.grazeDealt != null ? o.grazeDealt : o.grazeDamage} ${o.damageType || ''} damage${o.grazeAdjustment ? ` (${o.grazeAdjustment})` : ''}.${targetStateText(o)}`)
         : '';
       return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — MISS${o.critical === 'miss' ? ' (natural 1)' : ''}.${grazeText}${martial(o)}`;
     }
-    const hpText = o.targetHpAfter != null ? ` ${o.target} has ${o.targetHpAfter} HP left${o.killed ? ' and is DEAD' : ''}.` : '';
+    const hpText = targetStateText(o);
     // Step 1: resistance / vulnerability / immunity adjusted the
     // packet — the dealt number is the fact the DM narrates.
     const adjText = o.damageAdjustment === 'immune' ? ` ${o.target} is IMMUNE to ${o.damageType} — no damage got through.`
@@ -2327,10 +2442,14 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
         if (!parts.ok) return { type: 'party_attack', success: false, componentRefusal: true, gate: parts.gate, reason: parts.reason, remedy: parts.remedy };
       }
     }
-    const marker = { advantage: parsed?.Advantage, disadvantage: parsed?.Disadvantage };
+    // Nothing behind total cover can be aimed at.
+    if (enemy.cover === 'full') return { type: 'party_attack', success: false, reason: `${enemy.name} is behind total cover and cannot be targeted` };
+    const marker = { through: parsed?.Through || null, Ammo: parsed?.Ammo || null, advantage: parsed?.Advantage, disadvantage: parsed?.Disadvantage, knockout: /^(?:true|yes|1)$/i.test(String(parsed?.Knockout ?? '').trim()) };
     const handRaw = String(parsed?.Hand || '').toLowerCase().trim();
     const truthyFlag = (v) => ['true', 'yes', '1'].includes(String(v || '').toLowerCase().trim());
     const opts = { spellName: parsed?.Spell || null, damageOverride: parsed?.Damage || null, marker,
+      // IMPROVISE Shape="strike" (improvisationService): never written by the DM itself.
+      improvised: parsed?.Improvised ? { size: String(parsed.Improvised).toLowerCase(), name: parsed.ImprovisedName || 'improvised weapon', type: parsed.Type || 'bludgeoning' } : null,
       hand: handRaw === 'off' || handRaw === 'offhand' || handRaw === 'off-hand' ? 'off' : null,
       thrown: truthyFlag(parsed?.Thrown), cleave: truthyFlag(parsed?.Cleave),
       // Item 3, Tier 2: Bonus="true" declares a bonus-action attack

@@ -145,8 +145,11 @@ group('Breath Weapon');
     check(r.status === 200, `damage report is accepted (${r.status})`);
   } finally { await server.close(); restoreLlm(); }
   const after = (await enemyRow(f.sessionId)).current_hp;
-  const saveSuccess = cfg.pendingSpellEffect?.targets?.[0]?.saveSuccess;
-  check(after === 200 - (saveSuccess ? 7 : 14), `damage applied by save outcome (save ${saveSuccess}, hp ${after})`);
+  const target = cfg.pendingSpellEffect?.targets?.[0] || {};
+  const saveSuccess = target.saveSuccess;
+  // HB-SAVE-NATURALS: a natural 20 takes none of it.
+  const twenty = [target.saveDie, target.saveRoll, target.takenDie, target.die].includes(20);
+  check(after === 200 - (twenty ? 0 : saveSuccess ? 7 : 14), `damage applied by save outcome (save ${saveSuccess}, hp ${after})`);
   await applyDowntimeRest({ characterId: f.characterId, type: 'long' });
   check((await poolOf(f.characterId, 'breath_weapon')).left === 3, 'a long rest returns the uses');
 }

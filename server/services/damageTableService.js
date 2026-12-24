@@ -25,6 +25,7 @@ import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll } from '../utils/rng.js';
 import { TRAP_TIERS } from './dungeonContentService.js';
+import { rolledSaveMade, damageAfterSave } from './combatHouseRules.js';
 
 async function readCfg(sessionId) {
   const s = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
@@ -73,9 +74,9 @@ function rollDiceString(dice) {
   return roll(Number(m[2]), Number(m[1]), { reason: 'damage table' }).total;
 }
 
-function trapDamageForSaveMode(total, saveSuccess, saveMode) {
-  if (saveMode === 'avoid') return saveSuccess ? 0 : total;
-  if (saveMode === 'half') return saveSuccess ? Math.floor(total / 2) : total;
+function trapDamageForSaveMode(total, save, saveMode) {
+  if (saveMode === 'avoid') return damageAfterSave(total, save, 'none');
+  if (saveMode === 'half') return damageAfterSave(total, save);
   return total;
 }
 
@@ -147,7 +148,7 @@ export async function applyTableDamageToEnemy(sessionId, encounterSeq, enemyName
     if (!row) return { type: 'enemy_damage', success: false, reason: `no active enemy named "${enemyName}"` };
     const save = await ess.rollEnemySave(sessionId, encounterSeq, row, 'dex', cause.dc, cause.trapLabel);
     saveSuccess = save.success;
-    total = trapDamageForSaveMode(rollDiceString(cause.dice), save.success, cause.saveMode);
+    total = trapDamageForSaveMode(rollDiceString(cause.dice), save, cause.saveMode);
   } else {
     total = cause.flagged ? cause.amount : rollDiceString(cause.dice);
   }
@@ -186,7 +187,7 @@ export async function applyTableDamageToParty(sessionId, encounterSeq, target, c
       return { type: 'party_damage', success: true, pending: true, cause: 'trap', dc: cause.dc, saveMode: cause.saveMode, dice: cause.dice };
     }
     const save = await ess.rollCompanionSave(sessionId, sessionCharacterId, target.name, 'dex', cause.dc, cause.trapLabel);
-    const total = trapDamageForSaveMode(rollDiceString(cause.dice), save.success, cause.saveMode);
+    const total = trapDamageForSaveMode(rollDiceString(cause.dice), save, cause.saveMode);
     if (!(total > 0)) {
       return { type: 'party_damage', success: true, cause: 'trap', dice: cause.dice, total: 0, applied: 0, saveSuccess: save.success };
     }
@@ -222,13 +223,11 @@ export async function applyPendingTrapSave(sessionId, effectKey, rollOutcome) {
   const cfg = await readCfg(sessionId);
   const effect = cfg.pendingTrapSave;
   if (!effect || effect.key !== effectKey) return false;
-  const success = (typeof rollOutcome?.total === 'number' && typeof rollOutcome?.dc === 'number')
-    ? rollOutcome.total >= rollOutcome.dc
-    : rollOutcome?.outcome === 'success';
+  const success = rolledSaveMade(rollOutcome);
   // A lair hazard rolls its damage once for everyone caught; its PC
   // save rides this slot carrying that figure (fixedDamage).
   const total = Number.isFinite(effect.fixedDamage) ? effect.fixedDamage : rollDiceString(effect.dice);
-  const damage = trapDamageForSaveMode(total, success, effect.saveMode);
+  const damage = trapDamageForSaveMode(total, { success, takenDie: rollOutcome?.takenDie }, effect.saveMode);
   const ess = await import('./enemySpellService.js');
   const dmg = damage > 0
     ? await ess.damageToPc(sessionId, effect.encounterSeq, effect.target.id, damage, { type: effect.damageType, attacker: null, spell: '' })

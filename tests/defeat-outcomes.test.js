@@ -86,7 +86,7 @@ async function setWant(f, seq, want) {
 }
 const pc = (f) => dbGet('SELECT * FROM characters WHERE id = ?', [f.characterId]);
 const down = (f, { stable = false } = {}) => dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, is_dead = 0, death_save_successes = ?, death_save_failures = 0 WHERE id = ?', [stable ? 3 : 0, f.characterId]);
-const heal = (f) => dbRun('UPDATE characters SET current_hp = 20, is_unconscious = 0, is_dead = 0, death_save_successes = 0, death_save_failures = 0, captive_json = NULL WHERE id = ?', [f.characterId]);
+const heal = (f) => dbRun('UPDATE characters SET current_hp = 20, is_unconscious = 0, is_dead = 0, death_save_successes = 0, death_save_failures = 0, captive_json = NULL, active_conditions = \'[]\' WHERE id = ?', [f.characterId]);
 const cfg = async (f) => safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [f.sessionId])).session_config, {}) || {};
 const clearFight = (f, seq) => dbRun('DELETE FROM combat_turn_state WHERE session_id = ? AND encounter_seq = ?', [f.sessionId, seq]);
 const attack = (f, seq, name) => resolveEnemyAttack(f.sessionId, seq, name, { type: 'player', id: f.characterId, name: 'Player', armorClass: 1 }, { reaction: true, noReactionOffer: true });
@@ -253,7 +253,7 @@ try {
     check(ko ? /wants/.test(safeParse(rec.knockout_json, {}).reason || '') && r.hpResult.knockedOut === true : rec.knockout_json === null, ko ? 'the want that caused it is recorded' : 'and no knockout is recorded');
     if (ko) check(!!(await cfg(f)).pendingRecoveryDie, 'the player\'s own 1d4 for waking is asked for');
     const again = await dice(0.5, () => attack(f, x.seq, 'Bandit'));
-    check(want === 'kill' ? again.success !== false && (await pc(f)).death_save_failures === 1 : again.success === false && (await pc(f)).death_save_failures === 0, want === 'kill' ? 'a killer strikes the fallen' : 'a group that does not want them dead leaves the fallen alone');
+    check(want === 'kill' ? again.success !== false && (await pc(f)).death_save_failures === 2 : again.success === false && (await pc(f)).death_save_failures === 0, want === 'kill' ? 'a killer strikes the fallen: from arm\'s length that is a critical, two failures' : 'a group that does not want them dead leaves the fallen alone');
     await clearFight(f, x.seq);
     await dbRun("UPDATE dm_sessions SET session_config = '{}' WHERE id = ?", [f.sessionId]);
   }
@@ -329,7 +329,7 @@ try {
     const turn = await server.post(`/api/dm-session/${g.sessionId}/message`, { action: 'I talk to the guard.' });
     check(turn.status === 200 && turn.body.captive === true, 'play goes on, and the client knows');
     const sent = (await dbGet("SELECT system_prompt FROM ai_call_log WHERE session_id = ? ORDER BY id DESC LIMIT 1", [g.sessionId])).system_prompt;
-    check(/IS A CAPTIVE of the bandit/.test(sent), 'and the DM is told');
+    check(/is a CAPTIVE of the bandit/.test(sent), 'and the DM is told');
     await D.handleIntent(g.sessionId, g.characterId, 'escape_captivity');
     let { res, pending } = await report(g, 2);
     check(pending.dc === 10 && res.success === false && (await D.captivity(g.characterId)) !== null, 'the captors\' passive Perception is the number; a failure holds');
@@ -353,7 +353,7 @@ try {
   group('7. The player surrenders: the captor answers from its want');
   for (const [want, block, accepted, ending] of [
     ['capture', BLOCK, true, 'surrendered_captured'], ['loot', BLOCK, true, 'surrendered_robbed'], ['drive_off', BLOCK, true, 'surrendered_driven_off'],
-    ['talk', BLOCK, true, 'surrendered_spared'], ['flee', BLOCK, true, 'enemy_fled'], ['kill', BLOCK, false, undefined], ['drive_off', BEAST, false, undefined],
+    ['talk', BLOCK, true, 'surrendered_spared'], ['flee', BLOCK, true, 'enemy_fled'], ['kill', BLOCK, true, 'surrendered_captured'], ['drive_off', BEAST, false, undefined],
   ]) {
     await heal(f);
     const x = await fight(f, { want, block });
@@ -487,7 +487,8 @@ try {
     const rolls = () => dbAll('SELECT * FROM last_chance_rolls WHERE session_id = ?', [g.sessionId]);
     await dying();
     let r = await dice(LOW, () => rollDeathSave(g.characterId, 5, { sessionId: g.sessionId }));
-    check(r.died === true && (await pc(g)).is_dead === 1 && (await rolls()).length === 0, 'no plausible savior: no roll, and death stands');
+    check(r.outcome === 'saved' && r.savedFromDeath.savior.kind === 'stranger' && r.savedFromDeath.cost === 'debt', 'nobody on record is near: the roll still happens, and a stranger may come');
+    for (const t of ['last_chance_rolls', 'lasting_costs']) await dbRun(`DELETE FROM ${t} WHERE character_id = ?`, [g.characterId]);
     const comp = await companion(g, 'TEST_DO Friend');
     await dying(1);
     r = await dice(LOW, () => rollDeathSave(g.characterId, 5, { sessionId: g.sessionId }));
@@ -497,12 +498,12 @@ try {
     check(r.successes === 2 && (await rolls()).length === 0, 'nor is a success');
     const x = await fight(g, {});
     await dying();
-    r = await dice(0.0499, () => rollDeathSave(g.characterId, 5, { sessionId: g.sessionId }));
+    r = await dice(0.0999, () => rollDeathSave(g.characterId, 5, { sessionId: g.sessionId }));
     let row = await pc(g);
-    check(r.outcome === 'saved' && r.died === false && row.is_dead === 0 && row.current_hp === 0 && row.death_save_successes === 3 && row.death_save_failures === 0, 'a 5 saves: alive, stable at 0 HP');
-    check(r.savedFromDeath.savior.name === 'TEST_DO Friend' && r.savedFromDeath.roll === 5, 'by the companion who is there');
+    check(r.outcome === 'saved' && r.died === false && row.is_dead === 0 && row.current_hp === 0 && row.death_save_successes === 3 && row.death_save_failures === 0, 'a 10 saves: alive, stable at 0 HP');
+    check(r.savedFromDeath.savior.name === 'TEST_DO Friend' && r.savedFromDeath.roll === 10, 'by the companion who is there');
     const costs = await dbAll('SELECT * FROM lasting_costs WHERE character_id = ?', [g.characterId]);
-    check(costs.length === 1 && L.COSTS_BY_SAVIOR.companion.includes(costs[0].kind) && costs[0].owed_to === 'TEST_DO Friend', `always at a lasting cost (${costs[0]?.kind})`);
+    check(costs.length === 1 && costs[0].kind === 'debt' && costs[0].owed_to === 'TEST_DO Friend', `always at a lasting cost (${costs[0]?.kind})`);
     check(!!(await cfg(g)).pendingRecoveryDie, 'the player rolls their own 1d4 to wake');
     const check1 = await D.checkRunningFight(g.sessionId, g.characterId);
     check(check1.ending === 'saved' && /TEST_DO Friend gets you out/.test(check1.lines.join()), 'the savior takes them out of the fight');
@@ -513,8 +514,8 @@ try {
     await clearFight(g, x.seq);
     const y = await fight(g, {});
     await dying();
-    r = await dice(0.05, () => rollDeathSave(g.characterId, 1, { sessionId: g.sessionId }));
-    check(r.died === true && (await rolls()).length === 2 && (await rolls())[1].roll === 6 && (await rolls())[1].saved === 0, 'a 6 does not: the roll is spent and death stands');
+    r = await dice(0.1, () => rollDeathSave(g.characterId, 1, { sessionId: g.sessionId }));
+    check(r.died === true && (await rolls()).length === 2 && (await rolls())[1].roll === 11 && (await rolls())[1].saved === 0, 'an 11 does not: the roll is spent and death stands');
     check((await dbAll('SELECT id FROM lasting_costs WHERE character_id = ?', [g.characterId])).length === 1, 'and costs nothing');
     await dying();
     r = await dice(LOW, () => applyHpChange(g.characterId, -3, 'a blow'));
@@ -527,29 +528,29 @@ try {
     check(r.died === false && r.savedFromDeath && row.is_dead === 0 && row.death_save_successes === 3, 'a killing blow at 0 HP is a death point too');
     await clearFight(g, z.seq);
     await dbRun('UPDATE companions SET companion_current_hp = 0 WHERE id = ?', [comp]);
-    check((await L.plausibleSavior(g.characterId)) === null, 'a fallen companion saves nobody');
+    check((await L.plausibleSavior(g.characterId))?.kind === 'stranger', 'a fallen companion saves nobody: only a stranger could');
     await dbRun("UPDATE companions SET companion_current_hp = 5, status = 'dismissed' WHERE id = ?", [comp]);
-    check((await L.plausibleSavior(g.characterId)) === null, 'nor does one who has left');
+    check((await L.plausibleSavior(g.characterId))?.kind === 'stranger', 'nor does one who has left');
     const h = await hero('TEST_DO_SAVE2', { row: true });
     const who = async () => L.plausibleSavior(h.characterId);
     const only = async (name) => dbRun("UPDATE npcs SET lifecycle_status = CASE WHEN name = ? THEN 'alive' ELSE 'deceased' END WHERE id IN (SELECT npc_id FROM chapter_people WHERE campaign_id = ?)", [name, h.campaignId]);
     await only('Glowkindle');
     check((await who())?.kind === 'patron', 'the patron, when the party is with them');
     await C.enterPlace(h.campaignId, 'The Lab');
-    check((await who()) === null, 'not from the lab, when no job ties them');
+    check((await who())?.name === 'Glowkindle', 'from the lab too: they could reach it');
     await C.acceptQuest(h.campaignId, (await dbGet("SELECT id FROM chapter_quests WHERE campaign_id = ? AND kind = 'main'", [h.campaignId])).id);
     check((await who())?.name === 'Glowkindle', 'but yes while the party is on their job');
     await dbRun("UPDATE chapter_people SET role = 'ally', place_id = (SELECT current_place_id FROM campaign_chapters WHERE id = chapter_people.chapter_id) WHERE campaign_id = ? AND name = 'Glowkindle'", [h.campaignId]);
     check((await who())?.kind === 'ally', 'an ally at the same place');
     await dbRun("UPDATE chapter_people SET role = 'rival' WHERE campaign_id = ? AND name = 'Glowkindle'", [h.campaignId]);
-    check((await who()) === null, 'a rival saves nobody');
+    check((await who())?.kind === 'stranger', 'a rival saves nobody');
     await dbRun("UPDATE characters SET class = 'Warlock', subclass = 'The Fiend' WHERE id = ?", [h.characterId]);
-    check((await who())?.kind === 'power' && L.COSTS_BY_SAVIOR.power.join() === 'bargain', 'a warlock\'s patron, at the price of a bargain');
+    check((await who())?.kind === 'power' && 'a warlock\'s patron');
     await dbRun('UPDATE characters SET subclass = NULL WHERE id = ?', [h.characterId]);
-    check((await who()) === null, 'not before a patron is chosen');
+    check((await who())?.kind === 'stranger', 'not before a patron is chosen');
     await L.addLastingCost(h.characterId, { kind: 'scar', owedTo: 'Nobody', reason: 'test' });
     check(safeParse((await pc(h)).injuries, []).some((i) => /Scar/.test(i)), 'a scar is on the sheet');
-    check(L.LAST_CHANCE_PERCENT === 5, 'five percent');
+    check(L.LAST_CHANCE_PERCENT === 10, 'ten percent');
     const k = await hero('TEST_DO_SAVE3');
     await companion(k, 'TEST_DO Rescuer');
     const w = await fight(k, {});

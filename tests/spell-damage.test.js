@@ -162,14 +162,16 @@ group('2. PC Fireball — pending, multi-target, resolved from the reported tota
   assert(c1.pendingEffect && c1.pendingEffect.spec === '8d6' && c1.pendingEffect.targets.length === 1, 'a pending effect is recorded: roll 8d6');
   const c2 = await marker('[SPELL_CAST: Spell="Fireball" Level=3 Target="Orc"]', CTXS);
   assert(c2 && c2.pendingEffect && c2.pendingEffect.targets.length === 2, 'a second target of the same cast joins the same pending (one cast, one roll)');
-  const goblinSave = c1.pendingEffect.targets[0].saveSuccess;
-  const orcSave = c2.pendingEffect.targets[1].saveSuccess;
+  // Zach 2026-12-23 (Q35): a natural 20 on the save takes nothing.
+  const took = (t) => (!t.saveSuccess ? 31 : t.saveDie === 20 ? 0 : 15);
+  const goblinSave = c1.pendingEffect.targets[0];
+  const orcSave = c2.pendingEffect.targets[1];
   const res = await scs.resolveReportedSpellEffect(sessionS, seraId, 31);
   assert(res && res.outcomes.length === 2, 'the reported total resolves both targets');
   const g = res.outcomes.find(o => o.target === 'Goblin');
   const o = res.outcomes.find(o => o.target === 'Orc');
-  assert(g.applied === (goblinSave ? 15 : 31), 'the Goblin takes full on a failed save, half (floored) on a made one');
-  assert(o.applied === (orcSave ? 15 : 31), 'the Orc likewise');
+  assert(g.applied === took(goblinSave), 'the Goblin takes full on a failed save, half (floored) on a made one, nothing on a natural 20');
+  assert(o.applied === took(orcSave), 'the Orc likewise');
   assert((await hpS('Goblin')) === 60 - g.applied && (await hpS('Orc')) === 60 - o.applied, 'enemy HP reconciles with the applied damage');
   assert((await scs.getPendingSpellEffect(sessionS)) === null, 'the pending is consumed by the report');
 }
