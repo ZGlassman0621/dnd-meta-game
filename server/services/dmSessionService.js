@@ -6,11 +6,6 @@
  */
 
 import { dbAll, dbGet, dbRun } from '../database.js';
-import {
-  getBaseXPReward,
-  calculateGoldReward,
-  generateLoot
-} from '../config/rewards.js';
 import { dayToDate, advanceTime } from '../config/harptos.js';
 import {
   onNpcInteraction,
@@ -388,62 +383,6 @@ export function parseAnalysisResponse(analysisResponse) {
   };
 
   return { summary, rewardsAnalysis: scores };
-}
-
-/**
- * Calculate session rewards based on AI analysis scores
- */
-export function calculateSessionRewards(character, durationHours, analysis) {
-  const baseXP = getBaseXPReward(character.level);
-  const timeMultiplier = Math.min(2, Math.max(0.5, durationHours)) / 2;
-
-  const weights = {
-    combat: 0.25,
-    exploration: 0.15,
-    quests: 0.30,
-    discovery: 0.15,
-    social: 0.05
-  };
-
-  const combatXP = Math.floor(baseXP * weights.combat * (analysis.combat / 10));
-  const explorationXP = Math.floor(baseXP * weights.exploration * (analysis.exploration / 10));
-  const questsXP = Math.floor(baseXP * weights.quests * (analysis.quests / 10));
-  const discoveryXP = Math.floor(baseXP * weights.discovery * (analysis.discovery / 10));
-  const socialXP = Math.floor(baseXP * weights.social * (analysis.social / 10));
-
-  const subtotalXP = combatXP + explorationXP + questsXP + discoveryXP + socialXP;
-  const dangerBonus = analysis.danger / 10 * 0.30;
-  const dangerXP = Math.floor(subtotalXP * dangerBonus);
-  const totalXP = Math.floor((subtotalXP + dangerXP) * timeMultiplier);
-
-  const dangerLevel = analysis.danger >= 7 ? 'high' : analysis.danger >= 4 ? 'medium' : 'low';
-  const goldMultiplier = timeMultiplier * (analysis.quests / 10);
-  const gold = calculateGoldReward(character.level, dangerLevel, goldMultiplier);
-
-  let loot = null;
-  const lootChance = (analysis.combat + analysis.exploration + analysis.danger) / 30;
-  if (lootChance > 0.2 && Math.random() < lootChance * 0.4) {
-    loot = generateLoot(character.level, dangerLevel) || generateLoot(character.level, 'high');
-  }
-
-  return {
-    xp: totalXP,
-    gold,
-    loot,
-    breakdown: {
-      baseXP,
-      categories: {
-        combat: { score: analysis.combat, xp: combatXP },
-        exploration: { score: analysis.exploration, xp: explorationXP },
-        quests: { score: analysis.quests, xp: questsXP },
-        discovery: { score: analysis.discovery, xp: discoveryXP },
-        social: { score: analysis.social, xp: socialXP }
-      },
-      dangerBonus: { score: analysis.danger, xp: dangerXP },
-      subtotal: subtotalXP,
-      timeMultiplier: Math.round(timeMultiplier * 100) / 100
-    }
-  };
 }
 
 /**

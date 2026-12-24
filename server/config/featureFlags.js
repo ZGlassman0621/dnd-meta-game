@@ -179,6 +179,14 @@ export const FEATURE_FLAGS = {
   /** Healing past a wound becomes temporary hit points, up to the target's level. */
   get HOMEBREW_OVERHEAL() { return flag('FF_HOMEBREW_OVERHEAL', true); },
 
+  // HOMEBREW loot rules (loot-systems-review, Zach 2026-12-24). All ON. Off, the book's rule or none.
+  /** LQ22: weapons, armor and shields take notches, and break or go dull. */
+  get HOMEBREW_DURABILITY() { return flag('FF_HOMEBREW_DURABILITY', true); },
+  /** LQ10b: anybody may try a scroll. Off, only whoever has the spell on their list. */
+  get HOMEBREW_SCROLL_CHECK() { return flag('FF_HOMEBREW_SCROLL_CHECK', true); },
+  /** LQ2: small rewards from rooms gone past turn up later. */
+  get HOMEBREW_FLOATING_LOOT() { return flag('FF_HOMEBREW_FLOATING_LOOT', true); },
+
   /**
    * Reconciles canon-fact deaths into NPC lifecycle state at session start.
    * ON: this is a consistency reconciler, not simulation. Disabling it lets an

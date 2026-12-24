@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import EstatePanel from './EstatePanel'
+import { coinText, gearWords } from '../utils/gearWords'
 import classesData from '../data/classes.json'
 import racesData from '../data/races.json'
 import { speciesChoiceSlots } from '../data/speciesChoices.js'
@@ -4658,8 +4660,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <div className="inventory-list equipped-list">
                     {equippedItems.map((item, idx) => {
                       const itemName = typeof item === 'string' ? item : item.name
-                      // What nobody has identified is not named here either.
-                      const shownName = item.identified === false ? 'Something unidentified' : itemName
+                      const words = gearWords(item)
+                      const shownName = words.name
                       return (
                         <div key={idx} className="inventory-item equipped" onClick={() => {
                           const newInventory = inventory.map(i =>
@@ -4680,7 +4682,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             .catch(err => console.error('Error updating inventory:', err))
                         }} style={{ cursor: 'pointer' }}>
                           <span className="equip-indicator">⚔️</span>
-                          <span className="item-name">{shownName}</span>
+                          <span className="item-name" title={words.story || undefined}>{shownName}{words.tags.length > 0 && <small style={{ color: 'var(--muted)' }}> ({words.tags.join('; ')})</small>}</span>
                           <span className="item-quantity-controls" onClick={(e) => e.stopPropagation()}>
                             <button
                               className="qty-btn"
@@ -4730,8 +4732,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                   <div className="inventory-list backpack-list">
                     {backpackItems.map((item, idx) => {
                       const itemName = typeof item === 'string' ? item : item.name
-                      // What nobody has identified is not named here either.
-                      const shownName = item.identified === false ? 'Something unidentified' : itemName
+                      const words = gearWords(item)
+                      const shownName = words.name
                       return (
                         <div key={idx} className="inventory-item" onClick={() => {
                           const newInventory = inventory.map(i =>
@@ -4752,7 +4754,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                             .catch(err => console.error('Error updating inventory:', err))
                         }} style={{ cursor: 'pointer' }}>
                           <span className="equip-indicator">🎒</span>
-                          <span className="item-name">{shownName}</span>
+                          <span className="item-name" title={words.story || undefined}>{shownName}{words.tags.length > 0 && <small style={{ color: 'var(--muted)' }}> ({words.tags.join('; ')})</small>}</span>
                           <span className="item-quantity-controls" onClick={(e) => e.stopPropagation()}>
                             <button
                               className="qty-btn"
@@ -4875,9 +4877,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
               )}
             </section>
 
+            <EstatePanel character={character} onChanged={(updated) => { setCharacter(updated); onCharacterUpdated && onCharacterUpdated(updated) }} />
+
             {/* Wealth Section */}
             <section className="sheet-section">
               <h3>Currency</h3>
+              {Number(character.party_cp) > 0 && <p>Held by the party, and not yet shared out: {coinText(character.party_cp)}.</p>}
               <div className="currency-display" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                 <div className="currency-item gold" style={{
                   background: 'var(--sel)',

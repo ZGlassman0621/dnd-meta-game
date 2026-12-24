@@ -65,6 +65,8 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   const held = await captivity(characterId);
   if (held) lines.push(`${await captiveLine(characterId, held)} They cannot simply leave: the engine rolls an escape or takes a ransom when the player asks for one. Play on inside the captivity.`);
   lines.push(...await purseLines(characterId).catch((e) => { console.error('[live-state] purse failed (non-fatal):', e.message); return []; }));
+  // loot-systems-review: what is here to look into, unknown, damaged, agreed, on order.
+  lines.push(...await import('./lootFactsService.js').then((m) => m.lootLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] loot failed (non-fatal):', e.message); return []; }));
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
   if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));

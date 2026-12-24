@@ -189,7 +189,8 @@ const SHOP_ROLLS = { hamlet: 1, village: 3, 'small town': 8, town: 20 };
 /** Which shops stand in a place that has any, beside its general shop, rolled once: { types, trades }. */
 export function rollShops(size) {
   const rows = new Set(size === 'city' ? RANDOM_SHOPS : Array.from({ length: SHOP_ROLLS[size] || 0 }, () => RANDOM_SHOPS[roll(20, 1, { reason: 'which shop the place has' }).total - 1]));
-  return { types: [...new Set(['general', ...[...rows].filter((r) => SHELF[r]).map((r) => SHELF[r])])], trades: [...rows].filter((r) => !SHELF[r]) };
+  // A great city has a shop for magic besides (Zach, LQ10 and LQ21).
+  return { types: [...new Set(['general', ...[...rows].filter((r) => SHELF[r]).map((r) => SHELF[r]), ...(size === 'city' ? ['magic'] : [])])], trades: [...rows].filter((r) => !SHELF[r]) };
 }
 
 // ── Coins ──────────────────────────────────────────────────────────────────

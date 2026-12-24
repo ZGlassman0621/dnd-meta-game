@@ -76,7 +76,7 @@ try {
     const fight = shapePrompt(whole, FIGHTING);
     check(FIGHT_ONLY.every((m) => fight.includes(m)), 'every rule for running a fight is there');
     const lost = [...taught(whole)].filter((m) => !taught(fight).has(m) && !m.startsWith('ARTIFICER_'));
-    check(lost.every((m) => ['RAGE', 'INSPIRATION', 'LAY_ON_HANDS', 'MERCHANT_SHOP', 'MERCHANT_REFER', 'MERCHANT_COMMISSION', 'ADD_ITEM', 'SERVICE_BOUGHT', 'NPC_WANTS_TO_JOIN', 'OOC', 'SYSTEM'].includes(m)), `only shopping, recruiting and absent classes are gone (${lost.join(', ')})`);
+    check(lost.every((m) => ['RAGE', 'INSPIRATION', 'LAY_ON_HANDS', 'MERCHANT_SHOP', 'MERCHANT_REFER', 'MERCHANT_COMMISSION', 'ADD_ITEM', 'SERVICE_BOUGHT', 'NPC_WANTS_TO_JOIN', 'OOC', 'SYSTEM', 'LOCK_OPEN', 'LOOT_TAKE', 'HARVEST', 'ITEM_IDENTIFY', 'LOOT_GIVE', 'PARTY_TERMS', 'MAGIC_SALE', 'MAGIC_BUY', 'MAGIC_ORDER', 'REWARD_SET', 'THEFT', 'ESTATE'].includes(m)), `only shopping, looting, recruiting and absent classes are gone (${lost.join(', ')})`);
     const both = shapePrompt(whole, { fightRules: true, peaceRules: true, classes: ['fighter'] });
     check(FIGHT_ONLY.every((m) => both.includes(m)) && both.includes('[MERCHANT_SHOP:'), 'a fight that may be about to start: both kinds');
     check(!/LAIR_CREATE/.test(shapePrompt(applyLeanTransforms(whole), PEACEFUL)) && applyLeanTransforms(shapePrompt(whole, FIGHTING)).includes('LEAN') === applyLeanTransforms(whole).includes('LEAN'), 'the lean diagnostic still works beside it');

@@ -1198,7 +1198,9 @@ router.post('/:id/stabilize', async (req, res) => {
 // Shared helper — add an item (name + quantity) to an inventory array,
 // merging with an existing stack if present.
 function inventoryAddItem(inventory, item, quantity) {
-  const existing = inventory.find(i => (i.name || '').toLowerCase() === item.name.toLowerCase());
+  // A thing with marks of its own (notches, a loot record) is not one of a stack.
+  const own = (i) => !!(i.notches || i.loot_id || i.owner);
+  const existing = inventory.find(i => (i.name || '').toLowerCase() === item.name.toLowerCase() && !own(i) && !own(item));
   if (existing) {
     existing.quantity = (existing.quantity || 1) + quantity;
   } else {
@@ -1258,12 +1260,14 @@ router.post('/:id/equip', async (req, res) => {
     // If something was already in that slot, return it to the party pool
     const previous = equipment[slot];
     if (previous && previous.name) {
-      inventoryAddItem(partyInv, { name: previous.name }, 1);
+      inventoryAddItem(partyInv, previous, 1);
     }
 
     // Equipment shape stays minimal (just { name }). Callers that need
     // mechanical detail (damage, AC bonus) update via PUT /companion/:id.
-    equipment[slot] = { name: remove.removed.name };
+    // Its marks go with it: notches, and what is known of it.
+    const { quantity: _one, ...worn } = remove.removed;
+    equipment[slot] = worn;
 
     await dbRun(
       'UPDATE characters SET inventory = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
@@ -1313,7 +1317,7 @@ router.post('/:id/unequip', async (req, res) => {
     if (!character) return res.status(404).json({ error: 'Recruiting character not found' });
 
     const partyInv = safeParse(character.inventory, []);
-    inventoryAddItem(partyInv, { name: current.name }, 1);
+    inventoryAddItem(partyInv, current, 1);
     equipment[slot] = null;
 
     await dbRun(

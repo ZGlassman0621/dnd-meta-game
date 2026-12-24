@@ -214,7 +214,7 @@ export function attunementPromptSection(state, { name, cap } = {}) {
   const c = Number(cap) || BASE_ATTUNEMENT_CAP;
   const who = name ? `${name}: ` : '';
   const list = (s.items || []).length ? ` — ${(s.items || []).join(', ')}` : ' — nothing attuned';
-  return `${who}Attuned ${attunedCount(s)}/${c}${list}. Attune/unattune with [ATTUNE: Target="Name" Item="Item name"] / [UNATTUNE: Target="Name" Item="Item name"]; over-cap attunement is refused.`;
+  return `${who}Attuned ${attunedCount(s)}/${c}${list}. Attuning takes a short rest of its own: [ATTUNE: Target="Name" Item="Item name"] beside the REST; letting go is [UNATTUNE: Target="Name" Item="Item name"]. With no room left, one is let go first.`;
 }
 
 // --- DB helpers (class_resources_json.attunement; no new migration) ----------
@@ -289,8 +289,11 @@ async function withAttunement(parsed, context, type, fn) {
     const res = await fn(state, actor);
     if (!res) return null;
     if (res.success) await saveAttunementState(actor.kind, actor.id, res.state);
-    const { state: _saved, ...out } = res;
-    return { type, actor: actor.name, cap: attunementCapFor(actor), ...out };
+    const { state: _saved, after, ...out } = res;
+    const curse = after ? await after() : null;
+    const said = out.item || out.removed || String(parsed?.Item || '');
+    const fact = !res.success ? null : `${actor.name} ${type === 'attune' ? `is attuned to ${curse?.item || said} now (${attunedCount(res.state)} of ${attunementCapFor(actor)})` : `has let go of ${said} and is no longer attuned to it`}.`;
+    return { type, actor: actor.name, cap: attunementCapFor(actor), house: true, ...out, ...(fact ? { fact: [fact, curse?.fact].filter(Boolean).join(' ') } : {}), ...(curse?.tell ? { tell: curse.tell } : fact && type === 'attune' ? { tell: { what: fact, plain: `${actor.kind === 'player' ? 'You are' : `${actor.name} is`} attuned to the ${said} now.`, unless: /\battuned\b|\bbonded\b/i } } : {}), ...(curse?.pending ? { pending: true } : {}) };
   } catch (e) {
     console.error('[attunementService] marker handler failed:', e.message);
     return null;
@@ -298,16 +301,30 @@ async function withAttunement(parsed, context, type, fn) {
 }
 
 registerMarkerHandler('ATTUNE', async (parsed, context) =>
-  withAttunement(parsed, context, 'attune', (s, a) => {
-    const item = String(parsed?.Item || '').trim();
-    if (!item) return { state: s, success: false, reason: 'ATTUNE needs Item=' };
-    return attuneItem(s, attunementCapFor(a), item);
+  withAttunement(parsed, context, 'attune', async (s, a) => {
+    const said = String(parsed?.Item || '').trim();
+    if (!said) return { state: s, success: false, reason: 'ATTUNE needs Item=' };
+    // loot-systems-review LQ3, LQ5: a thing that is there, is known and asks for it, and a short rest of its own.
+    const { meant, carriedBy } = await import('./lootLedgerService.js');
+    const { bite, spendRest } = await import('./magicItemDiscoveryService.js');
+    const entry = meant(await carriedBy(context.characterId), said);
+    if (!entry) return { state: s, success: false, reason: `the party is not carrying ${said}` };
+    if (entry.identified === false) return { state: s, success: false, reason: 'nobody knows yet what it is, or whether it wants that of anybody; learning it takes the Identify spell or a short rest, and attuning takes another' };
+    const { needsAttunement } = await import('../data/magicItemFacts.js');
+    if (!entry.attunement && !needsAttunement(entry.name)) return { state: s, success: false, reason: `${entry.name} needs no attunement` };
+    const res = attuneItem(s, attunementCapFor(a), entry.name);
+    if (res.reason === 'attunement_cap') return { ...res, why: `${a.name} is attuned to ${['none', 'one', 'two', 'three', 'four', 'five', 'six'][res.cap] || res.cap} things already, and one has to be let go first (UNATTUNE)` };
+    if (!res.success || res.already) return res;
+    const lacks = await spendRest(context, a);
+    if (lacks) return { state: s, success: false, reason: lacks };
+    return { ...res, item: entry.name, after: () => bite(context, { player: a.kind === 'player', id: a.id, name: a.name }, entry, 'attune') };
   }));
 
 registerMarkerHandler('UNATTUNE', async (parsed, context) =>
-  withAttunement(parsed, context, 'unattune', (s) => {
+  withAttunement(parsed, context, 'unattune', async (s) => {
     const item = String(parsed?.Item || '').trim();
     if (!item) return { state: s, success: false, reason: 'UNATTUNE needs Item=' };
+    if (await (await import('./magicItemDiscoveryService.js')).heldFast(context.characterId, item)) return { state: s, success: false, reason: `${item} is cursed and will not let go until Remove Curse is cast` };
     return unattuneItem(s, item);
   }));
 

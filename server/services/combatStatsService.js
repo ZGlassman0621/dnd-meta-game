@@ -17,6 +17,7 @@ import { societyKeyForName, SOCIETY_SPELLCASTING_ABILITY } from './magusService.
 import { CASTING_SUBCLASS_ABILITY } from './wardenService.js';
 import { safeParse } from '../utils/safeParse.js';
 import { resolveWeaponAlias, resolveArmorVariant, shieldBonusForOffHand } from '../data/armsArmorVariants.js';
+import { gearEffect, kindUnder, wearOf, withMarks } from '../data/gearMarks.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes scores at this one math site
 import { defenseAcBonus } from './classFeatureService.js'; // Defense fighting style (item 2)
 import { speciesAcBonus } from './speciesTraitService.js';
@@ -131,7 +132,11 @@ export function lookupWeaponData(name) {
   const canonical = resolveWeaponAlias(name);
   // Name stays the variant's (so a Nick check comparing main vs off
   // hand still sees two different weapons); stats are canonical.
-  return canonical ? { name: String(name).trim(), canonical, ...WEAPON_DATA[canonical] } : null;
+  if (canonical) return { name: String(name).trim(), canonical, ...WEAPON_DATA[canonical] };
+  // A magic arm, known or not, is swung as the plain one it is (loot-systems-review).
+  const plain = kindUnder({ name: String(name).trim() });
+  const under = plain && WEAPON_DATA[plain] ? plain : null;
+  return under ? { name: String(name).trim(), canonical: under, ...WEAPON_DATA[under] } : null;
 }
 
 const averageDamage = (dice) => {
@@ -148,7 +153,7 @@ export function handWeapon(items, { shield = false } = {}) {
   let best = null;
   for (const item of items) {
     const w = lookupWeaponData(typeof item === 'string' ? item : item?.name);
-    if (!w || (shield && w.properties.includes('two-handed'))) continue;
+    if (!w || wearOf(item).broken || (shield && w.properties.includes('two-handed'))) continue;
     const rank = averageDamage(w.damage) + (w.rangeType === 'ranged' ? 0 : 100);
     if (!best || rank > best.rank) best = { item, rank };
   }
@@ -166,8 +171,9 @@ const FIST_FIGHTERS = new Set(['monk', 'pugilist']);
  */
 export function withDrawnWeapon(row, action = '') {
   const equipment = safeParse(row?.equipment, {}) || {};
-  if (equipment.mainHand?.name) return row;
   const carried = safeParse(row?.inventory, []);
+  // What is broken is as good as nothing in the hand (house rule LQ22).
+  if (equipment.mainHand?.name && !wearOf(withMarks(equipment.mainHand, carried)).broken) return row;
   if (!Array.isArray(carried)) return row;
   const text = String(action || '').toLowerCase();
   const shield = !!equipment.offHand?.name;
@@ -270,9 +276,18 @@ export function calculateCombatStats(actor) {
   // Frost Exhaustion (coldExposureService): erode every score here, at
   // this one math site, so combat and display can never disagree.
   const abilities = erodeScores(baseAbilities, actor.frost_exhaustion ?? actor.frostExhaustion ?? 0);
-  const equipment = typeof actor.equipment === 'string'
+  const worn = (typeof actor.equipment === 'string'
     ? safeParse(actor.equipment, {})
-    : (actor.equipment || {});
+    : actor.equipment) || {};
+  // loot-systems-review: notches, and the bonus of a magic thing that is known (and attuned to).
+  const pack = typeof actor.inventory === 'string' ? safeParse(actor.inventory, []) : actor.inventory;
+  const equipment = Array.isArray(worn) ? {} : { ...worn };
+  for (const slot of ['mainHand', 'offHand', 'armor']) {
+    const it = withMarks(equipment[slot], pack);
+    equipment[slot] = it && wearOf(it).broken ? null : it;
+  }
+  const attuned = safeParse(actor.class_resources_json, {})?.attunement?.items || [];
+  const gearOf = (item) => gearEffect(item, attuned);
 
   const dexMod = abilityModifier(abilityScore(abilities, 'dex', 'dexterity'));
   const strMod = abilityModifier(abilityScore(abilities, 'str', 'strength'));
@@ -284,7 +299,7 @@ export function calculateCombatStats(actor) {
   if (equippedArmor) {
     const canonicalArmor = resolveArmorVariant(equippedArmor.name);
     const armorInfo = (canonicalArmor && ARMOR_DATA[canonicalArmor])
-      || ARMOR_DATA[equippedArmor.name] || equippedArmor;
+      || ARMOR_DATA[equippedArmor.name] || ARMOR_DATA[resolveArmorVariant(kindUnder(equippedArmor))] || ARMOR_DATA[kindUnder(equippedArmor)] || equippedArmor;
     if (armorInfo.type === 'heavy' || armorInfo.armorType === 'heavy') {
       ac = armorInfo.baseAC;
     } else if (armorInfo.type === 'medium' || armorInfo.armorType === 'medium') {
@@ -295,14 +310,14 @@ export function calculateCombatStats(actor) {
     }
     // Quality bonus
     const quality = equippedArmor.quality || 'common';
-    ac += QUALITY_BONUSES[quality]?.armor || 0;
+    ac += (QUALITY_BONUSES[quality]?.armor || 0) + gearOf(equippedArmor).bonus;
   }
 
   // Shield bonus: an explicit acBonus wins; otherwise a name-only
   // shield (Arms & Armor variant) gives its bonus, Buckler +1, most +2.
-  const shieldBonus = equipment.offHand?.acBonus ?? shieldBonusForOffHand(equipment.offHand?.name);
+  const shieldBonus = equipment.offHand?.acBonus ?? (shieldBonusForOffHand(equipment.offHand?.name) || shieldBonusForOffHand(kindUnder(equipment.offHand)));
   if (shieldBonus) {
-    ac += shieldBonus;
+    ac += shieldBonus + gearOf(equipment.offHand).bonus;
   }
 
   // Defense fighting style (item 2): +1 AC while wearing armor.
@@ -324,7 +339,8 @@ export function calculateCombatStats(actor) {
   let weaponInfo = null;
   const weapon = equipment.mainHand;
   if (weapon) {
-    const table = lookupWeaponData(weapon.name);
+    const table = lookupWeaponData(weapon.name) || lookupWeaponData(weapon.base);
+    const gear = gearOf(weapon);
     const fw = featWeapon(weapon);
     const properties = fw?.properties || weapon.properties || table?.properties || [];
     const rangeType = weapon.rangeType || table?.rangeType;
@@ -337,17 +353,19 @@ export function calculateCombatStats(actor) {
     const versatile = fw?.versatile || weapon.versatile || table?.versatile || null;
     if ((!weapon.damage || fw?.versatileFromFeat) && versatile && !equipment.offHand) damageDice = versatile;
     if (fw?.extraDice.length) damageDice = [damageDice, ...fw.extraDice].join('+');
+    if (gear.dice) damageDice = `${damageDice}+${gear.dice}`;
     const isFinesse = properties.includes('finesse');
     const isRanged = rangeType === 'ranged';
     const abilityMod = anyAbility(fw) ?? (isFinesse ? Math.max(strMod, dexMod) : (isRanged ? dexMod : strMod));
     const qualityBonus = QUALITY_BONUSES[weapon.quality || 'common']?.weapon || 0;
-    const attackBonus = abilityMod + profBonus + qualityBonus;
-    const damageBonus = abilityMod >= 0 ? `+${abilityMod}` : `${abilityMod}`;
+    const attackBonus = abilityMod + profBonus + qualityBonus + gear.bonus;
+    const damageBonus = abilityMod + gear.bonus >= 0 ? `+${abilityMod + gear.bonus}` : `${abilityMod + gear.bonus}`;
 
     weaponInfo = {
       name: weapon.name,
       quality: weapon.quality || 'common',
       attackBonus,
+      ...(gear.bonus ? { gearBonus: gear.bonus } : {}), ...(gear.strike ? { gearStrike: gear.strike } : {}), ...(gear.magic ? { magicArm: true } : {}),
       damage: `${damageDice}${damageBonus}`,
       damageDice,
       damageModifier: abilityMod,
@@ -377,11 +395,12 @@ export function calculateCombatStats(actor) {
   const off = equipment.offHand;
   if (off) {
     const offFw = featWeapon(off);
-    const offTable = lookupWeaponData(off.name) || offFw;
+    const offTable = lookupWeaponData(off.name) || lookupWeaponData(off.base) || offFw;
+    const offGear = gearOf(off);
     if (offTable) {
       const offProperties = offFw?.properties || off.properties || offTable.properties || [];
       const offRangeType = off.rangeType || offTable.rangeType;
-      const offDice = [offFw?.damage || off.damage || offTable.damage || '1d4', ...(offFw?.extraDice || [])].join('+');
+      const offDice = [offFw?.damage || off.damage || offTable.damage || '1d4', ...(offFw?.extraDice || []), ...(offGear.dice ? [offGear.dice] : [])].join('+');
       const offIsFinesse = offProperties.includes('finesse');
       const offIsRanged = offRangeType === 'ranged';
       const offMod = anyAbility(offFw) ?? (offIsFinesse ? Math.max(strMod, dexMod) : (offIsRanged ? dexMod : strMod));
@@ -389,7 +408,8 @@ export function calculateCombatStats(actor) {
       offHandWeapon = {
         name: off.name,
         quality: off.quality || 'common',
-        attackBonus: offMod + profBonus + offQualityBonus,
+        attackBonus: offMod + profBonus + offQualityBonus + offGear.bonus,
+        ...(offGear.bonus ? { gearBonus: offGear.bonus } : {}), ...(offGear.strike ? { gearStrike: offGear.strike } : {}), ...(offGear.magic ? { magicArm: true } : {}),
         damageDice: offDice,
         damageModifier: offMod,
         damageType: off.damageType || offTable.damageType || 'bludgeoning',

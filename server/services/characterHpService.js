@@ -488,6 +488,11 @@ registerMarkerHandler('HP_CHANGE', async (parsed, context) => {
   }
   if (tableCause) {
     if (!context.sessionId) return null;
+    if (parsed?.Trap && !parsed?.Target) {
+      const { trapFromHarm } = await import('./lootSearchService.js');
+      const sprung = await trapFromHarm(context);
+      if (sprung) return sprung;
+    }
     let target = { kind: 'player', id: context.characterId };
     if (parsed?.Target) {
       const comp = await resolveCompanionByName(context.characterId, parsed.Target);

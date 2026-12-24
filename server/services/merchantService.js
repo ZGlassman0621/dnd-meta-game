@@ -7,6 +7,7 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { generateInventory, generateBuybackPrices, PROSPERITY_CONFIG, buildCustomItem, lookupItemByName, rebased } from '../data/merchantLootTables.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { extractMarkerBodies, parseMarkerBody } from './markerSchemas.js';
+import { isGeneric } from '../data/magicItemFacts.js';
 import { shopFor, shopHas, withBasics } from './placeShopService.js';
 import { coinWords, itemCp, stockLimits } from './campaignBuilder/serviceRules.js';
 
@@ -31,7 +32,8 @@ export async function createMerchantsFromPlan(campaignId, plan) {
 
     const prosperity = merchant.prosperity_level || 'comfortable';
     const config = PROSPERITY_CONFIG[prosperity] || PROSPERITY_CONFIG.comfortable;
-    const inventory = generateInventory(merchant.type || 'general', prosperity, 1);
+    const { onlyOnce } = await import('./lootTradeService.js');
+    const inventory = await onlyOnce(generateInventory(merchant.type || 'general', prosperity, 1), campaignId);
 
     const result = await dbRun(`
       INSERT INTO merchant_inventories
@@ -89,7 +91,8 @@ async function createMerchantOnTheFly(campaignId, merchantName, merchantType, lo
   const prosperity = 'comfortable'; // Default for ad-hoc merchants
 
   const config = PROSPERITY_CONFIG[prosperity] || PROSPERITY_CONFIG.comfortable;
-  const inventory = generateInventory(type, prosperity, characterLevel);
+  const { onlyOnce } = await import('./lootTradeService.js');
+  const inventory = await onlyOnce(generateInventory(type, prosperity, characterLevel), campaignId);
 
   const result = await dbRun(`
     INSERT INTO merchant_inventories
@@ -159,7 +162,8 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   const oldInventory = JSON.parse(merchant.inventory || '[]');
 
   // 50% of existing items persist (simulates some stock remaining)
-  const persisted = oldInventory.filter(() => Math.random() < 0.5);
+  const oneOfAKind = (i) => { const k = lookupItemByName(i.true_name || i.name); return !!i.story || (!!k?.magic && !isGeneric(k)); };
+  const persisted = oldInventory.filter((i) => oneOfAKind(i) || Math.random() < 0.5);
 
   // Smart restocking: analyze transaction history to stock more of what sells
   let popularCategories = {};
@@ -175,14 +179,17 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
 
   // Generate fresh stock
   const limits = merchant.place_location_id == null ? {} : stockLimits(merchant.place_size, merchant.merchant_type);
-  const freshStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits);
+  const { magicShelf, onlyOnce } = await import('./lootTradeService.js');
+  // A named thing is dealt once in the world (LQ16): one still on the shelf stays there.
+  const once = async (list) => (merchant.place_location_id == null ? onlyOnce(list, merchant.campaign_id, oldInventory) : magicShelf(list, { type: merchant.merchant_type, size: merchant.place_size, campaignId: merchant.campaign_id }));
+  const freshStock = await once(generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits));
 
   // If there are popular categories, generate extra items from those categories
   // Add 1-3 bonus items from the top selling category
   const topCategory = Object.entries(popularCategories).sort((a, b) => b[1] - a[1])[0];
   if (topCategory && topCategory[1] >= 3) {
     const bonusStock = generateInventory(merchant.merchant_type, merchant.prosperity, characterLevel, limits);
-    const categoryItems = bonusStock.filter(i => i.category === topCategory[0]);
+    const categoryItems = bonusStock.filter(i => i.category === topCategory[0] && !lookupItemByName(i.true_name || i.name)?.magic);
     const bonusItems = categoryItems.slice(0, Math.min(3, categoryItems.length));
     freshStock.push(...bonusItems);
   }
@@ -191,6 +198,7 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   let merged = [...persisted];
   for (const item of freshStock) {
     const exists = merged.find(m => m.name.toLowerCase() === item.name.toLowerCase());
+    if (exists && (exists.spell || oneOfAKind(exists))) continue;
     if (exists) {
       // Add fresh quantity to existing
       exists.quantity = (exists.quantity || 1) + (item.quantity || 1);

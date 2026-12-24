@@ -18,6 +18,7 @@ import { isPlayerRef } from '../utils/playerName.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler, registerRunsBefore, dispatchParsedMarker } from './markerPipeline.js';
+import { inWords } from '../data/lootLooks.js';
 import { estimateEnemyDexMod } from './dmSessionService.js';
 import { rollD20 as rngRollD20 } from '../utils/rng.js';
 import { ensureWorldId, combatFallbackId } from './worldIdService.js'; // Combat item 3: turn-order entry keys
@@ -375,6 +376,9 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         const started = await onFightStarted({ sessionId: context.sessionId, encounterSeq, characterId: context.characterId, plan: placePlan, fresh: !context.engineStart });
         if (started.note) wantsNote = `\n${started.note}`;
         if (recalled.back.length) wantsNote += `\nMet before, and the same creature${recalled.back.length === 1 ? '' : 's'}, with the wounds they had: ${recalled.back.join(', ')}. Play them knowing the party.`;
+        const { armEnemies, glowing } = await import('./lootPlanService.js');
+        for (const n of await glowing(context.sessionId, encounterSeq, context.characterId)) wantsNote += `\nThe ${n} the party carries begins to glow: something here is undead or a fiend.`;
+        for (const g of await armEnemies(context.sessionId, encounterSeq, context.characterId)) wantsNote += g.use === 'weapon' ? `\n${g.enemy} fights with ${inWords(g.look)}, and it bites deeper than such a thing should; the engine has counted it.` : g.use === 'worn' ? `\n${g.enemy} has ${inWords(g.look)}, and blows glance off it that should not; the engine has counted it.` : `\n${g.enemy} carries a small flask, and will drink from it when badly hurt: the engine does that.`;
         if (placePlan) wantsNote += `\nThe engine set this fight: ${createdEnemies.map((e) => e.name).join(', ')}.`;
       } catch (e) { console.error('[combatMarkerService] fight record failed:', e.message); }
     }

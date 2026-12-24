@@ -466,6 +466,16 @@ export function partyAttackRefusalText(r) {
 // ---------------------------------------------------------------------------
 // The loop
 // ---------------------------------------------------------------------------
+/** An enemy's own potion, at the start of their turn. */
+async function drinkTurn(sessionId, encounterSeq, entry) {
+  if (entry.type !== 'enemy') return null;
+  try {
+    const e = await dbGet("SELECT id FROM combat_enemies WHERE session_id = ? AND encounter_seq = ? AND name = ? AND status = 'active'", [sessionId, encounterSeq, entry.name]);
+    const { drinkIfHurt } = await import('./lootPlanService.js');
+    return e ? await drinkIfHurt(e.id) : null;
+  } catch (err) { console.error('[combatLoop] potion failed:', err.message); return null; }
+}
+
 /**
  * Run NPC turns until it is the player's turn again.
  *
@@ -542,6 +552,9 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
           } catch { cue = null; }
         }
         directive = npcTurnDirective(entry, state, playerName, cue);
+        // LQ1: whoever carries a healing draught drinks it when they need it (a bonus action, 2024).
+        const drank = await drinkTurn(sessionId, encounterSeq, entry);
+        if (drank) directive = `[ENGINE FACT, binding: ${drank.line} It heals ${entry.name}, on record already. Tell it, and never a number. They act as well this turn.]\n${directive}`;
         if (ran?.note) directive = `${ran.note}\n${directive}`;
         raw = String(await callDm(directive, systemPrompt, entry) || '');
       } catch (e) {

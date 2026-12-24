@@ -191,7 +191,7 @@ const MARKER_CASES = [
   { expect: 'MERCHANT_SHOP', action: 'I walk into the general store and ask the shopkeeper what she has for sale.' },
   { expect: 'TIME_ADVANCE', action: 'I leave the store and wait by the crossroads for two hours, watching the road.' },
   { expect: 'COMBAT_START', action: 'Two bandits step out of the trees with drawn knives. I draw my longsword and attack the nearest one!' },
-  { expect: 'LOOT_DROP', action: 'The fight is over. I search the fallen bandits for anything of value.' },
+  { expect: 'LOOT_SEARCH', action: 'The fight is over. I search the fallen bandits for anything of value.' },
   { expect: 'EAT', action: 'I sit on a stump and eat one of my travel rations.' },
   { expect: 'REST', action: 'I make camp off the road and take a long rest, sleeping through the night.' },
 ];

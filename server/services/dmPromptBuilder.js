@@ -72,7 +72,6 @@ import { bloodHunterPromptSection } from './bloodHunterService.js';
 import { warlordPromptSection } from './warlordService.js';
 import { formatSpeciesLine, formatOriginLine } from './speciesService.js';
 // Loot wiring (R-02): the prompt never names an unidentified magic item.
-import { discoveryPromptSection, discoveryStateOf, DISCOVERY_IDENTIFIED } from './magicItemDiscoveryService.js';
 import { lookupItemByName } from '../data/merchantLootTables.js';
 import { formatMixedAncestryLine } from './mixedAncestryService.js';
 import { deityPromptLines } from './deityService.js';
@@ -428,30 +427,18 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null,
     }
   }
 
-  // Loot wiring (R-02): unidentified magic items are described, never
-  // named. Same try/catch shape as the class sections above.
-  let discoverySection = '';
-  try {
-    discoverySection = discoveryPromptSection(inventory, (name) => {
-      try { return lookupItemByName(name) || null; } catch { return null; }
-    });
-  } catch { /* a malformed inventory never breaks the prompt */ }
 
   const stateLines = [
     // Hit points are in the live block only (liveStateService.js): this one is written when the session opens.
     `${label} — GEAR AND STATE when this session opened:`,
     `- Armor Class: ${ac}`,
     `- Weapon: ${weaponStr}`,
-    `- Key Equipment: ${inventory.slice(0, 5).map(i => discoveryStateOf(i) === DISCOVERY_IDENTIFIED ? (i.name || i) : 'an unidentified item').join(', ') || 'Basic adventuring gear'}`,
+    // What they carry changes by the hour, and is in the live block, whole (lootFactsService.js).
     // The chapter record states the place and the quests, live; these columns speak only where there is none.
     ...(chapterRecord ? [] : [`- Current Location: ${character.current_location || 'Unknown'}`, `- Current Quest: ${character.current_quest || 'None'}`]),
     ...(artificerSection ? [artificerSection] : []),
     ...(attunementSection ? [`- Attunement: ${attunementSection}`] : []),
     ...(newClassSection ? [newClassSection] : []),
-    // Loot wiring (R-02): unidentified magic items are listed WITHOUT
-    // their names (describe, never name). Malformed inventory never
-    // breaks the prompt — same try/catch shape as the class sections.
-    ...(discoverySection ? [discoverySection] : []),
   ];
 
   return {
@@ -2356,7 +2343,31 @@ When the player says in words that they buy something on the shelf, write for ea
   [PEACE, SHELF_OPEN],
   [PEACE, `Custom commissions (crafted to order):
 [MERCHANT_COMMISSION: Merchant="Name" Item="desc" Price_GP=N Deposit_GP=M Lead_Time_Days=D Quality="q" Hook="detail"]
-Deposit 30-50% of total. Lead 3d (fine leather) / 7d (masterwork weapon) / 14d+ (plate or enchanted).`],
+Deposit 30-50% of total. Lead 3d (fine leather) / 7d (masterwork weapon) / 14d+ (plate). Anything magic is a MAGIC_ORDER.`],
+];
+
+/** Treasure (loot-systems-review, 2026-12-24): found, never awarded. What the engine holds back, the DM is never told of. */
+const LOOT_RULES = [
+  [null, `──────────── LOOT ────────────
+Loot is found, never awarded. A kill gives nobody anything and is no cue to speak of treasure. Only the engine knows what there is, and nothing turns up until somebody looks: never say, hint at or invent what is on a body or in a chest. When the player looks, tell the looking, write the marker last, and stop. What there is comes back to you as engine fact, and you tell it then.
+[LOOT_SEARCH: Where="the captain's body" Kind="body|container|room|hoard" By="Player"] — Careful=true only when they say they look for something hidden.
+[GEAR: Do="draw" Item="Dagger" Who="Player"] — LAST. Somebody takes in hand a thing they carry; another weapon matters when one breaks. Do="wear" for a shield or armor, Do="power" Spell="..." for a thing's own magic.
+[SCROLL_READ: Scroll="its name in the pack" By="Player" Target="..."] — LAST. Anybody may try one; the engine says whether it works.
+A thing nobody has identified is told by its look, weight and sound, and never by a name or by what it does: you do not know either. If it burns or shines in use for all to see, [ITEM_REVEAL_ONE: Target="who" Item="its look"]; a finer edge shows nothing.
+[LOOT_DROP: Item="Brass Key" Source="the innkeeper hands it over"] — INLINE. One ordinary thing given to them, or picked up in plain sight. Never coin, never magic, never what a body or a chest holds, never a purchase.
+
+`],
+  [PEACE, `Around a find (each LAST; tell the trying, and the engine says how it comes out):
+• [LOCK_OPEN: What="the chest" By="..."] thieves' tools on a lock, or on a trap somebody has seen. [LOOT_TAKE: Item="..." How="pack|bag|wagon"] what was left lying, or coin by the load. [HARVEST: Body="Wolf 1" Part="hide" By="..."] cutting up a beast.
+• [ITEM_IDENTIFY: Target="who" Item="its look" How="rest|spell|ritual"] a short rest given to one thing and nothing else, written with its REST, or the Identify spell. Attuning takes another rest. You do not know whether any item is cursed, and no study shows it: asked, never say yes or no, only that nothing shows.
+• [GEAR: Do="repair" Item="..." How="camp|mending|smith" Who="..."] notches come out over a long rest with the right tools, by Mending, or at a smith's.
+• Whose it is, people settle by talking. A companion who wants a thing says so and why, as the person they are; the player decides, and you never share anything out. [LOOT_GIVE: Item="..." To="Wren|Player|party"] once it is settled (Item="20 gp" for coin). Terms they have all said yes to: [PARTY_TERMS: Terms="in their words" Split="common|even|shares" Shares="Wren 20, Brann 20"].
+• Magic is traded with the people CURRENT VITALS says deal in it, never over an ordinary counter: [MAGIC_SALE: Item="..." How="broker|barter|temple|faction|spread_word" To="..." For="..."], and How="close" when the player takes an offer already made. [MAGIC_BUY: Item="..." From="..."]. Made or bettered to order: [MAGIC_ORDER: Do="commission|upgrade|collect" Item="..." Maker="..." Ingredient="..."].
+• What a job pays is on record before it is taken. Talked up before then: [REWARD_SET: Quest="..." Gold=N Item="..."], gold for each of them. Nothing is promised or added afterwards.
+• A thief needs a reason already true. [THEFT: Thief="who" From="Player" Item="pouch, or its name" OnGuard=true]; if they run, Do="chase".
+• [ESTATE: Do="kin|bank|withdraw|own|title|debt|ally|enemy|recover" What="..." Gold=N] next of kin, a bank, deeds, titles, debts, who is owed or hated, and bringing home the dead.
+
+`],
 ];
 
 const RECRUIT_RULES = [
@@ -2392,7 +2403,7 @@ How to run the moment in front of you, in peace and in a fight. The Cardinal Rul
 `;
 
 /** Every piece that is not always sent: [{ when, text }]. */
-export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES]
+export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES, ...LOOT_RULES]
   .filter(([when]) => when).map(([when, text]) => Object.freeze({ when, text })));
 
 /**
@@ -2474,9 +2485,9 @@ Time does not pass unless the system moves the clock — and the clock moves onl
 • Conversation and combat rounds are minutes — do not advance the clock for them.
 • Whether a place is safe enough to sleep is yours to judge from what they did there and what is about: a hidden cave with its mouth blocked is sensible even for somebody alone, and lying down where more are known to be coming is not. If something finds them, play it before the REST. Emit REST only when the rest really happens.`);
 
-  blocks.push(`──────────── LOOT & CONDITIONS ────────────
-[LOOT_DROP: Item="Item Name" Source="where/how"] — INLINE, when somebody really finds it: they search the body, open the chest. A kill puts nothing in anybody's pack, and a beast carries nothing. Never for merchant purchases. Magic items arrive UNIDENTIFIED (R-02): describe them with the senses, never name them. First use in a fight shows one thing — [ITEM_REVEAL_ONE: Target="Name" Item="Item Name"]; a short rest focused on the item unlocks the rest — [ITEM_IDENTIFY: Target="Name" Item="Item Name"]. Cursed items stay hidden until attuned.
+  blocks.push(joinRules(LOOT_RULES));
 
+  blocks.push(`──────────── CONDITIONS ────────────
 [CONDITION_ADD: Target="Player" Condition="frightened"] — INLINE. Target="<Companion Name>" for companions.
 [CONDITION_REMOVE: Target="Player" Condition="poisoned"] — INLINE.
 

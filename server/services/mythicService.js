@@ -636,7 +636,11 @@ registerMarkerHandler('ITEM_AWAKEN', async (parsed, context) => {
   if (!character) return null;
   try {
     const legendaryItem = await findLegendaryItemByName(character.id, parsed.Item);
-    if (!legendaryItem) return null;
+    if (!legendaryItem) {
+      // Anything else in the pack that grows by deeds (loot-systems-review LQ12).
+      const { awaken } = await import('./lootTradeService.js');
+      return await awaken(parsed, context);
+    }
     const newState = parsed.NewState || 'awakened';
     await advanceItemState(legendaryItem.id, newState, parsed.Deed || '', character.game_day);
     return { type: 'item_awaken', item: parsed.Item, newState };

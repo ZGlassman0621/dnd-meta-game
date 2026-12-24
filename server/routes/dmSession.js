@@ -37,6 +37,17 @@ import '../services/lootDropService.js';
 // Loot wiring (R-02): magicItemDiscoveryService registers the
 // ITEM_REVEAL_ONE / ITEM_IDENTIFY handlers at module load.
 import '../services/magicItemDiscoveryService.js';
+// loot-systems-review: LOOT_SEARCH / LOCK_OPEN / LOOT_TAKE / HARVEST, MAGIC_SALE / MAGIC_BUY / MAGIC_ORDER, GEAR,
+// LOOT_GIVE / PARTY_TERMS / REWARD_SET, THEFT and ESTATE register at module load.
+import '../services/lootSearchService.js';
+import '../services/lootTradeService.js';
+import { choiceIn, settleChoice } from '../services/durabilityService.js';
+import '../services/lootPartyService.js';
+import '../services/theftService.js';
+import '../services/estateService.js';
+import { purseNote } from '../services/lootFactsService.js';
+import { applyPendingLoot } from '../services/lootRollService.js';
+import { againDirective, carriesUnknown, notSo, plainTell, refusedInFight, settleAgain, settleTell, tellDirective, tellsOf, withoutGuesses } from '../services/tellFindsService.js';
 // SC-6.4d: recordPlayerDefenseOutcome no longer imported — BASE_DEFENSE_RESULT
 // handler in baseThreatService.js owns the call. Loading the module fires
 // the module-level registerMarkerHandler registration.
@@ -200,8 +211,6 @@ import {
 import { lookupItemByName, rebased } from '../data/merchantLootTables.js';
 import { logPrice } from '../services/priceLogService.js';
 import { itemCp } from '../services/campaignBuilder/serviceRules.js';
-// SC-6.4b: getLootTableForLevel moved into lootDropService.js with the
-// LOOT_DROP handler. No remaining usage in this file.
 import { detectConditionChanges, formatConditionsForAI } from '../data/conditions.js';
 // Phase 0 (clock unification): all clock reads/writes go through scheduleService.
 import { advanceDays as advanceClockDays, setClockDate, getClock } from '../services/scheduleService.js';
@@ -214,7 +223,7 @@ import { getOffer as getReactionOffer, parseOfferAnswer, resolveOffer as resolve
 import { nextCorrectionEntries, renderCorrectionText } from '../services/markerCorrectionRetry.js';
 import { processResponseMarkers } from '../services/markerPipeline.js';
 import { logTurn as playtestLogTurn, logSessionEnd as playtestLogSessionEnd } from '../utils/playtestLogger.js';
-import { initTranscript, appendToTranscript, getTurnCount, getTranscript } from '../utils/sessionTranscript.js';
+import { initTranscript, appendToTranscript, getTurnCount, getTranscript, replaceLastReply } from '../utils/sessionTranscript.js';
 import { generateSessionChronicle, getRelevantContext, getSessionSummariesForPrompt, getCampaignRollup, rollUpOldChronicles } from '../services/storyChronicleService.js';
 import { getCharacterProgression } from '../services/progressionService.js';
 import { resolveForNpcBatch as resolveNicknamesForNpcBatch } from '../services/nicknameService.js';
@@ -1622,7 +1631,7 @@ function combatResultLines(handlerResults, playerName = null) {
       // combat-systems-review's own markers: { line, notes, math }, or the player's refusal.
       const r = hr.result;
       if (r.success === false) {
-        notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.schemaKey} was REFUSED and did not happen: ${r.reason}.`);
+        notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.schemaKey} was REFUSED and did not happen: ${r.why || r.reason}.`);
         continue;
       }
       if (r.line) lines.push(r.line);
@@ -1818,6 +1827,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
     let searchOutcome = null; // search-player-roll: the player's Search, judged on their die
     let hideOutcome = null; // hide-player-roll: the player's Hide, judged on their die
+    let lootOutcome = null; // loot-systems-review: a find, a lock, a carcass, a scroll or a sale, judged on their die
     let perceptionBankNote = null;
     // It settles before every other number channel: it is the only ask shown.
     let reactionDie = null;
@@ -1901,8 +1911,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
                 const { applyPendingHide } = await import('../services/combatMarkerService.js');
                 hideOutcome = await applyPendingHide(parseInt(sessionId), pendingEffectKey, rollOutcome);
               }
-              if (intentOutcome || searchOutcome || hideOutcome) {
-                // Settled: one of the player's own choices, their Search or their Hide.
+              if (!intentOutcome && !searchOutcome && !hideOutcome && pendingEffectKey) {
+                lootOutcome = await applyPendingLoot(parseInt(sessionId), session.character_id, pendingEffectKey, rollOutcome);
+              }
+              if (intentOutcome || searchOutcome || hideOutcome || lootOutcome) {
+                // Settled: one of the player's own choices, their Search, their Hide or a find.
               } else if (pendingEffectKey) {
                 // Display casting: a pending display resolves here
                 // first; any other key falls through to item 8, then
@@ -1969,6 +1982,24 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       engineFacts.push(searchOutcome.fact);
       actionForLlm = `${actionForLlm}\n\n${searchOutcome.fact}`;
     }
+    if (lootOutcome) {
+      engineFacts.push(lootOutcome.fact);
+      actionForLlm = `${actionForLlm}\n\n${lootOutcome.fact}`;
+    }
+    // LQ22: the shield or the armor took it; the player says which, and silence is the shield.
+    try {
+      const cfgNow = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
+      if (cfgNow.pendingNotch) {
+        const took = await settleChoice(sidN, session.character_id, choiceIn(action, cfgNow.pendingNotch));
+        const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+        if (fresh) session.session_config = fresh.session_config;
+        if (took?.line) {
+          const f = `[ENGINE FACT, binding: ${took.line}]`;
+          engineFacts.push(f);
+          actionForLlm = `${actionForLlm}\n\n${f}`;
+        }
+      }
+    } catch (err) { console.error('[loot] the notch was not settled (non-fatal):', err.message); }
     if (hideOutcome) {
       // The attack that waited was set up just now; a refusal is said here.
       const waited = combatResultLines(hideOutcome.released);
@@ -2808,6 +2839,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const apiSystemPrompt = leanPrompt ? applyLeanTransforms(shapedPrompt) : shapedPrompt;
       const resting = afterDeath || fence ? '' : await restDirective(sidN, session.character_id, action).catch((err) => { console.warn('[rest] facts not gathered (non-fatal):', err.message); return ''; });
       if (resting) actionForLlm = `${actionForLlm}\n\n${resting}`;
+      const counted = afterDeath || fence ? '' : await purseNote(session.character_id, action).catch(() => '');
+      if (counted) actionForLlm = `${actionForLlm}\n\n${counted}`;
       const meeting = afterDeath || fence || combatIntent ? '' : await meetingDirective(sidN, session.character_id, messages).catch((err) => { console.warn('[meeting] no reminder (non-fatal):', err.message); return ''; });
       if (meeting) actionForLlm = `${actionForLlm}\n\n${meeting}`;
       const blast = seqAtStart ? await hearAnswer(sidN) : null;
@@ -2874,7 +2907,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       // A fight's words are checked against the record before they are shown, and so is a reply
       // that may start one (nobody fights before somebody commits): nothing streams.
-      const fencedTurn = !!fence || fightOn || !!situation?.fightRules || !!(scene && !revealedNow.length && !fightOn);
+      // Nor while they carry a thing nobody knows: the DM may guess its name (loot-systems-review).
+      const fencedTurn = await carriesUnknown(session.character_id).catch(() => true) || !!fence || fightOn || !!situation?.fightRules || !!(scene && !revealedNow.length && !fightOn);
       const liveStream = !fencedTurn && hasSubscribers(sessionId) ? streamTo(sessionId) : null;
       const wrapped = await wrapLlmCallWithId(
         {
@@ -3047,6 +3081,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         }
       }
     } catch (err) { console.error('[meeting] could not settle how they take to the party (non-fatal):', err.message); }
+    // The name of a thing nobody knows is never said, not even as a lucky guess.
+    try {
+      const heard = messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n');
+      const bare = await withoutGuesses(result.narrative, { characterId: session.character_id, given: `${heard}\n${actionForLlm}` });
+      if (bare !== result.narrative) {
+        console.log(`[loot] session ${sessionId}: a guessed name was taken out of the reply`);
+        result.narrative = bare;
+        result.messages[result.messages.length - 1] = { role: 'assistant', content: bare };
+      }
+    } catch (err) { console.warn('[loot] the reply was not read for guessed names (non-fatal):', err.message); }
     if (__aiLogId != null && (turnVoice || turnEffortNow)) {
       await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.voice', ?, '$.effort', ?) WHERE id = ?", [turnVoice, turnEffortNow, __aiLogId]).catch(() => {});
     }
@@ -3614,7 +3658,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // across all LOOT_DROP entries into ONE combined SYSTEM note (the
     // legacy "items have been added: A, B, C" shape) and persists once.
     const lootDropResults = pipelineResult.handlerResults
-      .filter(hr => hr.ok && hr.schemaKey === 'LOOT_DROP' && hr.result)
+      .filter(hr => hr.ok && hr.schemaKey === 'LOOT_DROP' && hr.result && hr.result.success !== false)
       .map(hr => hr.result);
     if (lootDropResults.length > 0) {
       const itemNames = lootDropResults.map(d => d.item).join(', ');
@@ -3707,7 +3751,40 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       cleanNarrative = engineSpeaks === '' ? '' : cleanNarrative;
       const announceIn = async (text) => unsaid([...toTell.splice(0), ...await takeAnnouncements(sidN, await getCurrentEncounterSeq(sessionId))], text);
       engineLines.push(...await announceIn(`${cleanNarrative}\n${engineLines.join('\n')}`));
+      const firstTelling = cleanNarrative;
       if (engineLines.length) cleanNarrative += `\n\n${engineLines.map(atTable).join('\n')}`;
+
+      // loot-systems-review: what was found, or what came of a sale or a scroll, came about after the DM
+      // stopped speaking. The DM tells it, over the engine's facts; failing that the engine's plain words do.
+      const tells = [...tellsOf(pipelineResult.handlerResults, firstTelling), ...(fightOn && engineSpeaks == null ? refusedInFight(pipelineResult.handlerResults) : [])];
+      // And what the reply said that the engine settled otherwise is told again in its place, before anybody reads it.
+      const wrong = fightOn || engineSpeaks != null ? [] : notSo(pipelineResult.handlerResults, firstTelling);
+      if (tells.length || wrong.length) {
+        let told = null;
+        try {
+          const history = result.messages.filter((m) => m.role !== 'system');
+          // The rules of this moment only, as the first call had them.
+          const shaped = shapePrompt(await refreshVitals(cleanPrompt || result.messages.find((m) => m.role === 'system')?.content || '', session.character_id, { sessionId: sidN }), situation);
+          const prompt = leanPrompt ? applyLeanTransforms(shaped) : shaped;
+          const directive = wrong.length ? againDirective(wrong, tells) : tellDirective(tells);
+          const w = await wrapLlmCallWithId(
+            {
+              character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
+              prompt_builder: 'tellFindsService', call_purpose: 'loot_told', system_prompt: prompt, user_message: directive,
+              conversation_history: history, metadata: { lean_prompt: !!leanPrompt },
+            },
+            (chatOptions) => llm.continueSession(prompt, history, directive, 'dm', { ...chatOptions, sessionId, purpose: 'loot_told', ...(voiceFor('dm') === 'kimi' ? { effort: 'low' } : {}) })
+          );
+          told = wrong.length ? settleAgain(w.result?.response, wrong, tells, stripMarkers) : settleTell(w.result?.response, tells, stripMarkers);
+        } catch (err) { console.warn('[loot] the find was not told by the DM; the engine says it:', err.message); }
+        if (told) told = await withoutGuesses(told, { characterId: session.character_id, given: [...wrong, ...tells].map((t) => t.what).join('\n') }).catch(() => null);
+        const again = wrong.length && !!told;
+        if (!told) told = plainTell([...wrong, ...tells]);
+        cleanNarrative = again ? `${told}${cleanNarrative.slice(firstTelling.length)}`.trim() : `${cleanNarrative}\n\n${told}`.trim();
+        const lastSaid = [...result.messages].reverse().find((m) => m.role === 'assistant');
+        if (lastSaid) lastSaid.content = again ? told : `${lastSaid.content || ''}\n\n${told}`;
+        (again ? replaceLastReply(sidN, told) : appendToTranscript(sidN, [{ role: 'assistant', content: told }])).catch(() => {});
+      }
 
       const loopSeq = combatEnd ? null : await getCurrentEncounterSeq(sessionId);
       const npcBaseRaw = cleanPrompt || result.messages.find((m) => m.role === 'system')?.content || '';
@@ -3762,6 +3839,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           catch (err) { console.warn('[marker-repair] NPC turn failed (non-fatal):', err.message); }
         }
         if (reviver) reply = withRevivifyMarker(reply, reviver);
+        reply = await withoutGuesses(reply, { characterId: session.character_id, given: `${history.map((m) => m.content).join('\n')}\n${directive}` }).catch(() => reply);
         // A fight's turns are kept once they are settled and true (`told`, below).
         if (combatant?.afterDeath) npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
         return reply;
@@ -4262,7 +4340,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       recruitment: recruitmentData,
       downtime: downtimeDetected,
       merchantShop: merchantShop,
-      lootDrops: lootDropResults.length > 0 ? lootDropResults : undefined,
+      lootDrops: [...lootDropResults, ...pipelineResult.handlerResults.flatMap((hr) => (hr?.ok && hr.result?.type === 'loot' && Array.isArray(hr.result.items) ? hr.result.items : []))].filter(Boolean),
       combatStart: combatStart || undefined,
       combatEnd: combatEnd || undefined,
       // The turn is still the player's to go on with, or to end.
@@ -4369,7 +4447,8 @@ router.post('/:sessionId/generate-merchant-inventory', requireSessionCampaign, a
     if (found.refused) return res.status(409).json({ error: found.line || found.reason });
     const dbMerchant = found.merchant;
 
-    const buybackItems = generateBuybackPrices(playerItems || []);
+    const { counterList } = await import('../services/lootTradeService.js');
+    const buybackItems = await counterList(session.character_id);
 
     // Calculate reputation-based price modifier (disposition + faction standing).
     // NPCs are campaign-global (no campaign_id column on npcs), so we do an
@@ -4529,15 +4608,9 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
 
     // Process bought items
     for (const item of (bought || [])) {
+      // It goes into the pack once the deal is written (loot-systems-review): with its spell, its history or its curse on record.
       const costCp = ((item.price_gp || 0) * 100 + (item.price_sp || 0) * 10 + (item.price_cp || 0)) * item.quantity;
       totalSpentCp += costCp;
-
-      const existing = inventory.find(i => i.name.toLowerCase() === item.name.toLowerCase());
-      if (existing) {
-        existing.quantity = (existing.quantity || 1) + item.quantity;
-      } else {
-        inventory.push({ name: item.name, quantity: item.quantity });
-      }
       changes.push(`Bought ${item.quantity}x ${item.name}`);
     }
 
@@ -4554,20 +4627,24 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
       totalSpentCp = Math.round(totalSpentCp * (1 - haggleDiscount));
     }
 
-    // Process sold items
+    // Process sold items: what is in the pack, at the engine's price and never above it (loot-systems-review).
+    const { counterPrice, bring } = await import('../services/lootTradeService.js');
+    const { heldFast } = await import('../services/magicItemDiscoveryService.js');
+    const parted = [];
     for (const item of (sold || [])) {
-      const earnCp = ((item.price_gp || 0) * 100 + (item.price_sp || 0) * 10 + (item.price_cp || 0)) * item.quantity;
-      totalEarnedCp += earnCp;
-
       const idx = inventory.findIndex(i => i.name.toLowerCase() === item.name.toLowerCase());
-      if (idx !== -1) {
-        const invItem = inventory[idx];
-        if (invItem.quantity && invItem.quantity > item.quantity) {
-          invItem.quantity -= item.quantity;
-        } else {
-          inventory.splice(idx, 1);
-        }
-      }
+      const invItem = inventory[idx];
+      if (!invItem || (invItem.quantity || 1) < item.quantity) return res.status(400).json({ error: `You do not have ${item.quantity > 1 ? `${item.quantity} × ` : ''}${item.name} to sell` });
+      if (invItem.owner && invItem.owner !== 'player') return res.status(400).json({ error: `The ${item.name} belongs to ${invItem.owner}` });
+      if (await heldFast(character.id, invItem.name)) return res.status(400).json({ error: `The ${item.name} will not leave your hand` });
+      const worthCp = await counterPrice(invItem);
+      const asked = ['price_gp', 'price_sp', 'price_cp'].some((k) => item[k] !== undefined) ? itemCp(item) : worthCp;
+      const unitCp = Math.min(worthCp, asked);
+      item.price_gp = Math.floor(unitCp / 100); item.price_sp = Math.floor((unitCp % 100) / 10); item.price_cp = unitCp % 10;
+      totalEarnedCp += unitCp * item.quantity;
+      if ((invItem.quantity || 1) > item.quantity) invItem.quantity -= item.quantity;
+      else inventory.splice(idx, 1);
+      parted.push({ item, name: invItem.name, lootId: invItem.loot_id || null, last: !inventory.some((i) => i.name.toLowerCase() === invItem.name.toLowerCase()) });
       changes.push(`Sold ${item.quantity}x ${item.name}`);
     }
 
@@ -4596,13 +4673,20 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
         shelf = merchInv.map(rebased);
         shopPlace = merchant.location;
         for (const item of (bought || [])) {
+          const on = merchInv.find(i => i.name.toLowerCase() === item.name.toLowerCase());
+          if (!on || (on.quantity || 1) < item.quantity) return res.status(400).json({ error: `The shop does not have ${item.quantity > 1 ? `${item.quantity} × ` : ''}${item.name}` });
+        }
+        // Nobody pays with coin they do not have (LQ6).
+        if (Math.ceil((totalEarnedCp - totalSpentCp) / 100) > (merchant.gold_gp || 0)) return res.status(400).json({ error: `The shop has only ${merchant.gold_gp || 0} gp to buy with` });
+        for (const item of (bought || [])) {
           const idx = merchInv.findIndex(i => i.name.toLowerCase() === item.name.toLowerCase());
           if (idx !== -1) {
             merchInv[idx].quantity = (merchInv[idx].quantity || 1) - item.quantity;
             if (merchInv[idx].quantity <= 0) merchInv.splice(idx, 1);
           }
         }
-        for (const item of (sold || [])) {
+        // A thing with a record of its own goes to whoever the shop sells such things to, not back on this shelf.
+        for (const { item } of parted.filter((p) => !p.lootId)) {
           const existing = merchInv.find(i => i.name.toLowerCase() === item.name.toLowerCase());
           if (existing) {
             existing.quantity = (existing.quantity || 1) + item.quantity;
@@ -4678,6 +4762,15 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
       }
       throw txErr;
     }
+
+    const { sceneOf, offBody, packOf } = await import('../services/lootLedgerService.js');
+    const buyer = (bought || []).length ? await sceneOf(character.id) : null;
+    for (const item of (bought || [])) await bring(buyer, shelf.find((i) => i.name.toLowerCase() === item.name.toLowerCase()) || item, item.quantity);
+    for (const p of parted.filter((x) => x.last)) {
+      await offBody(character.id, p.name);
+      if (p.lootId) await dbRun("UPDATE loot_items SET state = 'sold' WHERE id = ?", [p.lootId]);
+    }
+    inventory = await packOf(character.id);
 
     // What each price rested on (economy-basis): the shelf's own price, and what was taken
     // after standing, events, loyalty, bulk and haggling had moved it.
@@ -5544,7 +5637,8 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
 router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { consumed, gained, goldSpent } = req.body;
+    // What was gained is not applied here (loot-systems-review): it was given in play, or it was not found.
+    const { consumed, goldSpent } = req.body;
 
     const session = await dbGet('SELECT * FROM dm_sessions WHERE id = ?', [sessionId]);
     if (!session) {
@@ -5579,24 +5673,6 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
             changes.push(`Used ${item.name}`);
           }
         }
-      }
-    }
-
-    // Process gained items
-    if (gained && gained.length > 0) {
-      for (const entry of gained) {
-        if (!entry || String(entry).toLowerCase() === 'none') continue;
-        const { name: itemName, quantity } = parseItemEntry(entry);
-        // Check if item already exists
-        const existingItem = inventory.find(i =>
-          i.name.toLowerCase() === itemName.toLowerCase()
-        );
-        if (existingItem && existingItem.quantity) {
-          existingItem.quantity += quantity;
-        } else {
-          inventory.push({ name: itemName, quantity });
-        }
-        changes.push(`Gained ${quantity > 1 ? `${quantity}x ` : ''}${itemName}`);
       }
     }
 
@@ -5854,11 +5930,7 @@ router.post('/:sessionId/claim', requireSessionCampaign, async (req, res) => {
         current_hp: Math.max(0, Math.min(character.max_hp, character.current_hp + (session.hp_change || 0)))
       };
 
-      // Add loot to inventory
-      let inventory = safeParse(character.inventory, []);
-      if (rewards.loot) {
-        inventory.push({ name: rewards.loot, quantity: 1 });
-      }
+      const inventory = safeParse(character.inventory, []);
 
       // Update location if specified
       const newLocation = session.new_location || character.current_location;

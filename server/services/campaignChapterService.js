@@ -35,6 +35,8 @@ import { recall } from './campaignRecallService.js';
 import { withLiveBuildState } from './buildsInProgress.js';
 import { groundNow, placeWords, seenFirst, shownPlaces } from './worldAdditionService.js';
 import { worldRule } from './campaignBuilder/worldRules.js';
+import { isTreasureLine } from './lootPlanService.js';
+import { rewardWords } from './lootPartyService.js';
 
 export const MAX_FRESH_APPROACHES = 2;
 
@@ -261,20 +263,9 @@ async function stepHolds(step, quest, chapter) {
 
 /** Pay a resolved quest: gold for each party member, and its items. Never XP (session end scores that). */
 async function payQuest(quest, chapter) {
-  const party = await dbGet("SELECT COUNT(*) AS n FROM companions WHERE recruited_by_character_id = ? AND status = 'active'", [chapter.character_id]);
-  const gold = Number(quest.reward_gold_each || 0) * (1 + Number(party?.n || 0));
-  if (gold > 0) await dbRun('UPDATE characters SET gold_gp = COALESCE(gold_gp, 0) + ? WHERE id = ?', [gold, chapter.character_id]);
-  const items = safeParse(quest.reward_items_json, []);
-  if (items.length) {
-    const inv = safeParse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [chapter.character_id]))?.inventory, []);
-    for (const name of items) {
-      const has = inv.find((i) => String(i?.name).toLowerCase() === String(name).toLowerCase());
-      if (has) has.quantity = (has.quantity || 1) + 1;
-      else inv.push({ name, quantity: 1 });
-    }
-    await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify(inv), chapter.character_id]);
-  }
-  return { gold, items };
+  // loot-systems-review LQ9, LQ13: what the record said before the job was taken, shared by the party's terms.
+  const { payReward } = await import('./lootPartyService.js');
+  return payReward(quest, chapter);
 }
 
 /**
@@ -304,7 +295,7 @@ export async function evaluateChapter(campaignId) {
     if (all && await setQuestState(quest, 'resolved', ['accepted'])) {
       const paid = await payQuest(quest, chapter);
       const pay = [paid.gold ? `${paid.gold} gp` : '', ...paid.items].filter(Boolean).join(', ');
-      lines.push(`Quest resolved: ${quest.title}.${pay ? ` You are paid ${pay}.` : ''}`);
+      lines.push(`Quest resolved: ${quest.title}.${pay ? ` You are paid ${pay}.` : ''}${paid.held ? ' The coin is the party\'s until you agree how to share it.' : ''}`);
     }
   }
   const exit = safeParse(chapter.exit_json, {});
@@ -673,6 +664,7 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
       continue;
     }
     lines.push(`- ${q.title} [${q.state}]: ${q.beginning} Then: ${q.middle} At the end: ${q.ending} At ${placeName(q.place_id)}; given by ${people.find((p) => p.id === q.giver_person_id)?.name || 'nobody'}.`
+      + (['offered', 'accepted'].includes(q.state) ? ` Pays, ${q.state === 'offered' ? 'as things stand (they may be talked up: REWARD_SET, before it is taken)' : 'as was settled'}: ${rewardWords(q)}.` : '')
       + (q.state === 'offered' && open ? ` How it is offered now: ${open.description}` : '')
       + (q.state === 'refused' && q.refusal_branch ? ` Refused: ${q.refusal_branch}` : ''));
     for (const o of safeParse(q.objectives_json, [])) {
@@ -706,14 +698,14 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   for (const p of shown) {
     if (cut && !p.origin && Number(p.id) !== Number(chapter.current_place_id)) {
       // Of somewhere else, only what those speaking know of it.
-      lines.push(`- ${p.name} (${p.type})${may('fact', 'place', p.id).map((f) => ` ${f.text}`).join('')}`);
+      lines.push(`- ${p.name} (${p.type})${may('fact', 'place', p.id).filter((f) => !isTreasureLine(f.text)).map((f) => ` ${f.text}`).join('')}`);
       continue;
     }
     const wave = nextWave(p);
     const danger = p.cleared ? ' [cleared]' : wave
       ? ` Waiting here: ${wave.dangers.map((d) => `${d.count} ${dangerName(p, d.monster)}`).join(', ')}${wave.left > 1 ? `, with more to follow (${wave.left} waves left)` : ''}. Start that fight with COMBAT_START naming them; the engine sets the numbers.`
       : '';
-    lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).join(' ')}${placeWords(p, places)}${danger}`);
+    lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).filter((f) => !isTreasureLine(f)).join(' ')}${placeWords(p, places)}${danger}`);
   }
   // engine-gaps: what is sold here and how long the roads are, known before the DM speaks.
   if (!opening) lines.push(...await roadLines(campaignId, places.find((p) => Number(p.id) === Number(chapter.current_place_id)), places, shown));

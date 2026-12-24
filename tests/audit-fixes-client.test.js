@@ -100,7 +100,7 @@ await group('B9. A reply that names downtime opens no box', async (mount) => {
   check(app.sent('POST', '/downtime/start').length === 0, 'nothing is started')
 })
 
-const GAINED = { consumed: [], gained: ['Silver Ring'], goldSpent: { gp: 0, sp: 0, cp: 0 } }
+const GAINED = { consumed: ['Torch x 1'], gained: [], goldSpent: { gp: 0, sp: 0, cp: 0 } }
 await group('W1. Session end applies the outstanding list, and Undo goes back to what the server held', async (mount) => {
   const before = { inventory: '[{"name":"Torch","quantity":2}]', gold_gp: 5, gold_sp: 0, gold_cp: 0 }
   const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {

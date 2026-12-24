@@ -548,11 +548,11 @@ const MERCHANT_TYPE_POOLS = {
 /** How much a shop keeps and how rare; never what it charges: a price is the book's everywhere (economy-basis). */
 export const PROSPERITY_CONFIG = {
   poor:          { maxRarity: 'uncommon',   itemRange: [5, 8],   goldPurse: 200,
-                   magicCaps: { uncommon: 1, rare: 0, very_rare: 0, legendary: 0 }, cursedChance: 0.15 },
+                   magicCaps: { uncommon: 1, rare: 0, very_rare: 0, legendary: 0 }, cursedChance: 0.03 },
   modest:        { maxRarity: 'rare',       itemRange: [8, 12],  goldPurse: 350,
-                   magicCaps: { uncommon: 3, rare: 1, very_rare: 0, legendary: 0 }, cursedChance: 0.08 },
+                   magicCaps: { uncommon: 3, rare: 1, very_rare: 0, legendary: 0 }, cursedChance: 0.03 },
   comfortable:   { maxRarity: 'rare',       itemRange: [10, 15], goldPurse: 500,
-                   magicCaps: { uncommon: 5, rare: 2, very_rare: 0, legendary: 0 }, cursedChance: 0.05 },
+                   magicCaps: { uncommon: 5, rare: 2, very_rare: 0, legendary: 0 }, cursedChance: 0.03 },
   wealthy:       { maxRarity: 'very_rare',  itemRange: [12, 18], goldPurse: 1200,
                    magicCaps: { uncommon: 8, rare: 3, very_rare: 1, legendary: 0 }, cursedChance: 0.03 },
   aristocratic:  { maxRarity: 'legendary',  itemRange: [15, 22], goldPurse: 2500,
@@ -874,3 +874,6 @@ export function getMerchantTypesForCategory(category) {
   }
   return types;
 }
+
+/** Everything the game has a record of, for dealing treasure and stocking a specialty shop. */
+export const catalogueItems = () => ALL_KNOWN_ITEMS.map((i) => ({ ...i }));

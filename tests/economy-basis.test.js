@@ -111,7 +111,7 @@ try {
     check(S.RANDOM_SHOPS.length === 20, 'shops come from the book\'s table of twenty');
     const many = (size) => Array.from({ length: 200 }, () => { const r = S.rollShops(size); return r.types.length + r.trades.length; }).reduce((a, b) => a + b, 0) / 200;
     check(many('hamlet') < many('village') && many('village') < many('small town') && many('small town') < many('town') && many('town') < many('city'), 'a bigger place has more of them');
-    check(!S.rollShops('city').types.some((t) => ['magic', 'tanner'].includes(t)), 'none that the table does not have');
+    check(!S.rollShops('city').types.includes('tanner') && ['hamlet', 'village', 'small town', 'town'].every((z) => !S.rollShops(z).types.includes('magic')) && S.rollShops('city').types.includes('magic'), 'none that the table does not have, but a magic shop in every city (loot-systems-review LQ10, LQ21)');
   });
 
   await group('4. In a village', async () => {

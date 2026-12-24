@@ -214,6 +214,7 @@ function weaponProfileFromStats(stats, abilities, level, feats) {
     return { label: w.name, attackBonus: w.attackBonus, damageDice: w.damageDice, damageModifier: w.damageModifier, damageType: w.damageType,
       properties: w.properties || [], mastery: w.mastery || null, rangeType: w.rangeType || 'melee', range: w.range || null,
       ...(w.masteries ? { masteries: w.masteries, reachBonus: w.reachBonus } : {}),
+      ...(w.gearBonus ? { gearBonus: w.gearBonus } : {}), ...(w.gearStrike ? { gearStrike: w.gearStrike } : {}), ...(w.magicArm ? { magicArm: true } : {}),
       offHandName: w.offHandName || null, offHandWeapon: stats.offHandWeapon || null, twoHanded: !!w.twoHanded };
   }
   const unarmed = unarmedProfile(abilities, level, feats);
@@ -282,8 +283,8 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   }
 
   const actorShape = kind === 'player'
-    ? { ability_scores: row.ability_scores, equipment: row.equipment, level: row.level, frost_exhaustion: row.frost_exhaustion, feats: row.feats }
-    : { ability_scores: row.companion_ability_scores, equipment: row.equipment, level: row.companion_level, frost_exhaustion: row.frost_exhaustion, feats: row.companion_feats };
+    ? { ability_scores: row.ability_scores, equipment: row.equipment, level: row.level, frost_exhaustion: row.frost_exhaustion, feats: row.feats, inventory: row.inventory, class_resources_json: row.class_resources_json }
+    : { ability_scores: row.companion_ability_scores, equipment: row.equipment, level: row.companion_level, frost_exhaustion: row.frost_exhaustion, feats: row.companion_feats, class_resources_json: row.class_resources_json };
   const stats = calculateCombatStats(actorShape);
   let profile = weaponProfileFromStats(stats, abilities, level, feats);
   // Off-hand attack (combat item 1): replace the main-hand profile
@@ -312,6 +313,7 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
       properties: off.properties || [], mastery: null, rangeType: off.rangeType || 'melee', range: off.range || null,
       offHandName: null, offHandWeapon: null, offHandAttack: true,
       ...(off.masteries ? { offMasteries: off.masteries, reachBonus: off.reachBonus, abilityMod: off.damageModifier } : {}),
+      ...(off.gearBonus ? { gearBonus: off.gearBonus } : {}), ...(off.gearStrike ? { gearStrike: off.gearStrike } : {}), ...(off.magicArm ? { magicArm: true } : {}),
       offWeaponMastery };
   }
   // Weapon Mastery (Step 2, v1.0.195; picks added in combat item 1,
@@ -381,6 +383,11 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   {
     const featureNotes = [];
     let featureDamageBonus = 0;
+    // A magic arm's bonus, or what its notches take away (loot-systems-review).
+    if (profile.gearBonus) {
+      featureDamageBonus += profile.gearBonus;
+      featureNotes.push(`${profile.label}: ${profile.gearBonus > 0 ? '+' : ''}${profile.gearBonus} to attack and damage, counted already.`);
+    }
     const style = fightingStyleAdjustments({ feats, profile });
     if (style.attackBonusDelta) profile.attackBonus += style.attackBonusDelta;
     if (style.damageBonusDelta) featureDamageBonus += style.damageBonusDelta;
@@ -545,6 +552,8 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
       : (abilities.str ?? abilities.strength ?? 10);
     profile.heavyDisadvantage = Number(score) < 13;
   }
+  // A magic arm is magic to whatever shrugs off plain steel.
+  if (profile.magicArm) profile.formMagicalAttacks = true;
   return { profile };
 }
 
@@ -575,6 +584,16 @@ async function stashOutcome(sessionId, outcome) {
 }
 
 async function logAttackRoll(characterId, sessionId, outcome) {
+  // House rule LQ22: a natural 1 leaves a notch in the weapon.
+  if (outcome.takenDie === 1 && !outcome.spellAttack) {
+    try {
+      const { notchWeapon } = await import('./durabilityService.js');
+      const kind = outcome.attackerKind;
+      const comp = kind === 'companion' ? await dbGet("SELECT c.id FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND n.name = ?", [characterId, outcome.attacker]) : null;
+      const id = kind === 'companion' ? comp?.id : characterId;
+      if (id) outcome.notch = await notchWeapon({ sessionId, encounterSeq: await getCurrentEncounterSeq(sessionId), kind, id, name: outcome.attacker, label: outcome.weapon });
+    } catch (e) { console.error('[partyAttack] weapon notch failed:', e.message); }
+  }
   try {
     await dbRun(
       `INSERT INTO roll_log (character_id, session_id, actor_kind, actor_name, kind, label, dc,
@@ -1241,6 +1260,10 @@ async function settleSubclassHitEffects(sessionId, encounterSeq, attackerKey, pr
       damageType: s.damageType, magical: true, label: 'Divine Strike',
     });
   }
+  // How it was made better: once a turn, on a hit (LQ12).
+  if (profile?.gearStrike) {
+    outcome.gearStrike = await applySettleBonus({ flag: 'gearStrikeUsed', dice: profile.gearStrike.dice, flat: 0, damageType: profile.gearStrike.damageType, magical: true, label: 'the weapon' });
+  }
   if (profile?.lunarRadianceBonus) {
     const l = profile.lunarRadianceBonus;
     outcome.lunarRadianceBonus = await applySettleBonus({
@@ -1896,7 +1919,7 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     // Lunar Radiance / surprising strikes): carried so
     // resolveReportedAttack can settle them — as an instruction on a
     // player-reported total, as real math on a system fallback roll.
-    divineFury: profile.divineFury || null, divineStrike: profile.divineStrike || null,
+    divineFury: profile.divineFury || null, divineStrike: profile.divineStrike || null, gearStrike: profile.gearStrike || null, magicArm: !!profile.magicArm,
     lunarRadianceBonus: profile.lunarRadianceBonus || null, surprisingStrikes: profile.surprisingStrikes || null,
     improvedSmiteDice: profile.improvedSmiteDice || null, gwmBonus: profile.gwmBonus || null,
     smite: profile.smite || null, sneakDice: pendingSneakDice, allyAdjacent: !!allyAdjacent,
@@ -2036,6 +2059,7 @@ export async function playerDamageDiceFor(sessionId, characterId, pending, criti
       extraFlat += Number(pending.divineFury.flat) || 0;
     }
     if (pending.divineStrike?.dice && await unused('divineStrikeUsed')) parts.push(pending.divineStrike.dice);
+    if (pending.gearStrike?.dice && await unused('gearStrikeUsed')) parts.push(pending.gearStrike.dice);
     if (pending.lunarRadianceBonus?.dice && await unused('lunarRadianceUsed')) parts.push(pending.lunarRadianceBonus.dice);
     if (pending.surprisingStrikes && includesSneak && await unused('surprisingStrikesUsed')) {
       const st = await getTurnState(sessionId, pending.encounterSeq).catch(() => null);
@@ -2229,7 +2253,7 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
           // effects; pcSystemRoll marks the system-rolled fallback
           // (no reported damage), where features ARE math — on a
           // player-reported total they are instructions only.
-          divineFury: pending.divineFury || null, divineStrike: pending.divineStrike || null,
+          divineFury: pending.divineFury || null, divineStrike: pending.divineStrike || null, gearStrike: pending.gearStrike || null,
           lunarRadianceBonus: pending.lunarRadianceBonus || null, surprisingStrikes: pending.surprisingStrikes || null,
           pcSystemRoll: false },
         enemy, outcome, pending.toppleDc, ledgerKey, characterId);

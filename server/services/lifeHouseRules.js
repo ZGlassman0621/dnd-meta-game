@@ -127,7 +127,17 @@ const POTION_DICE = [[/supreme/i, 10, 20], [/superior/i, 8, 8], [/greater/i, 4, 
 registerHandler('POTION', async (parsed, context) => {
   if (!context?.characterId || !context.sessionId) return null;
   const no = (reason) => ({ type: 'potion', success: false, house: true, reason });
-  const potion = String(parsed?.Potion || 'Potion of Healing').trim();
+  let potion = String(parsed?.Potion || 'Potion of Healing').trim();
+  // loot-systems-review: what nobody has named, or what is no healing draught, shows what it is as it goes down.
+  const { doer } = await import('./lootRollService.js');
+  const { drink, makeKnown } = await import('./magicItemDiscoveryService.js');
+  const drinker = await doer(context, parsed?.Target);
+  const other = drinker ? await drink(context, drinker, potion) : null;
+  if (other && !other.healing) return other;
+  if (other) {
+    if (other.entry.identified === false) await makeKnown(context.characterId, other.entry);
+    potion = other.healing;
+  }
   const kindOfPotion = POTION_DICE.find(([re]) => re.test(potion));
   if (!kindOfPotion) return no(`${potion} is not a potion of healing`);
   const [, count, flat] = kindOfPotion;

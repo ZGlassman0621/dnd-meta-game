@@ -32,14 +32,17 @@ export function withBasics(inventory, size) {
 }
 
 /** False when a place this size has nothing such a shop could sell. */
-async function openShop(campaignId, holder, type, level) {
+async function openShop(campaignId, holder, type, level, sole = false) {
   const size = rankOf(holder);
   const prosperity = PROSPERITY_BY_SIZE[size] || 'modest';
   const rolled = generateInventory(type, prosperity, level, stockLimits(size, type));
   if (type !== 'general' && !rolled.length) return false;
+  // loot-systems-review LQ10, LQ21: potions, scrolls and magic by the size of the place, and a named thing only once in the world.
+  const { magicShelf } = await import('./lootTradeService.js');
+  const stock = await magicShelf(rolled, { type, size, campaignId, sole });
   await dbRun(`INSERT INTO merchant_inventories (campaign_id, merchant_name, merchant_type, location, prosperity, inventory, gold_gp, last_restocked, place_location_id, place_size, keeper_named)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-  [campaignId, `The ${typeWords(type)} in ${holder.name}`, type, holder.name, prosperity, JSON.stringify(type === 'general' ? withBasics(rolled, size) : rolled), PROSPERITY_CONFIG[prosperity].goldPurse, new Date().toISOString(), holder.location_id, size]);
+  [campaignId, `The ${typeWords(type)} in ${holder.name}`, type, holder.name, prosperity, JSON.stringify(type === 'general' ? withBasics(stock, size) : stock), PROSPERITY_CONFIG[prosperity].goldPurse, new Date().toISOString(), holder.location_id, size]);
   return true;
 }
 
@@ -51,7 +54,7 @@ export async function shopsAt(campaignId, holder, level = 1) {
   const rows = await shopRows(campaignId, holder);
   if (rows.length) return rows;
   const { types, trades } = rollShops(rankOf(holder));
-  for (const type of types) if (!(await openShop(campaignId, holder, type, level))) trades.push(TRADE_WORDS[type] || type);
+  for (const type of types) if (!(await openShop(campaignId, holder, type, level, !types.includes('alchemist')))) trades.push(TRADE_WORDS[type] || type);
   await dbRun("UPDATE merchant_inventories SET trades_json = ? WHERE campaign_id = ? AND place_location_id = ? AND merchant_type = 'general'", [JSON.stringify(trades), campaignId, holder.location_id]);
   return shopRows(campaignId, holder);
 }
@@ -107,11 +110,9 @@ export async function onShelf(campaignId, seller, what) {
 export async function handOver(characterId, { shop, item }, count, paidCp) {
   const left = shop.inventory.map((i) => (i === item ? { ...i, quantity: (i.quantity ?? 1) - count } : i)).filter((i) => (i.quantity ?? 1) > 0);
   await dbRun('UPDATE merchant_inventories SET inventory = ?, gold_gp = COALESCE(gold_gp, 0) + ?, inventory_version = COALESCE(inventory_version, 0) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [JSON.stringify(left), Math.floor(paidCp / 100), shop.id]);
-  const pack = safeParse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [characterId]))?.inventory, []);
-  const held = pack.find((i) => String(i.name).toLowerCase() === item.name.toLowerCase());
-  if (held) held.quantity = (held.quantity || 1) + count;
-  else pack.push({ name: item.name, quantity: count });
-  await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify(pack), characterId]);
+  const { bring } = await import('./lootTradeService.js');
+  const { sceneOf } = await import('./lootLedgerService.js');
+  await bring(await sceneOf(characterId), item, count);
 }
 
 /** Does this shop, wherever it stands, have this? For somebody who sends the player on. */

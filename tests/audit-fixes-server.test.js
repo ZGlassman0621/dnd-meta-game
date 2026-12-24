@@ -275,14 +275,15 @@ try {
     await pack(f, [{ name: 'Potion of Healing', quantity: 1 }, { name: 'Longsword', quantity: 1 }], 35) // bought for 15
     await pack(f, [{ name: 'Potion of Healing', quantity: 1 }, { name: 'Longsword', quantity: 1 }, { name: 'Blade of Warning', quantity: 1, identified: false }], 35) // found, unidentified
     const left = await end(f, ANALYSIS('[Healing Potion x 1, Torch x 2]', '[20 gp]', '[a longsword, strange humming blade, Silver Ring]'))
-    check(J(left) === J({ consumed: ['Torch x 2'], gained: ['Silver Ring'], goldSpent: { gp: 5, sp: 0, cp: 0 } }), `only what play did not already do is left (${J(left)})`)
+    // loot-systems-review: a find goes in when it is found, and the end of a session adds none.
+    check(J(left) === J({ consumed: ['Torch x 2'], gained: [], goldSpent: { gp: 5, sp: 0, cp: 0 } }), `only what play did not already do is left (${J(left)})`)
 
     const g = await fixture({ playerTurns: 1 }, { inventory: J([{ name: 'String', quantity: 1 }, { name: 'Ring', quantity: 1 }]) })
     const plain = await end(g, ANALYSIS('[Ring x 1]', '[none]', '[Rope x2]'))
-    check(J(plain) === J({ consumed: ['Ring x 1'], gained: ['Rope x2'], goldSpent: { gp: 0, sp: 0, cp: 0 } }), 'changes the engine never made are passed on whole')
-    const done = await server.post(`/api/dm-session/${g.sessionId}/apply-inventory`, plain)
+    check(J(plain) === J({ consumed: ['Ring x 1'], gained: [], goldSpent: { gp: 0, sp: 0, cp: 0 } }), 'what was used up is passed on, and nothing the ending says they gained')
+    const done = await server.post(`/api/dm-session/${g.sessionId}/apply-inventory`, { ...plain, gained: ['Rope x2'] })
     const after = JSON.parse((await g.hero()).inventory)
-    check(J(after) === J([{ name: 'String', quantity: 1 }, { name: 'Rope', quantity: 2 }]), `and applied by name: the ring goes, the string stays, two ropes come (${J(after)})`)
+    check(J(after) === J([{ name: 'String', quantity: 1 }]), `and applied by name: the ring goes, the string stays, and no rope comes of a page asking for it (${J(after)})`)
     check(JSON.parse(done.body?.before?.inventory || '[]').length === 2, 'Undo is told what was held just before')
 
     const h = await fixture({ playerTurns: 1 })

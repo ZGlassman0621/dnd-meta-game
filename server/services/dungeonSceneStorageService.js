@@ -197,7 +197,8 @@ export function buildDmDigest(stored, currentRoomKey) {
       features: current.features || [],
       encounter: current.encounter || null,
       traps: current.traps || [],
-      treasure: current.treasure || null,
+      // What it is, nobody is told until somebody looks (LOOT_SEARCH; loot-systems-review).
+      treasure: current.treasure ? { something: true } : null,
       exits, hiddenExits,
     },
     adjacentRooms: exits,

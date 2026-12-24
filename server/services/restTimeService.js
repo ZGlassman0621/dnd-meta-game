@@ -386,6 +386,26 @@ export async function advanceTimeForSession({ sessionId = null, characterId, hou
 }
 
 /**
+ * Minutes (LQ14, loot-systems-review): a search, a carcass, a ritual. They add up on the campaign's
+ * clock (or the session's, with no campaign), and an hour of them passes as any hour does.
+ * Returns { minutes, minute, hours, clock }.
+ */
+export async function advanceMinutesForSession({ sessionId = null, characterId, minutes, reason = null }) {
+  const campaignId = (await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]))?.campaign_id ?? null;
+  const clock = await getClock(campaignId, campaignId == null ? { characterId } : {});
+  let had = 0;
+  if (campaignId != null) had = Number((await dbGet('SELECT current_minute FROM world_clock WHERE campaign_id = ?', [campaignId]))?.current_minute) || 0;
+  else if (sessionId) had = Number((await readSessionConfig(sessionId)).clockMinute) || 0;
+  const total = had + minutes;
+  const minute = total % 60;
+  if (campaignId != null) await dbRun('UPDATE world_clock SET current_minute = ? WHERE campaign_id = ?', [minute, campaignId]);
+  else if (sessionId) await writeSessionConfig(sessionId, { ...await readSessionConfig(sessionId), clockMinute: minute });
+  const hours = Math.floor(total / 60);
+  const evt = hours > 0 ? await advanceTimeForSession({ sessionId, characterId, hours, reason }) : null;
+  return { minutes, minute, hours, clock: evt?.clock || clock };
+}
+
+/**
  * The session-end elapsed span (pure — the /end route's replacement for
  * calculateGameTimeAdvance). Normal sessions: whole days between the
  * session's start date and the clock as it stands. Flashbacks: the
@@ -979,6 +999,17 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
     } catch (e) { console.error('[restTimeService] cold on REST failed:', e.message); }
   }
 
+  // loot-systems-review LQ3: a short rest may be given to one thing, to learn it or to attune to it.
+  if (type === 'short') {
+    const { openRest } = await import('./magicItemDiscoveryService.js');
+    const { absoluteHour } = await import('./healersKitService.js');
+    await openRest(sessionId, results.filter((r) => r.rested).map((r) => r.name), absoluteHour(clk.clock));
+  }
+  if (type === 'long' && results.some((r) => r.rested)) {
+    const { openCampWork } = await import('./durabilityService.js');
+    const { absoluteHour } = await import('./healersKitService.js');
+    await openCampWork(sessionId, absoluteHour(clk.clock));
+  }
   const evt = {
     kind: 'rest', restType: type, hours, actor: a || 'party',
     results, flashback: clk.flashback,

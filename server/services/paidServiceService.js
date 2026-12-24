@@ -49,7 +49,7 @@ const owedRows = (characterId, provider = null) => dbAll(`SELECT * FROM service_
 
 /** The purse, what is owed for services, and prices settled with somebody: for the live block. */
 export async function purseLines(characterId) {
-  const lines = [`Purse: ${coinWords(await purseOf(characterId))}.`];
+  const lines = [`Purse: ${coinWords(await purseOf(characterId))}. That is what is in it now: whatever has been paid or taken in is counted already.`];
   const owed = await owedRows(characterId);
   if (owed.length) lines.push(`Owed for services: ${owed.map((o) => `${coinWords(o.price_cp)} to ${o.provider} for ${o.label}`).join('; ')}. Paid back with [SERVICE_BOUGHT: Service="debt" From="..."].`);
   const settled = await dbAll(`SELECT provider, label, place, unit_cp FROM service_records WHERE id IN (SELECT MIN(id) FROM service_records WHERE character_id = ? AND service = 'other' AND COALESCE(basis, 'unbased') = 'unbased' AND status IN ('paid', 'owed') GROUP BY LOWER(provider), LOWER(label), place) ORDER BY id DESC LIMIT 6`, [characterId]);

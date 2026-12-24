@@ -2025,6 +2025,11 @@ registerMarkerHandler('SPELL_CAST', async (parsed, context) => {
         }
       } catch { /* verbal-clear never breaks a cast */ }
     }
+    // loot-systems-review LQ4: what clung to somebody lets go.
+    if (res?.success && !res.countered && !res.counterArmed && /^remove curse$/i.test(String(spell).trim())) {
+      const { liftCurses } = await import('./magicItemDiscoveryService.js');
+      res.lifted = await liftCurses(context.characterId);
+    }
     // Q41: Summon Beast, Fey and Undead bring their spirit with them.
     if (res?.success && !res.countered && !res.counterArmed && !(parsed?.Reaction) && context.sessionId) {
       const { isSpiritSpell, summonSpirit } = await import('./summonService.js');

@@ -573,6 +573,11 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
       effReason = [advantageReason, `condition: ${fx.reasons.join(', ')}`].filter(Boolean).join('; ');
     }
     penalty = fx.penalty || 0;
+    const { clumsyAt } = await import('./magicItemDiscoveryService.js');
+    if (await clumsyAt('player', characterId, name)) {
+      effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
+      effReason = [effReason, 'a clumsy curse'].filter(Boolean).join('; ');
+    }
   } catch { /* conditions are best-effort; the roll itself must not fail */ }
   // class-audit gap 8 (Tides of Chaos): a pending Tides advantage is spent
   // on the player's next d20 Test.
@@ -803,7 +808,8 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
                    kind, dc, modifier: modInfo.modifier, dice: null, takenDie: null,
                    total: null, outcome: 'failure', autoFail: true, conditions: fx.reasons };
         }
-        if (fx.disadvantage) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
+        const { clumsyAt } = await import('./magicItemDiscoveryService.js');
+        if (fx.disadvantage || await clumsyAt('companion', compId, name)) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
         penalty = (fx.penalty || 0) + (kind === 'save' ? banePenalty(compConds) : 0);
         // light-and-components: the companion's own eyes in this room's light.
         if (isSightPerception(kind, name, { hearing, sense })) {
@@ -1185,6 +1191,13 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
     const advantage = parsed?.Advantage ? 'advantage' : parsed?.Disadvantage ? 'disadvantage' : null;
     const advantageReason = parsed?.Advantage || parsed?.Disadvantage || null;
     const actor = (parsed?.Actor || 'Player').trim();
+
+    // loot-systems-review: a roll at a chest that is on record is that chest's own.
+    if (kind !== 'save') {
+      const { lockFromRoll } = await import('./lootSearchService.js');
+      const lock = await lockFromRoll({ name, dc, actor, looks: parsed?.Looks }, context);
+      if (lock) return { ...lock, type: 'roll_request', actor, check: name };
+    }
 
     // HOMEBREW ancestry feat Dragon Aspect: while it runs, Intimidation
     // succeeds outright against a creature of low enough Challenge Rating.

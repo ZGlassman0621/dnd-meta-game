@@ -1,5 +1,4 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
-import { generateEncounterLoot } from '../config/rewards.js';
 import { safeParse } from '../utils/safeParse.js';
 
 /**
@@ -292,27 +291,12 @@ export async function resolveEncounter(id, data) {
     items_gained = [],
     items_lost = [],
     time_lost_hours = 0,
-    created_story_thread_id = null,
-    character_level = 1
+    created_story_thread_id = null
   } = data;
 
-  // Auto-generate loot if none was explicitly provided and encounter was successful
-  let finalItemsGained = [...items_gained];
-  let finalGoldChange = gold_change;
-
-  if (items_gained.length === 0 && outcome !== 'failure' && outcome !== 'fled') {
-    const encounter = await getEncounterById(id);
-    if (encounter) {
-      const loot = generateEncounterLoot(encounter.encounter_type, character_level, outcome);
-      if (loot.item) {
-        finalItemsGained.push(loot.item);
-      }
-      const lootGoldCp = (loot.gold.gp * 100) + (loot.gold.sp * 10) + loot.gold.cp;
-      if (lootGoldCp > 0) {
-        finalGoldChange += lootGoldCp;
-      }
-    }
-  }
+  // Nothing is made up for getting past it (loot-systems-review): what was found is what the caller says was found.
+  const finalItemsGained = [...items_gained];
+  const finalGoldChange = gold_change;
 
   await dbRun(`
     UPDATE journey_encounters SET

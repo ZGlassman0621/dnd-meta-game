@@ -96,6 +96,16 @@ export async function appendToTranscript(sessionId, newMessages) {
   );
 }
 
+/** The last thing the DM said, said again in its place: the first telling was never shown. */
+export async function replaceLastReply(sessionId, content) {
+  const row = await dbGet('SELECT transcript FROM dm_sessions WHERE id = ?', [sessionId]);
+  const all = safeParse(row?.transcript, []);
+  const at = all.findLastIndex((m) => m.role === 'assistant');
+  if (at < 0) return;
+  all[at] = { ...all[at], content };
+  await dbRun('UPDATE dm_sessions SET transcript = ? WHERE id = ?', [JSON.stringify(all), sessionId]);
+}
+
 /**
  * Initialize the transcript for a freshly-started session. Called by
  * the start-session paths so the opening assistant message is captured

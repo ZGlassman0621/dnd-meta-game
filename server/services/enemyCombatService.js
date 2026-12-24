@@ -234,7 +234,10 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
       }
     } catch (e) { console.error('[enemyCombat] closing in failed:', e.message); }
   }
-  const usedAttackBonus = economy.actionStats?.attackBonus ?? enemy.attack_bonus;
+  // LQ1: the fine blade in its hand is the one it swings.
+  const { gearPlus } = await import('./lootPlanService.js');
+  const gearAdds = gearPlus(enemy);
+  const usedAttackBonus = (economy.actionStats?.attackBonus ?? enemy.attack_bonus) + gearAdds;
   const usedDamageDice = economy.actionStats?.damageDice ?? enemy.damage_dice;
   const damageType = await enemyAttackDamageType(enemy, opts.damageType || economy.actionStats?.damageType || null);
   // Combat Pipeline #6: Cover bonus to AC (D&D 2024)
@@ -392,7 +395,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   const rolledCrit = attackRoll === 20 || attackRoll >= critThreshold, isFumble = attackRoll === 1;
   const hit = rolledCrit || (!isFumble && totalToHit >= targetAc);
   const isCrit = rolledCrit || (hit && autoCrit);
-  const judged = { autoCrit, attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType, ranged,
+  const judged = { autoCrit, attackRoll, attackRolls, attackMode, sapped, usedAttackBonus, atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble, usedDamageDice, damageType, ranged, gearAdds,
     economy: { actionName: economy.actionName ?? null, multiattackRemaining: economy.multiattackRemaining ?? null, legendaryRemaining: economy.legendaryRemaining ?? null, bonusSpent: !!economy.bonusSpent } };
   // mechanical-reactions (PM decision 2026-11-25): a hit on the player
   // pauses BEFORE damage when the player can answer it with Shield
@@ -420,7 +423,7 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
     const reason = `enemy damage: ${enemy.name}`;
     const r = isCrit ? rollCritical([{ count: dice.count * 2, sides: dice.sides }], reason) : roll(dice.sides, dice.count, { reason });
     damageRolls = r.rolls;
-    damage = Math.max(0, r.total + dice.modifier);
+    damage = Math.max(0, r.total + dice.modifier + (judged.gearAdds || 0));
     // What the player's reaction took off it, before any resistance.
     if (judged.soften?.reduce) damage = Math.max(0, damage - judged.soften.reduce);
   }
@@ -488,6 +491,13 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
         });
       }
     } catch { /* records never break an attack */ }
+  }
+  // House rule LQ22: a critical hit, or acid, fire and rust, marks what turned the blow.
+  if (damage > 0 && (target.type === 'player' || target.type === 'companion')) {
+    try {
+      const D = await import('./durabilityService.js');
+      if (D.marksArmor({ isCrit, hit, damageType, enemyName: enemy.name })) await D.notchArmor({ sessionId, encounterSeq, kind: target.type, id: target.id, name: target.name });
+    } catch (e) { console.error('[enemyCombat] armor notch failed:', e.message); }
   }
   // The blow has landed: what the player could answer it with is theirs to choose (Q29).
   if (damage > 0 && target.type === 'player' && hpResult && !hpResult.droppedToZero && !hpResult.died) {

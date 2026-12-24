@@ -5868,6 +5868,35 @@ router.delete('/:id', async (req, res) => {
   }
 });
 
+// What outlives a hero (loot-systems-review LQ18)
+router.get('/:id/estate', async (req, res) => {
+  try {
+    const { estateOf } = await import('../services/estateService.js');
+    const estate = await estateOf(req.params.id);
+    if (!estate) return res.status(404).json({ error: 'Character not found' });
+    res.json(estate);
+  } catch (error) { handleServerError(res, error, 'read the estate'); }
+});
+router.post('/:id/estate/kin', async (req, res) => {
+  try {
+    const name = String(req.body?.name || '').trim().slice(0, 120);
+    const { estateOf } = await import('../services/estateService.js');
+    const r = await dbRun('UPDATE characters SET next_of_kin = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND COALESCE(is_dead, 0) = 0', [name || null, req.params.id]);
+    if (!Number(r.changes)) return res.status(400).json({ error: 'Only a living hero can name their next of kin.' });
+    res.json({ estate: await estateOf(req.params.id), says: name ? `${name} is named.` : 'Nobody is named now.' });
+  } catch (error) { handleServerError(res, error, 'name the next of kin'); }
+});
+router.post('/:id/estate/inherit', async (req, res) => {
+  try {
+    const { estateOf, passOn } = await import('../services/estateService.js');
+    const r = await passOn(Number(req.body?.from), Number(req.params.id));
+    if (!r.success) return res.status(400).json({ error: `${r.reason[0].toUpperCase()}${r.reason.slice(1)}.` });
+    const passed = r.passed.map((p) => p.name).join(', ');
+    const says = [passed ? `Yours now: ${passed}.` : '', r.gear ? `With it: ${r.gear}.` : '', ...r.kept.map((k) => `Not ${k.name}: ${k.why}.`)].filter(Boolean).join(' ');
+    res.json({ estate: await estateOf(req.params.id), says: says || 'There was nothing to pass on.', character: await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]) });
+  } catch (error) { handleServerError(res, error, 'inherit'); }
+});
+
 // Discard an item from inventory
 router.post('/:id/discard-item', async (req, res) => {
   try {
@@ -5879,6 +5908,8 @@ router.post('/:id/discard-item', async (req, res) => {
 
     let inventory = safeParse(character.inventory, []);
     const idx = inventory.findIndex(i => (i.name || i).toLowerCase() === itemName.toLowerCase());
+    const { heldFast } = await import('../services/magicItemDiscoveryService.js');
+    if (idx !== -1 && await heldFast(req.params.id, inventory[idx].name || inventory[idx])) return res.status(400).json({ error: `The ${inventory[idx].name || inventory[idx]} will not leave you. A Remove Curse spell would free you of it.` });
 
     if (idx === -1) return res.status(404).json({ error: 'Item not found in inventory' });
 
@@ -5886,7 +5917,8 @@ router.post('/:id/discard-item', async (req, res) => {
     if (inventory[idx].quantity > 1) {
       inventory[idx].quantity -= 1;
     } else {
-      inventory.splice(idx, 1);
+      const [gone] = inventory.splice(idx, 1);
+      if (gone?.loot_id) await dbRun("UPDATE loot_items SET state = 'lost' WHERE id = ? AND character_id = ?", [gone.loot_id, req.params.id]);
     }
 
     // Spellbook loss (2026-11-07): discarding the last Spellbook

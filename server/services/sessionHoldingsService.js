@@ -4,7 +4,7 @@
  * Loot, purchases, spent potions and paid quests are applied during play. At
  * session end the model lists what was gained, used and spent, and that list
  * is applied too. This takes out of the list whatever play already did, so
- * nothing is given or charged twice.
+ * nothing is charged twice, and everything gained: loot is given in play or not at all.
  *
  * The record is session_holdings_log, written by a database trigger on every
  * change to the pack or purse while the session is active (migration 135).
@@ -31,13 +31,6 @@ export function parseItemEntry(entry) {
   if (after) { name = after[1].trim(); quantity = Number(after[2]); }
   else if (before) { name = before[2].trim(); quantity = Number(before[1]); }
   return { name, quantity: Math.max(1, quantity || 1) };
-}
-
-/** Coin listed as if it were an item ("12 gp", "30 gold pieces"), in copper; else null. */
-function coinValue(entry) {
-  const m = /^([\d,]+)\s*(gp|sp|cp|gold|silver|copper)(?:\s+(?:pieces?|coins?))?$/i.exec(String(entry).trim());
-  if (!m) return null;
-  return Number(m[1].replace(/,/g, '')) * { g: 100, s: 10, c: 1 }[m[2][0].toLowerCase()];
 }
 
 /** 2 = the same name, 1 = one name's words are all in the other's, 0 = different things. */
@@ -90,7 +83,7 @@ export async function sessionHoldings(sessionId) {
 }
 
 /** The entries of `list` that `done` does not already account for. */
-function outstanding(list, done, { unknownAbsorbs = false } = {}) {
+function outstanding(list, done) {
   const pool = [...done.values()].map((d) => ({ ...d }));
   const claims = (list || []).map((entry) => ({ entry, ...parseItemEntry(entry) })).map((c) => ({ ...c, asked: c.quantity }));
   const take = (claim, matches) => {
@@ -104,9 +97,6 @@ function outstanding(list, done, { unknownAbsorbs = false } = {}) {
   };
   for (const c of claims) take(c, (p) => likeness(p.name, c.name) === 2);
   for (const c of claims) take(c, (p) => likeness(p.name, c.name) === 1);
-  // An unidentified find is in the pack under its true name, which the story
-  // never says: "a strange blade" is that item, not a second one.
-  if (unknownAbsorbs) for (const c of claims) take(c, (p) => p.unknown);
   return claims.filter((c) => c.quantity > 0)
     .map((c) => (c.quantity === c.asked ? c.entry : c.quantity > 1 ? `${c.name} x ${c.quantity}` : c.name));
 }
@@ -121,19 +111,12 @@ export async function reconcileInventoryChanges(sessionId, changes) {
   const held = await sessionHoldings(sessionId);
   if (!held.tracked) return nothing;
 
-  let coinIn = held.inCp;
-  const gained = (changes.gained || []).filter((entry) => {
-    const cp = coinValue(entry);
-    if (cp == null) return true;
-    if (cp > coinIn) return true;
-    coinIn -= cp;
-    return false;
-  });
   const spent = changes.goldSpent || {};
   const left = Math.max(0, (Number(spent.gp) || 0) * 100 + (Number(spent.sp) || 0) * 10 + (Number(spent.cp) || 0) - held.outCp);
   return {
     consumed: outstanding(changes.consumed, held.lost),
-    gained: outstanding(gained, held.gained, { unknownAbsorbs: true }),
+    // A find is written down when it is found, or it was not found: a list made afterwards gives nobody anything (loot-systems-review).
+    gained: [],
     goldSpent: { gp: Math.floor(left / 100), sp: Math.floor((left % 100) / 10), cp: left % 10 },
   };
 }

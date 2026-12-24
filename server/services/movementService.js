@@ -214,6 +214,10 @@ export async function speedFor(sessionId, kind, id) {
   const slower = exhaustionSpeedReduction(await getConditions(kind, id).catch(() => []));
   let speed = Math.max(0, await stateSpeedFor(sessionId, kind, id) - slower);
   if ((await getConditions(kind, id).catch(() => [])).includes('slowed')) speed = Math.floor(speed / 2); // Slow
+  if (['player', 'companion'].includes(kind)) {
+    const { cursesOn } = await import('./magicItemDiscoveryService.js');
+    if ((await cursesOn(kind, id).catch(() => null))?.clumsy) speed = Math.floor(speed / 2); // Ring of Clumsiness
+  }
   // HOMEBREW weapon-mastery and weapon-pair feats: +5 for one style, 0 for a
   // braced shortsword, half for an enemy left reeling.
   try {

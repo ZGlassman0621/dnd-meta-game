@@ -819,11 +819,7 @@ PERCEPTION_PREROLL: {
     }
   },
 
-  // Loot wiring (R-02): DM-driven discovery triggers. ITEM_REVEAL_ONE
-  // when a magic item is first used in a fight (shows one thing);
-  // ITEM_IDENTIFY when a short rest is spent focused on the item
-  // (unlocks the rest, DMG p.136). Handlers live in
-  // magicItemDiscoveryService.js; cursed items refuse both until attuned.
+  // ITEM_REVEAL_ONE: a thing whose magic can be seen is used in the open (LQ3).
   ITEM_REVEAL_ONE: {
     position: 'inline',
     fields: {
@@ -832,11 +828,131 @@ PERCEPTION_PREROLL: {
     }
   },
 
+  // loot-systems-review (Zach 2026-12-24): lootSearchService, magicItemDiscoveryService,
+  // durabilityService, lootTradeService, lootPartyService, theftService, estateService.
   ITEM_IDENTIFY: {
     position: 'inline',
     fields: {
       Target: { type: 'string', required: true },
-      Item: { type: 'string', required: true }
+      Item: { type: 'string', required: true },
+      How: { type: 'enum', enum: ['rest', 'spell', 'ritual'], required: false }
+    }
+  },
+  LOOT_SEARCH: {
+    position: 'inline',
+    fields: {
+      Where: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['body', 'container', 'room', 'hoard'], required: false },
+      By: { type: 'string', required: false },
+      Careful: { type: 'bool', required: false }
+    }
+  },
+  LOCK_OPEN: {
+    position: 'inline',
+    fields: {
+      What: { type: 'string', required: true },
+      By: { type: 'string', required: false }
+    }
+  },
+  LOOT_TAKE: {
+    position: 'inline',
+    fields: {
+      Item: { type: 'string', required: true },
+      How: { type: 'enum', enum: ['pack', 'bag', 'wagon'], required: false }
+    }
+  },
+  HARVEST: {
+    position: 'inline',
+    fields: {
+      Body: { type: 'string', required: true },
+      Part: { type: 'string', required: false },
+      By: { type: 'string', required: false },
+      Skill: { type: 'string', required: false }
+    }
+  },
+  SCROLL_READ: {
+    position: 'inline',
+    fields: {
+      Scroll: { type: 'string', required: true },
+      By: { type: 'string', required: false },
+      Target: { type: 'string', required: false }
+    }
+  },
+  GEAR: {
+    position: 'inline',
+    fields: {
+      Do: { type: 'enum', enum: ['draw', 'wear', 'stow', 'repair', 'notch', 'power'], required: true },
+      Item: { type: 'string', required: true },
+      Who: { type: 'string', required: false },
+      How: { type: 'enum', enum: ['camp', 'mending', 'smith'], required: false },
+      Spell: { type: 'string', required: false }
+    }
+  },
+  MAGIC_SALE: {
+    position: 'inline',
+    fields: {
+      Item: { type: 'string', required: true },
+      How: { type: 'enum', enum: ['broker', 'barter', 'temple', 'faction', 'spread_word', 'close'], required: true },
+      To: { type: 'string', required: false },
+      For: { type: 'string', required: false }
+    }
+  },
+  MAGIC_ORDER: {
+    position: 'inline',
+    fields: {
+      Do: { type: 'enum', enum: ['commission', 'upgrade', 'collect'], required: true },
+      Item: { type: 'string', required: true },
+      Maker: { type: 'string', required: false },
+      Ingredient: { type: 'string', required: false }
+    }
+  },
+  MAGIC_BUY: {
+    position: 'inline',
+    fields: {
+      Item: { type: 'string', required: true },
+      From: { type: 'string', required: false }
+    }
+  },
+  LOOT_GIVE: {
+    position: 'inline',
+    fields: {
+      Item: { type: 'string', required: true },
+      To: { type: 'string', required: true },
+      Count: { type: 'number', required: false }
+    }
+  },
+  PARTY_TERMS: {
+    position: 'inline',
+    fields: {
+      Terms: { type: 'string', required: true },
+      Split: { type: 'enum', enum: ['common', 'even', 'shares'], required: true },
+      Shares: { type: 'string', required: false }
+    }
+  },
+  THEFT: {
+    position: 'inline',
+    fields: {
+      Do: { type: 'enum', enum: ['lift', 'chase'], required: false },
+      Thief: { type: 'string', required: true },
+      Item: { type: 'string', required: false },
+      From: { type: 'string', required: false },
+      OnGuard: { type: 'bool', required: false }
+    }
+  },
+  ESTATE: {
+    position: 'inline',
+    fields: {
+      Do: { type: 'enum', enum: ['kin', 'bank', 'withdraw', 'own', 'title', 'debt', 'ally', 'enemy', 'recover'], required: true },
+      What: { type: 'string', required: true },
+      Gold: { type: 'number', required: false }
+    }
+  },
+  REWARD_SET: {
+    position: 'inline',
+    fields: {
+      Quest: { type: 'string', required: true },
+      Gold: { type: 'number', required: false },
+      Item: { type: 'string', required: false }
     }
   },
 

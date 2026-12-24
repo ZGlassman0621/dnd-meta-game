@@ -325,11 +325,25 @@ Zach's 50 rulings are in `docs/pm/combat-systems-review/BRIEF.md`, and the thirt
 - **Exhaustion is for survival** (`lifeHouseRules`): dropping to 0 costs none. A companion spends it too (`[SPEND_EXHAUSTION]`), once between long rests (Zach, 2026-12-24; casting past the slots counts) and never into the sixth level; the player is not limited; casting past the slots costs two; the DM may let a failed roll succeed for one (`[FAIL_FORWARD]`); two Hit Dice on a short rest clear one. A rescue from death (`lastChanceService`) needs somebody who could reach the place, and costs the gear and coin, a day, and a debt.
 - **An enemy met again is the same one** (`enemyRecordService.js`, `enemy_records`), as hurt as it was left unless `[ENEMY_HEALED]` says how it mended.
 - **One blow is counted once**: `combatDispatchText` drops the DM's own `ENEMY_DAMAGE` beside a blow the engine settled.
-- **A kill puts nothing in the pack.** Loot is found: the DM writes `[LOOT_DROP]` when somebody finds it.
+- **A kill puts nothing in the pack.** Loot is found by searching (below).
 - **Rest** (`restJudgmentService.js`): the DM judges the place from recorded facts; the engine refuses a rest only in a running fight.
 - **The strip** (`CombatTracker.jsx`) shows what `liveTurnState` sends: who is out and how, cover, party hit points, death saves, every condition and held spell with its clock (`fightTimersService.js`; one round is the clock). What is left of the player's turn is never shown.
 
 Live scenes: `COMBAT_DIR=<folder> node tests/live/combat-review-live.mjs <label> [scenes]` (main voice, costs money).
+
+### Loot (loot-systems-review, 2026-12-24)
+
+Zach's rulings LQ1 to LQ23 are in `docs/pm/loot-systems-review/BRIEF.md`; every number is in `server/data/lootRules.js`, marked where it is a proposal. What holds it together:
+
+- **One ledger.** `loot_sources` (a body, chest, room, hoard) hold `loot_items`; `lootLedgerService.js` is the only way a find reaches a pack or a purse (`takeRows`, `receiveCoin`), so nothing is paid twice. `[LOOT_DROP]` is only for ordinary things somebody hands over.
+- **The pack holds the look, not the name.** Until a thing is identified, `characters.inventory` has only `{ name: <look>, identified: false, loot_id }`; the real name is in the ledger row and goes to neither the DM nor the page. A cursed thing identifies as what it passes for, and shows itself when it bites (`magicItemDiscoveryService.js`; the four curses dealt are in `magicItemFacts.js`).
+- **The DM guesses.** From a look alone it has said the right name. While the party carries an unknown thing the reply does not stream, and `tellFindsService.withoutGuesses` swaps any name nobody gave the DM for the look. `notSo` has a reply written again when the engine refused what it told.
+- **Planned, then found.** `lootPlanService.planLoot` deals a chapter's treasure once: the boss's, the lair's, the job's, two or three small rewards held back, one clue. `[LOOT_SEARCH]` (`lootSearchService.js`) moves the clock, settles traps and locks, and writes the find; the finds go to the DM in a second call the same turn (`tellFindsService.js`), because the first reply was written before anybody knew them. A hoard over 1,000 coins a head stays until `[LOOT_TAKE]` says how it is carried.
+- **Rolls the player owes** go through `lootRollService.js`: `check(...)` asks, `settles(kind, fn)` answers; the DC is never said.
+- **Whose it is** (`lootPartyService.js`): coin is `characters.party_cp` until `[PARTY_TERMS]` settles it; a companion's thing has `owner`. The engine never divides by a rule of its own.
+- **Afterwards**: `lootTradeService.js` (dealers, sales, commissions, upgrades, things that grow), `durabilityService.js` (notches; `[GEAR]`), `theftService.js`, `estateService.js` (bank, deeds, next of kin, the heir). `gearMarks.gearEffect` is the one place a magic bonus or a notch becomes a number.
+- **Named things are one of a kind in the world for good** (`loot_uniques`); generic ones (`isGeneric`) are not.
+- Suites: `loot-found`, `loot-dealings`. Live scenes: `node tests/live/loot-review-live.mjs`.
 
 ### Campaign acts
 

@@ -333,7 +333,7 @@ try {
     const doc = F.indexDocument(BREW);
     check(prompts.every((p) => !p.split('\n').some((l) => doc.run(l))), 'no run of the document is in any planner prompt');
     const block = await C.chapterPromptBlock(f.campaignId);
-    check(!block.split('\n').some((l) => doc.run(l)) && block.includes('Dexterity') && block.includes('2 x Potions of Healing'), 'nor in the DM\'s: the traps and treasure are there, in the engine\'s words');
+    check(!block.split('\n').some((l) => doc.run(l)) && block.includes('Dexterity') && !/Potions? of/.test(block), 'nor in the DM\'s: the traps are there, in the engine\'s words, and what the treasure is is not (loot-systems-review: it is found by searching)');
 
     // The other one, for its secret; then it is deleted.
     const g = await fixture('TEST_SI_FEN');

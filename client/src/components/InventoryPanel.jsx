@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { coinText, gearWords } from '../utils/gearWords';
 
 const RARITY_COLORS = {
   common: 'var(--muted)',
@@ -190,9 +191,8 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
   const renderItem = (item, idx) => {
     const itemName = item.name || item;
     const quantity = item.quantity || 1;
-    // What nobody has identified is not named here either (combat-systems-review, A5).
-    const unknown = item.identified === false;
-    const shownName = unknown ? 'Something unidentified' : itemName;
+    // What nobody has identified goes by its look, which is all the pack knows of it.
+    const { name: shownName, unknown, tags, story } = gearWords(item);
     const rarity = unknown ? null : getItemRarity(itemName);
     const isNew = isNewItem(itemName);
     const rarityColor = rarity ? RARITY_COLORS[rarity] : 'var(--ink)';
@@ -223,6 +223,8 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
           }}>
             {shownName}
           </div>
+          {tags.length > 0 && <div style={{ fontSize: '0.7rem', color: 'var(--muted)' }}>{tags.join('; ')}</div>}
+          {story && <div style={{ fontSize: '0.7rem', color: 'var(--muted)', fontStyle: 'italic' }}>{story}</div>}
           {rarity && rarity !== 'common' && (
             <div style={{ fontSize: '0.7rem', color: rarityColor, opacity: 0.8 }}>
               {RARITY_LABELS[rarity]}
@@ -345,6 +347,10 @@ export default function InventoryPanel({ character, companions, itemsGainedThisS
           </div>
         )}
       </div>
+
+      {Number(character.party_cp) > 0 && (
+        <div style={{ padding: '0.5rem 1rem', color: 'var(--muted)', fontSize: '0.8rem' }}>Held by the party, and not yet shared out: {coinText(character.party_cp)}</div>
+      )}
 
       {/* Item List — Ultima-style sectioned layout, all categories visible */}
       <div style={{

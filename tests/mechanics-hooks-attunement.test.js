@@ -271,13 +271,20 @@ group('6. Marker handler registration');
 // Group 7 — Marker dispatch end-to-end (skips until schemas land).
 group('7. Marker dispatch (ATTUNE / UNATTUNE via the pipeline)');
 {
+  // loot-systems-review LQ3, LQ5: what is attuned to is carried, is known, and gets a short rest of its own.
+  const known = ['Ring of Protection', 'Cloak of Elvenkind', 'Boots of Speed', 'Amulet of Health', 'Bracers of Archery'];
   const charId = await insertRow('characters', {
     name: 'TEST_DispatchThief', level: 13, current_hp: 20, max_hp: 20,
     class: 'rogue', subclass: 'Thief',
     class_resources_json: JSON.stringify({ used: {} }),
+    inventory: JSON.stringify([...known, 'Bag of Holding'].map((name) => ({ name, quantity: 1, identified: true, magic: true }))),
   });
-  const ctx = { characterId: charId };
-  const run = await mp.processResponseMarkers('[ATTUNE: Item="Ring of Protection"]', ctx);
+  const sessionId = await insertRow('dm_sessions', { character_id: charId, session_config: '{}', status: 'active' });
+  const ctx = { characterId: charId, sessionId };
+  const { openRest } = await import(svc('server/services/magicItemDiscoveryService.js'));
+  const { absoluteHour, clockFor } = await import(svc('server/services/healersKitService.js'));
+  const rested = async (text) => { await openRest(sessionId, ['TEST_DispatchThief'], absoluteHour(await clockFor(charId))); return mp.processResponseMarkers(text, ctx); };
+  const run = await rested('[ATTUNE: Item="Ring of Protection"]');
   const hit = (run.handlerResults || []).find((h) => h.schemaKey === 'ATTUNE');
   if (!hit) {
     skip('ATTUNE schema not yet in markerSchemas.js (markers family) — dispatch untestable until it lands; pure + DB groups above cover the logic');
@@ -285,15 +292,14 @@ group('7. Marker dispatch (ATTUNE / UNATTUNE via the pipeline)');
     assert(hit.ok && hit.result && hit.result.success, 'ATTUNE marker attunes via the pipeline');
     let st = await att.loadAttunementState('player', charId);
     assert(st.items.includes('Ring of Protection'), 'ATTUNE marker persisted the item');
-    const run2 = await mp.processResponseMarkers(
-      '[ATTUNE: Item="Cloak of Elvenkind"] [ATTUNE: Item="Boots of Speed"] [ATTUNE: Item="Amulet of Health"] [ATTUNE: Item="Bag of Holding"]',
-      ctx
-    );
-    const hits2 = (run2.handlerResults || []).filter((h) => h.schemaKey === 'ATTUNE');
-    assert(hits2.length === 4, 'four ATTUNE markers dispatched');
+    const hits2 = [];
+    for (const n of known.slice(1)) hits2.push((await rested(`[ATTUNE: Item="${n}"]`)).handlerResults.find((h) => h.schemaKey === 'ATTUNE'));
+    assert(hits2.length === 4, 'four more ATTUNE markers dispatched, each after its own rest');
     assert(hits2[3].result && hits2[3].result.success === false && hits2[3].result.reason === 'attunement_cap', 'fifth item over the Thief cap of 4 is refused with attunement_cap');
     st = await att.loadAttunementState('player', charId);
-    assert(st.items.length === 4 && !st.items.includes('Bag of Holding'), 'over-cap item was not recorded');
+    assert(st.items.length === 4 && !st.items.includes('Bracers of Archery'), 'over-cap item was not recorded');
+    const bag = (await rested('[ATTUNE: Item="Bag of Holding"]')).handlerResults.find((h) => h.schemaKey === 'ATTUNE');
+    assert(bag.result.success === false && bag.result.reason !== 'attunement_cap', 'a thing that asks for no attunement takes none');
     const run3 = await mp.processResponseMarkers('[UNATTUNE: Item="Cloak of Elvenkind"]', ctx);
     const hit3 = (run3.handlerResults || []).find((h) => h.schemaKey === 'UNATTUNE');
     assert(hit3 && hit3.ok && hit3.result && hit3.result.success, 'UNATTUNE marker removes via the pipeline');

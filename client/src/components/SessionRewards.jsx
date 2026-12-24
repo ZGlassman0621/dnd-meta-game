@@ -63,12 +63,6 @@ function SessionRewards({
               </span>
             </div>
 
-            {sessionRewards?.loot && (
-              <div className="reward-item loot">
-                <span className="reward-label">Loot Found</span>
-                <span className="reward-value">{sessionRewards.loot}</span>
-              </div>
-            )}
           </div>
 
           {/* XP Breakdown Section */}
@@ -125,7 +119,7 @@ function SessionRewards({
           )}
 
           {/* Inventory Changes Section */}
-          {inventoryChanges && (inventoryChanges.consumed?.length > 0 || inventoryChanges.gained?.length > 0 ||
+          {inventoryChanges && (inventoryChanges.consumed?.length > 0 ||
             (inventoryChanges.goldSpent && (inventoryChanges.goldSpent.gp > 0 || inventoryChanges.goldSpent.sp > 0 || inventoryChanges.goldSpent.cp > 0))) && (
             <div className="inventory-changes" style={{
               marginTop: '1rem',
@@ -156,13 +150,6 @@ function SessionRewards({
                       inventoryChanges.goldSpent.cp > 0 && `${inventoryChanges.goldSpent.cp} cp`
                     ].filter(Boolean).join(', ')}
                   </span>
-                </div>
-              )}
-
-              {inventoryChanges.gained?.length > 0 && (
-                <div style={{ marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--good)' }}>Gained: </span>
-                  <span style={{ color: 'var(--ink)' }}>{inventoryChanges.gained.join(', ')}</span>
                 </div>
               )}
 

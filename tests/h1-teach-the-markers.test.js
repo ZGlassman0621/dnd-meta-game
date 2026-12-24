@@ -167,8 +167,9 @@ group('(f) the four artificer markers are on the artificer section');
 // ===========================================================================
 group('(g) ATTUNE / UNATTUNE: teaching text byte-identical, and now in the prompt');
 {
-  // The exact text attunementPromptSection produced before this job.
-  const BEFORE = 'Attuned 0/3 — nothing attuned. Attune/unattune with [ATTUNE: Target="Name" Item="Item name"] / [UNATTUNE: Target="Name" Item="Item name"]; over-cap attunement is refused.';
+  // The exact text of attunementPromptSection.
+  // loot-systems-review LQ3, LQ5: attuning takes a short rest of its own.
+  const BEFORE = 'Attuned 0/3 — nothing attuned. Attuning takes a short rest of its own: [ATTUNE: Target="Name" Item="Item name"] beside the REST; letting go is [UNATTUNE: Target="Name" Item="Item name"]. With no room left, one is let go first.';
   check(attunementPromptSection(defaultAttunementState(), { cap: 3 }) === BEFORE, 'attunementPromptSection output is byte-identical');
   check(prompt.includes(`- Attunement: ${BEFORE}`), 'the line is in the assembled prompt (it had no caller before)');
   check(lean.includes('[ATTUNE: Target="Name" Item="Item name"]'), 'the ATTUNE line survives lean mode');

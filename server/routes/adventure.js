@@ -9,13 +9,15 @@ import {
   determineSuccessWithOdds,
   previewOdds,
   generateConsequences,
-  generateLoot,
+  ADVENTURE_FIND,
   generateStoryConsequences
 } from '../config/rewards.js';
 import { advanceGameTime, TIME_RATIOS } from '../services/metaGame.js';
 import { createThreadsFromAdventure } from '../services/storyThreads.js';
 import { onAdventureComplete, onStoryThreadCreated } from '../services/narrativeIntegration.js';
 import { handleServerError } from '../utils/errorHandler.js';
+import { addItem, chance, dealMagic, takeRows } from '../services/lootLedgerService.js';
+import { tierOf } from '../data/lootRules.js';
 
 const router = express.Router();
 
@@ -275,9 +277,10 @@ router.post('/claim/:adventure_id', async (req, res) => {
     }
 
     // Add loot to inventory
-    if (rewards?.loot) {
+    if (rewards?.loot && !rewards.loot_id) {
+      // Finished before finds had a record of their own.
       const inventory = JSON.parse(character.inventory || '[]');
-      inventory.push(rewards.loot);
+      inventory.push({ name: rewards.loot, quantity: 1 });
       updates.inventory = JSON.stringify(inventory);
     }
 
@@ -365,6 +368,7 @@ router.post('/claim/:adventure_id', async (req, res) => {
       JSON.stringify(pendingNarratives),
       adventure.character_id
     ]);
+    if (rewards?.loot_id) await takeRows(adventure.character_id, [rewards.loot_id]);
 
     // Distribute XP to companions
     const xpGained = rewards?.xp || 0;
@@ -543,10 +547,14 @@ async function processAdventureCompletion(adventure, character) {
       rewards.hp_restored = healAmount;
     }
 
-    // Loot generation (20% chance on high-risk adventures)
-    const loot = generateLoot(character.level, adventure.risk_level);
-    if (loot) {
-      rewards.loot = loot;
+    // Something found on the way, now and then: dealt like any other find, and unknown until it is studied.
+    if (chance(ADVENTURE_FIND[adventure.risk_level] || 0, 'a find off screen')) {
+      const item = await dealMagic({ tier: tierOf(character.level), level: character.level, campaignId: character.campaign_id ?? null });
+      if (item) {
+        const id = await addItem({ campaignId: character.campaign_id ?? null, characterId: character.id, kind: 'magic', item });
+        rewards.loot = (await dbGet('SELECT look FROM loot_items WHERE id = ?', [id])).look;
+        rewards.loot_id = id;
+      }
     }
   } else {
     consequences = generateConsequences(character, adventure.risk_level);

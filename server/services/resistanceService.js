@@ -519,7 +519,14 @@ export async function applyResistanceForActor(actor, amount, damageType, context
   }
   if (!descriptor) return { amount: originalAmount, result: null, source: null, featureKey: null, featureName: null, cancelled: false, originalAmount };
   const features = await featuresForActorSafe(descriptor);
-  return applyResistanceToAmount(originalAmount, damageType, features, descriptor, context);
+  const out = applyResistanceToAmount(originalAmount, damageType, features, descriptor, context);
+  // loot-systems-review LQ4: Armor of Vulnerability. Doubled after any resistance, as the book orders it.
+  if (out.amount > 0 && ['player', 'companion'].includes(actor?.kind)) {
+    const { cursesOn } = await import('./magicItemDiscoveryService.js');
+    const { vulnerable } = await cursesOn(actor.kind, actor.id);
+    if (vulnerable.includes(String(damageType || '').toLowerCase())) return { ...out, amount: out.amount * 2, result: out.result || 'vulnerable', source: out.source || 'a curse' };
+  }
+  return out;
 }
 
 export default {
