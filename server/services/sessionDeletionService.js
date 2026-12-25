@@ -7,6 +7,7 @@
  * when a new table points at dm_sessions and is not handled here.
  */
 import db from '../database.js';
+import { forgetSession } from './experienceLogService.js';
 
 /** Rows that are the session's own record, and go with it. */
 export const SESSION_OWNED = ['npc_conversations', 'session_message_summaries', 'story_chronicles', 'dm_mode_chronicles'];
@@ -29,6 +30,8 @@ export async function deleteSession(sessionId) {
       await tx.execute({ sql: `UPDATE ${table} SET ${column} = NULL WHERE ${column} = ?`, args: [sessionId] });
     }
     for (const table of SESSION_OWNED) await tx.execute({ sql: `DELETE FROM ${table} WHERE session_id = ?`, args: [sessionId] });
+    // What it earned goes with it; what it was paid stays paid.
+    await forgetSession(tx, sessionId);
     const r = await tx.execute({ sql: 'DELETE FROM dm_sessions WHERE id = ?', args: [sessionId] });
     await tx.commit();
     return Number(r.rowsAffected) > 0;

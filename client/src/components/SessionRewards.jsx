@@ -9,6 +9,36 @@ const formatGold = (gold) => {
   return parts.join(', ') || '0';
 };
 
+const BOX = { marginTop: '1rem', padding: '1rem', background: 'var(--sel)', borderRadius: '8px', border: '1px solid var(--line)' };
+const SHARES = { full: 'the full award', half: 'half', 'a fifth': 'a fifth', part: 'part' };
+const Row = ({ what, why, xp, strong }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.35rem 0', borderTop: '1px solid var(--line)' }}>
+    <div>
+      <div style={{ color: 'var(--ink)', fontWeight: strong ? 'bold' : 'normal' }}>{what}</div>
+      {why && <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>{why}</div>}
+    </div>
+    <span style={{ color: strong ? 'var(--gold)' : 'var(--ink)', fontWeight: strong ? 'bold' : 'normal', whiteSpace: 'nowrap' }}>{xp}</span>
+  </div>
+);
+
+/** The session's reckoning: the DM's telling, then the same record line by line. What is shown is what was paid. */
+export function Reckoning({ telling, account, held }) {
+  if (held) return <div style={BOX}>Your experience for this session could not be added just now. Nothing is lost: it is written down, and it will be added when you next play.</div>;
+  if (!account) return telling ? <div style={BOX}>{telling}</div> : null;
+  const n = (v) => Number(v || 0).toLocaleString();
+  return (
+    <div style={BOX}>
+      {telling && telling.split(/\n+/).map((line, i) => <p key={i} style={{ margin: '0 0 0.75rem 0', color: 'var(--ink)', lineHeight: 1.5 }}>{line}</p>)}
+      {account.entries.map((e, i) => <Row key={`e${i}`} what={e.title} why={e.why} xp={n(e.value)} />)}
+      {account.missed.map((m, i) => <Row key={`m${i}`} what={m.title} why={m.why} xp="0" />)}
+      {account.unfinished.map((t, i) => <Row key={`u${i}`} what={t} why="Not finished. It counts in full once it is." xp="not yet" />)}
+      <Row strong what="Your total" why={account.total !== account.earned ? `${n(account.earned)}, rounded up` : null} xp={`+${n(account.total)} XP`} />
+      {account.companions.map((c) => <Row key={c.id} what={c.name} why={`${SHARES[c.share] || 'part'}: ${c.why}${c.levelOwed ? `. Ready for level ${c.levelOwed}` : ''}`} xp={`+${n(c.xp)} XP`} />)}
+      {account.levelOwed && <p style={{ margin: '0.75rem 0 0 0', color: 'var(--gold)' }}>You have earned level {account.levelOwed}. Take it from your character sheet before you play again.</p>}
+    </div>
+  );
+}
+
 function SessionRewards({
   sessionSummary,
   sessionRewards,
@@ -65,58 +95,7 @@ function SessionRewards({
 
           </div>
 
-          {/* XP Breakdown Section */}
-          {sessionRewards?.breakdown?.categories && (
-            <div className="xp-breakdown" style={{
-              marginTop: '1rem',
-              padding: '1rem',
-              background: 'var(--sel)',
-              borderRadius: '8px',
-              border: '1px solid var(--line)'
-            }}>
-              <h4 style={{ margin: '0 0 0.75rem 0', color: 'var(--magic)' }}>
-                XP Breakdown
-              </h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', fontSize: '0.9rem' }}>
-                {sessionRewards.breakdown.categories.combat.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--blood)' }}>Combat</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.combat.xp} XP</span>
-                  </div>
-                )}
-                {sessionRewards.breakdown.categories.exploration.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--good)' }}>Exploration</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.exploration.xp} XP</span>
-                  </div>
-                )}
-                {sessionRewards.breakdown.categories.quests.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--gold)' }}>Quests</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.quests.xp} XP</span>
-                  </div>
-                )}
-                {sessionRewards.breakdown.categories.discovery.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--magic)' }}>Discovery</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.discovery.xp} XP</span>
-                  </div>
-                )}
-                {sessionRewards.breakdown.categories.social.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--blood)' }}>Social</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.categories.social.xp} XP</span>
-                  </div>
-                )}
-                {sessionRewards.breakdown.dangerBonus?.xp > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gridColumn: 'span 2', borderTop: '1px solid var(--line)', paddingTop: '0.5rem', marginTop: '0.25rem' }}>
-                    <span style={{ color: 'var(--gold)' }}>Danger Bonus</span>
-                    <span style={{ color: 'var(--ink)' }}>+{sessionRewards.breakdown.dangerBonus.xp} XP</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          <Reckoning telling={sessionRewards?.telling} account={sessionRewards?.account} held={sessionRewards?.held} />
 
           {/* Inventory Changes Section */}
           {inventoryChanges && (inventoryChanges.consumed?.length > 0 ||
@@ -189,23 +168,6 @@ function SessionRewards({
             </div>
           )}
 
-          {/* Companion XP Note */}
-          {sessionRewards?.xp > 0 && (
-            <div style={{
-              marginTop: '1rem',
-              padding: '0.75rem 1rem',
-              background: 'var(--sel)',
-              borderRadius: '8px',
-              border: '1px solid var(--line)',
-              fontSize: '0.9rem'
-            }}>
-              <span style={{ color: 'var(--magic)' }}>👥 Party XP:</span>
-              <span style={{ color: 'var(--ink)', marginLeft: '0.5rem' }}>
-                All class-based companions will also receive +{sessionRewards.xp} XP
-              </span>
-            </div>
-          )}
-
           {/* NPCs Discovered Section */}
           {extractedNpcs && extractedNpcs.length > 0 && (
             <div style={{
@@ -267,7 +229,6 @@ function SessionRewards({
                       {ach.rewards && (
                         <div style={{ fontSize: '0.8rem', color: 'var(--ink)', marginTop: '0.35rem' }}>
                           {[
-                            ach.rewards.xp && `+${ach.rewards.xp} XP`,
                             ach.rewards.gold && `+${ach.rewards.gold} gp`,
                             ...(ach.rewards.items || [])
                           ].filter(Boolean).join(' · ')}

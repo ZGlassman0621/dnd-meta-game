@@ -1027,7 +1027,6 @@ export default function PlayerJournalPage({ character, onBack }) {
                               </div>
                               {ach.rewards && Object.keys(ach.rewards).length > 0 && (
                                 <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#888', display: 'flex', gap: '0.75rem' }}>
-                                  {ach.rewards.xp > 0 && <span>+{ach.rewards.xp} XP</span>}
                                   {ach.rewards.gold > 0 && <span>+{ach.rewards.gold} gp</span>}
                                   {ach.rewards.items?.length > 0 && <span>{ach.rewards.items.join(', ')}</span>}
                                 </div>

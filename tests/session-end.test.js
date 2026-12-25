@@ -7,6 +7,7 @@
  * Run: npm test session-end — NEVER bare `node` (writes to live DB).
  */
 
+import { logQuest } from '../server/services/experienceLogService.js';
 import { initDatabase, dbRun, dbGet } from '../server/database.js';
 import { endSession, getEndStatus } from '../server/services/sessionEndService.js';
 import { isSkipResponse, promptDowntimeOptIn, parseDowntimeAssignments, scheduleDowntime } from '../server/services/downtimeService.js';
@@ -25,18 +26,8 @@ function assertEqual(actual, expected, message) {
   else { console.error(`  ✗ ${message} — expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`); failed++; }
 }
 
-async function fakeScorer(prompt) {
-  return JSON.stringify({
-    combat: { opportunity: true, score: 7 },
-    exploration: { opportunity: true, score: 5 },
-    quests: { opportunity: false, score: null },
-    discovery: { opportunity: true, score: 8 },
-    social: { opportunity: true, score: 6 },
-  });
-}
-
-const SID1 = 'TEST_session_end_1';
-const SID2 = 'TEST_session_end_2';
+let SID1;
+let SID2;
 
 async function ensureTables() {
   await dbRun(`CREATE TABLE IF NOT EXISTS session_end_runs (
@@ -50,7 +41,7 @@ async function ensureTables() {
 }
 
 async function cleanup() {
-  await dbRun(`DELETE FROM session_end_runs WHERE session_id LIKE 'TEST_%'`);
+  for (const id of [SID1, SID2].filter(Boolean)) await dbRun('DELETE FROM session_end_runs WHERE session_id = ?', [String(id)]);
   await dbRun(`DELETE FROM entity_schedule WHERE entity_name LIKE 'TEST_%'`);
   // Other files' heroes too: the helper clears whatever depends on them first.
   await purgeTestRows([{ table: 'characters', where: "name LIKE 'TEST_%'" }]);
@@ -63,22 +54,24 @@ async function main() {
     await cleanup();
     const c = await dbRun(`INSERT INTO characters (name, class, level, current_hp, max_hp, current_location, experience, experience_to_next_level) VALUES ('TEST_XP Hero', 'Fighter', 5, 40, 40, 'TEST_Town', 0, 7500)`);
     const characterId = Number(c.lastInsertRowid);
+    const played = async () => Number((await dbRun(`INSERT INTO dm_sessions (character_id, title, status, messages) VALUES (?, 'TEST_session', 'active', '[]')`, [characterId])).lastInsertRowid);
+    SID1 = await played();
+    await logQuest({ characterId, source: 'test:1', title: 'The mill road', won: true });
 
     console.log('\n=== Test 1: endSession runs all stages in order ===\n');
     {
       const result = await endSession(SID1, {
         characterId, campaignId: 1,
-        sessionData: { narrative: 'The party fought goblins and talked to the mayor.', characterLevel: 5 },
-        llmCall: fakeScorer, downtimeChoice: { path: 'clean' },
+        downtimeChoice: { path: 'clean' },
       });
       assert(result.xp.status === 'complete', 'XP stage completes');
-      assert(result.xp.xpAwarded > 0, `XP awarded (${result.xp.xpAwarded})`);
+      assertEqual(result.xp.xpAwarded, 750, 'a quest finished at level 5 pays the Hard benchmark');
       assertEqual(result.downtime.path, 'clean', 'Downtime path is clean');
       assertEqual(result.domains.stub, true, 'Domains stage is stub');
       assertEqual(result.digest.stub, true, 'Digest stage is stub');
       assert(result.sweep.status === 'complete' || result.sweep.status === 'failed', 'Sweep stage ran');
       const char = await dbGet(`SELECT experience FROM characters WHERE id = ?`, [characterId]);
-      assertEqual(char.experience, result.xp.xpAwarded, 'Character XP matches award');
+      assertEqual(char.experience, 6500 + 750, 'the award lands on top of what level 5 took');
     }
 
     console.log('\n=== Test 2: Idempotency ===\n');
@@ -86,8 +79,7 @@ async function main() {
       const before = await dbGet(`SELECT experience FROM characters WHERE id = ?`, [characterId]);
       const result2 = await endSession(SID1, {
         characterId, campaignId: 1,
-        sessionData: { narrative: 'x', characterLevel: 5 },
-        llmCall: fakeScorer, downtimeChoice: { path: 'clean' },
+        downtimeChoice: { path: 'clean' },
       });
       const after = await dbGet(`SELECT experience FROM characters WHERE id = ?`, [characterId]);
       assertEqual(result2.xp.skipped, true, 'XP stage skipped on re-run');
@@ -138,11 +130,12 @@ async function main() {
 
     console.log('\n=== Test 6: Short skip ===\n');
     {
+      SID2 = await played();
       const result = await endSession(SID2, {
-        characterId, campaignId: 1, llmCall: null,
+        characterId, campaignId: 1,
         downtimeChoice: { path: 'short', days: 2 },
       });
-      assertEqual(result.xp.status, 'pending_llm', 'No scorer → pending_llm (not blocked)');
+      assertEqual(`${result.xp.status} ${result.xp.xpAwarded}`, 'complete 0', 'nothing earned is nothing paid, and nothing waits');
       assertEqual(result.downtime.path, 'short', 'Short-skip path taken');
       assertEqual(result.downtime.daysAdvanced, 2, 'Clock advanced 2 days');
     }

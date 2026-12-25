@@ -297,7 +297,7 @@ function mapOccupationToBackground(occupation) {
   return '' // No match, let user choose
 }
 
-function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefillFromNpc = null }) {
+function PartyBuilder({ characterId, joiningLevel = 1, onComplete, onCancel, prefillFromNpc = null }) {
   // Determine if we're recruiting from an NPC (locked fields mode)
   const isNpcRecruitment = !!prefillFromNpc
 
@@ -318,7 +318,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
         age: prefillFromNpc.age || '',
         companionClass: '',
         subclass: '',
-        level: characterLevel || 1,
+        level: joiningLevel,
         background: mapOccupationToBackground(prefillFromNpc.occupation),
         // Character details (editable)
         alignment: '',
@@ -370,7 +370,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
       age: '',
       companionClass: '',
       subclass: '',
-      level: characterLevel || 1,
+      level: joiningLevel,
       background: '',
       // Character details (like PC creation)
       alignment: '',
@@ -1022,12 +1022,8 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                 <label style={{ color: '#bbb', fontSize: '0.85rem', display: 'block', marginBottom: '0.3rem' }}>
                   Level
                 </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={companionData.level}
-                  onChange={(e) => updateField('level', parseInt(e.target.value) || 1)}
+                <div
+                  title="Somebody new joins one level behind the party"
                   style={{
                     width: '100%',
                     padding: '0.6rem',
@@ -1036,7 +1032,7 @@ function PartyBuilder({ characterId, characterLevel, onComplete, onCancel, prefi
                     borderRadius: '4px',
                     color: '#fff'
                   }}
-                />
+                >{companionData.level}</div>
               </div>
             </div>
 

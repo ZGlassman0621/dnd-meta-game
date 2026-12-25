@@ -352,12 +352,6 @@ function Downtime({ character, onCharacterUpdated }) {
                   <span className="reward-value">{completionResult.goldEarned} GP</span>
                 </div>
               )}
-              {completionResult.xpGained > 0 && (
-                <div className="reward-item xp">
-                  <span className="reward-icon">✨</span>
-                  <span className="reward-value">+{completionResult.xpGained} XP</span>
-                </div>
-              )}
             </div>
 
             {completionResult.events && completionResult.events.length > 0 && (
@@ -545,7 +539,6 @@ function Downtime({ character, onCharacterUpdated }) {
                       <p className="work-option-desc">{option.description}</p>
                       <p className="work-option-rate">
                         ~{option.gpPerHour.toFixed(1)} GP/hour
-                        {option.xpBonus && <span className="xp-bonus"> +{option.xpBonus} XP/hour</span>}
                       </p>
                       {option.riskLevel && (
                         <span className={`risk-tag ${option.riskLevel}`}>
@@ -614,7 +607,7 @@ function Downtime({ character, onCharacterUpdated }) {
                       <p className="rest-quality-warning">⚠️ Poor conditions will reduce rest effectiveness</p>
                     )}
                     {restInfo.quality === 'luxurious' && selectedRestType.id === 'long' && (
-                      <p className="rest-quality-bonus">✨ Luxurious rest grants bonus XP!</p>
+                      <p className="rest-quality-bonus">The finest rest there is.</p>
                     )}
                   </div>
                 )}
@@ -703,7 +696,6 @@ function Downtime({ character, onCharacterUpdated }) {
                 {selectedWorkType && (
                   <p className="work-earnings-preview">
                     Estimated: ~{(selectedWorkType.gpPerHour * duration).toFixed(0)} GP for {duration} hours
-                    {selectedWorkType.xpBonus && ` + ${selectedWorkType.xpBonus * duration} XP`}
                   </p>
                 )}
               </div>

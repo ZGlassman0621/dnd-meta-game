@@ -139,9 +139,8 @@ function AdventureHistory({ character }) {
                             Rewards
                           </div>
                           <div style={{ fontSize: '0.85rem', color: '#bbb' }}>
-                            +{results.rewards.xp} XP
                             {results.rewards.gold && (results.rewards.gold.gp > 0 || results.rewards.gold.sp > 0 || results.rewards.gold.cp > 0) && (
-                              <> • {results.rewards.gold.gp}g {results.rewards.gold.sp}s {results.rewards.gold.cp}c</>
+                              <>{results.rewards.gold.gp}g {results.rewards.gold.sp}s {results.rewards.gold.cp}c</>
                             )}
                             {results.rewards.hp_restored > 0 && (
                               <> • +{results.rewards.hp_restored} HP</>

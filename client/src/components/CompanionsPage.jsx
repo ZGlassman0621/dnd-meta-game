@@ -312,7 +312,7 @@ function CompanionsPage({ character, onCharacterUpdated }) {
       {showPartyBuilder && (
         <PartyBuilder
           characterId={character.id}
-          characterLevel={character.level}
+          joiningLevel={Math.max(1, (character.level || 1) - 1)}
           prefillFromNpc={npcToRecruit}
           onComplete={handlePartyMemberCreated}
           onCancel={() => {

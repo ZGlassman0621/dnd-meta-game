@@ -7,7 +7,6 @@
  */
 
 import { dbAll, dbGet, dbRun } from '../database.js';
-import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { ACHIEVEMENTS } from '../config/achievements.js';
 
 // ============================================================
@@ -246,13 +245,6 @@ async function applyAchievementRewards(characterId, rewards) {
     params.push((character.gold_gp || 0) + rewards.gold);
   }
 
-  // Phase 1.4 — XP accrual is paused for MVP; gold and items still apply.
-  if (FEATURE_FLAGS.PROGRESSION_AWARDS &&
-      rewards.xp && typeof rewards.xp === 'number' && rewards.xp > 0) {
-    updates.push('experience = ?');
-    params.push((character.experience || 0) + rewards.xp);
-  }
-
   if (rewards.items && rewards.items.length > 0) {
     let inventory = [];
     try { inventory = JSON.parse(character.inventory || '[]'); } catch { inventory = []; }
@@ -285,7 +277,8 @@ function parseAchievementJson(row) {
   return {
     ...row,
     hidden: Boolean(row.hidden),
-    rewards: safeJsonParse(row.rewards, {}),
+    // Rows seeded before experience came only from play still name some; it is not given, so it is not shown.
+    rewards: { ...safeJsonParse(row.rewards, {}), xp: undefined },
     criteria: safeJsonParse(row.criteria, {}),
     notified: row.notified !== undefined ? Boolean(row.notified) : undefined,
     reward_claimed: row.reward_claimed !== undefined ? Boolean(row.reward_claimed) : undefined

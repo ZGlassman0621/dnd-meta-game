@@ -1514,13 +1514,16 @@ async function createTestNpcAndRecruit(race, companionClass, startingLevel = 1) 
   if (npcRes.status !== 201) throw new Error(`NPC create failed: ${JSON.stringify(npcRes.body)}`);
   const npcId = npcRes.body.id;
 
+  // A companion joins one level behind the party (EQ3), so the party stands one level above for the recruiting.
+  const { level: partyLevel } = await dbGet('SELECT level FROM characters WHERE id = ?', [testCharId]);
+  await dbRun('UPDATE characters SET level = ? WHERE id = ?', [startingLevel === 1 ? 1 : startingLevel + 1, testCharId]);
   const recruitRes = await api('POST', '/api/companion/recruit', {
     npc_id: npcId,
     recruited_by_character_id: testCharId,
     progression_type: 'class_based',
-    companion_class: companionClass,
-    starting_level: startingLevel
+    companion_class: companionClass
   });
+  await dbRun('UPDATE characters SET level = ? WHERE id = ?', [partyLevel, testCharId]);
   if (recruitRes.status !== 201) throw new Error(`Recruit failed: ${JSON.stringify(recruitRes.body)}`);
   return { npcId, companionId: recruitRes.body.companion.id };
 }

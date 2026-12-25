@@ -324,6 +324,10 @@ settles('lock', async ({ effect, made }) => {
   if (!made) { const f = `${effect.by} works at ${effect.name} ${effect.forced ? 'by main strength' : "with thieves' tools"} and cannot ${effect.trap ? 'make it safe' : 'open it'}. It is as it was; they may try again.`; return { fact: f, tell: { what: f, plain: `The ${effect.trap ? 'mechanism' : 'lock'} does not give.` } }; }
   if (effect.trap) d.trap.done = true; else d.locked = false;
   await dbRun('UPDATE loot_sources SET detail_json = ? WHERE id = ?', [JSON.stringify(d), s.id]);
+  if (effect.trap) {
+    const { logTrap, openSession } = await import('./experienceLogService.js');
+    await logTrap({ characterId: s.character_id, sessionId: await openSession(s.character_id), sourceId: s.id, name: s.name, dice: d.trap.dice }).catch((e) => console.error('[loot] the trap was not written in the session log:', e.message));
+  }
   const f = `${effect.by} ${effect.trap ? `makes ${effect.name} safe` : `${effect.forced ? 'breaks open' : 'opens'} the lock of ${effect.name}${effect.forced ? ', and anybody near heard it' : ''}. The lid is still down`}. It has not been searched yet.`;
   return { fact: f, tell: { what: f, plain: effect.trap ? 'The trap is disarmed.' : effect.forced ? 'The lock breaks with a crack.' : 'The lock clicks open.' } };
 });

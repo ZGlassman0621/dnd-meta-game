@@ -13,7 +13,7 @@ import { getEventsVisibleToCharacter } from '../services/worldEventService.js';
 import { transferCanonToCampaign } from '../services/campaignCanonTransferService.js';
 import { handleServerError, notFound, validationError } from '../utils/errorHandler.js';
 import { safeParse } from '../utils/safeParse.js';
-import { mergePendingChoices, parsePendingChoices, removePendingChoice, serializePendingChoices } from '../services/xpService.js';
+import { mergePendingChoices, parsePendingChoices, removePendingChoice, serializePendingChoices, takenLevel } from '../services/xpService.js';
 import {
   PROFICIENCY_BONUS,
   HIT_DICE,
@@ -7116,7 +7116,8 @@ router.get('/can-level-up/:id', async (req, res) => {
       return res.status(404).json({ error: 'Character not found' });
     }
 
-    const currentLevel = character.level;
+    // The level really taken, not the number on the sheet: a session's end records that one is owed.
+    const currentLevel = takenLevel(character);
     const currentXP = character.experience;
     const canLevel = canLevelUp(currentLevel, currentXP);
     const xpNeeded = getXPToNextLevel(currentLevel);

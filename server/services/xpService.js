@@ -1,178 +1,153 @@
 /**
- * XP Service — session-end LLM scoring system.
+ * Experience is paid here and nowhere else (experience-systems-review, Zach 2026-12-24).
  *
- * Design: ~/workspace/dnd-app-review/session-end-flow-design.md (§2)
- * Decided 2026-10-16, refined 2026-10-18, locked 2026-10-18.
+ * Every accomplishment waiting in the log (experienceLogService) is added up and paid once, at
+ * session end: the full total to the player character and to each companion who was there, half to
+ * one away on a task, a fifth to one who was absent. Rows, experience and the session's own mark are
+ * written in one transaction, so the award lands whole or not at all, and paying again pays nothing.
  *
- * Pure session-end LLM scoring across 5 categories (combat/exploration/
- * quests/discovery/social), each 0-10 or N/A. No per-kill XP.
- *
- * Formula: xp = round(avg(scored) / 10 × xp_to_next / sessions_per_level) × breadth
+ * Nobody gains a level here. What is written down is that one is owed; it is taken between games.
  */
+import db, { dbGet } from '../database.js';
+import { getLevelFromXP, getXPForLevel, hasASI } from '../config/levelProgression.js';
+import { DIFFICULTIES, benchmark } from '../config/experienceBenchmarks.js';
+import { safeParse } from '../utils/safeParse.js';
 
-import { hasASI } from '../config/levelProgression.js';
+/** The highest level there is for now (Zach 2026-12-24, EQ6). Experience past it is kept. */
+export const LEVEL_CAP = 20;
+/** HOUSE RULE (Zach 2026-12-24, "round totals clean"). The step is a default awaiting Zach. */
+export const CLEAN_STEP = 50;
+export const cleanTotal = (n) => (n > 0 ? Math.ceil(n / CLEAN_STEP) * CLEAN_STEP : 0);
 
-// ---------------------------------------------------------------------------
-// D&D 2024 XP thresholds (cumulative XP to REACH each level)
-// ---------------------------------------------------------------------------
-const XP_TABLE = {
-  1: 0, 2: 300, 3: 900, 4: 2700, 5: 6500, 6: 14000, 7: 23000, 8: 34000,
-  9: 48000, 10: 64000, 11: 85000, 12: 100000, 13: 120000, 14: 140000,
-  15: 165000, 16: 195000, 17: 225000, 18: 265000, 19: 305000, 20: 355000,
-};
+/** The level this much experience is good for, never past the cap. */
+export const earnedLevel = (xp) => Math.min(LEVEL_CAP, getLevelFromXP(Math.max(0, Number(xp) || 0)));
+
+/** The level somebody has really taken: their classes' levels together, or the level on their sheet. */
+export function takenLevel(row, column = 'class_levels', level = 'level') {
+  const list = safeParse(row?.[column], null);
+  const sum = Array.isArray(list) ? list.reduce((n, c) => n + (Number(c?.level) || 0), 0) : 0;
+  return sum || Number(row?.[level]) || 1;
+}
+/** The level they may take between games, or null. */
+export function levelOwed(taken, xp) {
+  const earned = earnedLevel(xp);
+  return earned > taken ? earned : null;
+}
+
+/** What one recipient gets for these shares: [{ full, value }]. A clean total, and of it the part they were there for. */
+export function payFor(shares) {
+  const full = shares.reduce((n, s) => n + s.full, 0);
+  const own = shares.reduce((n, s) => n + s.full * s.rate, 0);
+  return full ? Math.round(cleanTotal(full) * (own / full)) : 0;
+}
 
 /**
- * XP needed to go from `level` to `level + 1`.
- * Levels 21+: extrapolated (no official table).
+ * HOUSE RULE (Zach 2026-12-24): a quest finished on a dramatic high counts as Deadly when that alone
+ * is the difference between falling just short of a level and reaching it. The row to raise, or null.
  */
-export function xpToNext(level) {
-  if (level < 1) level = 1;
-  if (level < 20) return XP_TABLE[level + 1] - XP_TABLE[level];
-  return 50000 + (level - 20) * 10000;
+export function questToRaise(rows, { taken, xp }) {
+  if (taken >= LEVEL_CAP) return null;
+  const need = getXPForLevel(taken + 1) - xp;
+  const total = rows.reduce((n, r) => n + r.value, 0);
+  if (need <= 0 || cleanTotal(total) >= need) return null;
+  return rows.find((r) => r.kind === 'quest' && r.difficulty === 'Hard' && cleanTotal(total - r.value + benchmark(r.level, 'Deadly')) >= need) || null;
 }
 
-// ---------------------------------------------------------------------------
-// Sessions-per-level bands (Zach, 2026-10-18 — uses band midpoint)
-// ---------------------------------------------------------------------------
-const PACE_BANDS = [
-  { lo: 1, hi: 3, spl: 1.5 },
-  { lo: 4, hi: 7, spl: 2.5 },
-  { lo: 8, hi: 10, spl: 3.5 },
-  { lo: 11, hi: 14, spl: 6 },
-  { lo: 15, hi: 25, spl: 10 },
-  { lo: 26, hi: 50, spl: 14 },
-];
+const RATE_SAID = { 1: 'full', 0.5: 'half', 0.2: 'a fifth' };
 
-/** Sessions-per-level for a given character level (uses band midpoint). */
-export function sessionsPerLevel(level) {
-  const band = PACE_BANDS.find(b => level >= b.lo && level <= b.hi);
-  return band ? band.spl : 14;
-}
+/**
+ * Pay everything this character's log has waiting, for the session that ends (or ended) and for
+ * what was done between sessions. Returns the account that is read back to the player. A session
+ * already paid returns the account it was paid by.
+ */
+export async function payExperience(characterId, sessionId) {
+  const tx = await db.transaction('write');
+  const all = async (sql, args) => (await tx.execute({ sql, args })).rows;
+  try {
+    const [mark] = await all("SELECT status, detail_json FROM session_end_runs WHERE session_id = ? AND stage = 'xp'", [String(sessionId)]);
+    if (mark?.status === 'complete') { await tx.commit(); return { ...(safeParse(mark.detail_json, {}) || {}), again: true }; }
+    const [pc] = await all('SELECT id, name, class, level, experience, class_levels, level_up_pending_choices FROM characters WHERE id = ?', [characterId]);
+    if (!pc) throw new Error(`Character not found: ${characterId}`);
+    const waiting = (await all(`SELECT * FROM session_accomplishments WHERE character_id = ? AND state IN ('earned', 'missed') AND paid_session_id IS NULL
+      AND (session_id IS NULL OR session_id = ? OR session_id IN (SELECT id FROM dm_sessions WHERE character_id = ? AND status = 'completed')) ORDER BY id`, [characterId, sessionId, characterId]))
+      .map((r) => ({ ...r, id: Number(r.id), value: Number(r.value), level: Number(r.level), companions: safeParse(r.companions_json, []) || [] }));
+    // A quiet entry is a floor under a session that earned nothing else (EQ5).
+    const more = waiting.some((r) => r.kind !== 'quiet' && r.value > 0);
+    const folded = waiting.filter((r) => r.kind === 'quiet' && more);
+    const rows = waiting.filter((r) => r.state === 'earned' && !folded.includes(r));
+    const missed = waiting.filter((r) => r.state === 'missed');
 
-// ---------------------------------------------------------------------------
-// Breadth multipliers — rewards engaging multiple pillars (Zach, 2026-10-18)
-// ---------------------------------------------------------------------------
-export const BREADTH_MULTIPLIERS = { 1: 1.0, 2: 1.15, 3: 1.3, 4: 1.4, 5: 1.5 };
+    const taken = takenLevel(pc);
+    // Nobody's experience is below what their level took: a character made above level 1 starts on its floor.
+    const before = Math.max(Number(pc.experience) || 0, getXPForLevel(Math.min(LEVEL_CAP, taken)) || 0);
+    const raise = questToRaise(rows, { taken, xp: before });
+    if (raise) {
+      raise.raised = raise.difficulty;
+      raise.difficulty = DIFFICULTIES.at(-1);
+      raise.value = benchmark(raise.level, raise.difficulty);
+      raise.companions = raise.companions.map((c) => { const full = benchmark(c.level, raise.difficulty); return { ...c, full, value: Math.round(full * c.rate) }; });
+      raise.why = `${raise.why} It came at the height of things, and is counted for all it was.`;
+      await tx.execute({ sql: 'UPDATE session_accomplishments SET difficulty = ?, raised_from = ?, value = ?, companions_json = ?, why = ? WHERE id = ?', args: [raise.difficulty, raise.raised, raise.value, JSON.stringify(raise.companions), raise.why, raise.id] });
+    }
+    for (const r of [...rows, ...missed]) await tx.execute({ sql: "UPDATE session_accomplishments SET state = CASE state WHEN 'earned' THEN 'paid' ELSE state END, paid_session_id = ? WHERE id = ?", args: [sessionId, r.id] });
+    for (const r of folded) await tx.execute({ sql: "UPDATE session_accomplishments SET state = 'folded', paid_session_id = ? WHERE id = ?", args: [sessionId, r.id] });
 
-// ---------------------------------------------------------------------------
-// Companion XP multipliers (Zach, 2026-10-18)
-// ---------------------------------------------------------------------------
-export const COMPANION_XP = { present: 1.0, away: 0.5, absent: 0.2 };
+    const earned = rows.reduce((n, r) => n + r.value, 0);
+    const total = cleanTotal(earned);
+    const experience = before + total;
+    const owed = levelOwed(taken, experience);
+    if (total) {
+      const choices = owed ? mergePendingChoices(parsePendingChoices(pc.level_up_pending_choices), queueLevelUpChoices(pc, taken, owed)) : null;
+      await tx.execute({ sql: `UPDATE characters SET experience = ?${choices ? ', level_up_pending_choices = ?' : ''}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, args: [experience, ...(choices ? [serializePendingChoices(choices)] : []), characterId] });
+    }
 
-export const XP_CATEGORIES = ['combat', 'exploration', 'quests', 'discovery', 'social'];
-
-// ---------------------------------------------------------------------------
-// calculateSessionRewards(scores, level) — the core formula (pure function)
-//
-// scores: { combat: 8, exploration: null, quests: 7, discovery: null, social: 9 }
-//   null/undefined = N/A (excluded from average, never a penalty)
-// ---------------------------------------------------------------------------
-export function calculateSessionRewards(scores, level) {
-  const scored = XP_CATEGORIES.filter(c => scores[c] != null);
-  if (scored.length === 0) {
-    return { xp: 0, avg: 0, breadth: 0, categoriesScored: 0, effective: 0 };
+    const companions = [];
+    const paying = rows.filter((r) => r.value > 0);
+    for (const id of [...new Set(paying.flatMap((r) => r.companions.map((c) => c.id)))]) {
+      const shares = paying.flatMap((r) => r.companions.filter((c) => c.id === id));
+      const paid = payFor(shares);
+      const [c] = await all('SELECT c.*, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?', [id]);
+      if (!c) continue;
+      const own = c.progression_type === 'class_based' ? takenLevel(c, 'companion_class_levels', 'companion_level') : null;
+      const floor = getXPForLevel(Math.min(LEVEL_CAP, own || shares[0].level)) || 0;
+      const now = Math.max(Number(c.companion_experience) || 0, floor) + paid;
+      if (paid) await tx.execute({ sql: 'UPDATE companions SET companion_experience = ? WHERE id = ?', args: [now, id] });
+      companions.push({ id, name: String(c.name), class: c.companion_class, xp: paid, experience: now, level: own, ...attendance(shares, paying.length), levelOwed: own ? levelOwed(own, now) : null });
+    }
+    const open = (await all("SELECT title FROM session_accomplishments WHERE character_id = ? AND state = 'open' AND session_id = ? ORDER BY id", [characterId, sessionId])).map((r) => String(r.title));
+    const account = {
+      entries: rows.map((r) => ({ title: r.title, why: r.why, kind: r.kind, difficulty: r.value ? r.difficulty : null, value: r.value, ...(r.raised ? { raised: true } : {}) })),
+      missed: missed.map((r) => ({ title: r.title, why: r.why })), unfinished: open,
+      earned, total, experience, level: taken, levelOwed: owed, atCap: taken >= LEVEL_CAP, companions,
+    };
+    await tx.execute({
+      sql: `INSERT INTO session_end_runs (session_id, stage, status, detail_json, completed_at) VALUES (?, 'xp', 'complete', ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(session_id, stage) DO UPDATE SET status = excluded.status, detail_json = excluded.detail_json, completed_at = excluded.completed_at`,
+      args: [String(sessionId), JSON.stringify(account)],
+    });
+    await tx.commit();
+    return account;
+  } catch (e) {
+    await tx.rollback().catch(() => {});
+    throw e;
   }
-  const avg = scored.reduce((s, c) => s + scores[c], 0) / scored.length;
-  const breadth = BREADTH_MULTIPLIERS[scored.length] || 1.5;
-  const effective = avg * breadth;
-  const xp = Math.round((effective / 10) * xpToNext(level) / sessionsPerLevel(level));
-  return {
-    xp,
-    avg: Math.round(avg * 100) / 100,
-    breadth,
-    categoriesScored: scored.length,
-    effective: Math.round(effective * 100) / 100,
-  };
 }
 
-// ---------------------------------------------------------------------------
-// scoreSessionWithLLM(sessionData, llmCall) — the scorer call
-//
-// A SEPARATE analytic LLM call, not the session DM. Reads the session bundle
-// cold and returns structured JSON. Blind to player intent/notes — scores only
-// what happened in the fiction (Zach, 2026-10-18).
-// ---------------------------------------------------------------------------
-const SCORER_SYSTEM_PROMPT = `You are an impartial session scorer for a D&D 2024 campaign. You read a session's fiction cold and score it across five categories. Your ruling is final — return numbers only, no explanations.
-
-CATEGORIES (score each 0-10, or mark opportunity=false for N/A):
-- COMBAT: hostile encounters — fights won, clever tactics, survival against odds.
-- EXPLORATION: travel, mapping, discovering locations, navigating hazards.
-- QUESTS: advancing active quest objectives, completing beats.
-- DISCOVERY: new lore, secrets revealed, mysteries unraveled.
-- SOCIAL: meaningful NPC interaction — negotiation, relationships built or tested.
-
-RUBRIC: 0-2 failure despite opportunity; 3-4 poor; 5-6 adequate; 7-8 strong; 9-10 exceptional.
-
-OPPORTUNITY RULES: Judge FIRST whether the category had opportunity. If opportunity=false, score MUST be null (excluded entirely, never zero). SUBSTITUTION: if one approach REPLACED another, the replaced category is N/A not 0. Talking past guards = Social scored, Combat N/A.
-
-Score OPPORTUNITY-RELATIVE not absolute. A 20-min session with one brilliant scene can score 9/10.
-
-OUTPUT: valid JSON only: {"combat":{"opportunity":true,"score":7},"exploration":{"opportunity":false,"score":null},"quests":{"opportunity":true,"score":8},"discovery":{"opportunity":true,"score":9},"social":{"opportunity":true,"score":8}}`;
-
-export function buildScorerPrompt(sessionData) {
-  const d = sessionData;
-  const parts = [SCORER_SYSTEM_PROMPT, '', '--- SESSION DATA ---', `Character level: ${d.characterLevel ?? 'unknown'}`];
-  if (d.narrative) parts.push('', '--- NARRATIVE ---', d.narrative);
-  return parts.join('\n');
+/** How much of the award a companion takes and why, from what they were there for: { share, why }. */
+function attendance(shares, count) {
+  const rates = [...new Set(shares.map((s) => s.rate))];
+  const whys = [...new Set(shares.map((s) => s.why).filter(Boolean))].join('; ');
+  const late = shares.length < count ? `with the party for ${shares.length} of the ${count}` : '';
+  if (rates.length > 1) return { share: 'part', why: [late, `${whys} for part of it`].filter(Boolean).join(', ') };
+  return { share: late ? 'part' : RATE_SAID[rates[0]], why: [late, whys].filter(Boolean).join(', ') || 'there for all of it' };
 }
 
-export function validateScorerOutput(parsed) {
-  for (const cat of XP_CATEGORIES) {
-    const entry = parsed[cat];
-    if (!entry || typeof entry.opportunity !== 'boolean') throw new Error(`Invalid category: ${cat}`);
-    if (!entry.opportunity && entry.score !== null) throw new Error(`${cat}: opportunity=false but score not null`);
-    if (entry.opportunity && (!Number.isInteger(entry.score) || entry.score < 0 || entry.score > 10)) throw new Error(`${cat}: score must be 0-10`);
-  }
-  return true;
-}
-
-export async function scoreSessionWithLLM(sessionData, llmCall) {
-  const prompt = buildScorerPrompt(sessionData);
-  const raw = await llmCall(prompt);
-  const match = raw.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('Scorer returned no JSON');
-  const parsed = JSON.parse(match[0]);
-  validateScorerOutput(parsed);
-  const scores = {};
-  for (const cat of XP_CATEGORIES) scores[cat] = parsed[cat].score;
-  return { scores, detail: parsed };
-}
-
-// ---------------------------------------------------------------------------
-// awardSessionXP(characterId, scores, db) — apply XP, check level-up
-// ---------------------------------------------------------------------------
-//
-// Level-up choices CARRY (PM decision, 2026-11-26): an award never overwrites
-// a waiting, unresolved choice. New choices are appended in order after the
-// waiting ones, with no duplicates; an award that gains no level leaves the
-// waiting list exactly as it was. `pendingChoices` in the return value is the
-// full waiting list after this award; `newChoices` is what this award added.
-// ---------------------------------------------------------------------------
-export async function awardSessionXP(characterId, scores, db) {
-  const char = await db.get('SELECT id, level, experience, class, class_levels, level_up_pending_choices FROM characters WHERE id = ?', [characterId]);
-  if (!char) throw new Error(`Character not found: ${characterId}`);
-  const level = char.level ?? 1;
-  const result = calculateSessionRewards(scores, level);
-  const newXpTotal = (char.experience ?? 0) + result.xp;
-  let newLevel = level;
-  let cumulativeAtLevel = 0;
-  for (let l = 1; l < newLevel; l++) cumulativeAtLevel += xpToNext(l);
-  let leveledUp = false;
-  while (newXpTotal >= cumulativeAtLevel + xpToNext(newLevel) && newLevel < 50) {
-    cumulativeAtLevel += xpToNext(newLevel);
-    newLevel++;
-    leveledUp = true;
-  }
-  const waiting = parsePendingChoices(char.level_up_pending_choices);
-  const newChoices = leveledUp ? queueLevelUpChoices(char, level, newLevel) : [];
-  const pendingChoices = mergePendingChoices(waiting, newChoices);
-  if (leveledUp) {
-    await db.run(`UPDATE characters SET experience = ?, level = ?, experience_to_next_level = ?, level_up_pending_choices = ? WHERE id = ?`, [newXpTotal, newLevel, xpToNext(newLevel), serializePendingChoices(pendingChoices), characterId]);
-  } else {
-    // No new level: the waiting choices column is not written at all.
-    await db.run(`UPDATE characters SET experience = ?, level = ?, experience_to_next_level = ? WHERE id = ?`, [newXpTotal, newLevel, xpToNext(newLevel), characterId]);
-  }
-  return { xpAwarded: result.xp, leveledUp, newLevel, previousLevel: level, pendingChoices, newChoices, breakdown: result };
+/** Where a character stands, for the sheet: { taken, earned, owed }. */
+export async function levelStanding(characterId) {
+  const row = await dbGet('SELECT level, class_levels, experience FROM characters WHERE id = ?', [characterId]);
+  if (!row) return null;
+  const taken = takenLevel(row);
+  return { taken, earned: earnedLevel(row.experience), owed: levelOwed(taken, row.experience) };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,10 +220,3 @@ export function queueLevelUpChoices(char, oldLevel, newLevel) {
   }
   return choices;
 }
-
-export function companionXP(baseXp, role) {
-  const mult = COMPANION_XP[role] ?? COMPANION_XP.absent;
-  return Math.round(baseXp * mult);
-}
-
-

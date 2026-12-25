@@ -723,11 +723,32 @@ export const MARKER_SCHEMAS = {
   // new roll stands even if lower. One reroll per roll, enforced by
   // requestHeroicReroll.
   // Q42: the DM rewards play with Heroic Inspiration; a second one goes to an ally who has none.
+  // The session's log (experienceLogService): what was accomplished without a fight, judged against the record.
+  ACCOMPLISHED: {
+    position: 'inline',
+    fields: {
+      What: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['bypass', 'social', 'exploration', 'discovery', 'survival', 'quiet'], required: true },
+      Difficulty: { type: 'enum', enum: ['Easy', 'Medium', 'Hard'], required: false },
+      Why: { type: 'string', required: false },
+      Who: { type: 'string', required: false },
+      Foes: { type: 'string', required: false }
+    }
+  },
+  // Somebody in the party stays behind, or is with it again.
+  COMPANION_PRESENCE: {
+    position: 'inline',
+    fields: {
+      Name: { type: 'string', required: true },
+      State: { type: 'enum', enum: ['absent', 'back'], required: true },
+      Why: { type: 'string', required: false }
+    }
+  },
   INSPIRATION_AWARD: {
     position: 'inline',
     fields: {
       Target: { type: 'string', required: false },
-      For: { type: 'string', required: false }
+      For: { type: 'string', required: true }
     }
   },
   HEROIC_REROLL: {

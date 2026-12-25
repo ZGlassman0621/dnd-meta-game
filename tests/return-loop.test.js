@@ -13,7 +13,7 @@
  *   STEP 5 [return]   a summary is waiting on return and names what changed
  *   PROTECT [protect] the PC is never harmed, killed or robbed by the end-of-
  *                     session machinery; no downtime without the opt-in; a
- *                     failed XP score never blocks the return
+ *                     failed XP payment never blocks the return
  *
  * Every assertion carries its step tag, so a failure names the step. An
  * assertion tagged "GAP G-n" is a product gap: the design says one thing and
@@ -37,7 +37,8 @@ import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js'
 import { FEATURE_FLAGS } from '../server/config/featureFlags.js'
 import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture, cleanupTurnFixture } from './helpers/llmHarness.js'
 import { advanceTimeForSession } from '../server/services/restTimeService.js'
-import { calculateSessionRewards, xpToNext } from '../server/services/xpService.js'
+import { getXPForLevel } from '../server/config/levelProgression.js'
+import { logQuest } from '../server/services/experienceLogService.js'
 import { endSession as orchestrateEnd } from '../server/services/sessionEndService.js'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -68,16 +69,6 @@ ITEMS_CONSUMED: [none]
 GOLD_SPENT: [none]
 ITEMS_GAINED: [none]`
 
-// The XP scorer's reply: discovery had no opportunity (excluded, not zero).
-const SCORER_JSON = JSON.stringify({
-  combat: { opportunity: true, score: 6 },
-  exploration: { opportunity: true, score: 7 },
-  quests: { opportunity: true, score: 8 },
-  discovery: { opportunity: false, score: null },
-  social: { opportunity: true, score: 5 }
-})
-const SCORES = { combat: 6, exploration: 7, quests: 8, discovery: null, social: 5 }
-
 const CHRONICLE_JSON = JSON.stringify({
   summary: CHRONICLE_SUMMARY,
   key_decisions: [], npcs_involved: [], locations_visited: ['Harrowmere'],
@@ -96,7 +87,6 @@ const COMPANION_OUTCOME = JSON.stringify({
   xp_gained: 20, items_found: [], injuries: null, story_development: null
 })
 
-let xpMode = 'ok' // 'ok' → valid scorer JSON; 'down' → the model answers HTTP 500
 const purposes = []
 
 function dispatch(call) {
@@ -106,8 +96,8 @@ function dispatch(call) {
   let reply = 'You wake at dawn in Harrowmere; the bell is safe in your pack.'
   if (last.includes('The session is ending. Analyze what the party ACTUALLY accomplished')) {
     purpose = 'analysis'; reply = ANALYSIS
-  } else if (last.includes('impartial session scorer')) {
-    purpose = 'xp_scorer'; reply = xpMode === 'ok' ? SCORER_JSON : { status: 500, error: 'model down' }
+  } else if (last.includes('The session is over. Here is the record of what the party did')) {
+    purpose = 'reckoning'; reply = 'x' // too thin to be shown: the plain account stands in
   } else if (last.includes('independent companion activity')) {
     purpose = 'companion_outcome'; reply = COMPANION_OUTCOME
   } else if (last.includes('Extract ONLY the important details from this session')) {
@@ -142,12 +132,6 @@ async function protectedSnapshot(characterId) {
   return JSON.stringify(row)
 }
 
-function cumulativeToReach(level) {
-  let n = 0
-  for (let l = 1; l < level; l++) n += xpToNext(l)
-  return n
-}
-
 async function buildLoopFixture(prefix, { withPendingState = true } = {}) {
   const f = await seedTurnFixture(dbRun, { prefix, playerTurns: 2, hp: 22, maxHp: 30 })
   cleanup.fixtures.push(f)
@@ -159,8 +143,8 @@ async function buildLoopFixture(prefix, { withPendingState = true } = {}) {
     [f.campaignId, ABS_START, DOY_START]
   )
 
-  // An unspent XP award waiting at session end: one point short of level 4.
-  const experience = cumulativeToReach(4) - 1
+  // One point short of level 4 when the session ends.
+  const experience = getXPForLevel(4) - 1
   await dbRun(
     `UPDATE characters SET game_hour = 8, gold_gp = 37, gold_sp = 4, gold_cp = 9, experience = ?,
        inventory = ?, ability_scores = ? WHERE id = ?`,
@@ -265,7 +249,9 @@ try {
   const A = await buildLoopFixture('TEST_RL_A')
   const BY = await seedTurnFixture(dbRun, { prefix: 'TEST_RL_BY' }) // a bystander in another campaign
   cleanup.fixtures.push(BY)
-  const expectedXp = calculateSessionRewards(SCORES, 3).xp
+  // One quest finished in this session: Hard at level 3 is 225, rounded up to 250.
+  await logQuest({ characterId: A.characterId, source: 'test:bell', title: 'The bell of Harrowmere', won: true })
+  const expectedXp = 250
 
   // ═════════════════════════════════════════════════════════════════════════
   console.log('\n=== STEP 1 [end] — a session with pending state ends ===\n')
@@ -274,7 +260,7 @@ try {
   const midSession = await dbGet('SELECT level, experience FROM characters WHERE id = ?', [A.characterId])
   check(midSession.level === 3 && midSession.experience === A.experienceBefore,
     `[end] before the session ends, time passing in play changes neither level nor XP (level ${midSession.level})`)
-  check(expectedXp >= 1, `[end] the scored session is worth XP (${expectedXp}), enough to cross into level 4`)
+  check(expectedXp >= 1, `[end] the session is worth XP (${expectedXp}), enough to earn level 4`)
 
   const protectBefore = await protectedSnapshot(A.characterId)
   const bystanderBefore = await dbGet('SELECT game_day, game_year, game_hour FROM characters WHERE id = ?', [BY.characterId])
@@ -291,7 +277,7 @@ try {
     `[end] the orchestrator ran its five stages in order (${runs.map((r) => r.stage).join(' → ')})`)
   check(runs.every((r) => r.status === 'complete'), `[end] every stage completed (${runs.map((r) => `${r.stage}:${r.status}`).join(', ')})`)
   check(endRes.body?.rewards?.xp === expectedXp, `[end] the XP award is reported to the player (${endRes.body?.rewards?.xp} of ${expectedXp})`)
-  for (const p of ['analysis', 'xp_scorer', 'companion_outcome', 'notes', 'npcs', 'memories', 'chronicle']) {
+  for (const p of ['analysis', 'reckoning', 'companion_outcome', 'notes', 'npcs', 'memories', 'chronicle']) {
     check(purposes.includes(p), `[end] session end asked the model for: ${p}`)
   }
   check(!purposes.includes('other'), `[end] session end made no model call outside the known set (${purposes.join(', ')})`)
@@ -385,8 +371,8 @@ try {
       check(eq(fresh[i], mine) && fresh[i].length > 0, `[persist] ${labels[i]}: the fresh read matches (${fresh[i].length} row(s))`)
     }
     const ch = fresh[0][0]
-    check(ch.level === 4 && ch.experience === A.experienceBefore + expectedXp,
-      `[persist] the level-up is on disk: level ${ch.level}, XP ${ch.experience}`)
+    check(ch.level === 3 && ch.experience === A.experienceBefore + expectedXp,
+      `[persist] the award is on disk, and the level is owed, not given: level ${ch.level}, XP ${ch.experience}`)
     check(fresh[6][0]?.summary === CHRONICLE_SUMMARY, '[persist] the session chronicle (the DM\'s memory of the session) is on disk')
   }
 
@@ -435,7 +421,7 @@ try {
   check(newSession?.game_start_day === DOY_START + SPAN_DAYS && newSession?.game_start_year === 1492,
     `[return] the new session starts on the day the last one ended (day ${newSession?.game_start_day})`)
   const levelOnReturn = await dbGet('SELECT level FROM characters WHERE id = ?', [A.characterId])
-  check(levelOnReturn.level === 4, '[return] the level gained at session end is still there; the return itself changes no level')
+  check(levelOnReturn.level === 3, '[return] the level earned at session end is still to be taken; the return itself changes no level')
 
   // ═════════════════════════════════════════════════════════════════════════
   console.log('\n=== PROTECT [protect] — the PC is safe; downtime only on opt-in; XP never blocks ===\n')
@@ -443,8 +429,8 @@ try {
   check(await protectedSnapshot(A.characterId) === protectBefore,
     '[protect] across end → claim → return, the PC\'s HP, gold, gear, death saves, conditions and location are untouched')
   const charLevel = await dbGet('SELECT level, level_up_pending_choices FROM characters WHERE id = ?', [A.characterId])
-  check(midSession.level === 3 && charLevel.level === 4 && !!charLevel.level_up_pending_choices,
-    '[protect] the level landed at session end (3 during play → 4 at end), with its level-up choices queued')
+  check(midSession.level === 3 && charLevel.level === 3 && !!charLevel.level_up_pending_choices,
+    '[protect] the level is owed from session end, not given, with its level-up choices queued')
   const dtA = await dbGet("SELECT detail_json FROM session_end_runs WHERE session_id = ? AND stage = 'downtime'", [String(A.sessionId)])
   check(eq(JSON.parse(dtA.detail_json), { path: 'clean', scheduled: 0 }), '[protect] with no opt-in, the downtime stage took the clean path and scheduled nothing')
   const dtRows = await dbAll("SELECT id FROM entity_schedule WHERE json_extract(details_json, '$.downtime') = 1 AND entity_name LIKE 'TEST_RL_A%'")
@@ -598,11 +584,11 @@ try {
   // Full downtime at the service: the assignment is scheduled, the PC protected, the clock jumps.
   {
     const V = await buildLoopFixture('TEST_RL_V')
-    const runId = `TEST_RL_SVC_${V.sessionId}`
+    const runId = String(V.sessionId)
     cleanup.runs.push(runId)
     const clockBefore = await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [V.campaignId])
     const out = await orchestrateEnd(runId, {
-      characterId: V.characterId, campaignId: V.campaignId, llmCall: null,
+      characterId: V.characterId, campaignId: V.campaignId,
       downtimeChoice: { path: 'full', text: `${V.companionName} trains with the town guard.`, spanDays: 5 },
       roster: [{ id: V.companionId, name: V.companionName, type: 'companion' }]
     })
@@ -617,7 +603,7 @@ try {
     const clockAfter = await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [V.campaignId])
     check(clockAfter.current_day === clockBefore.current_day + 5,
       `[protect] GAP G-5: full downtime jumps the clock by its span, 5 days (moved ${clockAfter.current_day - clockBefore.current_day})`)
-    check(out.xp.status === 'pending_llm', '[protect] with no model to score it, the XP stage is held as pending, not lost')
+    check(out.xp.status === 'complete' && out.xp.xpAwarded === 0, '[protect] with nothing in the log, nothing is paid and no model is asked')
   }
 
   // The opt-in is offered in play (G-6): the client's own end-session code,
@@ -672,22 +658,23 @@ try {
       '[protect] Complete Adventure asks the question, stops on Cancel, and posts the answer')
   }
 
-  // A failed XP score never blocks the return, and is retried at the next start.
+  // A failed payment never blocks the return, and is retried at the next start.
   {
     const X = await buildLoopFixture('TEST_RL_X', { withPendingState: false })
     await playThreeDays(X)
-    xpMode = 'down'
+    await logQuest({ characterId: X.characterId, source: 'test:ford', title: 'The ford', won: true })
+    await dbRun("CREATE TRIGGER test_xp_down BEFORE INSERT ON session_end_runs WHEN NEW.stage = 'xp' AND NEW.status = 'complete' BEGIN SELECT RAISE(ABORT, 'payment broken for the test'); END")
     let res
-    try { res = await server.post(`/api/dm-session/${X.sessionId}/end`, {}) } finally { xpMode = 'ok' }
+    try { res = await server.post(`/api/dm-session/${X.sessionId}/end`, {}) } finally { await dbRun('DROP TRIGGER test_xp_down') }
     cleanup.runs.push(String(X.sessionId))
     const xpRun = await dbGet("SELECT status FROM session_end_runs WHERE session_id = ? AND stage = 'xp'", [String(X.sessionId)])
     const sess = await dbGet('SELECT status FROM dm_sessions WHERE id = ?', [X.sessionId])
-    check(res.status === 200 && sess.status === 'completed', '[protect] with the XP scorer down, the session still ends normally')
+    check(res.status === 200 && sess.status === 'completed', '[protect] with the payment broken, the session still ends normally')
     check(xpRun.status !== 'complete', `[protect] the XP award is held back, not invented (stage ${xpRun.status})`)
     const others = await dbAll("SELECT status FROM session_end_runs WHERE session_id = ? AND stage != 'xp'", [String(X.sessionId)])
     check(others.length === 4 && others.every((r) => r.status === 'complete'), '[protect] the other four stages still completed')
     const xpBefore = (await dbGet('SELECT experience FROM characters WHERE id = ?', [X.characterId])).experience
-    check(xpBefore === X.experienceBefore, '[protect] no XP was written for the unscored session')
+    check(xpBefore === X.experienceBefore, '[protect] no XP was written for the unpaid session')
     const c = await server.post(`/api/dm-session/${X.sessionId}/claim`, {})
     const s2 = await server.post('/api/dm-session/start', {
       characterId: X.characterId,

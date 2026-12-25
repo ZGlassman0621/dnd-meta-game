@@ -5,7 +5,7 @@
  *   [merge]    the list rules, as pure functions: waiting choices first and
  *              untouched, new ones appended in order, no duplicates; making
  *              a choice removes only that one.
- *   [award]    the session-end award (awardSessionXP) against the database:
+ *   [award]    the session-end payment (payExperience) against the database:
  *              no new level → the waiting list is left exactly as it was;
  *              a new level → its choices are added after the waiting ones;
  *              a choice already waiting is not added twice.
@@ -25,9 +25,10 @@
 import express from 'express'
 import { initDatabase, dbRun, dbGet } from '../server/database.js'
 import {
-  awardSessionXP, mergePendingChoices, removePendingChoice, parsePendingChoices, serializePendingChoices, queueLevelUpChoices
+  mergePendingChoices, removePendingChoice, parsePendingChoices, serializePendingChoices, queueLevelUpChoices
 } from '../server/services/xpService.js'
 import { getXPToNextLevel } from '../server/config/levelProgression.js'
+import { payQuest } from './helpers/payQuest.js'
 
 let passed = 0
 let failed = 0
@@ -39,9 +40,6 @@ const keys = (list) => (list || []).map((c) => `${c.level}:${c.type}`)
 
 const ASI = (level) => ({ level, type: 'asi_or_feat', prompt: 'Choose: Ability Score Improvement or a feat.' })
 const REVIEW = (level) => ({ level, type: 'level_up_review', prompt: `Review level ${level} features with the DM.` })
-// Scores that award a few hundred to ~1,300 XP at levels 3-4.
-const SCORES = { combat: 6, exploration: 7, quests: 8, discovery: null, social: 5 }
-const DB = { get: dbGet, run: dbRun }
 
 await initDatabase()
 const ids = []
@@ -98,11 +96,11 @@ console.log('\n=== [queue] new choices follow the class-level ASI rules ===\n')
 
   // Through the real award: a level-5 Fighter reaching 6 queues the ASI.
   const h = await makeChar('TEST_LC_H Hero', { level: 5, experience: 13999, waiting: null })
-  const resH = await awardSessionXP(h, SCORES, DB)
+  const resH = await payQuest(h)
   const listH = keys(parsePendingChoices((await stored(h)).level_up_pending_choices))
-  check(resH.leveledUp && J(listH) === J(['6:asi_or_feat', '6:level_up_review']), `[queue] the session-end award queues the Fighter's level-6 ASI (${listH.join(', ')})`)
+  check(resH.levelOwed === 6 && J(listH) === J(['6:asi_or_feat', '6:level_up_review']), `[queue] the session-end award queues the Fighter's level-6 ASI (${listH.join(', ')})`)
   const w = await makeChar('TEST_LC_W Hero', { level: 5, experience: 13999, waiting: null, cls: 'Wizard' })
-  await awardSessionXP(w, SCORES, DB)
+  await payQuest(w)
   const listW = keys(parsePendingChoices((await stored(w)).level_up_pending_choices))
   check(J(listW) === J(['6:level_up_review']), `[queue] the award queues no ASI for a Wizard reaching 6 (${listW.join(', ')})`)
 }
@@ -113,30 +111,29 @@ console.log('\n=== [award] the session-end award carries waiting choices ===\n')
   const waiting = [ASI(4), REVIEW(4)]
   const a = await makeChar('TEST_LC_A Hero', { level: 4, experience: 2700, waiting })
   const before = (await stored(a)).level_up_pending_choices
-  const res = await awardSessionXP(a, SCORES, DB)
+  const res = await payQuest(a)
   const row = await stored(a)
-  check(res.xpAwarded > 0 && !res.leveledUp && row.level === 4, `[award] the award lands with no new level (+${res.xpAwarded}, level ${row.level})`)
+  check(res.total > 0 && !res.levelOwed && row.level === 4, `[award] the award lands with no new level (+${res.total}, level ${row.level})`)
   check(row.level_up_pending_choices === before, '[award] no new level: the waiting choices are left exactly as they were')
-  check(J(keys(res.pendingChoices)) === J(keys(waiting)) && res.newChoices.length === 0, '[award] the award reports the same waiting list and nothing new')
 
   // Level 3 with an unresolved level-3 review; this award reaches level 4.
   const b = await makeChar('TEST_LC_B Hero', { level: 3, experience: 2699, waiting: [REVIEW(3)] })
-  const resB = await awardSessionXP(b, SCORES, DB)
+  const resB = await payQuest(b)
   const rowB = await stored(b)
-  check(resB.leveledUp && rowB.level === 4, `[award] the award reaches level 4 (level ${rowB.level})`)
+  check(resB.levelOwed === 4 && rowB.level === 3, `[award] the award earns level 4, to be taken between games (level ${rowB.level})`)
   check(J(keys(parsePendingChoices(rowB.level_up_pending_choices))) === J(['3:level_up_review', '4:asi_or_feat', '4:level_up_review']),
     `[award] the older unresolved choice is kept and the new ones follow it in order (${keys(parsePendingChoices(rowB.level_up_pending_choices)).join(', ')})`)
   check(J(parsePendingChoices(rowB.level_up_pending_choices)[0]) === J(REVIEW(3)), '[award] the older choice is stored unchanged')
 
   // A choice already waiting for the level being reached is not added twice.
   const c = await makeChar('TEST_LC_C Hero', { level: 3, experience: 2699, waiting: [ASI(4)] })
-  await awardSessionXP(c, SCORES, DB)
+  await payQuest(c)
   const listC = keys(parsePendingChoices((await stored(c)).level_up_pending_choices))
   check(J(listC) === J(['4:asi_or_feat', '4:level_up_review']), `[award] no duplicates: the waiting level-4 ASI stays once (${listC.join(', ')})`)
 
   // No waiting list at all, no new level: the column stays empty.
   const d = await makeChar('TEST_LC_D Hero', { level: 4, experience: 2700, waiting: null })
-  await awardSessionXP(d, SCORES, DB)
+  await payQuest(d)
   check((await stored(d)).level_up_pending_choices === null, '[award] no waiting choices and no new level: nothing is written')
 }
 
@@ -216,6 +213,7 @@ try {
 }
 
 console.log('\n=== Cleanup ===\n')
+for (const id of ids) await dbRun('DELETE FROM dm_sessions WHERE character_id = ?', [id])
 for (const id of ids) await dbRun('DELETE FROM characters WHERE id = ?', [id]).catch((e) => console.log(`  (cleanup note: ${e.message})`))
 const left = await dbGet("SELECT COUNT(*) AS n FROM characters WHERE name LIKE 'TEST_LC_%'")
 check(Number(left.n) === 0, 'test characters removed')

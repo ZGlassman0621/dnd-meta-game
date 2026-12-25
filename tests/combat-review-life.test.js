@@ -87,7 +87,7 @@ await group('Q42: Heroic Inspiration, any die, before anything is made of it', a
   await grantHeroicInspiration('player', f.characterId);
   const a = await f.mark('INSPIRATION_AWARD', { Target: 'Player', For: 'a brave stand' });
   check(a.passedTo === 'Ulf' && (await hasHeroicInspiration('companion', c.id)).held, 'a second goes to an ally who has none');
-  check((await f.mark('INSPIRATION_AWARD', { Target: 'Player' })).line === null, 'or is lost');
+  check((await f.mark('INSPIRATION_AWARD', { Target: 'Player', For: 'spoke up for the stable boy' })).line === null, 'or is lost');
   await c.set('class_resources_json', '{"used":{"heroicInspiration":1}}');
   await f.set('feats', JSON.stringify([{ name: 'Musician' }]));
   await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'short', dice: 0 });

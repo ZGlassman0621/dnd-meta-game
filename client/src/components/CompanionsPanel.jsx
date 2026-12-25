@@ -353,7 +353,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
               })()}
             </div>
 
-            {/* Away on Mission Section */}
+            {/* Everybody who is not with the party: sent off, or staying behind */}
             {awayCompanions.length > 0 && (
               <div style={{
                 borderTop: '1px solid var(--line)',
@@ -361,7 +361,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
                 background: 'var(--sel)'
               }}>
                 <h5 style={{ margin: '0 0 0.5rem 0', color: 'var(--gold)', fontSize: '0.85rem' }}>
-                  Away on Mission ({awayCompanions.length})
+                  Not with you ({awayCompanions.length})
                 </h5>
                 {awayCompanions.map(ac => (
                   <div key={ac.companion_id} style={{
@@ -374,7 +374,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <strong style={{ color: 'var(--gold)' }}>{ac.name}</strong>
-                      {onRecallCompanion && ac.activity_id && (
+                      {onRecallCompanion && ac.status === 'away' && ac.activity_id && (
                         <button
                           onClick={() => onRecallCompanion(ac.activity_id)}
                           style={{
@@ -409,7 +409,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
               color: 'var(--muted)'
             }}>
               {companions.length} companion{companions.length !== 1 ? 's' : ''} in party
-              {awayCompanions.length > 0 && ` · ${awayCompanions.length} away`}
+              {awayCompanions.length > 0 && ` · ${awayCompanions.length} not here`}
             </div>
           </div>
   );

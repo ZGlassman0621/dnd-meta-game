@@ -1,5 +1,5 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
-import { FEATURE_FLAGS } from '../config/featureFlags.js';
+import { logQuest } from './experienceLogService.js';
 import { safeParse } from '../utils/safeParse.js';
 import { emit, GAME_EVENTS } from './eventEmitter.js';
 
@@ -228,6 +228,12 @@ export async function completeQuest(id) {
     WHERE id = ?
   `, [id]);
 
+  // Its experience is an entry in the session's log, once, and paid with the session.
+  if (quest.character_id) {
+    await logQuest({ characterId: quest.character_id, source: `questbook:${quest.id}`, title: quest.title, won: true, finale: quest.quest_type === 'main' })
+      .catch((e) => console.error(`Quest "${quest.title}" was not written in the session log:`, e.message));
+  }
+
   // Auto-apply quest rewards to the character
   if (quest.character_id && quest.rewards) {
     try {
@@ -305,15 +311,6 @@ async function applyQuestRewards(characterId, rewards, questTitle) {
     const newGp = (character.gold_gp || 0) + rewards.gold;
     updates.push('gold_gp = ?');
     params.push(newGp);
-  }
-
-  // Apply XP reward (validate it's a positive number).
-  // Phase 1.4 — XP accrual is paused for MVP; gold and items below still apply.
-  if (FEATURE_FLAGS.PROGRESSION_AWARDS &&
-      rewards.xp && typeof rewards.xp === 'number' && rewards.xp > 0 && Number.isFinite(rewards.xp)) {
-    const newXP = (character.experience || 0) + rewards.xp;
-    updates.push('experience = ?');
-    params.push(newXP);
   }
 
   // Apply item rewards

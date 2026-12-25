@@ -1073,7 +1073,7 @@ function formatAwayCompanions(awayCompanions) {
   const lines = awayCompanions.map(c => {
     const elapsed = c.start_game_day ? `away ${c.expected_duration_days ? `~${c.expected_duration_days} days` : 'unknown duration'}` : '';
     const location = c.location ? ` at ${c.location}` : '';
-    return `- ${c.name}: ${c.activity_type}${location} (${elapsed})`;
+    return `- ${c.name}: ${c.activity_type}${location}${elapsed ? ` (${elapsed})` : ''}`;
   });
 
   return `
@@ -2292,7 +2292,6 @@ Per-turn flow — the ENGINE runs the turns (never emit [TURN_ADVANCE]). The eng
 • More a fighter can do on their turn, each decided by the engine: circle behind somebody an ally is fighting [FLANK: Attacker="Player" Target="Thug 1" With="Hadley"] (+2 while both hold their place; not where it is Narrow, nor against enemies back to back: [FORMATION: Members="Thug 1, Thug 2"]); [UNARMED_STRIKE: Attacker="Player" Target="Thug 1" Choice="prone|push|grapple"]; [DROP_PRONE: Target="Name"], free, and [STAND: Target="Name"], half their movement; a breath in the fight that spends a Hit Die, [HEALING_SURGE: Target="Name"], an action. Prone is easier to hit up close and harder from range. To take somebody alive with the last blow, add Knockout="true" to a melee ATTACK.
 • Anything no rule covers (a brazier kicked into spilled oil, a chandelier's rope, a bookcase tipped over) is never waved away and never simply told as done: [IMPROVISE: Actor="Player" What="kick the brazier into the oil" Shape="hazard" Target="Thug 1, Thug 2" Damage="fire" Severity="minor" Oiled="Thug 1"]. Shape="hazard" for what is tipped, dropped or splashed over them (they make a Dexterity save; add Ability="str" or "dex" when the doer's own force is behind it, and Check= with Difficulty= only when moving it at all is in doubt); Shape="strike" for something swung or thrown at one creature; otherwise give Check= and Difficulty="easy|medium|hard". Severity= is the size of the thing: small (a tabletop lantern), minor (hot coals, a falling bookcase), moderate (a lightning rod, a fire pit), major (falling rubble, a vat of acid), massive (closing walls). Oiled= names who is covered in oil or standing in it when it catches: fire burns them 5 harder, so a brazier kicked into spilled oil names them. Damage=, Severity= and Condition= only for what it would really do. The engine asks for the rolls, does the harm, and holds you to the same ruling next time, whoever tries it. A ruling that has plainly proved wrong is changed only after the fight, openly: [RULING_ADJUST: What="kick the brazier into the oil" Severity="small" Why="..."].
 • A familiar, a pet or a conjured horde joining the fight: [SUMMON: Summoner="Player" Creature="Owl" Kind="familiar|pet|horde"] (the 2024 Summon spells do it by themselves). The engine gives it its place in the order.
-• The player did something brave, clever or true to themselves at a cost: [INSPIRATION_AWARD: Target="Player" For="why"], now and then.
 • A companion may spend exhaustion for themselves once between long rests, when it matters to them, never on your say for the player: [SPEND_EXHAUSTION: Who="Hadley" For="reroll"] to roll again if the d20 fails (the usual one), For="pass" only to turn a natural 1 into a success, For="stable" to stop bleeding out. Write it before the marker it covers.
 • Any combatant takes cover → emit [SET_COVER: Target="Name" Cover="half"] INLINE — enemies AND party members alike. Cover values: half (+2 AC), three-quarters (+5 AC), full (cannot be targeted directly). Emit Cover="none" when they leave cover. The system applies the bonus to real attack rolls and Dexterity saves — factor it into your narration of near-misses, and name the tier aloud when you set a scene. Cover does not stack. When an attack has to pass another creature (a shot through the melee, or a blow in a doorway), add Through="Name" to the ATTACK or ENEMY_ATTACK. In a scene room (a dungeon room with a stored feature list), cover MUST come from a feature actually in that room: add Feature="<exact feature name>" with the tier that feature gives, e.g. [SET_COVER: Target="Goblin" Cover="half" Feature="Toppled pillar"]. If no feature in the room gives cover, do NOT invent one — say so plainly, so the player knows to move. A named feature that is not in the room, or a tier the feature does not give, is NOT granted, and the system will tell you so next turn.
 • Conditions work on enemies too: [CONDITION_ADD: Target="Goblin" Condition="Blinded"] — a blinded enemy really swings at disadvantage. The engine applies it; never apply it twice in narration.
@@ -2347,6 +2346,28 @@ Deposit 30-50% of total. Lead 3d (fine leather) / 7d (masterwork weapon) / 14d+ 
 ];
 
 /** Treasure (loot-systems-review, 2026-12-24): found, never awarded. What the engine holds back, the DM is never told of. */
+/**
+ * What earns experience, and Heroic Inspiration (experience-systems-review, Zach 2026-12-24). The
+ * award itself is the engine's, at session end: the DM only says what was done. Inspiration is
+ * taught in peace and in a fight alike.
+ */
+const DEED_RULES = [
+  [null, `──────────── GREAT PLAY ────────────
+Heroic Inspiration is given in the moment it is earned: [INSPIRATION_AWARD: Target="Player" For="owned up to the theft and lost the captain's trust by it"] — INLINE. It is for playing who they are when it costs them (a flaw, a belief, the worse choice that is truly theirs), for risking or giving up something for somebody else, and for a clever way through that nobody had offered them. A companion can earn it as the person they are: Target= their name. It should mean something: never for a good roll, never for a plan that costs nothing, never twice for one thing. The engine tells the player; you go on with the scene. A companion who holds it and has just failed a roll that matters to them may spend it: [HEROIC_REROLL: Target="their name"]. The player spends their own.
+Never speak of experience or levels in play, and never say that anything earned some. Asked outright, answer as the person running the table: it is all reckoned up together when you finish for the day, and nothing before then.
+
+`],
+  [PEACE, `When the party has accomplished something without a fight, say so in the reply where it is settled, with a marker the player does not see: [ACCOMPLISHED: What="Talked the toll captain into letting the carts through" Kind="social" Difficulty="Medium" Why="He had turned three others away that morning" Who="Captain Vosk"] — INLINE, one at most in a reply.
+• Kind= bypass (enemies got past by stealth, a bribe or talk and never fought; name them as the bestiary does, Foes="3 Bandit, Bandit Captain"); social (somebody who stood against them was won over); exploration (a hidden or hard way or place found); discovery (something that matters brought to light); survival (weather, wilds or a hazard lived through); quiet (an evening with no danger in it that still moved something: say what in Why=).
+• Difficulty= how hard it was for these people as they are. Social is Medium or Hard, the rest Easy or Medium.
+• What= and Why= are read to the player when the session ends: their deed in plain words, and nothing they do not know.
+• Only what was earned and is done. A road walked, a purchase, small talk, a job taken on or a plan made is not one. Ended fights, retreats, traps undone, secrets come out and jobs finished are written down without you.
+• It follows play and never leads it: offer nothing, hint at nothing and stretch nothing so that there will be something to write.
+A companion who stays behind, or is with them again: [COMPANION_PRESENCE: Name="..." State="absent|back" Why="minding the inn"] — INLINE.
+
+`],
+];
+
 const LOOT_RULES = [
   [null, `──────────── LOOT ────────────
 Loot is found, never awarded. A kill gives nobody anything and is no cue to speak of treasure. Only the engine knows what there is, and nothing turns up until somebody looks: never say, hint at or invent what is on a body or in a chest. When the player looks, tell the looking, write the marker last, and stop. What there is comes back to you as engine fact, and you tell it then.
@@ -2403,7 +2424,7 @@ How to run the moment in front of you, in peace and in a fight. The Cardinal Rul
 `;
 
 /** Every piece that is not always sent: [{ when, text }]. */
-export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES, ...LOOT_RULES]
+export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES, ...DEED_RULES, ...LOOT_RULES]
   .filter(([when]) => when).map(([when, text]) => Object.freeze({ when, text })));
 
 /**
@@ -2485,6 +2506,7 @@ Time does not pass unless the system moves the clock — and the clock moves onl
 • Conversation and combat rounds are minutes — do not advance the clock for them.
 • Whether a place is safe enough to sleep is yours to judge from what they did there and what is about: a hidden cave with its mouth blocked is sensible even for somebody alone, and lying down where more are known to be coming is not. If something finds them, play it before the REST. Emit REST only when the rest really happens.`);
 
+  blocks.push(joinRules(DEED_RULES));
   blocks.push(joinRules(LOOT_RULES));
 
   blocks.push(`──────────── CONDITIONS ────────────

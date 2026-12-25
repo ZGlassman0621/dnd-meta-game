@@ -952,6 +952,11 @@ export async function finishFight(sessionId, encounterSeq, { ending = null, deta
     await recordEnemies(sessionId, encounterSeq, rec.character_id);
     await noteFightNoise(sessionId, rec.character_id);
   } catch (e) { console.error('[defeat] the enemies were not written down:', e.message); }
+  // What it was worth, written once and paid at session end. After the enemies: a later fight with them is known by their records.
+  try {
+    const { logFight } = await import('./experienceLogService.js');
+    await logFight(sessionId, encounterSeq, rec.character_id, how);
+  } catch (e) { console.error('[defeat] the fight was not written in the session log:', e.message); }
   if (!rec.chapter_id) return { ending: how, lines };
   for (const e of rows) {
     if (e.status === 'fled' && e.current_hp > 0) {

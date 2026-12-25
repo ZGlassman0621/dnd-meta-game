@@ -378,19 +378,33 @@ export async function musicianSong(characterId) {
   return heard;
 }
 
-/** The DM rewards play: [INSPIRATION_AWARD: Target= For=]. */
+/**
+ * The DM rewards play on the spot: [INSPIRATION_AWARD: Target= For=] (EQ7, Zach 2026-12-24). Every
+ * award is on record with what it was for, and one thing earns it once.
+ */
 registerMarkerHandler('INSPIRATION_AWARD', async (parsed, context) => {
   if (!context?.characterId) return null;
   const pc = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
   const raw = String(parsed?.Target || 'Player').trim();
   const mine = isPlayerRef(raw, pc?.name);
   const compId = mine ? null : await findCompanionIdByName(context.characterId, raw);
-  if (!mine && !compId) return { type: 'inspiration_award', success: false, reason: `nobody in the party is called ${raw}` };
+  const no = (reason) => ({ type: 'inspiration_award', success: false, house: true, reason });
+  if (!mine && !compId) return no(`nobody in the party is called ${raw}`);
+  const reason = String(parsed?.For || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (reason.length < 4) return no('For= has to say what they did to earn it');
+  const who = mine ? pc.name : (await dbGet('SELECT n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?', [compId]))?.name || raw;
+  const { sameDeed } = await import('./experienceLogService.js');
+  const before = await dbAll('SELECT reason FROM inspiration_awards WHERE character_id = ? AND session_id IS ? AND earned_by = ?', [context.characterId, context.sessionId ?? null, who]);
+  if (before.some((b) => b.reason.toLowerCase() === reason.toLowerCase() || sameDeed(b.reason, reason))) return no(`${who} has been given it for that already`);
   const got = await grantHeroicInspiration(mine ? 'player' : 'companion', mine ? pc.id : compId, { pass: true });
-  if (!got.success) return { type: 'inspiration_award', success: false, reason: got.reason };
-  const who = mine ? 'You have' : `${raw} has`;
-  const line = got.passedTo ? `${mine ? 'You already hold' : `${raw} already holds`} Heroic Inspiration, so it goes to ${got.passedTo === pc.name ? 'you' : got.passedTo}.`
-    : got.alreadyHeld ? null : `${who} earned Heroic Inspiration.`;
+  if (!got.success) return no(got.reason);
+  const held = got.passedTo || (got.alreadyHeld ? null : who);
+  await dbRun('INSERT INTO inspiration_awards (character_id, session_id, earned_by, held_by, reason) VALUES (?, ?, ?, ?, ?)', [context.characterId, context.sessionId ?? null, who, held, reason]);
+  if (!held) return { type: 'inspiration_award', success: true, house: true, line: null, fact: `${mine ? 'The player' : who} holds Heroic Inspiration already and so does everybody else in the party, so nothing more could be given. Say nothing of it.`, ...got };
+  const use = 'Once, after a roll of the dice, you may roll one of them again and keep the new one.';
+  const line = got.passedTo
+    ? `${mine ? 'You hold' : `${who} holds`} Heroic Inspiration already, so this goes to ${got.passedTo === pc.name ? `you. ${use}` : `${got.passedTo}.`}`
+    : mine ? `For that, you have Heroic Inspiration. ${use}` : `For that, ${who} has Heroic Inspiration.`;
   return { type: 'inspiration_award', success: true, house: true, line, ...got };
 });
 

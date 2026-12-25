@@ -232,7 +232,10 @@ import { decayMoods } from '../services/companionBackstoryService.js';
 import { syncDeathsFromCanonFacts } from '../services/npcLifecycleService.js';
 import { getActiveNpcEffects } from '../services/worldEventNpcService.js';
 import { getAwayCompanions } from '../services/companionActivityService.js';
-import { endSession, runDowntimeStage, retryHeldXpAwards, awardCompanionSessionXP } from '../services/sessionEndService.js';
+import { endSession, runDowntimeStage, retryHeldXpAwards } from '../services/sessionEndService.js';
+// Loading it also registers the ACCOMPLISHED and COMPANION_PRESENCE handlers.
+import '../services/experienceLogService.js';
+import { plainAccount, tellAccount, withoutAwards } from '../services/experienceTellService.js';
 import { SKIP_PHRASES, promptDowntimeOptIn, readDowntimeChoice, downtimeRoster } from '../services/downtimeService.js';
 import { processAbsenceEffects } from '../services/npcAgingService.js';
 import { shouldCompress, compressMessageHistory, estimateTokens, calculateChronicleBudget, sliceTailByTokens, MAX_NOTES_TOKENS, MAX_MEMORIES_TOKENS } from '../utils/contextManager.js';
@@ -689,24 +692,9 @@ router.post('/start', async (req, res) => {
     const notBuilt = await buildRefusal(campaignGate.campaignId, character.id);
     if (notBuilt) return res.status(409).json(notBuilt);
 
-    // Held XP (return-loop-xp-fixes, G-2): a session whose XP score failed or
-    // was deferred at session end is scored again now, from the session data
-    // stored at end, and awarded once through the canonical session-end path.
-    // retryHeldXpAwards never throws; a failed retry leaves the award held for
-    // the next start and never blocks this one.
-    const heldXp = await retryHeldXpAwards(character.id, {
-      llmCallFor: (heldSession) => async (prompt) => {
-        const heldMessages = safeParse(heldSession?.messages, []);
-        const heldSystem = (Array.isArray(heldMessages) ? heldMessages : []).find(m => m.role === 'system')?.content || '';
-        return await loggedChat(
-          { call_purpose: 'session_end_xp_scoring_retry', prompt_builder: 'dmSession_route',
-            session_id: heldSession?.id ?? null },
-          heldSystem,
-          [{ role: 'user', content: prompt }],
-          3, 'extraction'
-        );
-      }
-    }).catch((e) => { console.warn('[session-start] held-XP retry skipped:', e.message); return []; });
+    // Experience an earlier session's end could not pay is paid now, once, and read back below.
+    // A payment that fails again waits for the next start and never blocks this one.
+    const heldXp = await retryHeldXpAwards(character.id);
     if (heldXp.some(r => r.status === 'complete')) {
       Object.assign(character, await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]));
     }
@@ -1451,7 +1439,8 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
       startingLocation,
       era,
       gameDate,
-      narrativeItemsIncluded: narrativeQueueItemIds?.length || 0
+      narrativeItemsIncluded: narrativeQueueItemIds?.length || 0,
+      heldExperience: heldXp.filter((h) => h.status === 'complete' && h.account.entries.length).map((h) => h.telling)
     });
   } catch (error) {
     handleServerError(res, error, 'start DM session');
@@ -1559,7 +1548,7 @@ function combatResultLines(handlerResults, playerName = null) {
     if (hr.schemaKey === 'HP_CHANGE' && (hr.result.refusedSelfDamage || hr.result.refusedInCombat || hr.result.refusedHealing)) {
       notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.reason}`);
       if (hr.result.refusedHealing && !hr.result.quiet) lines.push('⚙ No hit points came back from that.');
-    } else if (hr.result.type === 'service' || hr.schemaKey === 'TIME_ADVANCE' || hr.schemaKey === 'MERCHANT_REFER') {
+    } else if (['service', 'accomplished', 'companion_presence'].includes(hr.result.type) || hr.schemaKey === 'TIME_ADVANCE' || hr.schemaKey === 'MERCHANT_REFER') {
       // engine-gaps: what was paid, owed or refused; a road counted once; what a shop has.
       if (hr.result.line) lines.push(`⚙ ${hr.result.line}`);
       if (hr.result.note) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.result.note}`);
@@ -3081,6 +3070,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         }
       }
     } catch (err) { console.error('[meeting] could not settle how they take to the party (non-fatal):', err.message); }
+    // Experience is paid once, at session end, from the record: no sentence gives any (experience-systems-review).
+    const unpaid = withoutAwards(result.narrative);
+    if (unpaid && unpaid !== result.narrative) {
+      console.log(`[experience] session ${sessionId}: an award told in a sentence was taken out of the reply`);
+      result.narrative = unpaid;
+      result.messages[result.messages.length - 1] = { role: 'assistant', content: unpaid };
+    }
     // The name of a thing nobody knows is never said, not even as a lucky guess.
     try {
       const heard = messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n');
@@ -5148,51 +5144,35 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       return null;
     });
 
-    // Check if anything meaningful happened
-    // v1.0 (2026-10-19): Session-end orchestrator supersedes the old XP system.
-    // The orchestrator runs: XP scoring (LLM) → downtime → domains (stub) →
+    // The orchestrator runs: experience (the session's log, paid once) → downtime → domains (stub) →
     // digest (stub) → deferred sweep. It is idempotent via session_end_runs.
     //
-    // The route's AI analysis above (summary, rewardsAnalysis) is preserved
-    // for: session summary, game-time advance, and session event emission.
-    // Only the XP calculation is replaced.
-    const sessionNarrative = messages
-      .filter(m => m.role === 'assistant')
-      .map(m => typeof m.content === 'string' ? m.content : '')
-      .join('\n');
-
-    const xpScorerCall = async (prompt) => {
-      const systemMessage = messages.find(m => m.role === 'system');
-      const systemPrompt = systemMessage?.content || '';
-      return await loggedChat(
-        { call_purpose: 'session_end_xp_scoring', prompt_builder: 'dmSession_route',
-          session_id: parseInt(sessionId) },
-        systemPrompt,
-        [{ role: 'user', content: prompt }],
-        3, 'extraction'
-      );
-    };
-
+    // The route's AI analysis above (summary, rewardsAnalysis) feeds the session summary and the
+    // session's events. It has no part in what is earned.
     const orchResult = await endSession(sessionId, {
       characterId: session.character_id,
       campaignId: character.campaign_id,
-      sessionData: { narrative: sessionNarrative, characterLevel: character.level },
-      llmCall: xpScorerCall,
       downtimeChoice,
       roster,
     });
 
-    // Map orchestrator XP to the legacy rewards shape the client expects.
-    // Gold/loot are no longer awarded at session end (kill-loot handles it
-    // during play); XP comes from the LLM scorer.
-    const xpAwarded = orchResult.xp?.xpAwarded || 0;
+    // What the session earned, read back in the DM's voice over the record of it. Gold and loot are
+    // found in play, never given here.
+    const account = orchResult.xp?.account || null;
+    const told = account ? await tellAccount(account, {
+      ask: (system, prompt) => loggedChat(
+        { call_purpose: 'session_reckoning', prompt_builder: 'experienceTellService', session_id: parseInt(sessionId), character_id: character.id, campaign_id: character.campaign_id },
+        system, [{ role: 'user', content: prompt }], 2, 'dm', 1200, false, { sessionId, purpose: 'session_reckoning', effort: 'low' }),
+      strip: stripMarkers,
+      check: (text) => withoutGuesses(text, { characterId: character.id, given: plainAccount(account) }),
+    }) : null;
     const rewards = {
-      xp: xpAwarded,
+      xp: orchResult.xp?.xpAwarded || 0,
       gold: { cp: 0, sp: 0, gp: 0 },
       loot: null,
-      breakdown: orchResult.xp?.breakdown || null,
-      leveledUp: orchResult.xp?.leveledUp || false,
-      newLevel: orchResult.xp?.newLevel,
+      account,
+      telling: told?.text || 'What you did is written down, but it could not be reckoned up just now. It will be when you next sit down to play. Nothing is lost.',
+      held: !account,
       downtime: orchResult.downtime || null,
     };
 
@@ -5912,12 +5892,8 @@ router.post('/:sessionId/claim', requireSessionCampaign, async (req, res) => {
       const rewards = safeParse(session.rewards, {});
 
       // Apply rewards to character.
-      // The player character's session XP is NOT added here (return-loop-xp-fixes,
-      // G-1): session end already awarded it through awardSessionXP, which
-      // writes experience, level and level-up choices together (level at
-      // session end, locked 2026-10-19). rewards.xp is the record of that award,
-      // kept for the claim screen and session history. Gold, loot and HP below
-      // are awarded only here — session end stores no gold or loot of its own.
+      // No experience is paid here, to anybody: session end paid it all (xpService.payExperience).
+      // rewards.xp and rewards.account are the record of that, for the page and the history.
       const updates = {
         gold_cp: character.gold_cp + (rewards.gold?.cp || 0),
         gold_sp: character.gold_sp + (rewards.gold?.sp || 0),
@@ -5955,25 +5931,12 @@ router.post('/:sessionId/claim', requireSessionCampaign, async (req, res) => {
       ]);
       paid = true;
 
-      // Award XP to active class-based companions (full XP — the party shares
-      // equally, not split). This is the companions' only session award; the
-      // `companionXpAwarded` marker on the session's rewards makes it once-only
-      // against the held-XP retry at the next session start (return-loop-xp-fixes).
-      const companionXP = rewards.companionXpAwarded ? 0 : (rewards.xp || 0);
-      const companionXPResults = await awardCompanionSessionXP(session.character_id, companionXP);
-      if (companionXP > 0) {
-        rewards.companionXpAwarded = companionXP;
-        await dbRun('UPDATE dm_sessions SET rewards = ? WHERE id = ?', [JSON.stringify(rewards), sessionId]);
-      }
-
       const updatedCharacter = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
 
       res.json({
         message: 'Session rewards claimed!',
         character: updatedCharacter,
         rewards,
-        companionXP: companionXP > 0 ? companionXP : undefined,
-        companionXPResults: companionXPResults.length > 0 ? companionXPResults : undefined,
         hpChange: session.hp_change
       });
     } catch (applyError) {

@@ -214,7 +214,7 @@ group('4. Enemy spell economy across turns + incapacitated gate (item 5 + item 6
   ok(cast2 !== null, 'enemy can cast again on a fresh turn (economy reset by advanceTurn)');
 }
 
-group('5. Cold + session end: wet status persists, XP defers honestly, stubs stay stubs');
+group('5. Cold + session end: wet status persists, nothing is paid for nothing, stubs stay stubs');
 {
   const pc = await addPc();
   const sessionId = await addSession(pc.id);
@@ -225,7 +225,7 @@ group('5. Cold + session end: wet status persists, XP defers honestly, stubs sta
   await cold.addFrostLevel('player', pc.id, 1);
   ok((await cold.getFrostLevel('player', pc.id)) === 1, 'one frost level persists');
   const end = await ses.endSession(sessionId, { characterId: pc.id, campaignId: null });
-  ok(end && end.xp && end.xp.status === 'pending_llm', 'session end without an LLM call defers XP honestly (pending_llm, no invented scores)');
+  ok(end?.xp?.status === 'complete' && end.xp.xpAwarded === 0, 'a session with nothing in its log ends with nothing paid, and no model is asked');
   ok(end.domains && end.domains.stub === true && end.domains.turnsResolved === 0, 'domain stub still reports zero turns, not invented ones');
   ok(end.digest && end.digest.stub === true && end.digest.itemsFrozen === 0, 'digest stub still reports zero items, not invented ones');
   ok(end.sweep, 'sweep stage present in the session-end result');

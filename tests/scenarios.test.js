@@ -427,8 +427,7 @@ async function scenario3() {
     npc_id: npcId,
     recruited_by_character_id: testCharacter.id,
     progression_type: 'class_based',
-    companion_class: 'Ranger',
-    starting_level: null  // let the system decide
+    companion_class: 'Ranger'
   });
 
   if (recruitRes.status !== 201) {

@@ -25,7 +25,7 @@ export const ACHIEVEMENTS = [
     category: 'combat',
     icon: '\u2694\uFE0F',
     hidden: false,
-    rewards: { xp: 50 },
+    rewards: {},
     criteria: {
       type: 'counter',
       event: 'adventure_complete',
@@ -40,7 +40,7 @@ export const ACHIEVEMENTS = [
     category: 'combat',
     icon: '\uD83D\uDEE1\uFE0F',
     hidden: false,
-    rewards: { xp: 200, gold: 50 },
+    rewards: { gold: 50 },
     criteria: {
       type: 'counter',
       event: 'adventure_complete',
@@ -55,7 +55,7 @@ export const ACHIEVEMENTS = [
     category: 'combat',
     icon: '\uD83D\uDC09',
     hidden: true,
-    rewards: { xp: 500, gold: 200 },
+    rewards: { gold: 200 },
     criteria: {
       type: 'flag',
       event: 'adventure_complete',
@@ -69,7 +69,7 @@ export const ACHIEVEMENTS = [
     category: 'combat',
     icon: '\uD83D\uDCA0',
     hidden: true,
-    rewards: { xp: 100 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'adventure_complete',
@@ -87,7 +87,7 @@ export const ACHIEVEMENTS = [
     category: 'exploration',
     icon: '\uD83E\uDDED',
     hidden: false,
-    rewards: { xp: 75 },
+    rewards: {},
     criteria: {
       type: 'counter',
       event: 'location_visited',
@@ -102,7 +102,7 @@ export const ACHIEVEMENTS = [
     category: 'exploration',
     icon: '\uD83D\uDDFA\uFE0F',
     hidden: false,
-    rewards: { xp: 200, gold: 50 },
+    rewards: { gold: 50 },
     criteria: {
       type: 'counter',
       event: 'location_visited',
@@ -117,7 +117,7 @@ export const ACHIEVEMENTS = [
     category: 'exploration',
     icon: '\u2B50',
     hidden: false,
-    rewards: { xp: 100 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'location_discovered',
@@ -135,7 +135,7 @@ export const ACHIEVEMENTS = [
     category: 'social',
     icon: '\uD83E\uDD1D',
     hidden: false,
-    rewards: { xp: 150, gold: 100 },
+    rewards: { gold: 100 },
     criteria: {
       type: 'counter',
       event: 'faction_standing_changed',
@@ -150,7 +150,7 @@ export const ACHIEVEMENTS = [
     category: 'social',
     icon: '\uD83D\uDDE3\uFE0F',
     hidden: false,
-    rewards: { xp: 100 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'npc_disposition_changed',
@@ -164,7 +164,7 @@ export const ACHIEVEMENTS = [
     category: 'social',
     icon: '\uD83C\uDFF3\uFE0F',
     hidden: false,
-    rewards: { xp: 200 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'quest_completed_game',
@@ -182,7 +182,7 @@ export const ACHIEVEMENTS = [
     category: 'wealth',
     icon: '\uD83D\uDCB0',
     hidden: false,
-    rewards: { xp: 50 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'dm_session_ended',
@@ -196,7 +196,7 @@ export const ACHIEVEMENTS = [
     category: 'wealth',
     icon: '\uD83D\uDC8E',
     hidden: false,
-    rewards: { xp: 150, gold: 75 },
+    rewards: { gold: 75 },
     criteria: {
       type: 'counter',
       event: 'item_obtained',
@@ -215,7 +215,7 @@ export const ACHIEVEMENTS = [
     category: 'story',
     icon: '\uD83D\uDCD6',
     hidden: false,
-    rewards: { xp: 75 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'quest_completed_game',
@@ -229,7 +229,7 @@ export const ACHIEVEMENTS = [
     category: 'story',
     icon: '\uD83C\uDFC6',
     hidden: false,
-    rewards: { xp: 500, gold: 200 },
+    rewards: { gold: 200 },
     criteria: {
       type: 'flag',
       event: 'quest_completed_game',
@@ -243,7 +243,7 @@ export const ACHIEVEMENTS = [
     category: 'story',
     icon: '\uD83D\uDEE4\uFE0F',
     hidden: false,
-    rewards: { xp: 150, gold: 50 },
+    rewards: { gold: 50 },
     criteria: {
       type: 'counter',
       event: 'quest_completed_game',
@@ -262,7 +262,7 @@ export const ACHIEVEMENTS = [
     category: 'companion',
     icon: '\uD83E\uDDD1\u200D\uD83E\uDD1D\u200D\uD83E\uDDD1',
     hidden: false,
-    rewards: { xp: 75 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'companion_recruited',
@@ -276,7 +276,7 @@ export const ACHIEVEMENTS = [
     category: 'companion',
     icon: '\uD83D\uDC65',
     hidden: false,
-    rewards: { xp: 200 },
+    rewards: {},
     criteria: {
       type: 'counter',
       event: 'companion_recruited',
@@ -291,7 +291,7 @@ export const ACHIEVEMENTS = [
     category: 'companion',
     icon: '\u2764\uFE0F',
     hidden: false,
-    rewards: { xp: 300 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'companion_loyalty_changed',
@@ -305,7 +305,7 @@ export const ACHIEVEMENTS = [
     category: 'companion',
     icon: '\uD83D\uDD10',
     hidden: true,
-    rewards: { xp: 150 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'companion_secret_revealed',
@@ -323,7 +323,7 @@ export const ACHIEVEMENTS = [
     category: 'session',
     icon: '\uD83C\uDFB2',
     hidden: false,
-    rewards: { xp: 25 },
+    rewards: {},
     criteria: {
       type: 'counter',
       event: 'dm_session_ended',
@@ -338,7 +338,7 @@ export const ACHIEVEMENTS = [
     category: 'session',
     icon: '\uD83C\uDF1F',
     hidden: false,
-    rewards: { xp: 300, gold: 100 },
+    rewards: { gold: 100 },
     criteria: {
       type: 'counter',
       event: 'dm_session_ended',
@@ -353,7 +353,7 @@ export const ACHIEVEMENTS = [
     category: 'session',
     icon: '\u2B06\uFE0F',
     hidden: false,
-    rewards: { xp: 50 },
+    rewards: {},
     criteria: {
       type: 'flag',
       event: 'character_level_up',

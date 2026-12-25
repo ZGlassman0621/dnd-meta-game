@@ -135,7 +135,6 @@ Return ONLY valid JSON in this exact format:
   ],
   "rewards": {
     "gold": 500,
-    "xp": 1000,
     "items": ["Magic Item Name"],
     "reputation": "Faction reputation gain"
   },
@@ -189,7 +188,6 @@ Return ONLY valid JSON in this exact format:
   ],
   "rewards": {
     "gold": 100,
-    "xp": 250,
     "items": []
   },
   "world_impact_on_complete": "Minor world change"
@@ -246,8 +244,7 @@ Return ONLY valid JSON:
     }
   ],
   "rewards": {
-    "gold": 50,
-    "xp": 100
+    "gold": 50
   }
 }`;
 }
@@ -299,7 +296,6 @@ Return ONLY valid JSON:
   ],
   "rewards": {
     "gold": 0,
-    "xp": 500,
     "companion_loyalty": 20,
     "thread_resolved": "${activeThread?.id || ''}"
   },
@@ -401,7 +397,6 @@ Return ONLY valid JSON:
   ],
   "rewards": {
     "gold": ${milestone >= 75 ? 250 : 150},
-    "xp": ${milestone >= 75 ? 500 : 300},
     "items": [],
     "faction_standing_change": 10,
     "opposing_faction_standing_change": -5
@@ -433,9 +428,7 @@ function buildFactionQuestPrompt(context) {
   // Standing-based reward scaling: allied factions are generous, hostile quests pay through other means
   const standingRewardScale = standingValue >= 40 ? 1.5 : standingValue >= 20 ? 1.25 : standingValue <= -20 ? 0.75 : 1.0;
   const baseGold = milestone >= 75 ? 200 : 100;
-  const baseXP = milestone >= 75 ? 400 : 200;
   const scaledGold = Math.round(baseGold * standingRewardScale);
-  const scaledXP = Math.round(baseXP * standingRewardScale);
 
   const milestoneContext = {
     25: 'The faction has just begun working toward this goal. The quest involves early-stage activities.',
@@ -499,7 +492,6 @@ Return ONLY valid JSON:
   ],
   "rewards": {
     "gold": ${scaledGold},
-    "xp": ${scaledXP},
     "items": [],
     "faction_standing_change": ${standingValue >= 20 ? 10 : (standingValue <= -20 ? -10 : 5)}
   },

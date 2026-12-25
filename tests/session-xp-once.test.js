@@ -1,29 +1,19 @@
 /**
- * Session XP lands exactly once — return-loop-xp-fixes (2026-11-26).
+ * A session's experience lands exactly once, whole or not at all (experience-systems-review, 2026-12-24;
+ * first held by return-loop-xp-fixes, 2026-11-26). Through the real routes, on the throwaway database.
  *
- * Brief: docs/pm/return-loop-xp-fixes/BRIEF.md. The return-loop suite holds
- * the two gap checks (G-1, G-2); this file covers what the brief adds on top:
- *
- *   [once]     end → claim: the player character's XP is the session-end
- *              total, the level agrees with it, and each active class-based
- *              companion gains the session award exactly once (item 2, 3).
- *   [held]     the scorer is down at end: the session still ends and the
- *              return is not blocked; a retry that fails again blocks nothing
- *              and awards nothing; the next successful retry awards the PC
- *              and the companion once; a later start awards nothing more
- *              (item 4).
- *   [race]     two retries of the same held award at once award it once.
- *
- * Runs over the stubbed-LLM harness. Replies are dispatched by what each
- * prompt asks for, not by call order (the return-loop lesson), so a change in
- * how many model calls session end or start makes cannot shift a reply.
+ *   [once]  end pays the hero and each companion by where they were; the claim, a second claim and the
+ *           next start pay nothing more; the account read back is the account paid.
+ *   [held]  the payment breaks at end: the session still ends, nobody is paid anything, a retry that
+ *           breaks again blocks nothing, and the next good one pays everybody once and tells the player.
+ *   [race]  two retries at once pay once.
  *
  * Every test row is invented and TEST_-prefixed; all rows are removed.
  */
 
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js'
 import { installLlmStub, restoreLlm, startTurnServer, seedTurnFixture, cleanupTurnFixture } from './helpers/llmHarness.js'
-import { calculateSessionRewards, xpToNext } from '../server/services/xpService.js'
+import { logQuest } from '../server/services/experienceLogService.js'
 import { retryHeldXpAwards } from '../server/services/sessionEndService.js'
 
 let passed = 0
@@ -31,15 +21,7 @@ let failed = 0
 function check(cond, msg) {
   if (cond) { passed++; console.log(`  ✓ ${msg}`) } else { failed++; console.log(`  ✗ ${msg}`) }
 }
-
-const SCORER_JSON = JSON.stringify({
-  combat: { opportunity: true, score: 6 },
-  exploration: { opportunity: true, score: 7 },
-  quests: { opportunity: true, score: 8 },
-  discovery: { opportunity: false, score: null },
-  social: { opportunity: true, score: 5 }
-})
-const SCORES = { combat: 6, exploration: 7, quests: 8, discovery: null, social: 5 }
+const J = JSON.stringify
 const ANALYSIS = `SUMMARY: TEST_XO Hero held the bridge.
 COMBAT: 6
 EXPLORATION: 7
@@ -51,28 +33,19 @@ ITEMS_CONSUMED: [none]
 GOLD_SPENT: [none]
 ITEMS_GAINED: [none]`
 
-let xpMode = 'ok'
-let scorerCalls = 0
+const tellings = []
 function dispatch(call) {
   const last = String(call.lastUserMessage || '')
   if (last.includes('The session is ending. Analyze what the party ACTUALLY accomplished')) return ANALYSIS
-  if (last.includes('impartial session scorer')) {
-    scorerCalls++
-    return xpMode === 'ok' ? SCORER_JSON : { status: 500, error: 'model down' }
+  if (last.includes('The session is over. Here is the record of what the party did')) {
+    tellings.push(last)
+    return 'You held the bridge when nobody else would, and you saw the job through to its end: that is worth 225, for it was hard and you finished it. Rounded up, 250 is yours. Bren stood with you for all of it and takes 250. Mira was off scouting, so half comes to her, 125. Odo kept the inn, and a fifth finds its way to him, 50. You have earned level 4, and it is yours to take before we play again.'
   }
   if (last.includes('List ALL named NPCs')) return 'NONE'
   if (last.includes('CHARACTER PERSONALITY observations')) return 'NO_NEW_MEMORIES'
   if (last.includes('Extract ONLY the important details from this session')) return 'NPCS MET:\n- None of note this session.'
   return 'You wake at dawn; the road is quiet.'
 }
-
-// Level implied by an XP total, on the same table awardSessionXP uses.
-function levelFor(xp) {
-  let level = 1; let cum = 0
-  while (level < 50 && xp >= cum + xpToNext(level)) { cum += xpToNext(level); level++ }
-  return level
-}
-const cumulativeToReach = (level) => { let c = 0; for (let l = 1; l < level; l++) c += xpToNext(l); return c }
 
 await initDatabase()
 const llm = installLlmStub({ strict: false, fallback: 'The road is quiet.' })
@@ -83,30 +56,33 @@ const fixtures = []
 const npcIds = []
 const companionIds = []
 
+const BEFORE = 2699 // one point short of level 4
 async function buildFixture(prefix) {
   const f = await seedTurnFixture(dbRun, { prefix, playerTurns: 2 })
   fixtures.push(f)
   await dbRun(
     `INSERT INTO world_clock (campaign_id, current_day, current_day_of_year, current_year, current_hour)
      VALUES (?, 100, 100, 1492, 8)`, [f.campaignId])
-  // One point short of level 4, so the session's award levels the PC up.
-  f.experienceBefore = cumulativeToReach(4) - 1
-  await dbRun('UPDATE characters SET experience = ?, gold_gp = 10 WHERE id = ?', [f.experienceBefore, f.characterId])
-  const npc = await dbRun('INSERT INTO npcs (name, race, occupation) VALUES (?, ?, ?)', [`${prefix} Bren`, 'Dwarf', 'Guard'])
-  f.npcId = Number(npc.lastInsertRowid); npcIds.push(f.npcId)
-  const comp = await dbRun(
-    `INSERT INTO companions (npc_id, recruited_by_character_id, status, progression_type, companion_class, companion_level, companion_experience)
-     VALUES (?, ?, 'active', 'class_based', 'Fighter', 3, 1000)`, [f.npcId, f.characterId])
-  f.companionId = Number(comp.lastInsertRowid); companionIds.push(f.companionId)
-  f.award = calculateSessionRewards(SCORES, 3).xp
+  await dbRun('UPDATE characters SET experience = ?, gold_gp = 10 WHERE id = ?', [BEFORE, f.characterId])
+  f.comp = {}
+  for (const [name, status, why] of [['Bren', 'active', null], ['Mira', 'away', null], ['Odo', 'absent', 'minding the inn']]) {
+    const npc = Number((await dbRun('INSERT INTO npcs (name, race, occupation) VALUES (?, ?, ?)', [name, 'Dwarf', 'Guard'])).lastInsertRowid)
+    npcIds.push(npc)
+    const c = await dbRun(
+      `INSERT INTO companions (npc_id, recruited_by_character_id, status, absent_why, progression_type, companion_class, companion_level, companion_experience)
+       VALUES (?, ?, ?, ?, 'class_based', 'Fighter', 3, 900)`, [npc, f.characterId, status, why])
+    f.comp[name] = Number(c.lastInsertRowid); companionIds.push(f.comp[name])
+  }
+  await logQuest({ characterId: f.characterId, source: `test:${prefix}`, title: 'Hold the bridge', won: true })
   return f
 }
 const pcXp = async (f) => (await dbGet('SELECT experience, level FROM characters WHERE id = ?', [f.characterId]))
-const compXp = async (f) => (await dbGet('SELECT companion_experience FROM companions WHERE id = ?', [f.companionId])).companion_experience
-const xpStage = async (sessionId) => {
-  const r = await dbGet("SELECT status, detail_json FROM session_end_runs WHERE session_id = ? AND stage = 'xp'", [String(sessionId)])
-  return r ? { status: r.status, detail: JSON.parse(r.detail_json || '{}') } : null
-}
+const compXp = async (f) => { const out = {}; for (const [n, id] of Object.entries(f.comp)) out[n] = (await dbGet('SELECT companion_experience AS x FROM companions WHERE id = ?', [id])).x; return J(out) }
+const UNPAID = J({ Bren: 900, Mira: 900, Odo: 900 })
+const PAID = J({ Bren: 1150, Mira: 1025, Odo: 950 })
+const stageOf = async (sessionId) => (await dbGet("SELECT status FROM session_end_runs WHERE session_id = ? AND stage = 'xp'", [String(sessionId)]))?.status
+const breakPayment = () => dbRun("CREATE TRIGGER test_xp_down BEFORE INSERT ON session_end_runs WHEN NEW.stage = 'xp' AND NEW.status = 'complete' BEGIN SELECT RAISE(ABORT, 'payment broken for the test'); END")
+const mendPayment = () => dbRun('DROP TRIGGER IF EXISTS test_xp_down')
 const START_BODY = (f) => ({ characterId: f.characterId, startingLocation: { name: 'TEST_XO Bridge', description: 'A stone bridge.', region: 'Sword Coast' } })
 async function startThenAbort(f) {
   const s = await server.post('/api/dm-session/start', START_BODY(f))
@@ -115,106 +91,71 @@ async function startThenAbort(f) {
 }
 
 try {
-  // ═══════════════════════════════════════════════════════════════════════
-  console.log('\n=== [once] end → claim awards the session XP exactly once ===\n')
-  // ═══════════════════════════════════════════════════════════════════════
+  console.log('\n=== [once] the end pays everybody, and nothing after it pays again ===\n')
   {
     const A = await buildFixture('TEST_XO_A')
+    check((await pcXp(A)).experience === BEFORE && await compXp(A) === UNPAID, '[once] while the session runs, a finished quest has paid nobody anything')
     const end = await server.post(`/api/dm-session/${A.sessionId}/end`, {})
     check(end.status === 200, `[once] the session ends (got ${end.status})`)
-    const afterEnd = await pcXp(A)
-    check(afterEnd.experience === A.experienceBefore + A.award, `[once] session end awards the PC's XP (${A.experienceBefore} + ${A.award} → ${afterEnd.experience})`)
-    check(afterEnd.level === 4 && afterEnd.level === levelFor(afterEnd.experience), `[once] the level lands at session end and agrees with the total (level ${afterEnd.level})`)
-    check(await compXp(A) === 1000, '[once] session end does not award the companion (the claim is its award)')
+    const after = await pcXp(A)
+    check(after.experience === BEFORE + 250, `[once] the hero is paid 225 rounded up to 250 (${BEFORE} → ${after.experience})`)
+    check(after.level === 3 && end.body.rewards.account.levelOwed === 4, `[once] level 4 is recorded as owed and not given (level ${after.level})`)
+    check(await compXp(A) === PAID, `[once] with the party 250, away 125, absent 50 (${await compXp(A)})`)
+    const acc = end.body.rewards.account
+    check(end.body.rewards.xp === 250 && acc.total === 250 && acc.earned === 225 && acc.entries.length === 1 && acc.entries[0].value === 225, '[once] the account shown is the account paid')
+    check(acc.companions.map((c) => `${c.name} ${c.xp} ${c.share}`).join('; ') === 'Bren 250 full; Mira 125 half; Odo 50 a fifth', `[once] with each companion's share named (${acc.companions.map((c) => `${c.name} ${c.xp} ${c.share}: ${c.why}`).join('; ')})`)
+    check(acc.companions.find((c) => c.name === 'Odo').why === 'minding the inn' && /away/.test(acc.companions.find((c) => c.name === 'Mira').why), '[once] and the reason for it')
+    check(end.body.rewards.telling.startsWith('You held the bridge'), '[once] it is read back in the DM\'s own words when they match the record')
+    check(tellings.length === 1 && /Finished: Hold the bridge: 225\./.test(tellings[0]), '[once] the DM is given the record to tell it from')
 
     const claim = await server.post(`/api/dm-session/${A.sessionId}/claim`, {})
-    check(claim.status === 200, `[once] rewards are claimed (got ${claim.status})`)
-    const afterClaim = await pcXp(A)
-    check(afterClaim.experience === afterEnd.experience, `[once] claiming does not add the PC's XP again (${afterClaim.experience})`)
-    check(afterClaim.level === levelFor(afterClaim.experience), `[once] after claim the level agrees with the total (level ${afterClaim.level})`)
-    check(await compXp(A) === 1000 + A.award, `[once] the companion gains the session award once at claim (${await compXp(A)})`)
-    check(claim.body?.companionXPResults?.[0]?.xpGained === A.award, '[once] the claim response names the companion\'s award')
-
+    check(claim.status === 200 && (await pcXp(A)).experience === BEFORE + 250 && await compXp(A) === PAID, `[once] claiming pays nobody again (got ${claim.status})`)
     const again = await server.post(`/api/dm-session/${A.sessionId}/claim`, {})
-    check(again.status === 400 && (await pcXp(A)).experience === afterEnd.experience && await compXp(A) === 1000 + A.award,
-      `[once] a second claim is refused and changes nothing (got ${again.status})`)
-
-    const before = scorerCalls
+    check(again.status === 400 && (await pcXp(A)).experience === BEFORE + 250, `[once] a second claim is refused and changes nothing (got ${again.status})`)
     const s = await startThenAbort(A)
-    check(s.status === 200, `[once] the next session starts (got ${s.status})`)
-    check(scorerCalls === before, '[once] a scored session is not scored again at the next start')
-    check((await pcXp(A)).experience === afterEnd.experience && await compXp(A) === 1000 + A.award,
-      '[once] the next start adds no XP to the PC or the companion')
+    check(s.status === 200 && s.body.heldExperience.length === 0, `[once] the next session starts with nothing held (got ${s.status})`)
+    check((await pcXp(A)).experience === BEFORE + 250 && await compXp(A) === PAID, '[once] and pays nobody again')
   }
 
-  // ═══════════════════════════════════════════════════════════════════════
-  console.log('\n=== [held] a failed score is held, retried at start, and lands once ===\n')
-  // ═══════════════════════════════════════════════════════════════════════
+  console.log('\n=== [held] a payment that breaks is held, retried at start, and lands once ===\n')
   {
     const B = await buildFixture('TEST_XO_B')
-    xpMode = 'down'
+    await breakPayment()
     const end = await server.post(`/api/dm-session/${B.sessionId}/end`, {})
-    const stage = await xpStage(B.sessionId)
-    check(end.status === 200 && stage?.status === 'failed', `[held] with the scorer down the session ends and the XP stage is held (${end.status}, ${stage?.status})`)
-    check(typeof stage?.detail?.sessionData?.narrative === 'string' && stage.detail.sessionData.narrative.length > 0,
-      '[held] the session data the retry scores from is stored with the held stage')
-    check((await pcXp(B)).experience === B.experienceBefore, '[held] no XP is written for the unscored session')
+    check(end.status === 200 && await stageOf(B.sessionId) === 'failed', `[held] with the payment broken the session still ends (${end.status}, ${await stageOf(B.sessionId)})`)
+    check((await pcXp(B)).experience === BEFORE && await compXp(B) === UNPAID, '[held] nobody is paid a part of it: not the hero, not a companion')
+    check(end.body.rewards.held === true && /Nothing is lost/.test(end.body.rewards.telling), '[held] the player is told it waits')
+    check(await dbGet("SELECT state FROM session_accomplishments WHERE character_id = ?", [B.characterId]).then((r) => r.state) === 'earned', '[held] the log still has it to pay')
     const claim = await server.post(`/api/dm-session/${B.sessionId}/claim`, {})
-    check(claim.status === 200 && await compXp(B) === 1000, `[held] the claim goes through and awards the companion nothing yet (${claim.status})`)
-
-    // Retry fails again: start is not blocked, nothing is awarded.
+    check(claim.status === 200 && (await pcXp(B)).experience === BEFORE, `[held] the claim goes through and pays nothing (${claim.status})`)
     const s1 = await startThenAbort(B)
-    const st1 = await xpStage(B.sessionId)
-    check(s1.status === 200, `[held] with the scorer still down, the next start is not blocked (got ${s1.status})`)
-    check(st1?.status === 'failed' && st1.detail.retries === 1, `[held] the award stays held after a failed retry (stage ${st1?.status}, retries ${st1?.detail?.retries})`)
-    check((await pcXp(B)).experience === B.experienceBefore && await compXp(B) === 1000, '[held] a failed retry awards nothing')
+    check(s1.status === 200 && s1.body.heldExperience.length === 0 && await stageOf(B.sessionId) === 'failed', `[held] still broken: the next start is not blocked and it waits on (got ${s1.status})`)
+    check((await pcXp(B)).experience === BEFORE && await compXp(B) === UNPAID, '[held] and still nobody is paid')
 
-    // Scorer back: the retry lands, once, for the PC and the companion.
-    xpMode = 'ok'
+    await mendPayment()
     const s2 = await startThenAbort(B)
-    const st2 = await xpStage(B.sessionId)
-    const after = await pcXp(B)
-    check(s2.status === 200 && st2?.status === 'complete' && st2.detail.retried === true, `[held] the next start retries the score and completes the stage (${s2.status}, ${st2?.status})`)
-    check(after.experience === B.experienceBefore + B.award, `[held] the PC gains the session award once (${B.experienceBefore} → ${after.experience})`)
-    check(after.level === 4 && after.level === levelFor(after.experience), `[held] the level agrees with the total (level ${after.level})`)
+    check(s2.status === 200 && await stageOf(B.sessionId) === 'complete', `[held] mended: the next start pays it (${s2.status})`)
+    check((await pcXp(B)).experience === BEFORE + 250 && await compXp(B) === PAID, '[held] the hero and every companion once')
+    check(s2.body.heldExperience.length === 1 && /250 experience for you/.test(s2.body.heldExperience[0]) && /level 4/.test(s2.body.heldExperience[0]), '[held] and the player is told, with the level it earned')
     const pending = JSON.parse((await dbGet('SELECT level_up_pending_choices FROM characters WHERE id = ?', [B.characterId])).level_up_pending_choices || '[]')
-    check(pending.some((c) => c.level === 4), '[held] the level-up choices are queued with the retried level-up')
-    check(await compXp(B) === 1000 + B.award, `[held] the companion gains the session award once (${await compXp(B)})`)
+    check(pending.some((c) => c.level === 4), '[held] the level-up choices wait with it')
     const rewards = JSON.parse((await dbGet('SELECT rewards FROM dm_sessions WHERE id = ?', [B.sessionId])).rewards)
-    check(rewards.xp === B.award && rewards.companionXpAwarded === B.award, '[held] the session\'s rewards record the retried award')
-
-    const before = scorerCalls
-    const s3 = await startThenAbort(B)
-    check(s3.status === 200 && scorerCalls === before, '[held] a later start does not score the session again')
-    check((await pcXp(B)).experience === B.experienceBefore + B.award && await compXp(B) === 1000 + B.award,
-      '[held] a later start awards nothing more')
+    check(rewards.xp === 250 && rewards.held === false && rewards.account.total === 250, "[held] the session's rewards record it")
+    await startThenAbort(B)
+    check((await pcXp(B)).experience === BEFORE + 250 && await compXp(B) === PAID, '[held] a later start pays nothing more')
   }
 
-  // ═══════════════════════════════════════════════════════════════════════
-  console.log('\n=== [race] two retries of one held award at once ===\n')
-  // ═══════════════════════════════════════════════════════════════════════
+  console.log('\n=== [race] two retries of one held payment at once ===\n')
   {
     const C = await buildFixture('TEST_XO_C')
-    await dbRun("UPDATE dm_sessions SET status = 'completed', rewards = ?, rewards_claimed = 1 WHERE id = ?",
-      [JSON.stringify({ xp: 0, gold: { cp: 0, sp: 0, gp: 0 }, loot: null }), C.sessionId])
-    await dbRun(`INSERT INTO session_end_runs (session_id, stage, status, detail_json, completed_at)
-                 VALUES (?, 'xp', 'failed', ?, CURRENT_TIMESTAMP)`,
-      [String(C.sessionId), JSON.stringify({ error: 'model down', sessionData: { narrative: 'TEST_XO_C held the bridge.' }, characterId: C.characterId })])
-    const call = () => async () => SCORER_JSON
-    const [r1, r2] = await Promise.all([
-      retryHeldXpAwards(C.characterId, { llmCallFor: call }),
-      retryHeldXpAwards(C.characterId, { llmCallFor: call })
-    ])
-    const landed = [...r1, ...r2].filter((r) => r.status === 'complete').length
-    check(landed === 1, `[race] exactly one retry claims and awards the held score (${landed})`)
-    check((await pcXp(C)).experience === C.experienceBefore + C.award, `[race] the PC gains the award once (${(await pcXp(C)).experience})`)
-    check(await compXp(C) === 1000 + C.award, '[race] the companion gains the award once')
-    const r3 = await retryHeldXpAwards(C.characterId, { llmCallFor: call })
-    check(r3.length === 0, '[race] a further retry finds nothing held')
-    const bad = await retryHeldXpAwards(C.characterId, { llmCallFor: () => { throw new Error('no') } })
-    check(Array.isArray(bad), '[race] the retry never throws')
+    await dbRun("UPDATE dm_sessions SET status = 'completed', rewards = '{}', rewards_claimed = 1 WHERE id = ?", [C.sessionId])
+    await dbRun("INSERT INTO session_end_runs (session_id, stage, status, detail_json, completed_at) VALUES (?, 'xp', 'failed', '{}', CURRENT_TIMESTAMP)", [String(C.sessionId)])
+    await Promise.all([retryHeldXpAwards(C.characterId), retryHeldXpAwards(C.characterId)])
+    check((await pcXp(C)).experience === BEFORE + 250 && await compXp(C) === PAID, `[race] everybody is paid once (${(await pcXp(C)).experience})`)
+    check((await retryHeldXpAwards(C.characterId)).length === 0, '[race] a further retry finds nothing held')
   }
 } finally {
+  await mendPayment()
   await server.close()
   restoreLlm()
 }

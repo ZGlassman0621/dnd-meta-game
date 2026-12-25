@@ -141,6 +141,15 @@ async function setQuestState(quest, to, from) {
   if (!Number(r.changes)) return false;
   const status = { offered: 'offered', accepted: 'active', refused: 'refused', resolved: 'completed', failed: 'failed' }[to];
   await dbRun('UPDATE quests SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [status, quest.quest_id]);
+  // A job taken and brought to its end, or lost: the session's log has it once (experience-systems-review).
+  if (['resolved', 'failed'].includes(to) && quest.state === 'accepted') {
+    try {
+      const chapter = await dbGet('SELECT character_id, exit_json FROM campaign_chapters WHERE id = ?', [quest.chapter_id]);
+      const exit = safeParse(chapter?.exit_json, {}) || {};
+      const { logQuest } = await import('./experienceLogService.js');
+      if (chapter?.character_id) await logQuest({ characterId: chapter.character_id, id: quest.id, title: quest.title, won: to === 'resolved', finale: exit.kind === 'quest_state' && Number(exit.ref) === Number(quest.id) });
+    } catch (e) { console.error('[chapter] the quest was not written in the session log:', e.message); }
+  }
   return true;
 }
 
@@ -261,7 +270,7 @@ async function stepHolds(step, quest, chapter) {
   }
 }
 
-/** Pay a resolved quest: gold for each party member, and its items. Never XP (session end scores that). */
+/** Pay a resolved quest: gold for each party member, and its items. Its experience is an entry in the session log (setQuestState). */
 async function payQuest(quest, chapter) {
   // loot-systems-review LQ9, LQ13: what the record said before the job was taken, shared by the party's terms.
   const { payReward } = await import('./lootPartyService.js');

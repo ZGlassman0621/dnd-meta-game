@@ -732,11 +732,6 @@ export default function QuestsPage({ character }) {
                     <div style={styles.emptyState}>No rewards specified</div>
                   ) : (
                     <div style={styles.rewardsGrid}>
-                      {getRewards(selectedQuest).xp && (
-                        <div style={styles.rewardItem}>
-                          ✨ {getRewards(selectedQuest).xp} XP
-                        </div>
-                      )}
                       {getRewards(selectedQuest).gold && (
                         <div style={styles.rewardItem}>
                           💰 {getRewards(selectedQuest).gold} Gold

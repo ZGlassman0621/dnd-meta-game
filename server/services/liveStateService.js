@@ -17,6 +17,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { getTimeOfDay } from '../config/harptos.js';
 import { getSpellSlots } from '../config/levelProgression.js';
 import { getHpState } from './characterHpService.js';
+import { hasHeroicInspiration } from './rollRequestService.js';
 import { captivity } from './defeatOutcomeService.js';
 import { captiveLine } from './captureService.js';
 import { lastingCostLines } from './lastChanceService.js';
@@ -42,14 +43,15 @@ async function companionLines(characterId, { conditions = false } = {}) {
   const rows = await dbAll(
     `SELECT c.*, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id
      WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id`, [characterId]);
-  return rows.map((c) => {
+  return (await Promise.all(rows.map(async (c) => {
     const slots = c.progression_type === 'class_based'
       ? formatCompanionSpellSlotsLine(getSpellSlots(c.companion_class, c.companion_level) || {}, safeParse(c.companion_spell_slots_used, {})) : '';
+    const inspired = (await hasHeroicInspiration('companion', c.id)).held ? 'holds Heroic Inspiration' : '';
     const hp = c.companion_current_hp == null ? '' : `hit points ${c.companion_current_hp}/${c.companion_max_hp}`;
-    const parts = [hp, formatCompanionDeathSavesLine(c), slots, conditions ? formatCompanionActiveConditionsLine(c.active_conditions) : '']
+    const parts = [hp, formatCompanionDeathSavesLine(c), slots, conditions ? formatCompanionActiveConditionsLine(c.active_conditions) : '', inspired]
       .map((p) => p.trim()).filter(Boolean);
     return parts.length ? `${c.name}: ${parts.join('; ')}` : '';
-  }).filter(Boolean);
+  }))).filter(Boolean);
 }
 
 /** The CURRENT VITALS block, or '' when there is no such character. */
@@ -57,6 +59,7 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   const hp = await getHpState(characterId);
   if (!hp) return '';
   const lines = [`Hit points: ${hp.current_hp}/${hp.max_hp}`];
+  if ((await hasHeroicInspiration('player', characterId)).held) lines.push('The player holds Heroic Inspiration.');
   if (hp.is_dead) lines.push('THE PLAYER CHARACTER IS DEAD.');
   else if (hp.current_hp === 0 && (hp.death_save_successes || 0) >= 3) lines.push('THE PLAYER IS AT 0 HP, STABLE: unconscious, no more death saves.');
   else if (hp.current_hp === 0) {
@@ -67,6 +70,8 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   lines.push(...await purseLines(characterId).catch((e) => { console.error('[live-state] purse failed (non-fatal):', e.message); return []; }));
   // loot-systems-review: what is here to look into, unknown, damaged, agreed, on order.
   lines.push(...await import('./lootFactsService.js').then((m) => m.lootLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] loot failed (non-fatal):', e.message); return []; }));
+  // experience-systems-review: who is not here, and what is written down already.
+  lines.push(...await import('./experienceLogService.js').then((m) => m.experienceLines(characterId, sessionId)).catch((e) => { console.error('[live-state] the session log failed (non-fatal):', e.message); return []; }));
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
   if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));

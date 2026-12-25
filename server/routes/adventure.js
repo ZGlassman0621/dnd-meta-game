@@ -3,7 +3,6 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { generateAdventureOptions, generateAdventureNarrative, generateContextualAdventures, generateAllRiskLevelAdventures } from '../services/adventureGenerator.js';
 import {
   getTimeMultiplier,
-  calculateXPReward,
   calculateGoldReward,
   determineSuccess,
   determineSuccessWithOdds,
@@ -18,6 +17,7 @@ import { onAdventureComplete, onStoryThreadCreated } from '../services/narrative
 import { handleServerError } from '../utils/errorHandler.js';
 import { addItem, chance, dealMagic, takeRows } from '../services/lootLedgerService.js';
 import { tierOf } from '../data/lootRules.js';
+import { logAdventure } from '../services/experienceLogService.js';
 
 const router = express.Router();
 
@@ -264,7 +264,6 @@ router.post('/claim/:adventure_id', async (req, res) => {
 
     // Apply rewards and consequences to character
     const updates = {
-      experience: character.experience + (rewards?.xp || 0),
       gold_cp: character.gold_cp + (rewards?.gold?.cp || 0),
       gold_sp: character.gold_sp + (rewards?.gold?.sp || 0),
       gold_gp: character.gold_gp + (rewards?.gold?.gp || 0),
@@ -334,7 +333,6 @@ router.post('/claim/:adventure_id', async (req, res) => {
       success: results.success,
       summary: results.narrative,
       rewards: rewards ? {
-        xp: rewards.xp,
         gold: rewards.gold,
         loot: rewards.loot
       } : null,
@@ -347,7 +345,7 @@ router.post('/claim/:adventure_id', async (req, res) => {
     // Note: Must use null instead of undefined for database binding
     await dbRun(`
       UPDATE characters
-      SET experience = ?, gold_cp = ?, gold_sp = ?, gold_gp = ?,
+      SET gold_cp = ?, gold_sp = ?, gold_gp = ?,
           current_hp = ?, debuffs = COALESCE(?, debuffs),
           inventory = COALESCE(?, inventory),
           game_day = ?, game_year = ?, game_hour = ?,
@@ -355,7 +353,6 @@ router.post('/claim/:adventure_id', async (req, res) => {
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [
-      updates.experience,
       updates.gold_cp,
       updates.gold_sp,
       updates.gold_gp,
@@ -370,51 +367,8 @@ router.post('/claim/:adventure_id', async (req, res) => {
     ]);
     if (rewards?.loot_id) await takeRows(adventure.character_id, [rewards.loot_id]);
 
-    // Distribute XP to companions
-    const xpGained = rewards?.xp || 0;
-    const companionXpResults = [];
-
-    if (xpGained > 0) {
-      // Get all active companions for this character
-      const allCompanions = await dbAll(`
-        SELECT c.*, n.name as npc_name
-        FROM companions c
-        JOIN npcs n ON c.npc_id = n.id
-        WHERE c.recruited_by_character_id = ? AND c.status = 'active'
-      `, [adventure.character_id]);
-
-      // Get participating companion IDs from the adventure
-      let participatingIds = [];
-      try {
-        participatingIds = JSON.parse(adventure.participating_companions || '[]');
-      } catch (e) {
-        participatingIds = [];
-      }
-
-      // Distribute XP to each companion
-      for (const companion of allCompanions) {
-        const isParticipating = participatingIds.includes(companion.id);
-        // Participating companions get full XP, others get 50%
-        const companionXp = isParticipating ? xpGained : Math.floor(xpGained * 0.5);
-
-        const currentXp = companion.companion_experience || 0;
-        const newXp = currentXp + companionXp;
-
-        await dbRun(`
-          UPDATE companions
-          SET companion_experience = ?
-          WHERE id = ?
-        `, [newXp, companion.id]);
-
-        companionXpResults.push({
-          id: companion.id,
-          name: companion.npc_name,
-          xpGained: companionXp,
-          participated: isParticipating,
-          totalXp: newXp
-        });
-      }
-    }
+    // What was done between sessions is written in the log and paid with the next session's end.
+    if (results.success) await logAdventure({ characterId: adventure.character_id, id: adventure.id, title: adventure.title, risk: adventure.risk_level });
 
     // Mark adventure as claimed
     await dbRun('UPDATE adventures SET status = ? WHERE id = ?', ['claimed', adventure_id]);
@@ -424,8 +378,7 @@ router.post('/claim/:adventure_id', async (req, res) => {
     res.json({
       message: 'Adventure rewards claimed',
       character: updatedCharacter,
-      results,
-      companionXp: companionXpResults
+      results
     });
   } catch (error) {
     handleServerError(res, error, 'claim adventure');
@@ -535,7 +488,6 @@ async function processAdventureCompletion(adventure, character) {
 
   if (success) {
     rewards = {
-      xp: calculateXPReward(character.experience, character.experience_to_next_level, adventure.risk_level, timeMultiplier, character.level),
       gold: calculateGoldReward(character.level, adventure.risk_level, timeMultiplier)
     };
 

@@ -130,7 +130,8 @@ group('(d) working class-feature markers: shown only for an actor who has the fe
 // ===========================================================================
 group('(e) not-working feature markers and EVOLVE_PLACE are taught nowhere');
 {
-  const NOT_TAUGHT = ['[HEROIC_REROLL', '[BEND_LUCK', '[TIDES_OF_CHAOS', '[TAMED_SURGE', '[HOUND_OF_ILL_OMEN', '[ACCURSED_SPECTER', '[FAITHFUL_SUMMONS', '[EVOLVE_PLACE'];
+  // HEROIC_REROLL works for a companion since class-audit gap 8, and is taught for them alone; the player's own is spent by their dice reply.
+  const NOT_TAUGHT = ['[HEROIC_REROLL]', '[HEROIC_REROLL: Target="Player', '[BEND_LUCK', '[TIDES_OF_CHAOS', '[TAMED_SURGE', '[HOUND_OF_ILL_OMEN', '[ACCURSED_SPECTER', '[FAITHFUL_SUMMONS', '[EVOLVE_PLACE'];
   const holders = [
     ch({ class: 'Sorcerer', subclass: 'Wild Magic Sorcery', level: 18 }),
     ch({ class: 'Sorcerer', subclass: 'Shadow Magic', level: 6 }),

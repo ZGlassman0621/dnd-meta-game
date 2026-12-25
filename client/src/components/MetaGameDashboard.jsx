@@ -465,7 +465,7 @@ function MetaGameDashboard({ character, onCharacterUpdated }) {
                       display: 'flex', alignItems: 'center', gap: '0.5rem',
                       padding: '0.4rem 0.7rem', borderRadius: '0.5rem',
                       backgroundColor: '#fff8e1', border: '1px solid #ffe082'
-                    }} title={[ach.description, [ach.rewards?.xp && `${ach.rewards.xp} experience`, ach.rewards?.gold && `${ach.rewards.gold} gold`].filter(Boolean).join(' and ')]
+                    }} title={[ach.description, [ach.rewards?.gold && `${ach.rewards.gold} gold`].filter(Boolean).join(' and ')]
                       .map((part, i) => part && (i ? `Reward: ${part}.` : part)).filter(Boolean).join(' ')}>
                       <span style={{ fontSize: '1.1rem' }}>{ach.icon || '\uD83C\uDFC6'}</span>
                       <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#5d4037' }}>{ach.title}</span>
@@ -523,7 +523,6 @@ function MetaGameDashboard({ character, onCharacterUpdated }) {
                         </div>
                         {ach.rewards && (
                           <div style={{ fontSize: '0.75rem', color: '#aaa', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            {ach.rewards.xp > 0 && <div>+{ach.rewards.xp} XP</div>}
                             {ach.rewards.gold > 0 && <div>+{ach.rewards.gold} gp</div>}
                           </div>
                         )}

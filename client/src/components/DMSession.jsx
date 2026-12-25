@@ -652,10 +652,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         setGameDate(data.gameDate);
       }
 
-      setMessages([{
-        type: 'narrative',
-        content: data.openingNarrative
-      }]);
+      setMessages([
+        // Experience a failed session end still owed, added at this start.
+        ...(data.heldExperience || []).map((content) => ({ type: 'narrative', content })),
+        { type: 'narrative', content: data.openingNarrative }
+      ]);
 
       setDeathNotice(null);
       setSessionEnded(false);
@@ -1134,15 +1135,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         onCharacterUpdated(data.character);
       }
 
-      // Show companion XP notification if any companions received XP
-      if (data.companionXPResults && data.companionXPResults.length > 0) {
-        const levelUpCompanions = data.companionXPResults.filter(c => c.canLevelUp);
-        if (levelUpCompanions.length > 0) {
-          const names = levelUpCompanions.map(c => c.name).join(', ');
-          alert(`Companions ready to level up: ${names}\n\nVisit the Companions section on your character sheet to level them up!`);
-        }
-      }
-
       // Reset state
       setActiveSession(null);
       setSessionEnded(false);
@@ -1539,7 +1531,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                 )}
                 {session.rewards && (
                   <div className="history-rewards">
-                    <span>+{session.rewards.xp} XP</span>
+                    <span>+{session.rewards.xp || 0} XP</span>
                     <span>{formatGold(session.rewards.gold)}</span>
                     {session.rewards.loot && <span>Loot: {session.rewards.loot}</span>}
                   </div>

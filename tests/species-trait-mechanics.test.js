@@ -255,15 +255,15 @@ group('sibling gaps');
   const post = async (p, body) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   try {
     const made = await post('/create-party-member', {
-      recruited_by_character_id: f.characterId, name: 'TEST_TRAIT_Dwarf', race: 'Dwarf', companion_class: 'fighter', companion_level: 3,
+      recruited_by_character_id: f.characterId, name: 'TEST_TRAIT_Dwarf', race: 'Dwarf', companion_class: 'fighter',
       ability_scores: { str: 14, dex: 10, con: 14, int: 10, wis: 10, cha: 10 },
     });
     const row = await dbGet('SELECT c.* FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE n.name = ?', ['TEST_TRAIT_Dwarf']);
-    check(row?.companion_max_hp === 31, `a dwarf companion gets Dwarven Toughness (status ${made.status}, hp ${row?.companion_max_hp})`);
+    check(row?.companion_max_hp === 22, `a dwarf companion, joining at level 2 beside a level 3 hero, gets Dwarven Toughness (status ${made.status}, hp ${row?.companion_max_hp})`);
     if (row) {
       const lv = await post(`/${row.id}/level-up`, {});
       const next = await dbGet('SELECT companion_max_hp FROM companions WHERE id = ?', [row.id]);
-      check(next.companion_max_hp === 40, `and +1 on level-up (status ${lv.status}, hp ${next.companion_max_hp})`);
+      check(next.companion_max_hp === 31, `and +1 on level-up (status ${lv.status}, hp ${next.companion_max_hp})`);
     }
   } finally { server.close(); }
   const elf = await companion(f.characterId, 'Elf', { subrace: 'Drow' });

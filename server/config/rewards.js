@@ -26,34 +26,10 @@ export function getBaseGoldReward(level) {
 
 // Risk multipliers
 export const RISK_MULTIPLIERS = {
-  low: { gold: 0.5, xp: 0.6, failure_chance: 0.1 },
-  medium: { gold: 1.0, xp: 1.0, failure_chance: 0.25 },
-  high: { gold: 1.8, xp: 1.5, failure_chance: 0.4 }
+  low: { gold: 0.5, failure_chance: 0.1 },
+  medium: { gold: 1.0, failure_chance: 0.25 },
+  high: { gold: 1.8, failure_chance: 0.4 }
 };
-
-// Base XP rewards by character level (roughly tuned for D&D 5e progression)
-// These represent baseline XP for a standard 8-hour adventure
-export function getBaseXPReward(level) {
-  // XP rewards scale with level to match the increasing thresholds
-  const l = Math.max(1, Math.min(20, level || 1));
-  if (l <= 2) return 75;
-  if (l <= 4) return 150;
-  if (l <= 6) return 300;
-  if (l <= 8) return 500;
-  if (l <= 10) return 750;
-  if (l <= 12) return 1000;
-  if (l <= 14) return 1500;
-  if (l <= 16) return 2000;
-  if (l <= 18) return 3000;
-  return 4000; // 19-20
-}
-
-// Calculate XP reward
-export function calculateXPReward(currentXP, experienceToNextLevel, riskLevel, timeMultiplier, level = 1) {
-  const baseXP = getBaseXPReward(level);
-  const risk = RISK_MULTIPLIERS[riskLevel] || RISK_MULTIPLIERS.medium;
-  return Math.floor(baseXP * risk.xp * timeMultiplier);
-}
 
 // Calculate gold reward (returns object with cp, sp, gp)
 export function calculateGoldReward(level, riskLevel, timeMultiplier) {

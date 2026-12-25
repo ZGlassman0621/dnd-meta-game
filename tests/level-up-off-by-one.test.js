@@ -1,22 +1,22 @@
 /**
  * Level-up off-by-one fix — level-up-off-by-one-fix (PM option b, 2026-11-27).
  *
- * A level that session end gives a newly created character can actually
- * be taken. Creation writes class_levels (the record of levels taken), so
- * the level-up route counts the applied level from it rather than from
- * characters.level, which session end has already raised.
+ * A level that session end earns a newly created character can actually be
+ * taken. Creation writes class_levels (the record of levels taken), and the
+ * level-up route counts from it. Session end pays experience and records that
+ * a level is owed; it raises nothing (experience-systems-review, 2026-12-24).
  *
  *   [create]    POST /api/character writes one class_levels entry
  *               { class, level, subclass } for a playable character; a
  *               creator-next draft gets none until its commit.
  *   [1->2]      the probed case: a new Fighter, real POST → real
- *               awardSessionXP to level 2 → real GET level-up-info + POST
+ *               payment past 300 → real GET level-up-info + POST
  *               level-up. HP, features and the waiting choice land.
  *   [3->4]      the probed case: a Fighter created at level 3 reaching 4,
  *               with its ability-score choice taken at level-up.
  *   [backfill]  migration 118: a playable level-1 character with empty
- *               class_levels gets its record, then levels up after session
- *               end raises it; a level-2 character with empty class_levels
+ *               class_levels gets its record, then levels up once session
+ *               end has earned it; a level-2 character with empty class_levels
  *               is left untouched; a row already set is untouched.
  *
  * Every test character is invented and TEST_-prefixed; all rows are removed.
@@ -25,7 +25,8 @@
 import express from 'express'
 import { initDatabase, dbRun, dbGet } from '../server/database.js'
 import * as dbModule from '../server/database.js'
-import { awardSessionXP, parsePendingChoices } from '../server/services/xpService.js'
+import { parsePendingChoices } from '../server/services/xpService.js'
+import { payQuest } from './helpers/payQuest.js'
 import { getXPToNextLevel } from '../server/config/levelProgression.js'
 
 let passed = 0
@@ -35,10 +36,6 @@ function check(cond, msg) {
 }
 const J = JSON.stringify
 const keys = (list) => (list || []).map((c) => `${c.level}:${c.type}`)
-// A modest session: well under one level's XP at levels 1-3, so each award
-// below crosses exactly the one threshold the character sits just under.
-const SCORES = { combat: 6, exploration: 7, quests: 8, discovery: null, social: 5 }
-const DB = { get: dbGet, run: dbRun }
 const SCORES_ABIL = J({ str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10 })
 
 await initDatabase()
@@ -79,15 +76,17 @@ try {
       `[create] flipping the draft to active writes class_levels [Fighter 1] (got ${J(await levelsOf(d.json.id))})`)
   }
 
-  console.log('\n=== [1->2] a new Fighter takes the level session end gave ===\n')
+  console.log('\n=== [1->2] a new Fighter takes the level session end earned ===\n')
   {
     const c = await req('POST', '/api/character', { name: 'TEST_OB2 Fighter', class: 'Fighter', race: 'human', max_hp: 12, current_hp: 12, ability_scores: SCORES_ABIL })
     const id = c.json.id; ids.push(id)
     await dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1) - 1, id])
-    const award = await awardSessionXP(id, SCORES, DB)
+    const award = await payQuest(id)
     const afterAward = await row(id)
-    check(award.leveledUp && award.newLevel === 2 && afterAward.level === 2,
-      `[1->2] session end raises the level to 2 (xp ${award.xpAwarded}, level ${afterAward.level})`)
+    check(award.levelOwed === 2 && afterAward.level === 1,
+      `[1->2] session end records that level 2 is owed and raises nothing (xp ${award.total}, level ${afterAward.level})`)
+    const can = await req('GET', `/api/character/can-level-up/${id}`)
+    check(can.json?.canLevelUp === true, '[1->2] the sheet offers the level')
     check(J(keys(parsePendingChoices(afterAward.level_up_pending_choices))) === J(['2:level_up_review']),
       `[1->2] the level-2 review choice is waiting (${keys(parsePendingChoices(afterAward.level_up_pending_choices)).join(', ')})`)
 
@@ -114,9 +113,9 @@ try {
     check(J(await levelsOf(id)) === J([{ class: 'Fighter', level: 3, subclass: 'Champion' }]),
       `[3->4] created at level 3, class_levels records Fighter 3 (${J(await levelsOf(id))})`)
     await dbRun('UPDATE characters SET experience = ? WHERE id = ?', [2700 - 1, id])
-    const award = await awardSessionXP(id, SCORES, DB)
+    const award = await payQuest(id)
     const afterAward = await row(id)
-    check(award.newLevel === 4 && afterAward.level === 4, `[3->4] session end raises the level to 4 (level ${afterAward.level})`)
+    check(award.levelOwed === 4 && afterAward.level === 3, `[3->4] session end records that level 4 is owed (level ${afterAward.level})`)
     check(J(keys(parsePendingChoices(afterAward.level_up_pending_choices))) === J(['4:asi_or_feat', '4:level_up_review']),
       `[3->4] the level-4 ability and review choices are waiting (${keys(parsePendingChoices(afterAward.level_up_pending_choices)).join(', ')})`)
 
@@ -159,8 +158,8 @@ try {
     await mig.up(dbModule.default)
     check(J(await levelsOf(a)) === J([{ class: 'Fighter', level: 1, subclass: null }]), '[backfill] re-running the migration is a no-op')
 
-    await awardSessionXP(a, SCORES, DB)
-    check((await row(a)).level === 2, '[backfill] session end raises the backfilled character to level 2')
+    const owed = await payQuest(a)
+    check(owed.levelOwed === 2 && (await row(a)).level === 1, '[backfill] session end earns the backfilled character level 2')
     const up = await req('POST', `/api/character/level-up/${a}`, { selectedClass: 'Fighter', hpRoll: 'average' })
     const r = await row(a)
     check(up.status === 200 && r.max_hp === 20 && JSON.parse(r.class_levels)[0].level === 2,
@@ -171,6 +170,7 @@ try {
 }
 
 console.log('\n=== Cleanup ===\n')
+for (const id of ids) await dbRun('DELETE FROM dm_sessions WHERE character_id = ?', [id])
 for (const id of ids) await dbRun('DELETE FROM characters WHERE id = ?', [id]).catch((e) => console.log(`  (cleanup note: ${e.message})`))
 const left = await dbGet("SELECT COUNT(*) AS n FROM characters WHERE name LIKE 'TEST_OB%'")
 check(Number(left.n) === 0, 'test characters removed')

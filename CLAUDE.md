@@ -98,7 +98,7 @@ All defaults live in `server/config/featureFlags.js`.
 | `SURVIVAL_DAY_CHANGE` | off | Food spoilage + exhaustion application |
 | `COLD_EXPOSURE` | on | Frost exhaustion / Cold Level on time advance and rest, on its own switch (not tied to `SURVIVAL_DAY_CHANGE` or the tick) |
 | `DEFERRED_RESOLUTION_ACTIONS` | off | Companion away-activities, merchant commissions, fortress threats |
-| `PROGRESSION_AWARDS` | **on** (MVP) | Quest/achievement XP. It also gates the `MYTHIC_TRIAL` auto-advance in `mythicService.js`; that code exists, but Mythic is post-MVP. Ancestry feats are wired end to end: creator pick at L1, tier picks at L3/7/13/18, `character_ancestry_feats`, character sheet, DM prompt |
+| `PROGRESSION_AWARDS` | **on** (MVP) | Only the `MYTHIC_TRIAL` auto-advance in `mythicService.js`; that code exists, but Mythic is post-MVP. Ancestry feats are wired end to end: creator pick at L1, tier picks at L3/7/13/18, `character_ancestry_feats`, character sheet, DM prompt |
 | `NPC_DEATH_SYNC` | on | Canon-fact death reconciler — a reconciler, not simulation |
 | `SESSION_END_BACKUP` | on | Fire-and-forget snapshot after session end. Forced off in `run-tests.js` |
 | `HOMEBREW_ANCESTRY_FEAT_ENGINE` | on | The engine applies what held ancestry feats change on species traits (`ancestryFeatEngineService.js`). Off, the base 2024 trait is counted |
@@ -330,6 +330,17 @@ Zach's 50 rulings are in `docs/pm/combat-systems-review/BRIEF.md`, and the thirt
 - **The strip** (`CombatTracker.jsx`) shows what `liveTurnState` sends: who is out and how, cover, party hit points, death saves, every condition and held spell with its clock (`fightTimersService.js`; one round is the clock). What is left of the player's turn is never shown.
 
 Live scenes: `COMBAT_DIR=<folder> node tests/live/combat-review-live.mjs <label> [scenes]` (main voice, costs money).
+
+### Experience (experience-systems-review, 2026-12-24)
+
+Earned in play, written down when it happens, paid once at session end.
+
+- **The log.** `session_accomplishments` (`experienceLogService.js`, migration 144): one row per deed with its difficulty and value. The engine writes what it sees itself: fights and retreats (`finishFight`), quests (`setQuestState`, `completeQuest`), secrets, traps made safe, adventures between sessions. The rest the DM proposes with `[ACCOMPLISHED: ...]` and the record judges it: evidence, once per deed, how high each kind may go. Nothing in the log pays.
+- **The one payment** is `payExperience` (`xpService.js`), one transaction with the `session_end_runs` mark. A failure pays nobody and is retried at the next start (`retryHeldXpAwards`). **Never write `characters.experience` or `companions.companion_experience` as a reward anywhere else**: quests, achievements, downtime, activities and kills give none.
+- **Values** are `config/experienceBenchmarks.js` (2014 DMG p. 82, also the dungeon builder's budget), each character's own row, in full, never divided. Companions: `active` 1, `away` 0.5, `absent` 0.2, as they stood when it happened. New companions join one level behind (`joiningLevel`).
+- **Levels.** Session end records that one is owed and raises nothing; `takenLevel` (class levels) against `earnedLevel` (experience, capped at 20) says so.
+- **Read-back** (`experienceTellService.js`): the DM's telling is shown only if every number in it is the account's; otherwise the plain account. `withoutAwards` takes "you gain 50 XP" out of a turn's reply.
+- **Heroic Inspiration** awards are in `inspiration_awards` with their reason, once per reason a session.
 
 ### Loot (loot-systems-review, 2026-12-24)
 

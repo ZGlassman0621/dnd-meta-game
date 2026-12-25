@@ -9,7 +9,8 @@ import {
   SUBCLASS_LEVELS,
   getSpellSlots,
   getMulticlassSpellSlots,
-  getTotalLevel
+  getTotalLevel,
+  getXPForLevel
 } from '../config/levelProgression.js';
 import { onCompanionRecruited, onCompanionDismissed, onCompanionLoyaltyChanged } from '../services/narrativeIntegration.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -26,6 +27,8 @@ import { sendOnActivity, getAwayCompanions, getActivityById, recallCompanion } f
 // never from characters.game_day (day-of-year scale). That mismatch WAS the
 // companion-activity clock split.
 import { getCurrentDay } from '../services/scheduleService.js';
+import { joiningLevel } from '../services/experienceLogService.js';
+import { earnedLevel } from '../services/xpService.js';
 import { startStableRecovery } from '../services/healersKitService.js';
 import {
   autoAssignCompanionTheme,
@@ -135,7 +138,6 @@ router.post('/recruit', async (req, res) => {
       progression_type = 'npc_stats', // 'npc_stats' or 'class_based'
       companion_class = null,
       companion_subclass = null,
-      starting_level = null,
       notes = null
     } = req.body;
 
@@ -154,7 +156,7 @@ router.post('/recruit', async (req, res) => {
     // Check if this NPC is already a companion for this character
     const existingCompanion = await dbGet(`
       SELECT * FROM companions
-      WHERE npc_id = ? AND recruited_by_character_id = ? AND status = 'active'
+      WHERE npc_id = ? AND recruited_by_character_id = ? AND status IN ('active', 'away', 'absent')
     `, [npc_id, recruited_by_character_id]);
 
     if (existingCompanion) {
@@ -187,8 +189,8 @@ router.post('/recruit', async (req, res) => {
     let recruitArchetype = null;
 
     if (progression_type === 'class_based' && companion_class) {
-      // Start at character's level or specified level
-      companionLevel = starting_level || character.level;
+      // One level behind the party, and at its level when the party is at 1 (EQ3, Zach 2026-12-24).
+      companionLevel = joiningLevel(character.level);
 
       // Real sheet at birth: the NPC's own ability scores when they are
       // a real build; a flat/absent placeholder GENERATES instead.
@@ -234,8 +236,8 @@ router.post('/recruit', async (req, res) => {
         npc_id, recruited_by_character_id, recruited_session_id,
         progression_type, original_stats_snapshot,
         companion_class, companion_subclass, companion_level, companion_max_hp, companion_current_hp,
-        companion_ability_scores, skill_proficiencies, companion_class_levels, notes, status, archetype_key
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+        companion_ability_scores, skill_proficiencies, companion_class_levels, notes, status, archetype_key, companion_experience
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
     `, [
       npc_id,
       recruited_by_character_id,
@@ -251,7 +253,8 @@ router.post('/recruit', async (req, res) => {
       progression_type === 'class_based' ? JSON.stringify(defaultSkillProficiencies(companion_class, recruitArchetype)) : '[]',
       companionClassLevels,
       notes,
-      npc.archetype_key || null
+      npc.archetype_key || null,
+      getXPForLevel(joiningLevel(character.level))
     ]);
 
     // Fetch the created companion with NPC details
@@ -350,7 +353,7 @@ router.put('/:id', async (req, res) => {
 // Convert NPC-stats companion to class-based
 router.post('/:id/convert-to-class', async (req, res) => {
   try {
-    const { companion_class, starting_level } = req.body;
+    const { companion_class } = req.body;
 
     if (!companion_class) {
       return res.status(400).json({ error: 'companion_class is required' });
@@ -374,7 +377,8 @@ router.post('/:id/convert-to-class', async (req, res) => {
     // Get recruiting character's level
     const character = await dbGet('SELECT level FROM characters WHERE id = ?', [companion.recruited_by_character_id]);
 
-    const companionLevel = starting_level || character?.level || 1;
+    // They take up a class at the level they joined at, or the one they have earned since (EQ3).
+    const companionLevel = companion.companion_experience > 0 ? earnedLevel(companion.companion_experience) : joiningLevel(character?.level);
 
     // Parse ability scores
     const abilityScores = companion.npc_ability_scores
@@ -399,7 +403,9 @@ router.post('/:id/convert-to-class', async (req, res) => {
         companion_level = ?,
         companion_max_hp = ?,
         companion_current_hp = ?,
-        companion_ability_scores = ?
+        companion_ability_scores = ?,
+        companion_class_levels = ?,
+        companion_experience = MAX(COALESCE(companion_experience, 0), ?)
       WHERE id = ?
     `, [
       companion_class,
@@ -407,6 +413,8 @@ router.post('/:id/convert-to-class', async (req, res) => {
       companionMaxHp,
       companionMaxHp,
       JSON.stringify(abilityScores),
+      JSON.stringify([{ class: companion_class, level: companionLevel, subclass: null }]),
+      getXPForLevel(companionLevel),
       req.params.id
     ]);
 
@@ -1450,7 +1458,6 @@ router.post('/create-party-member', async (req, res) => {
       age,
       companion_class,
       companion_subclass,
-      level,
       background,
       // Appearance
       height,
@@ -1501,13 +1508,14 @@ router.post('/create-party-member', async (req, res) => {
       });
     }
 
-    // Get recruiting character for default level
+    // Get recruiting character for the joining level
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [recruited_by_character_id]);
     if (!character) {
       return res.status(404).json({ error: 'Character not found' });
     }
 
-    const companionLevel = level || character.level;
+    // One level behind the party, whoever makes them (EQ3, Zach 2026-12-24).
+    const companionLevel = joiningLevel(character.level);
 
     // Format ability scores
     const abilityScoresJson = JSON.stringify(ability_scores || {
@@ -1625,11 +1633,11 @@ router.post('/create-party-member', async (req, res) => {
         skill_proficiencies, cantrips, spells_known, notes, status,
         alignment, faith, lifestyle, ideals, bonds, flaws,
         armor_class, speed, subrace, background,
-        equipment, inventory, gold_gp, gold_sp, gold_cp
+        equipment, inventory, gold_gp, gold_sp, gold_cp, companion_experience
       ) VALUES (?, ?, 'class_based', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active',
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
-        ?, ?, ?, ?, ?)
+        ?, ?, ?, ?, ?, ?)
     `, [
       npcId,
       recruited_by_character_id,
@@ -1659,7 +1667,8 @@ router.post('/create-party-member', async (req, res) => {
       // Equipment stays per-entity; carried inventory + gold go to party bucket (M1)
       equipmentJson,
       '[]', // companion.inventory stays empty — party bucket is on the recruiting character
-      0, 0, 0 // companion gold stays zero — gold pooled on the character
+      0, 0, 0, // companion gold stays zero — gold pooled on the character
+      getXPForLevel(companionLevel) // they join on their level's floor
     ]);
 
     // M1: merge the party member's "starting" inventory + gold into the

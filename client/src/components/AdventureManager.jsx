@@ -458,7 +458,7 @@ function AdventureManager({ character, onAdventureStarted }) {
               </div>
               {getAssignedCompanions(selectedOption).length < campaignContext.companions.length && (
                 <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '0.75rem' }}>
-                  Companions not participating will receive 50% XP.
+                  What the party does is reckoned at the end of your next session.
                 </div>
               )}
             </div>

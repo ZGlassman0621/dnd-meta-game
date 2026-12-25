@@ -144,7 +144,7 @@ export async function getActivityById(activityId) {
 }
 
 /**
- * Get all companions currently away for a character.
+ * Everybody in the party who is not with it: away on a task, or absent (stayed behind).
  * Returns companion data joined with their active activity.
  */
 export async function getAwayCompanions(characterId) {
@@ -152,13 +152,14 @@ export async function getAwayCompanions(characterId) {
   const rows = await dbAll(`
     SELECT c.id as companion_id, c.npc_id, c.away_activity_id,
            n.name, n.race, n.occupation,
-           es.id as activity_id, es.activity as activity_type,
+           es.id as activity_id,
+           CASE WHEN c.status = 'absent' THEN COALESCE(c.absent_why, 'not with the party') ELSE es.activity END as activity_type,
            es.location, es.start_day, es.end_day,
-           es.details_json
+           es.details_json, c.status
     FROM companions c
     JOIN npcs n ON c.npc_id = n.id
     LEFT JOIN entity_schedule es ON c.away_activity_id = es.id
-    WHERE c.recruited_by_character_id = ? AND c.status = 'away'
+    WHERE c.recruited_by_character_id = ? AND c.status IN ('away', 'absent')
   `, [characterId]);
 
   return rows.map(r => {
@@ -421,7 +422,6 @@ Return ONLY valid JSON:
   "reunion_narrative": "1-2 sentences the companion says when reuniting with the player",
   "mood_change": { "new_mood": "one of: happy, sad, angry, anxious, excited, content, melancholy, determined, fearful, proud", "cause": "brief reason", "intensity": 1-5 },
   "loyalty_change": { "amount": -10 to +10, "reason": "brief reason" },
-  "xp_gained": 0-100,
   "items_found": ["item name if any — keep rare, most activities find nothing"],
   "injuries": "description or null",
   "story_development": "a plot hook or interesting discovery, or null"
@@ -476,7 +476,6 @@ function generateFallbackOutcomes(activity, completionRatio) {
     reunion_narrative: reunions[activity.activity_type] || "I'm back. Let's continue.",
     mood_change: { new_mood: success === 'full' ? 'content' : 'determined', cause: `${activity.activity_type} activity`, intensity: 2 },
     loyalty_change: { amount: success === 'full' ? 3 : 0, reason: `Trusted with independent ${activity.activity_type}` },
-    xp_gained: Math.round(25 * completionRatio),
     items_found: [],
     injuries: null,
     story_development: null
@@ -516,17 +515,7 @@ async function applyOutcomes(activity, outcomes) {
     }
   }
 
-  // Apply XP
-  if (outcomes.xp_gained > 0) {
-    try {
-      await dbRun(`
-        UPDATE companions SET companion_experience = COALESCE(companion_experience, 0) + ?
-        WHERE id = ?
-      `, [outcomes.xp_gained, activity.companion_id]);
-    } catch (e) {
-      console.error('Error applying activity XP:', e);
-    }
-  }
+  // No experience here: somebody away on a task takes half of what the party earns, at session end.
 
   // Emit event
   await emit(GAME_EVENTS.COMPANION_LOYALTY_CHANGED, {

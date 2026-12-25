@@ -98,19 +98,11 @@ export const FEATURE_FLAGS = {
   },
 
   /**
-   * Automatic progression side effects that fire without the player asking:
-   * the MYTHIC_TRIAL marker auto-advancing mythic tier mid-turn, and XP
-   * granted by quest/achievement reward application.
+   * Automatic progression that fires without the player asking: the MYTHIC_TRIAL marker
+   * advancing mythic tier mid-turn. ON for the MVP.
    *
-   * ON for the MVP. "Persistent progression" is one of the three MVP pillars,
-   * and with this off quests and achievements paid gold and items but no XP —
-   * the character never advanced from playing. This gates the XP branch only;
-   * gold and item rewards always applied.
-   *
-   * Deliberately does NOT gate canLevelUp or the level-up endpoint: those are
-   * explicit player-initiated actions in routes/character.js that never run on
-   * the turn or session path, so gating them would break the level-up UI for
-   * no stability benefit.
+   * Experience is not behind this: it is paid once, at session end, from the session's log
+   * (experience-systems-review), and quests, achievements, downtime and adventures pay none.
    */
   get PROGRESSION_AWARDS() {
     return flag('FF_PROGRESSION_AWARDS', true);

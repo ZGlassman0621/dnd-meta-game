@@ -22,7 +22,7 @@
  *      capstone asserts (HP bounds, slot accounting, no mid-combat XP,
  *      death events matching dead enemies, sane turn state), plus soft
  *      warnings when the narration claims something the math never did.
- *   4. /end runs the real session-end flow (XP scoring included) and the
+ *   4. /end runs the real session-end flow (experience included) and the
  *      harness prints a final divergence report.
  *
  * Usage:
@@ -429,7 +429,7 @@ async function takeTurn(action) {
 }
 
 async function endSession() {
-  say('\nEnding the session (XP scoring runs now)…');
+  say('\nEnding the session (experience is paid now)…');
   const r = await api('POST', `/api/dm-session/${sessionId}/end`, {}, 300000);
   if (r.status !== 200) {
     say(`End failed (HTTP ${r.status}): ${r.json?.error || r.text.slice(0, 300)}`);

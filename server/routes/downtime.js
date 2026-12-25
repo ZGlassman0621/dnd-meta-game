@@ -188,25 +188,25 @@ const CLASS_WORK_OPTIONS = {
   cleric: [
     { id: 'heal_wounded', name: 'Heal the Wounded', icon: '💚', description: 'Offer healing services at a temple or infirmary', baseRate: 1.5, requirements: { inSettlement: true } },
     { id: 'temple_service', name: 'Temple Service', icon: '⛪', description: 'Lead prayers, perform rites, and counsel the faithful', baseRate: 1.0, requirements: { inSettlement: true } },
-    { id: 'preach', name: 'Preach & Proselytize', icon: '📖', description: 'Spread the word of your deity in public', baseRate: 0.5, requirements: { inSettlement: true }, xpBonus: 2 },
+    { id: 'preach', name: 'Preach & Proselytize', icon: '📖', description: 'Spread the word of your deity in public', baseRate: 0.5, requirements: { inSettlement: true } },
     { id: 'bless_goods', name: 'Bless Goods & Homes', icon: '✨', description: 'Provide blessings for merchants, farmers, and families', baseRate: 0.75, requirements: { inSettlement: true } },
-    { id: 'teach_healing', name: 'Teach Healing Arts', icon: '🏥', description: 'Instruct others in basic medicine and first aid', baseRate: 1.25, requirements: { inSettlement: true }, xpBonus: 3 },
+    { id: 'teach_healing', name: 'Teach Healing Arts', icon: '🏥', description: 'Instruct others in basic medicine and first aid', baseRate: 1.25, requirements: { inSettlement: true } },
     { id: 'herb_gathering', name: 'Gather Medicinal Herbs', icon: '🌿', description: 'Collect herbs for healing poultices and remedies', baseRate: 0.5, requirements: { inWilderness: true } }
   ],
 
   // Paladin work options
   paladin: [
     { id: 'guard_duty', name: 'Guard Duty', icon: '🛡️', description: 'Protect a merchant, noble, or establishment', baseRate: 1.5, requirements: { inSettlement: true } },
-    { id: 'train_militia', name: 'Train Local Militia', icon: '⚔️', description: 'Teach combat basics to town guards or volunteers', baseRate: 1.25, requirements: { inSettlement: true }, xpBonus: 3 },
+    { id: 'train_militia', name: 'Train Local Militia', icon: '⚔️', description: 'Teach combat basics to town guards or volunteers', baseRate: 1.25, requirements: { inSettlement: true } },
     { id: 'temple_service', name: 'Temple Service', icon: '⛪', description: 'Serve at a temple of your order', baseRate: 1.0, requirements: { inSettlement: true } },
     { id: 'escort_duty', name: 'Escort Travelers', icon: '🚶', description: 'Protect travelers on dangerous roads', baseRate: 1.75, requirements: { inSettlement: true } },
-    { id: 'judge_disputes', name: 'Mediate Disputes', icon: '⚖️', description: 'Help settle conflicts with wisdom and fairness', baseRate: 1.0, requirements: { inSettlement: true }, xpBonus: 2 }
+    { id: 'judge_disputes', name: 'Mediate Disputes', icon: '⚖️', description: 'Help settle conflicts with wisdom and fairness', baseRate: 1.0, requirements: { inSettlement: true } }
   ],
 
   // Fighter work options
   fighter: [
     { id: 'guard_duty', name: 'Guard Duty', icon: '🛡️', description: 'Work as a hired guard or bouncer', baseRate: 1.25, requirements: { inSettlement: true } },
-    { id: 'train_others', name: 'Combat Training', icon: '⚔️', description: 'Teach weapon skills to paying students', baseRate: 1.5, requirements: { inSettlement: true }, xpBonus: 2 },
+    { id: 'train_others', name: 'Combat Training', icon: '⚔️', description: 'Teach weapon skills to paying students', baseRate: 1.5, requirements: { inSettlement: true } },
     { id: 'arena_fight', name: 'Arena Fighting', icon: '🏟️', description: 'Compete in exhibition matches for coin', baseRate: 2.0, requirements: { inSettlement: true }, riskLevel: 'medium' },
     { id: 'escort_duty', name: 'Caravan Guard', icon: '🐴', description: 'Protect merchant caravans', baseRate: 1.5, requirements: { inSettlement: true } },
     { id: 'bounty_hunting', name: 'Bounty Board Work', icon: '📜', description: 'Take small bounties from the local board', baseRate: 1.75, requirements: { inSettlement: true }, riskLevel: 'low' }
@@ -226,9 +226,9 @@ const CLASS_WORK_OPTIONS = {
   wizard: [
     { id: 'identify_items', name: 'Identify Magic Items', icon: '🔮', description: 'Use your knowledge to identify enchantments', baseRate: 2.0, requirements: { inSettlement: true } },
     { id: 'scribe_scrolls', name: 'Scribe Scrolls', icon: '📜', description: 'Copy spells and documents for clients', baseRate: 1.5, requirements: { inSettlement: true } },
-    { id: 'tutor', name: 'Arcane Tutoring', icon: '📚', description: 'Teach magical theory to aspiring students', baseRate: 1.75, requirements: { inSettlement: true }, xpBonus: 3 },
+    { id: 'tutor', name: 'Arcane Tutoring', icon: '📚', description: 'Teach magical theory to aspiring students', baseRate: 1.75, requirements: { inSettlement: true } },
     { id: 'consult', name: 'Magical Consultation', icon: '🧙', description: 'Advise on magical matters and phenomena', baseRate: 1.5, requirements: { inSettlement: true } },
-    { id: 'research_assist', name: 'Research Assistant', icon: '🔬', description: 'Help with magical research at academies', baseRate: 1.25, requirements: { inSettlement: true }, xpBonus: 4 }
+    { id: 'research_assist', name: 'Research Assistant', icon: '🔬', description: 'Help with magical research at academies', baseRate: 1.25, requirements: { inSettlement: true } }
   ],
 
   // Sorcerer work options
@@ -251,10 +251,10 @@ const CLASS_WORK_OPTIONS = {
   bard: [
     { id: 'tavern_perform', name: 'Tavern Performance', icon: '🎵', description: 'Sing, play, and tell tales for tips', baseRate: 1.0, requirements: { inTavern: true } },
     { id: 'private_event', name: 'Private Entertainment', icon: '🎭', description: 'Perform at parties and noble gatherings', baseRate: 2.0, requirements: { inSettlement: true } },
-    { id: 'teach_music', name: 'Music Lessons', icon: '🎶', description: 'Teach instruments or singing', baseRate: 1.25, requirements: { inSettlement: true }, xpBonus: 2 },
+    { id: 'teach_music', name: 'Music Lessons', icon: '🎶', description: 'Teach instruments or singing', baseRate: 1.25, requirements: { inSettlement: true } },
     { id: 'town_crier', name: 'Town Crier', icon: '📢', description: 'Announce news and proclamations', baseRate: 0.75, requirements: { inSettlement: true } },
     { id: 'write_songs', name: 'Commission Songs', icon: '✍️', description: 'Write custom songs or poems for patrons', baseRate: 1.5, requirements: { inSettlement: true } },
-    { id: 'gather_stories', name: 'Gather Local Tales', icon: '📖', description: 'Collect stories and legends', baseRate: 0.5, requirements: { inSettlement: true }, xpBonus: 4 }
+    { id: 'gather_stories', name: 'Gather Local Tales', icon: '📖', description: 'Collect stories and legends', baseRate: 0.5, requirements: { inSettlement: true } }
   ],
 
   // Ranger work options
@@ -270,16 +270,16 @@ const CLASS_WORK_OPTIONS = {
   druid: [
     { id: 'animal_healing', name: 'Heal Animals', icon: '🐾', description: 'Treat sick and injured animals', baseRate: 1.25, requirements: { inSettlement: true } },
     { id: 'crop_blessing', name: 'Bless Crops', icon: '🌾', description: 'Help farmers with growth and weather', baseRate: 1.0, requirements: { inSettlement: true } },
-    { id: 'nature_guide', name: 'Nature Guide', icon: '🌲', description: 'Lead nature walks and teach about plants', baseRate: 1.0, requirements: { inSettlement: true }, xpBonus: 2 },
+    { id: 'nature_guide', name: 'Nature Guide', icon: '🌲', description: 'Lead nature walks and teach about plants', baseRate: 1.0, requirements: { inSettlement: true } },
     { id: 'weather_predict', name: 'Weather Prediction', icon: '🌤️', description: 'Advise on weather patterns for farmers and sailors', baseRate: 1.5, requirements: { inSettlement: true } },
     { id: 'herb_gathering', name: 'Gather Components', icon: '🌿', description: 'Collect rare plants and natural materials', baseRate: 1.0, requirements: { inWilderness: true } }
   ],
 
   // Monk work options
   monk: [
-    { id: 'teach_martial', name: 'Teach Martial Arts', icon: '🥋', description: 'Instruct students in combat techniques', baseRate: 1.5, requirements: { inSettlement: true }, xpBonus: 3 },
-    { id: 'meditation_guide', name: 'Meditation Guide', icon: '🧘', description: 'Lead meditation and mindfulness sessions', baseRate: 1.0, requirements: { inSettlement: true }, xpBonus: 2 },
-    { id: 'monastery_work', name: 'Monastery Labor', icon: '⛩️', description: 'Work at a local monastery', baseRate: 0.5, requirements: { inSettlement: true }, xpBonus: 4 },
+    { id: 'teach_martial', name: 'Teach Martial Arts', icon: '🥋', description: 'Instruct students in combat techniques', baseRate: 1.5, requirements: { inSettlement: true } },
+    { id: 'meditation_guide', name: 'Meditation Guide', icon: '🧘', description: 'Lead meditation and mindfulness sessions', baseRate: 1.0, requirements: { inSettlement: true } },
+    { id: 'monastery_work', name: 'Monastery Labor', icon: '⛩️', description: 'Work at a local monastery', baseRate: 0.5, requirements: { inSettlement: true } },
     { id: 'courier', name: 'Swift Courier', icon: '📨', description: 'Deliver messages with speed and discretion', baseRate: 1.25, requirements: { inSettlement: true } },
     { id: 'bodyguard', name: 'Personal Bodyguard', icon: '🛡️', description: 'Protect a client with your martial prowess', baseRate: 1.75, requirements: { inSettlement: true } }
   ],
@@ -299,7 +299,7 @@ const CLASS_WORK_OPTIONS = {
     { id: 'craft_items', name: 'Craft Goods', icon: '⚙️', description: 'Create useful items and tools', baseRate: 1.75, requirements: { inSettlement: true } },
     { id: 'magic_tinker', name: 'Magic Item Repair', icon: '✨', description: 'Repair and maintain magical items', baseRate: 2.25, requirements: { inSettlement: true } },
     { id: 'consult', name: 'Technical Consultation', icon: '📋', description: 'Advise on engineering and construction', baseRate: 1.5, requirements: { inSettlement: true } },
-    { id: 'teach', name: 'Teach Crafting', icon: '📚', description: 'Instruct apprentices in your craft', baseRate: 1.25, requirements: { inSettlement: true }, xpBonus: 3 }
+    { id: 'teach', name: 'Teach Crafting', icon: '📚', description: 'Instruct apprentices in your craft', baseRate: 1.25, requirements: { inSettlement: true } }
   ]
 };
 
@@ -1085,7 +1085,6 @@ async function calculateBenefits(downtime, character, activity) {
     description: '',
     hpRestored: 0,
     goldEarned: 0,
-    xpGained: 0,
     events: []
   };
 
@@ -1132,9 +1131,8 @@ async function calculateBenefits(downtime, character, activity) {
             benefits.events.push(generateRestEvent(restQuality, true));
           }
         } else if (restQuality === 'luxurious') {
-          // Luxurious: full HP + bonus XP
+          // Luxurious: full HP
           hpToRestore = missingHp;
-          benefits.xpGained = 5;
           if (Math.random() < 0.4) {
             benefits.events.push(generateRestEvent(restQuality, true));
           }
@@ -1151,9 +1149,6 @@ async function calculateBenefits(downtime, character, activity) {
                           restQuality === 'poor' ? 'fitful ' :
                           restQuality === 'terrible' ? 'difficult ' : '';
         benefits.description = `Completed a ${qualityDesc}long rest and recovered ${benefits.hpRestored} HP`;
-        if (benefits.xpGained > 0) {
-          benefits.description += ` and gained ${benefits.xpGained} XP`;
-        }
         benefits.longRest = true;
         benefits.abilitiesRecharged = 'all';
 
@@ -1232,29 +1227,22 @@ async function calculateBenefits(downtime, character, activity) {
       break;
 
     case 'pray':
-      // Small XP bonus and chance of divine favor
-      benefits.xpGained = Math.floor(hours * 2);
+      // A chance of divine favor
       if (Math.random() < 0.1 * hours) {
         benefits.events.push('You feel blessed by divine favor');
-        benefits.xpGained += 10;
       }
       benefits.description = `Prayed for ${hours} hours${benefits.events.length ? ' - ' + benefits.events[0] : ''}`;
       break;
 
     case 'train':
-      // Training XP
-      benefits.xpGained = Math.floor(hours * 5);
-      benefits.description = `Trained for ${hours} hours, gaining ${benefits.xpGained} XP`;
+      benefits.description = `Trained for ${hours} hours`;
       break;
 
     case 'study':
-      // Knowledge XP
-      benefits.xpGained = Math.floor(hours * 4);
       if (Math.random() < 0.15) {
         benefits.events.push('You discovered something interesting in your studies');
-        benefits.xpGained += 15;
       }
-      benefits.description = `Studied for ${hours} hours, gaining ${benefits.xpGained} XP`;
+      benefits.description = `Studied for ${hours} hours`;
       break;
 
     case 'craft':
@@ -1321,26 +1309,19 @@ async function calculateBenefits(downtime, character, activity) {
           benefits.goldEarned = Math.floor(hours * gpPerHour);
         }
 
-        // Add XP bonus if the work option has one
-        if (workOption.xpBonus) {
-          benefits.xpGained = Math.floor(hours * workOption.xpBonus);
-        }
-
         // Handle risky work
         if (workOption.riskLevel === 'medium' && Math.random() < 0.15) {
           const hpLoss = Math.floor(Math.random() * 3) + 1;
           benefits.hpRestored = -hpLoss;
           benefits.events.push(`You took ${hpLoss} damage in the process`);
-          benefits.xpGained = (benefits.xpGained || 0) + 10; // Bonus XP for risk
         } else if (workOption.riskLevel === 'low' && Math.random() < 0.05) {
           benefits.hpRestored = -1;
           benefits.events.push('A minor injury during work');
         }
 
         const workName = workOption.name;
-        const xpText = benefits.xpGained > 0 ? ` and ${benefits.xpGained} XP` : '';
         const eventText = benefits.events.length > 0 ? ` - ${benefits.events.join(', ')}` : '';
-        benefits.description = `${workName} for ${hours} hours, earning ${benefits.goldEarned} GP${xpText}${eventText}`;
+        benefits.description = `${workName} for ${hours} hours, earning ${benefits.goldEarned} GP${eventText}`;
         benefits.workType = downtime.work_type;
         benefits.workName = workName;
       } else {
@@ -1352,7 +1333,6 @@ async function calculateBenefits(downtime, character, activity) {
 
     case 'socialize':
       // Information and contacts
-      benefits.xpGained = Math.floor(hours * 2);
       if (Math.random() < 0.2 * Math.min(hours, 4)) {
         benefits.events.push('You heard an interesting rumor');
       }
@@ -1376,14 +1356,11 @@ async function calculateBenefits(downtime, character, activity) {
         benefits.goldEarned += Math.floor(Math.random() * 10) + 5;
       } else if (roll < 0.3) {
         benefits.events.push('You made a new friend who might be useful');
-        benefits.xpGained += 10;
       } else if (roll < 0.4) {
         benefits.events.push('You heard valuable information');
-        benefits.xpGained += 15;
       } else if (roll < 0.5) {
         benefits.events.push('You got into a minor brawl');
         benefits.hpRestored = -1;
-        benefits.xpGained += 5;
       } else {
         benefits.events.push('A good time was had');
       }
@@ -1401,8 +1378,6 @@ async function calculateBenefits(downtime, character, activity) {
         benefits.events.push('You performed basic maintenance on your most-used gear');
       }
 
-      // Small XP for the care and discipline
-      benefits.xpGained = Math.floor(hours * 2);
 
       benefits.description = `Maintained equipment for ${hours} hours - ${benefits.events[0]}`;
       break;
@@ -1421,21 +1396,18 @@ async function calculateBenefits(downtime, character, activity) {
         const standingPerHour = Math.floor(Math.random() * 4) + 2;
         const totalStanding = standingPerHour * hours;
         await factionService.adjustStanding(character.id, factionId, totalStanding);
-        benefits.xpGained = Math.floor(hours * 3);
         benefits.factionStandingGained = totalStanding;
         benefits.factionName = faction?.name || 'Unknown';
         // 15% chance per hour to discover a faction goal
         for (let h = 0; h < hours; h++) {
           if (Math.random() < 0.15) {
             benefits.events.push(`Discovered intel about ${faction?.name || 'the faction'}'s operations`);
-            benefits.xpGained += 5;
             break;
           }
         }
-        benefits.description = `Worked for ${faction?.name || 'faction'} for ${hours} hours (+${totalStanding} standing, ${benefits.xpGained} XP)`;
+        benefits.description = `Worked for ${faction?.name || 'faction'} for ${hours} hours (+${totalStanding} standing)`;
       } catch (e) {
-        benefits.xpGained = Math.floor(hours * 2);
-        benefits.description = `Faction work for ${hours} hours (${benefits.xpGained} XP)`;
+        benefits.description = `Faction work for ${hours} hours`;
       }
       break;
     }
@@ -1443,7 +1415,6 @@ async function calculateBenefits(downtime, character, activity) {
     case 'gather_intel': {
       // Investigate faction secrets
       const intelFactionId = downtime.work_type?.startsWith('faction:') ? parseInt(downtime.work_type.split(':')[1]) : null;
-      benefits.xpGained = Math.floor(hours * 3);
       // Check for spy_network perk (advantage on intel)
       let hasSpyNetwork = false;
       try {
@@ -1455,7 +1426,6 @@ async function calculateBenefits(downtime, character, activity) {
       const intelRoll = Math.floor(Math.random() * 20) + 1 + intelBonus;
       if (intelRoll >= intelDC) {
         benefits.events.push('You uncovered valuable intelligence');
-        benefits.xpGained += 10;
         if (intelFactionId) {
           try {
             const goals = await factionService.getGoalsVisibleToCharacter(character.id);
@@ -1521,7 +1491,6 @@ async function calculateBenefits(downtime, character, activity) {
         };
         if (completed) {
           benefits.events.push(`Building "${after.name || after.building_type}" completed!`);
-          benefits.xpGained = 25;
         }
         const pctDone = after.hours_required
           ? Math.floor((after.hours_invested / after.hours_required) * 100)
@@ -1573,7 +1542,6 @@ async function calculateBenefits(downtime, character, activity) {
         if (bonusSegments > 0 && result.project.status === 'active') {
           await longTermProjectService.advanceProject(projectId, bonusSegments);
         }
-        benefits.xpGained = Math.floor(hours * 2);
         benefits.projectProgress = {
           projectName: result.project?.name,
           segmentsGained: totalGained,
@@ -1584,7 +1552,6 @@ async function calculateBenefits(downtime, character, activity) {
         };
         if (result.project?.status === 'completed') {
           benefits.events.push(`Project "${result.project.name}" completed!`);
-          benefits.xpGained += 50;
         }
         benefits.description = `Worked on "${result.project?.name}" for ${hours} hours (+${totalGained} segments)`;
         if (bonusSegments > 0) benefits.description += ' (faction work bonus)';
@@ -1596,7 +1563,6 @@ async function calculateBenefits(downtime, character, activity) {
 
     case 'recruit': {
       // Find staff candidates for base
-      benefits.xpGained = Math.floor(hours * 1);
       // Generate 1-3 candidates based on hours + CHA mod
       let chaMod = 0;
       try {
@@ -1622,7 +1588,6 @@ async function calculateBenefits(downtime, character, activity) {
 
     case 'network': {
       // Build contacts and discover opportunities
-      benefits.xpGained = Math.floor(hours * 2);
       // 25% chance per 2 hours to gain a named contact
       const contactChances = Math.floor(hours / 2);
       const contactSpecialties = ['merchant', 'informant', 'noble', 'guard captain', 'fence', 'scholar', 'priest', 'smuggler'];
@@ -1630,14 +1595,13 @@ async function calculateBenefits(downtime, character, activity) {
         if (Math.random() < 0.25) {
           const specialty = contactSpecialties[Math.floor(Math.random() * contactSpecialties.length)];
           benefits.events.push(`Made a useful contact: a ${specialty}`);
-          benefits.xpGained += 5;
         }
       }
       if (Math.random() < 0.15 * hours) {
         benefits.events.push('Discovered a business opportunity');
       }
       const eventsSummary = benefits.events.length > 0 ? ' — ' + benefits.events.join('; ') : '';
-      benefits.description = `Networked for ${hours} hours (${benefits.xpGained} XP)${eventsSummary}`;
+      benefits.description = `Networked for ${hours} hours${eventsSummary}`;
       break;
     }
   }
@@ -1665,11 +1629,7 @@ async function applyBenefits(character, benefits) {
     params.push(newGold);
   }
 
-  if (benefits.xpGained > 0) {
-    const newXp = (character.experience || 0) + benefits.xpGained;
-    updates.push('experience = ?');
-    params.push(newXp);
-  }
+  // Downtime earns no experience: that comes from play, at session end (experience-systems-review).
 
   // Rest effects live on the DM path now (Job B, 2026-11-08):
   // applyDowntimeRest applies the DM long/short-rest effect set minus
@@ -1678,7 +1638,7 @@ async function applyBenefits(character, benefits) {
   // in the entry point now (isWarlockPrimary), not here. An interrupted
   // rest sets neither longRest nor shortRest, so nothing is called.
   // Best-effort, like the ration step in calculateBenefits: the HP /
-  // gold / XP write above must not fail with it.
+  // gold write above must not fail with it.
   if (benefits.longRest || benefits.shortRest) {
     try {
       const rest = await applyDowntimeRest({ characterId: character.id, type: benefits.longRest ? 'long' : 'short' });
@@ -1719,9 +1679,6 @@ async function saveDowntimeNarrative(character, downtime, activity, benefits) {
     // Add specific details based on activity type
     if (benefits.hpRestored > 0) {
       narrativeEvent.details.hpRestored = benefits.hpRestored;
-    }
-    if (benefits.xpGained > 0) {
-      narrativeEvent.details.xpGained = benefits.xpGained;
     }
     if (benefits.goldEarned !== 0) {
       narrativeEvent.details.goldEarned = benefits.goldEarned;

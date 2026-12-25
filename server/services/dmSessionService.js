@@ -281,7 +281,7 @@ export function buildAnalysisPrompt(inventoryList, characterGold) {
 
 1. Write a summary (3-4 sentences) of what happened, including the current situation and any plans made.
 
-2. Score each XP category based on ACTUAL accomplishments (0-10 each):
+2. Say how much of each kind of play there was, from what ACTUALLY happened (0-10 each). These feed the campaign's records and earn nothing:
 
 COMBAT: Fighting and defeating enemies
 - 0=no combat, 2=minor skirmish/1-2 foes, 4=real fight, 6=challenging battle, 8=major battle, 10=epic war
@@ -313,7 +313,7 @@ SOCIAL: Building relationships and alliances
 - Earning trust of important NPC = 3-5
 - 0=no meaningful interactions, 3=friendship formed, 5=strong bond built, 8=life-changing connection, 10=legendary alliance
 
-DANGER: Risk faced during the session (affects XP multiplier)
+DANGER: Risk faced during the session
 - 0=completely safe, 3=some risk, 5=real danger, 8=near death, 10=facing certain doom
 
 3. Track INVENTORY CHANGES:

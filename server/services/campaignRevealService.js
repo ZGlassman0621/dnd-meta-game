@@ -56,6 +56,11 @@ export async function revealSecret(campaignId, secretId, how) {
   await learn(campaignId, fact, audience, 'revealed', { chapter: here.chapter.number });
   await recordSecretSurfaced(campaignId, secretId, audience, how);
   await setFlag(campaignId, `reveal_news:${secretId}:${how}`);
+  try {
+    const s = await dbGet('SELECT s.tier, s.mask_topic, n.name AS holder FROM campaign_secrets s LEFT JOIN npcs n ON n.id = s.npc_id WHERE s.id = ?', [secretId]);
+    const { logSecret } = await import('./experienceLogService.js');
+    await logSecret({ characterId: here.chapter.character_id, id: secretId, about: s?.mask_topic, holder: s?.holder || fact.subject, tier: s?.tier, how });
+  } catch (e) { console.error('[reveal] the discovery was not written in the session log:', e.message); }
   return { factId: fact.id, audience };
 }
 

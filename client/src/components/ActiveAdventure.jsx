@@ -187,10 +187,6 @@ function ActiveAdventure({ adventure, character, onAdventureClaimed, onAdventure
             <h3 style={{ marginBottom: '1rem' }}>Rewards</h3>
             <div className="stat-grid">
               <div className="stat">
-                <div className="stat-label">Experience</div>
-                <div className="stat-value">+{results.rewards.xp} XP</div>
-              </div>
-              <div className="stat">
                 <div className="stat-label">Gold</div>
                 <div className="stat-value">
                   {results.rewards.gold.gp > 0 && `${results.rewards.gold.gp}g `}

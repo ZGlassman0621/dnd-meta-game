@@ -1325,7 +1325,7 @@ function actorFromRow(row, { isCompanion = false } = {}) {
 // H1 (2026-11-23): the marker line for a subclass feature whose handler
 // is wired and working end to end (subclassMarkerService.js). Shown only
 // under that feature, only for an actor who has it. Feature markers that
-// are NOT working end to end (HEROIC_REROLL, BEND_LUCK, TIDES_OF_CHAOS,
+// are NOT working end to end (BEND_LUCK, TIDES_OF_CHAOS,
 // TAMED_SURGE, HOUND_OF_ILL_OMEN, ACCURSED_SPECTER, FAITHFUL_SUMMONS) are
 // deliberately absent — see docs/pm/reports/h1-teach-the-markers-REPORT.md.
 export const FEATURE_MARKER_LINES = {
