@@ -15,9 +15,9 @@ import { safeParse } from '../utils/safeParse.js';
 
 /** The highest level there is for now (Zach 2026-12-24, EQ6). Experience past it is kept. */
 export const LEVEL_CAP = 20;
-/** HOUSE RULE (Zach 2026-12-24, "round totals clean"). The step is a default awaiting Zach. */
+/** HOUSE RULE (Zach 2026-12-24): a total is rounded to the nearest 50, and a half goes up. */
 export const CLEAN_STEP = 50;
-export const cleanTotal = (n) => (n > 0 ? Math.ceil(n / CLEAN_STEP) * CLEAN_STEP : 0);
+export const cleanTotal = (n) => (n > 0 ? Math.round(n / CLEAN_STEP) * CLEAN_STEP : 0);
 
 /** The level this much experience is good for, never past the cap. */
 export const earnedLevel = (xp) => Math.min(LEVEL_CAP, getLevelFromXP(Math.max(0, Number(xp) || 0)));

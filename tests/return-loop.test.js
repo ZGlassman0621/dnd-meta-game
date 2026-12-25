@@ -249,7 +249,7 @@ try {
   const A = await buildLoopFixture('TEST_RL_A')
   const BY = await seedTurnFixture(dbRun, { prefix: 'TEST_RL_BY' }) // a bystander in another campaign
   cleanup.fixtures.push(BY)
-  // One quest finished in this session: Hard at level 3 is 225, rounded up to 250.
+  // One quest finished in this session: Hard at level 3 is 225, rounded to 250.
   await logQuest({ characterId: A.characterId, source: 'test:bell', title: 'The bell of Harrowmere', won: true })
   const expectedXp = 250
 

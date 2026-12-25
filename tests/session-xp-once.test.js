@@ -39,7 +39,7 @@ function dispatch(call) {
   if (last.includes('The session is ending. Analyze what the party ACTUALLY accomplished')) return ANALYSIS
   if (last.includes('The session is over. Here is the record of what the party did')) {
     tellings.push(last)
-    return 'You held the bridge when nobody else would, and you saw the job through to its end: that is worth 225, for it was hard and you finished it. Rounded up, 250 is yours. Bren stood with you for all of it and takes 250. Mira was off scouting, so half comes to her, 125. Odo kept the inn, and a fifth finds its way to him, 50. You have earned level 4, and it is yours to take before we play again.'
+    return 'You held the bridge when nobody else would, and you saw the job through to its end: that is worth 225, for it was hard and you finished it. Rounded, 250 is yours. Bren stood with you for all of it and takes 250. Mira was off scouting, so half comes to her, 125. Odo kept the inn, and a fifth finds its way to him, 50. You have earned level 4, and it is yours to take before we play again.'
   }
   if (last.includes('List ALL named NPCs')) return 'NONE'
   if (last.includes('CHARACTER PERSONALITY observations')) return 'NO_NEW_MEMORIES'
@@ -98,7 +98,7 @@ try {
     const end = await server.post(`/api/dm-session/${A.sessionId}/end`, {})
     check(end.status === 200, `[once] the session ends (got ${end.status})`)
     const after = await pcXp(A)
-    check(after.experience === BEFORE + 250, `[once] the hero is paid 225 rounded up to 250 (${BEFORE} → ${after.experience})`)
+    check(after.experience === BEFORE + 250, `[once] the hero is paid 225 rounded to 250 (${BEFORE} → ${after.experience})`)
     check(after.level === 3 && end.body.rewards.account.levelOwed === 4, `[once] level 4 is recorded as owed and not given (level ${after.level})`)
     check(await compXp(A) === PAID, `[once] with the party 250, away 125, absent 50 (${await compXp(A)})`)
     const acc = end.body.rewards.account
