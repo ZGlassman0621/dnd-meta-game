@@ -135,6 +135,8 @@ await group('chases: a whole party gets away on the best of three group checks',
 });
 
 await group('improvised: the damage tiers, a flat 13 or the one who set it moving, oil burns hotter, and a ruling is the world\'s', async () => {
+  // Rulings are the world's: one left by a run that libSQL's native crash cut short would count here.
+  await dbRun('DELETE FROM world_rulings');
   const f = await hero(); const x = await fight(f, ['Bandit 1'], { hp: 40 });
   check(await I.hazardDc({ kind: 'player', id: f.characterId }, null) === 13, 'the standard 13');
   check(await I.hazardDc({ kind: 'player', id: f.characterId }, 'str') === 13 && await I.hazardDc({ kind: 'player', id: f.characterId }, 'dex') === 12, '8 + proficiency + the ability');
