@@ -15,7 +15,7 @@ export function accountFacts(a) {
     ...a.entries.map((e) => (e.value ? `${e.title}: ${num(e.value)}. Why: ${e.why}` : `${e.title}: nothing. Why: ${e.why}`)),
     ...a.missed.map((m) => `${m.title}: nothing. Why: ${m.why}`),
     ...a.unfinished.map((t) => `${t}: nothing yet. Why: it is not finished; finishing it will earn all of it.`),
-    a.total ? `TOTAL for the player character: ${num(a.total)}${a.total !== a.earned ? ` (it came to ${num(a.earned)}, rounded to a clean number)` : ''}.` : 'TOTAL for the player character: nothing this time.',
+    a.total ? `TOTAL for the player character: ${num(a.total)}${a.total !== a.earned ? ` (it came to ${num(a.earned)}, rounded up to a clean number)` : ''}.` : 'TOTAL for the player character: nothing this time.',
     ...a.companions.map((c) => `${c.name}: ${num(c.xp)}, ${SHARE[c.share]}. Why: ${c.why}.${c.levelOwed ? ` ${c.name} has earned level ${c.levelOwed}.` : ''}`),
     a.levelOwed ? `The player character has earned level ${a.levelOwed}. It is taken between games, not now.` : a.atCap ? 'The player character is at the highest level there is; the experience is kept.' : 'No new level for the player character yet. Do not speak of levels for them.',
   ];

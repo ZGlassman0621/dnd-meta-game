@@ -32,7 +32,7 @@ export function Reckoning({ telling, account, held }) {
       {account.entries.map((e, i) => <Row key={`e${i}`} what={e.title} why={e.why} xp={n(e.value)} />)}
       {account.missed.map((m, i) => <Row key={`m${i}`} what={m.title} why={m.why} xp="0" />)}
       {account.unfinished.map((t, i) => <Row key={`u${i}`} what={t} why="Not finished. It counts in full once it is." xp="not yet" />)}
-      <Row strong what="Your total" why={account.total !== account.earned ? `${n(account.earned)}, rounded` : null} xp={`+${n(account.total)} XP`} />
+      <Row strong what="Your total" why={account.total !== account.earned ? `${n(account.earned)}, rounded up` : null} xp={`+${n(account.total)} XP`} />
       {account.companions.map((c) => <Row key={c.id} what={c.name} why={`${SHARES[c.share] || 'part'}: ${c.why}${c.levelOwed ? `. Ready for level ${c.levelOwed}` : ''}`} xp={`+${n(c.xp)} XP`} />)}
       {account.levelOwed && <p style={{ margin: '0.75rem 0 0 0', color: 'var(--gold)' }}>You have earned level {account.levelOwed}. Take it from your character sheet before you play again.</p>}
     </div>

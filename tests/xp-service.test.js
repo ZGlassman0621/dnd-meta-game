@@ -33,7 +33,7 @@ group('How hard a fight was');
 
 group('Clean totals, the cap and what is owed');
 {
-  check(CLEAN_STEP === 50 && cleanTotal(0) === 0 && cleanTotal(25) === 50 && cleanTotal(75) === 100 && cleanTotal(250) === 250 && cleanTotal(220) === 200 && cleanTotal(274) === 250 && cleanTotal(275) === 300, 'a total is rounded to the nearest 50, a half goes up, and nothing stays nothing');
+  check(CLEAN_STEP === 50 && cleanTotal(0) === 0 && cleanTotal(25) === 50 && cleanTotal(75) === 100 && cleanTotal(250) === 250 && cleanTotal(220) === 220 && cleanTotal(225) === 250 && cleanTotal(249) === 250 && cleanTotal(274) === 274 && cleanTotal(275) === 300, 'a total goes up to the next 50 only when that is nearest, never below what was earned');
   check(LEVEL_CAP === 20 && earnedLevel(355000) === 20 && earnedLevel(9999999) === 20, 'no level past 20 is ever earned');
   check(levelOwed(1, 299) === null && levelOwed(1, 300) === 2 && levelOwed(1, 900) === 3 && levelOwed(20, 9999999) === null, 'a level is owed exactly when the experience for it is there');
   check(takenLevel({ class_levels: '[{"class":"Fighter","level":2},{"class":"Rogue","level":1}]', level: 9 }) === 3 && takenLevel({ class_levels: null, level: 4 }) === 4, 'the level taken is what the classes add up to, else the sheet');

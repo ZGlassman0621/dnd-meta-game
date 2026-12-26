@@ -1,5 +1,5 @@
 // A session in which one quest was finished, ended and paid: Hard for the character's level
-// (225 at 3, 375 at 4, 750 at 5), rounded to the nearest 50. Returns the payment's account.
+// (225 at 3, 375 at 4, 750 at 5), rounded up to 50 when nearest. Returns the payment's account.
 import { dbRun } from '../../server/database.js';
 import { logQuest } from '../../server/services/experienceLogService.js';
 import { payExperience } from '../../server/services/xpService.js';
