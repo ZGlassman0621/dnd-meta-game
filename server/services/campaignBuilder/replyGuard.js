@@ -47,10 +47,7 @@ const asserts = (text, re) => sentences(text).some((s) => re.test(s) && !NOT_SO.
  *   others   names of the chapter's people who are not speaking
  */
 export function judgeReply({ action, reply, given, masks = [], speaking, others = [] }) {
-  const about = others.some((n) => new RegExp(`(?<![\\p{L}'])${n.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu').test(action));
-  const onMask = masks.some((m) => speaksOf(action, m.topic));
-  const working = onMask || WORKING_ON.test(action);
-  const asked = speaking && about && QUESTION.test(action);
+  const { working, asked } = guards(action, { masks, speaking, others });
   if (!working && !asked) return null;
   const names = newNames(reply, given);
   if (names.length) return { code: 'reply.new_names', names };
@@ -60,6 +57,14 @@ export function judgeReply({ action, reply, given, masks = [], speaking, others 
   if (speaking && masks.length && asserts(speech(reply), CONFESSES)) return { code: 'reply.confesses' };
   if (speaking && !masks.length && asserts(speech(reply), TELLS_OF)) return { code: 'reply.tells_anothers_secret' };
   return null;
+}
+
+/** What of the player's words puts a reply under this guard: { working, asked }. */
+export function guards(action, { masks = [], speaking, others = [] }) {
+  const about = others.some((n) => new RegExp(`(?<![\\p{L}'])${n.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu').test(action));
+  const onMask = masks.some((m) => speaksOf(action, m.topic));
+  const working = onMask || WORKING_ON.test(action);
+  return { working, asked: speaking && about && QUESTION.test(action) };
 }
 
 /** Said when the model would not stay inside what it knows: the mask, played by the engine. */

@@ -2,8 +2,8 @@
  * The life before the adventure (gameplay-systems-review GQ2, Zach 2026-12-26).
  *
  * Every player has an idea of what their character's life was like. The creator asks for part
- * of it (backstory, ideals, bonds, flaws, allies, enemies); Session 0 draws out the rest and the
- * Prelude plays it. What comes of the two is kept here, once, and the DM reads it in play.
+ * of it (backstory, ideals, bonds, flaws, allies, enemies); Session 0 draws out the rest. What
+ * comes of it is kept here, once, and the DM reads it in play.
  *
  * It roots the character and shapes how people meet them. It is never the main adventure's
  * guide: what was left unresolved is a personal hook ('thread'), seeded here and let into play
@@ -62,7 +62,7 @@ export async function storyBlock(characterId, campaignId) {
   const rows = (await storyOf(characterId, campaignId)).filter((r) => r.kind !== 'thread' || ['surfaced', 'taken_up'].includes(r.state));
   if (!rows.length) return '';
   return [STORY_OPEN,
-    'Who they were before this began, as the player told it and played it. It is so. It colors how people take them and what stirs them; it is never what the adventure is about, and the adventure is not bent toward it. Nobody knows any of it who was not there or was not told.',
+    'Who they were before this began, as the player told it. It is so. It colors how people take them and what stirs them; it is never what the adventure is about, and the adventure is not bent toward it. Nobody knows any of it who was not there or was not told.',
     ...rows.map(line),
     '=== END THE LIFE BEFORE ==='].join('\n');
 }

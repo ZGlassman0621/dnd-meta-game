@@ -97,8 +97,14 @@ export function featureStrikeEffect(spellType, kind) {
   return 'cosmetic strike (scorch/chip/crack, no mechanical effect)';
 }
 
-function pickUniform(options) {
-  return options[roll(options.length, 1, { reason: 'display mishap/surge' }).total - 1];
+/** Picks for one display. The player's come from `picks`, the dice they have sent; when one is missing the picker says how big a die is owed. */
+function pickerFor(ctx, picks) {
+  const given = [...picks];
+  return (options) => {
+    if (options.length < 2) return { choice: options[0] };
+    if (ctx.casterKind !== 'player') return { choice: options[roll(options.length, 1, { reason: 'display mishap/surge' }).total - 1] };
+    return given.length ? { choice: options[given.shift() - 1] } : { owed: options.length };
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -196,8 +202,8 @@ export async function applySplash(ctx, spell, level) {
         { damageType: dmg.type, attacker: { kind: ctx.casterKind, id: ctx.casterId, name: ctx.casterName } });
     } else {
       const ess = await import('./enemySpellService.js');
-      const charRow = await dbGet('SELECT name FROM characters WHERE id = ?', [ctx.characterId]);
-      const isPcTarget = isPlayerRef(ctx.besideName, charRow?.name);
+      const charRow = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [ctx.characterId]);
+      const isPcTarget = isPlayerRef(ctx.besideName, charRow?.name, charRow?.nickname);
       if (isPcTarget) {
         await ess.damageToPc(ctx.sessionId, ctx.encounterSeq, ctx.characterId, dmg.amount,
           { type: dmg.type, attacker: { kind: 'enemy', id: ctx.casterId, name: ctx.casterName }, spell });
@@ -213,29 +219,33 @@ export async function applySplash(ctx, spell, level) {
   return { category: 'splash', target: ctx.besideName, damage: dmg.amount, damageType: dmg.type, spec: dmg.spec };
 }
 
-async function applyMishap(ctx, candidates, spell, level) {
+async function applyMishap(ctx, candidates, spell, level, pick) {
   const opts = mishapOptions({ besideName: ctx.besideName, features: candidates.features });
-  const category = pickUniform(opts);
+  const { choice: category, owed } = pick(opts);
+  if (owed) return { owed };
   if (category === 'fizzle') return { category: 'fizzle', detail: 'a loud harmless fizzle' };
   if (category === 'splash') return applySplash(ctx, spell, level);
   const hittable = candidates.features.filter((f) => f.kind !== 'secret');
-  const feature = pickUniform(hittable);
+  const { choice: feature, owed: more } = pick(hittable);
+  if (more) return { owed: more };
   const fx = splashDamageSpec(spell, level);
   const spellType = fx?.damageType ? String(fx.damageType).toLowerCase() : null;
   return { category: 'feature', feature: feature.name, kind: feature.kind || null, effect: featureStrikeEffect(spellType, feature.kind) };
 }
 
-async function applySurge(ctx, candidates) {
+async function applySurge(ctx, candidates, pick) {
   const opts = surgeOptions({ features: candidates.features });
-  const category = pickUniform(opts);
+  const { choice: category, owed } = pick(opts);
+  if (owed) return { owed };
   if (category === 'resounding') return { category: 'resounding', detail: 'the display is spectacular, beyond its intent' };
   const secrets = candidates.features.filter((f) => f.kind === 'secret' && !f.revealed);
-  const feature = pickUniform(secrets);
+  const { choice: feature, owed: more } = pick(secrets);
+  if (more) return { owed: more };
   await markSecretRevealed(candidates, feature.name);
   return { category: 'reveal', feature: feature.name, detail: 'a stored secret clicks open and becomes a known, usable exit' };
 }
 
-function formatDisplayNotice(effect, result) {
+export function displaySaid(effect, result) {
   const who = effect.casterName;
   const what = effect.spell;
   if (result.mishap) {
@@ -260,7 +270,7 @@ function formatDisplayNotice(effect, result) {
 
 /** Shared placement resolution for PC pendings and immediate
  *  companion/enemy rolls. Pushes the DM notice; returns the result. */
-export async function resolvePlacement(sessionId, effect, takenDie, outcome) {
+export async function resolvePlacement(sessionId, effect, takenDie, outcome, picks = []) {
   const candidates = await getDisplayCandidates(sessionId, effect.encounterSeq, effect.features);
   const ctx = {
     sessionId, encounterSeq: effect.encounterSeq,
@@ -268,21 +278,34 @@ export async function resolvePlacement(sessionId, effect, takenDie, outcome) {
     casterKind: effect.casterKind, casterId: effect.casterId, casterName: effect.casterName,
     characterId: effect.characterId, besideName: effect.besideName || null,
   };
+  const pick = pickerFor(ctx, picks);
+  const ess = await import('./enemySpellService.js');
+  // What goes wrong, or right, is the player's die too: it is asked for, and this runs again with it.
+  const owe = async (sides, label) => {
+    const { postReactionDie } = await import('./playerReactionDiceService.js');
+    await postReactionDie(sessionId, {
+      kind: 'display', characterId: effect.characterId, encounterSeq: effect.encounterSeq, label, dice: `1d${sides}`,
+      data: { effect, takenDie, outcome: outcome ?? null, picks }, prompt: `🎲 Roll 1d${sides} for ${label} and send it.`,
+    });
+    await ess.pushDmNotice(sessionId, `${effect.casterName}'s ${effect.spell} display ${takenDie === 1 ? 'mishandles' : 'surges'}. The player is rolling for what comes of it: do not say what until the engine does.`);
+    return { success: true, placed: takenDie === 20, pending: true, spell: effect.spell };
+  };
   let result;
   if (takenDie === 1) {
-    const mishap = await applyMishap(ctx, candidates, effect.spell, effect.level);
+    const mishap = await applyMishap(ctx, candidates, effect.spell, effect.level, pick);
+    if (mishap.owed) return owe(mishap.owed, 'what goes wrong with the display');
     result = { success: true, placed: false, mishap, spell: effect.spell };
     if (effect.intimidate) result.intimidation = 'critical_failure';
   } else if (takenDie === 20) {
-    const surge = await applySurge(ctx, candidates);
+    const surge = await applySurge(ctx, candidates, pick);
+    if (surge.owed) return owe(surge.owed, 'what the display stirs up');
     result = { success: true, placed: true, surge, spell: effect.spell };
     if (effect.intimidate) result.intimidation = 'critical_success';
   } else {
     result = { success: true, placed: true, spell: effect.spell };
     if (effect.intimidate) result.intimidation = outcome === 'success' ? 'success' : 'failure';
   }
-  const ess = await import('./enemySpellService.js');
-  await ess.pushDmNotice(sessionId, formatDisplayNotice(effect, result));
+  await ess.pushDmNotice(sessionId, displaySaid(effect, result));
   return result;
 }
 
@@ -362,7 +385,8 @@ registerMarkerHandler('DISPLAY', async (parsed, context) => {
     const features = parsed?.Features || null;
     // Caster resolution (mirrors castPartySpell).
     const casterRaw = parsed?.Caster || null;
-    const isPc = !casterRaw || /^(player|pc|character)$/i.test(String(casterRaw));
+    const hero = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+    const isPc = !casterRaw || isPlayerRef(casterRaw, hero?.name, hero?.nickname);
     let casterKind = 'player';
     let casterKey = null;
     let casterName = 'Player';

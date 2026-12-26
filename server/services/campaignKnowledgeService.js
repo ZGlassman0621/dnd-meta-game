@@ -20,8 +20,9 @@ import { safeParse } from '../utils/safeParse.js';
 import { keyWords, namesIn } from './campaignBuilder/senseChecks.js';
 import { recordEvent } from './campaignLedgerService.js';
 import { revealedTexts } from './campaignPayloadService.js';
-import { judgeReply, plainReply } from './campaignBuilder/replyGuard.js';
+import { guards, judgeReply, plainReply } from './campaignBuilder/replyGuard.js';
 import { isPhysicalAction, plainAct } from './campaignBuilder/playerAction.js';
+import { putAfterWords, requestsIn } from './campaignBuilder/requests.js';
 import { estimateTokens } from '../utils/contextManager.js';
 
 export const PC = 'pc';
@@ -215,7 +216,7 @@ export function speakersIn(reply, { people = [], company = [] }) {
 export const actsAlone = (action, { people = [], company = [] }) => isPhysicalAction(action, [...people, ...company].flatMap((p) => [p.name, p.nickname]).filter(Boolean));
 
 /** The player asks the DM what their own character knows, aloud to nobody. */
-const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have|had|would) I (?:\w+ )?(?:know|remember|recall|recogni[sz]e|seen?|heard?|met|meet)\b/i;
+export const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have|had|would) I (?:\w+ )?(?:know|remember|recall|recogni[sz]e|seen?|heard?|met|meet)\b/i;
 
 /**
  * Who a turn is spoken to: { voices, unsure }. The player's own words come first; else the
@@ -414,8 +415,12 @@ export async function sceneDirective(campaignId, { voices, here, unsure = false,
  * The reply to a player who is working on somebody, judged: does it tell what nobody
  * gave the model? Asked for once more when it does; a second time, the mask is played
  * as it is written. `again(note)` makes the call. Returns { reply, redo, code }.
+ *
+ * gameplay-fixes (2026-12-26): only the request that is guarded is refused. `open` is the
+ * part of the message this reply was asked to tell, when the engine answers the rest itself
+ * (requestedTurn), and `shut` the words of that rest, which this reply may not bring up.
  */
-export async function guardReply(campaignId, { scene, action, reply, given, strip, again, voiced = false }) {
+export async function guardReply(campaignId, { scene, action, reply, given, strip, again, voiced = false, open: told = null, shut = [] }) {
   const masks = (await masksFor(campaignId, scene.voices.length ? scene.voices : scene.here.ids)).map((m) => ({ topic: m.mask_topic, behavior: m.mask_behavior }));
   const cast = scene.here.chapter ? await dbAll('SELECT npc_id, name FROM chapter_people WHERE chapter_id = ?', [scene.here.chapter.id]) : [];
   const around = [...scene.here.people, ...scene.here.company];
@@ -425,16 +430,29 @@ export async function guardReply(campaignId, { scene, action, reply, given, stri
   // character-voices: on an ordinary question the DM may add; somebody or somewhere new is
   // named only when the same reply writes them down, and then the name is on record.
   const written = (text) => (voiced ? [...String(text).matchAll(/\[(?:PERSON_MET|PLACE_ADDED):[^\]]*?\bName="([^"]+)"/g)].map((m) => m[1]).join(' ') : '');
-  const judge = (text) => judgeReply({ action, reply: strip(text), given: `${given}\n${written(text)}`, masks, speaking, others: cast.filter((c) => !scene.voices.includes(Number(c.npc_id))).map((c) => c.name) });
+  const others = cast.filter((c) => !scene.voices.includes(Number(c.npc_id))).map((c) => c.name);
+  const brings = (text) => shut.some((w) => new RegExp(`(?<![\\p{L}])${escape(w)}(?![\\p{L}])`, 'iu').test(text));
+  const judge = (text) => (brings(strip(text)) ? { code: 'reply.other_question' } : judgeReply({ action, reply: strip(text), given: `${given}\n${written(text)}`, masks, speaking, others }));
   const wrong = judge(reply);
   if (!wrong) return { reply, code: null, redo: 0 };
-  const why = wrong.names ? `it named ${wrong.names.join(', ')}, which is in no record` : wrong.code === 'reply.tells_thoughts' ? 'it told private thoughts or memories' : 'it told something kept back, which you do not know and made up';
+  const why = wrong.names ? `it named ${wrong.names.join(', ')}, which is in no record` : wrong.code === 'reply.tells_thoughts' ? 'it told private thoughts or memories' : wrong.code === 'reply.other_question' ? 'it spoke of what the engine answers itself' : 'it told something kept back, which you do not know and made up';
   const second = await again(`[ENGINE: your last reply to this is thrown away, because ${why}. Write it again, in at most three sentences: ${voiced ? 'the same answer in their own voice, naming nobody and nowhere that is not on record' : `only what can be seen and heard, with nothing confessed, remembered, listed or made up${speaking && !masks.length ? '; they do not know' : ''}`}.]`);
   const still = second ? judge(second) : wrong;
   // An ordinary answer that still names somebody new is an added detail, not a changed one: it stands, off the record.
   if (second && (!still || (voiced && still.code === 'reply.new_names'))) return { reply: second, code: wrong.code, redo: 1 };
   // engine-gaps: what the player does goes ahead with its check; only what people say can be refused.
-  return { reply: scene.acting ? plainAct(action) : plainReply({ names, masks, speaking, key: campaignId }), code: wrong.code, redo: 2 };
+  if (scene.acting) return { reply: plainAct(action), code: wrong.code, redo: 2 };
+  if (told !== null) return { reply: plainAct(told), code: wrong.code, redo: 2 };
+  const refusal = plainReply({ names, masks, speaking, key: campaignId });
+  // Several requests in one message: the refusal answers only the one that is guarded.
+  const parts = requestsIn(action, around.map((p) => p.name));
+  const free = parts.filter((r) => { const g = guards(`${r.before} ${r.text}`, { masks, speaking, others }); return !g.working && !g.asked; });
+  if (parts.length > 1 && free.length && free.length < parts.length) {
+    const rest = free.map((r) => r.text).join(' ');
+    const third = await again(`[ENGINE: your last reply to this is thrown away. The player's message asks for more than one thing. Tell only this part of it: "${rest.replace(/["“”[\]]/g, '')}". The engine answers the rest itself after your words: do not mention it, and have nobody speak of it.]`);
+    return { reply: putAfterWords(third && !judge(third) ? third : plainAct(rest), refusal), code: wrong.code, redo: 2 };
+  }
+  return { reply: refusal, code: wrong.code, redo: 2 };
 }
 
 // ── What a prompt may remember ─────────────────────────────────────────────

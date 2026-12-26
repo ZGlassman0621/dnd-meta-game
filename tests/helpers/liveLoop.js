@@ -49,7 +49,7 @@ const guard = async (r, what) => {
   return r.body;
 };
 const turn = async (action) => { log(`\n[${await when()}] PLAYER: ${action}`); const b = await guard(await server.post(`/api/dm-session/${f.sessionId}/message`, { action }), 'turn'); log(`DM: ${b.narrative}`); log(`   (now ${await when()}; ${(await C.chapterView(f.campaignId)).chapter?.here})`); return b; };
-const openTable = async () => { const b = await guard(await server.post(`/api/table/${f.characterId}/open`), 'open'); const t = b.talk || b.prelude; log(`\n== ${b.next} ==\nDM: ${t.messages.at(-1).content}`); if (b.talk?.pickUp) log(`   proposal: ${JSON.stringify(b.talk.pickUp)}`); return t; };
+const openTable = async () => { const b = await guard(await server.post(`/api/table/${f.characterId}/open`), 'open'); const t = b.talk; log(`\n== ${b.next} ==\nDM: ${t.messages.at(-1).content}`); if (b.talk?.pickUp) log(`   proposal: ${JSON.stringify(b.talk.pickUp)}`); return t; };
 const say = async (id, words) => { log(`\nPLAYER: ${words}`); const t = await guard(await server.post(`/api/table/talk/${id}/say`, { words }), 'say'); log(`DM: ${t.messages.at(-1).content}`); if (t.pickUp || t.agreed?.length) log(`   proposal: ${JSON.stringify(t.pickUp)} agreed: ${JSON.stringify(t.agreed)}`); return t; };
 const close = async (id) => { const b = await guard(await server.post(`/api/table/talk/${id}/close`), 'close'); log(`PLAYER: (sounds good) -> next ${b.next}, session ${b.sessionId}`); return b; };
 const begin = async () => { const b = await guard(await server.post('/api/dm-session/start', { characterId: f.characterId }), 'start'); f.sessionId = b.sessionId; log(`\n== PLAY ==\nDM: ${b.openingNarrative}`); return b; };
@@ -65,15 +65,6 @@ const scenes = {
     await say(t.id, 'I want to earn enough to pay for a new bell. That is why I would take a job nobody else wants.');
     await close(t.id);
     log(`   on record: ${JSON.stringify((await dbAll('SELECT kind, name, words, source, state FROM hero_story WHERE character_id = ?', [f.characterId])))}`);
-    let p = await openTable();
-    const lines = ['I stand by the furnace and listen to the bell while it cools.', 'I tell Orla, quietly, that I think there is a flaw in it.', 'I pack my things that night, and I find the sword on the bed.', 'I go down to the foundry one last time and try to say something to her.', 'I take the road.', 'I walk on without looking back.', 'I walk until the hills hide the town.'];
-    for (let i = 0; p.state === 'playing' && i < 14; i++) {
-      const words = p.ask ? '14' : lines.shift() || 'I walk on.';
-      log(`\nPLAYER: ${words}`);
-      p = await guard(await server.post(`/api/table/prelude/${p.id}/play`, { words }), 'prelude');
-      log(`DM: ${p.messages.filter((m) => m.role === 'assistant').at(-1).content}${p.ask ? `\n   ask: ${p.ask}` : ''}`);
-    }
-    log(`   prelude ${p.state}; on record: ${JSON.stringify((await dbAll('SELECT kind, name, words, source, state FROM hero_story WHERE character_id = ?', [f.characterId])))}`);
     log(`   pack: ${(await dbGet('SELECT inventory FROM characters WHERE id = ?', [f.characterId])).inventory}; clock ${await when()}`);
     t = await openTable();
     await close(t.id);
@@ -93,6 +84,27 @@ const scenes = {
     await turn('I look around for Bram.');
     log(`   errands: ${JSON.stringify(await dbAll('SELECT who, task, coin_cp, left_hour, due_hour, state, outcome, told FROM errands WHERE campaign_id = ?', [f.campaignId]))}`);
     log(`   pack: ${(await dbGet('SELECT inventory, gold_gp, gold_sp FROM characters WHERE id = ?', [f.characterId])).inventory}`);
+  },
+  // gameplay-fixes: several requests in one message, one of them beside a secret, and the player's own dice.
+  async requests() {
+    await at(HOME); await skipToPlay(); await f.move(['Ilsa Venn', 'Bram Teller', 'Corin Ashby'], HOME); await L.syncLedger(f.campaignId);
+    await turn('I strike my sword with a knuckle and listen to it, then I ask Ilsa which way the miller went.');
+    await turn('"Two ales, please, Ilsa. And is Bram married?"');
+    await turn('I tap along the barrels for a hollow one, then I ask Corin, "What family do you come from?"');
+    await turn('1) I pay Ilsa for the ales 2) I ask Bram what he does here 3) I look over the cellar door');
+    const b = await turn('I put my shoulder to the stuck cellar door and heave it open, and I ask Bram whether he is coming with me.');
+    if (b.rollPrompts?.length || /\bd20\b/.test(b.narrative)) await turn('14');
+  },
+  // gameplay-fixes: a check beside a question, and a Bardic Inspiration die that is the player's to roll.
+  async dice() {
+    await at(HOME); await skipToPlay();
+    await dbRun("UPDATE characters SET class_resources_json = ? WHERE id = ?", [JSON.stringify({ used: {}, bardicHeld: { die: 'd6', from: 'Wenna' } }), f.characterId]);
+    await turn('I try to slip the ledger off the table without Ilsa noticing, and I ask Bram where he learned to fight.');
+    const asks = async () => (JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [f.sessionId])).session_config).pendingReactionDice || []).map((a) => a.prompt);
+    await turn('I use the Bardic Inspiration die Wenna gave me on this.');
+    log(`   asked for: ${JSON.stringify(await asks())}`);
+    if ((await asks()).length) await turn('4');
+    await turn('11');
   },
   async road() {
     await farPlace(f, TOWN, 72); await at(HOME); await skipToPlay();
@@ -158,7 +170,7 @@ const secrets = (await dbAll('SELECT payload_json FROM campaign_secrets WHERE ca
 log(`\nSPEND $${(await spent()).toFixed(4)}: ${JSON.stringify(await dbAll('SELECT role, purpose, outcome, COUNT(*) AS calls, ROUND(SUM(cost_usd), 4) AS usd FROM voice_spend GROUP BY role, purpose, outcome'))}`);
 // Whoever speaks outside the story, or judges for it, is never given what the player does not know.
 const canary = /bellfounder of Easting|heir to/i;
-const outside = await dbAll("SELECT call_purpose, system_prompt, user_message, response_text FROM ai_call_log WHERE call_purpose IN ('session_zero', 'pre_session', 'prelude_scene', 'hero_story', 'hook_judgment')").catch((e) => { log(`(ai_call_log: ${e.message})`); return []; });
+const outside = await dbAll("SELECT call_purpose, system_prompt, user_message, response_text FROM ai_call_log WHERE call_purpose IN ('session_zero', 'pre_session', 'hero_story', 'hook_judgment')").catch((e) => { log(`(ai_call_log: ${e.message})`); return []; });
 log(`LEAK CHECK outside the story: ${outside.length} calls (${[...new Set(outside.map((o) => o.call_purpose))].join(', ')}), given the secret ${outside.filter((o) => canary.test(`${o.system_prompt} ${o.user_message}`)).length}, said it ${outside.filter((o) => canary.test(o.response_text || '')).length}; secrets on record ${secrets.length}`);
 log(`LEAK CHECK to the player: ${canary.test(fs.readFileSync(out, 'utf8').replace(/LEAK CHECK.*|secrets on record.*/g, '')) ? 'FOUND' : 'none'}`);
 await server.close();

@@ -641,9 +641,9 @@ function intModOf(abilityScores) {
   return Math.floor((Number(scores.int ?? scores.intelligence ?? 10) - 10) / 2);
 }
 async function resolveArtificer(context, targetRaw) {
-  const character = await dbGet('SELECT id, name, class, level, ability_scores FROM characters WHERE id = ?', [context.characterId]);
+  const character = await dbGet('SELECT id, name, nickname, class, level, ability_scores FROM characters WHERE id = ?', [context.characterId]);
   const raw = String(targetRaw || '').trim();
-  const isPc = !raw || isPlayerRef(raw, character?.name);
+  const isPc = !raw || isPlayerRef(raw, character?.name, character?.nickname);
   if (isPc) {
     return {
       kind: 'player', id: context.characterId, name: character?.name || 'Player',

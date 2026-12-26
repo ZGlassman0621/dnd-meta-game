@@ -344,6 +344,11 @@ export function rollWildMagicSurge(actor, opts = {}) {
     return { triggered: false, offered: false, forced: false, d20: null, d100: null, row: null, reason: 'once_per_turn' };
   }
   const forced = !!(opts.forced || opts.tidesOfChaos);
+  // The table's d100 is the player's too: with none sent, it is asked for.
+  const owesD100 = actor.isPc && opts.d100Roll == null && !opts.d100Rolls && !opts.tamedSurgeRow;
+  if (owesD100 && (forced || (opts.d20Roll != null && wildMagicSurgeOnRoll(Number(opts.d20Roll))))) {
+    return { triggered: false, offered: true, forced, d20: forced ? null : Number(opts.d20Roll), d100: null, row: null, reason: 'd100_owed_by_pc' };
+  }
   if (forced) {
     const table = rollSurgeTable(actor, opts);
     return { triggered: !!table.row, offered: false, forced: true, d20: null, d100: table.d100, row: table.row, rolls: table.rolls, via: table.via, error: table.error || null };
@@ -603,7 +608,11 @@ export async function applySurgeRow(actor, row, ctx = {}) {
   if (!row) { res.notes.push('no row to apply'); return res; }
   const rng = ctx.rng || Math.random;
   const given = Array.isArray(ctx.dice) ? [...ctx.dice] : [];
-  const rollDie = (sides) => (given.length ? given.shift() : dieOf(sides, rng));
+  const rollDie = (sides) => {
+    if (given.length) return given.shift();
+    if (actor?.kind === 'player') throw new Error(`the player still owes a d${sides} for this surge`);
+    return dieOf(sides, rng);
+  };
   const rollDice = (count, sides) => ({ total: Array.from({ length: count }, () => rollDie(sides)).reduce((a, b) => a + b, 0) });
   const sessionConfig = ctx.sessionConfig || null;
   const actorKey = actorKeyFor(actor);

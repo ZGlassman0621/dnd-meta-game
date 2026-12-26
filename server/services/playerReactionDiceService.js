@@ -17,6 +17,11 @@
  *   martial     — HOMEBREW weapon feats: The Thunder, Mountain's Ward, a
  *                 softened fall (martialFeatService.applyMartialDie). The ask
  *                 carries its own prompt.
+ *   with_roll   — a die that changes a d20 of the player's own: Bane's 1d4, a
+ *                 Bardic Inspiration die, Supernatural Defense's 1d6. It is
+ *                 asked before the d20 it belongs to and joins that total.
+ *   improvised  — the damage of an improvised action that came off
+ *   display     — what goes wrong (or gloriously right) with a display
  */
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
@@ -40,6 +45,23 @@ async function readQueue(sessionId) {
   return Array.isArray(q) ? q : [];
 }
 
+/** Which waiting d20 this is, so a die asked for one roll never lands on the next. */
+const stampOf = (p) => (p ? String(p.requestedAt ?? `concentration:${p.settled || 0}`) : null);
+
+/**
+ * Ask for a die that belongs to a d20 the player is about to roll. `slot` is the
+ * waiting roll it changes (pendingRoll, pendingAttack, pendingConcentration), or
+ * 'last' for the roll they have just made.
+ */
+export async function postDieWithRoll(sessionId, { characterId, slot, label, dice, sign = 1, rollName }) {
+  const what = rollName || 'roll';
+  await postReactionDie(sessionId, {
+    kind: 'with_roll', characterId, slot, label, dice, sign, rollName: what,
+    stamp: slot === 'last' ? null : stampOf((await readCfg(sessionId))[slot]),
+    prompt: `🎲 Roll ${dice} for ${label} and send it: it ${sign > 0 ? 'is added to' : 'comes off'} your ${what}.`,
+  });
+}
+
 /** Queue one ask. `dice` is plain notation ("2d10"). */
 export async function postReactionDie(sessionId, ask) {
   const queue = await readQueue(sessionId);
@@ -57,6 +79,7 @@ export async function clearReactionDice(sessionId, encounterSeq = null) {
 /** Is the creature this ask would damage still in the fight? */
 async function stillWanted(sessionId, ask) {
   if (ask.kind === 'bend_luck') return true;
+  if (ask.kind === 'with_roll') return ask.slot === 'last' || stampOf((await readCfg(sessionId))[ask.slot]) === ask.stamp;
   const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
   if (ask.encounterSeq && (await getCurrentEncounterSeq(sessionId)) !== ask.encounterSeq) return false;
   if (!ask.enemyName) return true;
@@ -103,6 +126,31 @@ async function applyAsk(sessionId, a, total) {
   if (a.kind === 'martial') {
     const { applyMartialDie } = await import('./martialFeatService.js');
     return applyMartialDie(sessionId, a, total);
+  }
+  if (a.kind === 'with_roll') {
+    const text = `${a.label}: ${a.sign > 0 ? '+' : '−'}${total} ${a.slot === 'last' ? 'on' : 'to'} your ${a.rollName}`;
+    if (a.slot === 'last') {
+      const { applyBendLuck } = await import('./rollRequestService.js');
+      const r = await applyBendLuck(sessionId, a.sign * total, null, { own: true });
+      return { line: `⚙ ${text}.`, math: text, result: r, fact: `[${a.label.toUpperCase()}: system fact: the player rolled ${total}. Their ${a.rollName} total is now ${r.total}${r.outcome ? `, a ${r.outcome}` : ''}. Narrate that result.]` };
+    }
+    const cfg = await readCfg(sessionId);
+    const field = { pendingRoll: 'bendLuck', pendingAttack: 'attackBonus', pendingConcentration: 'extra' }[a.slot];
+    cfg[a.slot][field] = (Number(cfg[a.slot][field]) || 0) + a.sign * total;
+    await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cfg), sessionId]);
+    // Nothing has happened in the story yet: the d20 comes next, and the DM is not asked.
+    return { line: `${text}.`, math: text, awaitsRoll: true };
+  }
+  if (a.kind === 'improvised') {
+    const { settleImprovised } = await import('./improvisationService.js');
+    const r = await settleImprovised(sessionId, a.characterId, a.plan, true, total);
+    return { line: r.lines.join(' '), math: `${a.label}: rolled ${total}`, fact: `[SYSTEM FACT: ${r.fact}.]`, result: r };
+  }
+  if (a.kind === 'display') {
+    const { resolvePlacement, displaySaid } = await import('./displayService.js');
+    const { effect, takenDie, outcome, picks } = a.data;
+    const r = await resolvePlacement(sessionId, effect, takenDie, outcome, [...picks, total]);
+    return { line: r.pending ? '' : `⚙ ${displaySaid(effect, r)}`, math: `${a.label}: rolled ${total}`, result: r };
   }
   if (a.kind === 'retaliation') {
     const { resolveRetaliation } = await import('./enemySpellService.js');

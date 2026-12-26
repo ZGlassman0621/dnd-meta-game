@@ -60,6 +60,7 @@
 
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
+import { isPlayerRef } from '../utils/playerName.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { attunementCapForLevel } from './artificerService.js';
 import { findCompanionIdByName } from './conditionService.js';
@@ -245,12 +246,11 @@ export async function saveAttunementState(kind, id, attunementState) {
 // for side effect (see HANDOFF.md) or they silently never run.
 async function resolveActor(context, targetRaw) {
   const character = await dbGet(
-    'SELECT id, name, class, subclass, level, class_levels FROM characters WHERE id = ?',
+    'SELECT id, name, nickname, class, subclass, level, class_levels FROM characters WHERE id = ?',
     [context.characterId]
   );
   const raw = String(targetRaw || '').trim();
-  const isPc = !raw || /^(player|pc|character)$/i.test(raw)
-    || (character && raw.toLowerCase() === String(character.name).toLowerCase());
+  const isPc = !raw || isPlayerRef(raw, character?.name, character?.nickname);
   if (isPc) {
     return {
       kind: 'player', id: context.characterId, name: character?.name || 'Player',

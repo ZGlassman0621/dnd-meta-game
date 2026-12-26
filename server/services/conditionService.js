@@ -106,9 +106,11 @@ export async function hasIncapacitatingCondition(kind, id) {
   return set.has('commanded') || INCAPACITATING_CONDITIONS.some((k) => set.has(k));
 }
 
-/** Bane's d4 off an attack roll or save, for whoever the engine rolls for (0 without it). */
+export const isBaned = (conditions) => (conditions || []).some((c) => normalizeConditionKey(c) === 'baned');
+
+/** Bane's d4 off an attack roll or save, for whoever the engine rolls for (0 without it). The player's is asked for (postDieWithRoll). */
 export function banePenalty(conditions) {
-  return (conditions || []).some((c) => normalizeConditionKey(c) === 'baned') ? -roll(4, 1, { reason: 'Bane' }).total : 0;
+  return isBaned(conditions) ? -roll(4, 1, { reason: 'Bane' }).total : 0;
 }
 
 /** Slow's -2 to armour class (2024). Its -2 to Dexterity saves is in conditionRollEffects. */
@@ -734,8 +736,8 @@ export async function subclassConditionImmunity(kind, id, conditionKey) {
 async function resolveActorByName(context, rawName) {
   const targetRaw = String(rawName || '').trim();
   if (!targetRaw || !context?.characterId) return null;
-  const character = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(targetRaw, character?.name);
+  const character = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
   if (isPc) {
     const { ledgerKeyForPlayer } = await import('./turnLedgerService.js');
     const key = await ledgerKeyForPlayer(context.characterId).catch(() => `player:${context.characterId}`);
@@ -834,8 +836,8 @@ async function applyConditionMarker(parsed, context, action) {
     return { type: 'condition_change', success: false, reason: 'CONDITION marker needs a Target' };
   }
 
-  const character = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(targetRaw, character?.name);
+  const character = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
 
   let kind = null;
   let id = null;

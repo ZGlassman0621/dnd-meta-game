@@ -44,7 +44,7 @@ async function testWaiting(cfg, dice) {
   }
   if (cfg.pendingConcentration?.dcs?.length) {
     const p = cfg.pendingConcentration;
-    const total = dice[0] + (Number(p.conMod) || 0) + (Number(p.penalty) || 0);
+    const total = dice[0] + (Number(p.conMod) || 0) + (Number(p.penalty) || 0) + (Number(p.extra) || 0);
     return { slot: 'pendingConcentration', die: dice[0], fails: dice[0] !== 20 && (dice[0] === 1 || total < p.dcs[0]) };
   }
   if (cfg.pendingDeathSave) return { slot: 'pendingDeathSave', die: dice[0], fails: dice[0] < 10 };

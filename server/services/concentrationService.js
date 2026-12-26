@@ -62,7 +62,7 @@ export async function getConcentration(characterId) {
  * @param {number|null} reportedD20 - the player's die, when reported.
  * @returns {Promise<object|null>} Null if not concentrating.
  */
-export async function checkConcentration(characterId, damageTaken, reportedD20 = null, { forcedPass = false } = {}) {
+export async function checkConcentration(characterId, damageTaken, reportedD20 = null, { forcedPass = false, extra = 0 } = {}) {
   if (!characterId || damageTaken <= 0) return null;
   const c = await dbGet('SELECT concentrating_on, ability_scores FROM characters WHERE id = ?', [characterId]);
   if (!c?.concentrating_on) return null;
@@ -77,7 +77,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
     return { type: 'concentration_check', pending: true, characterId, spell: c.concentrating_on, damageTaken, dc, conMod, penalty };
   }
   const roll = die;
-  const total = roll + conMod + penalty;
+  const total = roll + conMod + penalty + extra; // extra: Bane's d4, the player's own
   const success = forcedPass || saveMade(roll, total, dc);
   if (!success) {
     await breakConcentration(characterId, 'failed_save');
@@ -91,6 +91,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
     roll,
     conMod,
     penalty,
+    extra,
     penaltySource: d20PenaltySource(conditions),
     total,
     success,

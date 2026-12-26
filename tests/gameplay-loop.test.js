@@ -1,5 +1,5 @@
 /**
- * The loop (docs/pm/gameplay-systems-review/BRIEF.md): Session 0, the Prelude, the meeting before
+ * The loop (docs/pm/gameplay-systems-review/BRIEF.md): Session 0, the meeting before
  * play, errands, roads of days, one long rest in 24 hours, jobs that do not wait, the page after a
  * session, the journal, and the past left as it was played.
  *
@@ -35,7 +35,6 @@ const J = await import('../server/services/journeyService.js');
 const R = await import('../server/services/restTimeService.js');
 const S = await import('../server/services/heroStoryService.js');
 const T = await import('../server/services/tableTalkService.js');
-const P = await import('../server/services/playedPreludeService.js');
 const { advanceDays } = await import('../server/services/scheduleService.js');
 const { fit } = await import('../server/services/outOfStoryVoice.js');
 const made = [];
@@ -254,7 +253,7 @@ try {
     check((await R.applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'long' })).success === true, 'sixteen hours on, yes');
   });
 
-  await group('8. Session 0 and the Prelude', async () => {
+  await group('8. Session 0, then straight to the meeting', async () => {
     const f = await start('TEST_GL_ZERO');
     await unplayed(f);
     await dbRun("UPDATE characters SET backstory = 'Raised by a bellfounder in Easting.', name = 'Tessa Marr', nickname = NULL WHERE id = ?", [f.characterId]);
@@ -273,38 +272,19 @@ try {
     let c = await server.post(`/api/table/talk/${id}/close`);
     let story = await S.storyOf(f.characterId, f.campaignId);
     check(story.length === 2 && story.some((s) => s.kind === 'thread' && s.state === 'seeded') && !story.some((s) => /dragon/.test(s.words)), 'what the player said is on record; what nobody said is not');
-    check(c.body.next === 'prelude', 'and the Prelude is next');
-
-    const h0 = await f.hours();
-    llm.reset(); llm.reply('Orla wipes her hands. "Listen to it," she says, and strikes the bell.');
+    check(c.body.next === 'before_play' && (await server.get(`/api/table/${f.characterId}`)).body.next === 'before_play', 'and the meeting is next: no Prelude stands between (Zach, 2026-12-26)');
+    check((await server.post('/api/table/prelude/1/play', { words: 'I go.' })).status === 404, 'there is no Prelude to play');
+    check((await dbGet('SELECT COUNT(*) AS n FROM played_preludes WHERE character_id = ?', [f.characterId])).n === 0, 'and none is written');
+    llm.reset(); llm.reply('So: Tessa, whom Orla taught to listen to metal. Shall we begin at the brewery door? [PICK_UP: Where="where we left off" Moment="You come to the brewery at noon."]');
     o = await server.post(`/api/table/${f.characterId}/open`);
-    const pid = o.body.prelude.id;
-    check(/Orla the bellfounder taught her/.test(llm.lastCall.system) && !llm.lastCall.system.includes(adventure) && !llm.lastCall.system.includes(secret), 'played from their own story, with nothing of the adventure in it');
-    llm.reset(); llm.reply('She waits for your answer. [ROLL: Kind="skill" Name="Perception" DC=13]');
-    let p = (await server.post(`/api/table/prelude/${pid}/play`, { words: 'I listen for the flaw.' })).body;
-    check(/Roll a d20 for Perception/.test(p.ask) && !/13/.test(JSON.stringify(p)), 'a die is asked for, and no number to beat is shown');
-    p = (await server.post(`/api/table/prelude/${pid}/play`, { words: 'I hear it' })).body;
-    check(/from 1 to 20/.test(p.refused), 'it is the player\'s die: nothing else will do');
-    llm.reset(); llm.reply('There: a hair of a crack. Orla smiles, and presses a small bronze tuning fork into your palm.');
-    await server.post(`/api/table/prelude/${pid}/play`, { words: '17' });
-    check(/Perception roll succeeds/.test(f.sent()), 'the DM is told how it came out');
-    llm.reset();
-    llm.reply('You take the road at first light, and do not look back. [PRELUDE_ENDS]');
-    llm.reply('[LIFE: Kind="keepsake" Name="bronze tuning fork" Words="A small bronze tuning fork Orla pressed into her palm."]');
-    p = (await server.post(`/api/table/prelude/${pid}/play`, { words: 'I go.' })).body;
-    check(p.state === 'done' && (await f.pack()).some((i) => i.name === 'Bronze tuning fork' && i.category === 'keepsake'), 'it ends as they set out, and what they were given is in the pack');
-    check(await f.hours() === h0, 'the campaign\'s clock has not moved');
-    check((await server.get(`/api/table/${f.characterId}`)).body.next === 'before_play', 'then the meeting, and the adventure');
-    llm.reset(); llm.reply('We left you on the road from Orla\'s foundry with her tuning fork in your pocket. Shall we begin at the brewery door? [PICK_UP: Where="where we left off" Moment="You come to the brewery at noon."]');
-    o = await server.post(`/api/table/${f.characterId}/open`);
-    check(/THE PRELUDE, as it was played/.test(llm.lastCall.system) && /tuning fork/.test(o.body.talk.messages[0].content), 'which opens by recalling the Prelude');
+    check(/THE LIFE BEFORE, as the player told it/.test(llm.lastCall.system) && !/prelude/i.test(llm.lastCall.system), 'which opens on who they are, and knows of no Prelude');
     check(!llm.lastCall.system.includes(secret) && !/Beer Cellar/.test(llm.lastCall.system), 'and is told nothing the player does not know');
     await server.post(`/api/table/talk/${o.body.talk.id}/close`);
     llm.reset(); llm.reply('The brewery stands before you.');
     const st = await server.post('/api/dm-session/start', { characterId: f.characterId });
     f.sessionId = st.body.sessionId;
     const opening = llm.calls.find((x) => /You come to the brewery at noon/.test(x.messages.map((m) => m.content).join('\n')));
-    check(!!opening && /THE LIFE BEFORE/.test(opening.system) && /tuning fork/.test(opening.system), 'play opens there, and the DM has their life before it');
+    check(!!opening && /THE LIFE BEFORE/.test(opening.system) && /Orla the bellfounder taught her/.test(opening.system), 'play opens there, and the DM has their life before it');
     check(!/quarrelled over the cracked bell/.test(opening?.system || ''), 'what was left unresolved is held back in the first session');
     check(!/PERSONAL THREAD/.test(opening?.system || ''), 'and nothing personal is pushed into it');
     await dbRun("UPDATE dm_sessions SET status = 'completed', rewards_claimed = 1 WHERE id = ?", [f.sessionId]);

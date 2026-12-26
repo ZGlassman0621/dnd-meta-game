@@ -47,7 +47,7 @@ import { combatFallbackId } from './worldIdService.js';
 import { hasReactionAvailable, useReaction } from './reactionService.js';
 import { lookupBestiaryFull } from './bestiaryLookupService.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes unarmed/heavy scores at this one math site
-import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCompanionIdByName, addCondition, attackBlockedByConditions, banePenalty, slowAcPenalty } from './conditionService.js';
+import { getConditions, conditionAttackEffects, conditionDefenseEffects, findCompanionIdByName, addCondition, attackBlockedByConditions, banePenalty, isBaned, slowAcPenalty } from './conditionService.js';
 import { getMoraleBuff } from './moraleService.js';
 import FEATURE_FLAGS from '../config/featureFlags.js';
 import { loadSpeciesActor, hasSpeciesTrait, claimRevelationDamage, luckyDie } from './speciesTraitService.js';
@@ -1923,11 +1923,16 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
     lunarRadianceBonus: profile.lunarRadianceBonus || null, surprisingStrikes: profile.surprisingStrikes || null,
     improvedSmiteDice: profile.improvedSmiteDice || null, gwmBonus: profile.gwmBonus || null,
     smite: profile.smite || null, sneakDice: pendingSneakDice, allyAdjacent: !!allyAdjacent,
-    sneakIfAdvantaged: profile.sneakEligible ? profile.sneakDice : null
+    sneakIfAdvantaged: profile.sneakEligible ? profile.sneakDice : null,
+    requestedAt: new Date().toISOString(),
   };
   const config = await readSessionConfig(sessionId);
   config.pendingAttack = pending;
   await writeSessionConfig(sessionId, config);
+  if (isBaned(await getConditions('player', characterId).catch(() => []))) {
+    const { postDieWithRoll } = await import('./playerReactionDiceService.js');
+    await postDieWithRoll(sessionId, { characterId, slot: 'pendingAttack', label: 'Bane', dice: '1d4', sign: -1, rollName: `attack on ${enemy.name}` });
+  }
   return { pending };
 }
 
@@ -2457,8 +2462,8 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
     // light-and-components: a spell attack made on the spot needs its
     // components. A lasting spell's later attacks were paid for at the cast.
     if (parsed?.Spell && /^instantaneous/i.test(String(lookupSpell(parsed.Spell)?.duration || ''))) {
-      const pcName = (await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]))?.name;
-      const isPcCast = isPlayerRef(attackerRaw, pcName);
+      const pcNames = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+      const isPcCast = isPlayerRef(attackerRaw, pcNames?.name, pcNames?.nickname);
       const compId = isPcCast ? null : await findCompanionIdByName(context.characterId, attackerRaw);
       if (isPcCast || compId) {
         const { checkSpellComponents } = await import('./spellComponentService.js');
@@ -2492,7 +2497,7 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
       martial: { use: parsed?.Use, weapon: parsed?.Weapon, also: parsed?.Also, type: parsed?.Type, mastery: parsed?.Mastery } };
 
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [context.characterId]);
-    const isPc = isPlayerRef(attackerRaw, character?.name);
+    const isPc = isPlayerRef(attackerRaw, character?.name, character?.nickname);
     if (isPc) {
       // Combat item 8: incapacitated attackers cannot act; charmed
       // attackers cannot attack the charmer. Checked before any
@@ -2558,8 +2563,8 @@ registerMarkerHandler('MASTERY_SET', async (parsed, context) => {
     if (!weapons.length) {
       return { type: 'mastery_set', success: false, reason: 'MASTERY_SET needs at least one weapon in Weapons=' };
     }
-    const character = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
-    const isPc = isPlayerRef(targetRaw, character?.name);
+    const character = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+    const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
     let kind = null;
     let id = null;
     let displayName = targetRaw;

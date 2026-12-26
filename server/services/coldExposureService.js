@@ -666,8 +666,8 @@ export async function handleColdWetMarker(parsed, context) {
   if (!context?.characterId) return null;
   const targetRaw = String(parsed?.Target || '').trim();
   if (!targetRaw) return { type: 'cold_wet', success: false, reason: 'COLD_WET needs a Target' };
-  const character = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(targetRaw, character?.name);
+  const character = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
   let kind = null;
   let id = null;
   if (isPc) { kind = 'player'; id = context.characterId; }

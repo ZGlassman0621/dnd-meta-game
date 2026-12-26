@@ -10,6 +10,8 @@
  * shared rule:
  *   - the aliases player / pc / character / self / you;
  *   - the full name, case-insensitive;
+ *   - the nickname, when the caller has it (gameplay-fixes, 2026-12-26: a marker
+ *     that used it went to the engine's own roller);
  *   - any run of whole consecutive words of the full name ("Kell",
  *     "Brightwater", "Kell Brightwater"), ignoring a leading "the".
  * A fragment of a word ("Ke") never matches.
@@ -21,16 +23,17 @@ function words(s) {
   return String(s || '').trim().toLowerCase().replace(/^the\s+/, '').split(/\s+/).filter(Boolean);
 }
 
-export function isPlayerRef(raw, playerName) {
+export function isPlayerRef(raw, playerName, nickname = null) {
   const w = words(raw);
   if (w.length === 0) return false;
   if (w.length === 1 && ALIASES.has(w[0])) return true;
-  const full = words(playerName);
-  if (full.length === 0) return false;
-  for (let i = 0; i + w.length <= full.length; i++) {
-    if (w.every((t, j) => full[i + j] === t)) return true;
-  }
-  return false;
+  return [playerName, nickname].some((name) => {
+    const full = words(name);
+    for (let i = 0; i + w.length <= full.length; i++) {
+      if (w.every((t, j) => full[i + j] === t)) return true;
+    }
+    return false;
+  });
 }
 
 export default { isPlayerRef };

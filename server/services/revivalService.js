@@ -175,10 +175,10 @@ export function withRevivifyMarker(reply, reviver) {
  * when it is several. Null is somebody the engine keeps no death for.
  */
 export async function revivalTarget(sessionId, characterId, name) {
-  const pc = await dbGet('SELECT id, name, is_dead FROM characters WHERE id = ?', [characterId]);
+  const pc = await dbGet('SELECT id, name, nickname, is_dead FROM characters WHERE id = ?', [characterId]);
   const hero = { kind: 'player', id: pc?.id, name: pc?.name || 'The player character', dead: !!pc?.is_dead, stamp: null };
   if (hero.dead && sessionId) hero.stamp = (await readCfg(sessionId)).death ?? await momentNow(sessionId, characterId); // no stamp yet: they died in the turn being played
-  if (name && isPlayerRef(name, pc?.name)) return hero;
+  if (name && isPlayerRef(name, pc?.name, pc?.nickname)) return hero;
   const rows = await dbAll('SELECT c.*, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? ORDER BY c.id DESC', [characterId]);
   const all = rows.map((c) => ({ kind: 'companion', id: Number(c.id), name: c.name, npcId: Number(c.npc_id), dead: isDeadCompanion(c), here: c.status === 'active', stamp: safeParse(c.death_stamp, null) }));
   if (name) {

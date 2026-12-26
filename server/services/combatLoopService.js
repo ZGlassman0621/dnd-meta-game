@@ -218,7 +218,17 @@ export async function queueConcentrationSaves(sessionId, checks) {
     dcs: [...prior, ...checks.map((c) => c.dc)], postedAt: Date.now(),
   };
   await writeCfg(sessionId, cfg);
+  // A die already asked for the save that is up still belongs to it: only the count behind it grew.
+  if (!prior.length) await askConcentrationBane(sessionId, first.characterId);
   return cfg.pendingConcentration;
+}
+
+/** Bane takes a d4 of the player's own off each save, asked for before its d20. */
+async function askConcentrationBane(sessionId, characterId) {
+  const { getConditions, isBaned } = await import('./conditionService.js');
+  if (!isBaned(await getConditions('player', characterId).catch(() => []))) return;
+  const { postDieWithRoll } = await import('./playerReactionDiceService.js');
+  await postDieWithRoll(sessionId, { characterId, slot: 'pendingConcentration', label: 'Bane', dice: '1d4', sign: -1, rollName: 'concentration save' });
 }
 
 /** Settle the next queued save with the player's d20. Returns the check
@@ -230,17 +240,18 @@ export async function resolvePendingConcentration(sessionId, d20) {
   const p = cfg.pendingConcentration;
   if (!p?.dcs?.length) return null;
   const { resolveConcentrationSave } = await import('./concentrationService.js');
-  const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0], { forcedPass: !!p.forcedPass });
+  const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0], { forcedPass: !!p.forcedPass, extra: Number(p.extra) || 0 });
   const rest = p.dcs.slice(1);
-  if (res && !res.broken && rest.length) cfg.pendingConcentration = { ...p, dcs: rest, forcedPass: false };
+  if (res && !res.broken && rest.length) cfg.pendingConcentration = { ...p, dcs: rest, forcedPass: false, extra: 0, settled: (p.settled || 0) + 1 };
   else delete cfg.pendingConcentration;
   await writeCfg(sessionId, cfg);
+  if (cfg.pendingConcentration) await askConcentrationBane(sessionId, p.characterId);
   if (!res) return null;
   const sign = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
   const pen = res.penalty ? ` ${sign(res.penalty)} (${res.penaltySource})` : '';
   // No DC: the engine hides a DC from the player (Zach, 2026-11-23). The
   // DM's fact block still carries it.
-  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
+  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen}${res.extra ? ` ${sign(res.extra)} (Bane)` : ''} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
   return res;
 }
 

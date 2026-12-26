@@ -15,6 +15,7 @@
  */
 
 import { isPlayerRef } from '../utils/playerName.js';
+import { playerSaid } from '../utils/playerSaid.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler, registerRunsBefore, dispatchParsedMarker } from './markerPipeline.js';
@@ -540,8 +541,8 @@ registerMarkerHandler('ENEMY_DAMAGE', async (parsed, context) => {
 async function resolvePartyTarget(context, encounterSeq, targetName) {
   let target = null;
   const wanted = String(targetName || '').toLowerCase();
-  const c = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
-  if (c && isPlayerRef(wanted, c.name)) {
+  const c = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  if (c && isPlayerRef(wanted, c.name, c.nickname)) {
     const combatAc = await getPlayerCombatAc(context.characterId).catch(() => null);
     target = { type: 'player', id: c.id, armorClass: combatAc?.ac || 10, name: 'Player' };
   } else {
@@ -912,7 +913,7 @@ registerMarkerHandler('OPPORTUNITY_ATTACK', async (parsed, context) => {
       if (oaBlocked) return { type: 'opportunity_attack', success: false, reason: oaBlocked, attacker, target, reactionConsumed: false };
     } else {
       const oaCharacter = await dbGet('SELECT * FROM characters WHERE id = ?', [context.characterId]);
-      const oaIsPc = isPlayerRef(attacker, oaCharacter?.name);
+      const oaIsPc = isPlayerRef(attacker, oaCharacter?.name, oaCharacter?.nickname);
       const oaEnemyTarget = await findActiveEnemy(context.sessionId, encounterSeq, target);
       if (oaIsPc) {
         const oaBlocked = await attackBlockedByConditions('player', context.characterId, 'enemy', oaEnemyTarget?.id);
@@ -951,7 +952,7 @@ registerMarkerHandler('OPPORTUNITY_ATTACK', async (parsed, context) => {
     // shadowed the companion branch above into TDZ and crashed every
     // companion opportunity attack (capstone + combat-real gate).
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [context.characterId]);
-    const isPc = isPlayerRef(attacker, character?.name);
+    const isPc = isPlayerRef(attacker, character?.name, character?.nickname);
     if (isPc) {
       // Item 3, Tier 1: reactions are exempt from the turn-identity
       // gate (they legitimately fire on others' turns); their flags
@@ -1207,8 +1208,8 @@ registerMarkerHandler('DASH', async (parsed, context) => {
 // ---------------------------------------------------------------------------
 export async function resolveActionTarget(context, encounterSeq, targetRaw) {
   const wanted = String(targetRaw || '').trim();
-  const c = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
-  if (c && isPlayerRef(wanted, c.name)) {
+  const c = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  if (c && isPlayerRef(wanted, c.name, c.nickname)) {
     return { kind: 'player', id: c.id, key: await ledgerKeyForPlayer(c.id), name: c.name };
   }
   const comp = await dbGet(
@@ -1403,7 +1404,8 @@ async function resolveCheckTotal(context, actor, skill, dc, given, givenDie, { d
   // light-and-components: a party member looking for something in poor light.
   const lit = skill === 'Perception' ? await partyPerceptionLight(context, actor, distance) : null;
   if (lit?.effect === 'unseen') return { total: 0, die: null, modifier: null, passed: false, light: lit.reason };
-  if (Number.isFinite(given)) {
+  // A number for the player counts only when it is the player's: the DM may not make one up.
+  if (Number.isFinite(given) && (actor.kind !== 'player' || await playerSaid(context, [given]))) {
     const die = Number.isFinite(givenDie) ? givenDie : null;
     const passed = die === 1 ? false : die === 20 ? true : given >= dc;
     return { total: given, die, modifier: null, passed };
@@ -1538,8 +1540,8 @@ export async function applyPendingHide(sessionId, effectKey, rollOutcome) {
 
 /** The reply to a settled Hide does not open it, or its waiting attack, again. */
 export async function stripSettledHide(text, characterId, outcome) {
-  const name = (await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]))?.name;
-  const isPc = (marker, field) => isPlayerRef(marker.match(new RegExp(`\\b${field}\\s*=\\s*"?([^"\\]]*)`, 'i'))?.[1]?.trim() || '', name);
+  const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [characterId]);
+  const isPc = (marker, field) => isPlayerRef(marker.match(new RegExp(`\\b${field}\\s*=\\s*"?([^"\\]]*)`, 'i'))?.[1]?.trim() || '', pc?.name, pc?.nickname);
   let out = String(text || '').replace(/\[HIDE\b[^\]]*\]/gi, (m) => (isPc(m, 'Target') ? '' : m));
   if (outcome.attackWaited) out = out.replace(/\[ATTACK\s*:[^\]]*\]/gi, (m) => (isPc(m, 'Attacker') ? '' : m));
   return out;
@@ -1549,8 +1551,8 @@ export async function stripSettledHide(text, characterId, outcome) {
 // (hide-player-roll): whether they are hidden decides the attack's dice.
 registerRunsBefore('HIDE', 'ATTACK', async (parsed, context) => {
   if (!context?.characterId || actionTruthy(parsed?.End)) return false;
-  const c = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]);
-  return isPlayerRef(String(parsed?.Target || '').trim(), c?.name);
+  const c = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  return isPlayerRef(String(parsed?.Target || '').trim(), c?.name, c?.nickname);
 });
 
 registerMarkerHandler('HIDE', async (parsed, context) => {
@@ -1579,7 +1581,7 @@ registerMarkerHandler('HIDE', async (parsed, context) => {
     // an action) and before the Ready branch (firing costs a reaction).
     if (await hasIncapacitatingCondition(target.kind, target.id)) return { type: 'hide', success: false, reason: `${target.name} is incapacitated and cannot take actions` };
     // Nobody acts before the player's initiative is in (their next number is it).
-    if (target.kind === 'player' && !Number.isFinite(Number(parsed?.Stealth))) {
+    if (target.kind === 'player' && !(Number.isFinite(Number(parsed?.Stealth)) && await playerSaid(context, [Number(parsed.Stealth)]))) {
       const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [context.sessionId]);
       if (safeParse(row?.session_config, {})?.pendingInitiative) return { type: 'hide', success: false, reason: 'roll initiative first — the fight starts once the initiative d20 is in' };
     }

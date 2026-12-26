@@ -196,7 +196,10 @@ await group('Q23: improvising, and the ruling kept', async () => {
   const cfg = await f.cfg();
   check(cfg.pendingIntent.dc === 15 && cfg.pendingRoll, 'medium is the book\'s 15');
   const done = await withDice(0.5, () => D.settleIntentRoll(f.sessionId, f.characterId, cfg.pendingIntent.key, { outcome: 'success', total: 17 }));
-  check(done.keepsTurn && (await g.foes[0].row()).current_hp === 24 && (await g.foes[1].row()).current_hp === 24, 'the fire burns them both, 1d10 from the improvised-damage table');
+  check(done.keepsTurn && (await g.foes[0].row()).current_hp === 30, 'nothing is hurt until the player rolls the damage');
+  const { settleReactionDie } = await import('../server/services/playerReactionDiceService.js');
+  await settleReactionDie(f.sessionId, 6);
+  check((await g.foes[0].row()).current_hp === 24 && (await g.foes[1].row()).current_hp === 24, 'the fire burns them both, 1d10 from the improvised-damage table');
   check(safeParse((await g.foes[0].row()).active_conditions, []).includes('prone'), 'and puts them on the ground');
   await g.next(); await g.next(); await g.next();
   const twice = await f.mark('IMPROVISE', { Actor: 'Player', What: 'kick over another brazier into oil', Check: 'Acrobatics', Difficulty: 'hard', Target: 'Bandit 1', Damage: 'fire', Severity: 'major' });

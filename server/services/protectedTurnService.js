@@ -19,7 +19,7 @@
  * is not row-built has no scene, and so no protected turns.
  */
 import { dbAll } from '../database.js';
-import { ADD_NEVER_CHANGE, factsOf, knewOf, knows, masksFor, promptFacts, PC } from './campaignKnowledgeService.js';
+import { ADD_NEVER_CHANGE, ASKS_THE_DM, factsOf, knewOf, knows, masksFor, promptFacts, voicesIn, PC } from './campaignKnowledgeService.js';
 import { readLedger } from './campaignLedgerService.js';
 import { agoWords, dueWords } from './campaignRecallService.js';
 import { keyWords } from './campaignBuilder/senseChecks.js';
@@ -31,6 +31,7 @@ import { heardAbout } from './factIntakeService.js';
 import { bandRead, classifyMeaning, deflection, secretBand, witnessed } from './selfKnowledgeService.js';
 import { lifeHistory, linkBetween, PAST_ASKED } from './lifeEventService.js';
 import { notKnown, rotate, UNHEARD } from './campaignBuilder/notKnowing.js';
+import { asAsked, goesElsewhere, requestsIn } from './campaignBuilder/requests.js';
 
 /** Facts one answer may hold. Builder's number. */
 const MAX_FACTS = 4;
@@ -59,6 +60,15 @@ const STATUS_OF_YOU = /\bdo you (?:still )?(?:have (?:a (?:wife|husband|spouse)\
 function asked(action) {
   const quoted = (String(action).match(/["“][^"”]+["”]/g) || []).join(' ').replace(/["“”]/g, ' ');
   return quoted.includes('?') || /\btell me\b/i.test(quoted) ? quoted : String(action);
+}
+
+/** The question without the name it was called out to: in "Mara, is Garrick married?" nothing is asked about Mara. */
+function unaddressed(q, speakers) {
+  const names = speakers.flatMap((p) => [p.name, p.name.split(/\s+/)[0], p.nickname]).filter((n) => n && !TITLES.has(n.toLowerCase())).map(escape);
+  if (!names.length) return q;
+  const who = `(?:${names.join('|')})(?![\\p{L}'’])`;
+  const out = q.replace(new RegExp(`(^\\s*|[.!?;]\\s+)${who}\\s*[,!:]\\s*`, 'giu'), '$1').replace(new RegExp(`,\\s*${who}(?=\\s*(?:[.!?,;]|$))`, 'giu'), '');
+  return /[\p{L}]/u.test(out) ? out : q;
 }
 
 export function isFactQuestion(action) {
@@ -304,9 +314,9 @@ function objectIn(text, people, recorded) {
 }
 
 async function castOf(campaignId, company) {
-  const rows = await dbAll('SELECT npc_id, name FROM chapter_people WHERE campaign_id = ? ORDER BY id', [campaignId]);
+  const rows = await dbAll('SELECT p.npc_id, p.name, n.gender FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? ORDER BY p.id', [campaignId]);
   const cast = new Map();
-  for (const p of rows) cast.set(Number(p.npc_id), { npcId: Number(p.npc_id), name: p.name });
+  for (const p of rows) cast.set(Number(p.npc_id), { npcId: Number(p.npc_id), name: p.name, gender: p.gender });
   for (const c of company) cast.set(c.npcId, { npcId: c.npcId, name: c.name, nickname: c.nickname });
   return [...cast.values()];
 }
@@ -325,13 +335,13 @@ function eventsFor(ledger, voices) {
  * Returns { verdict: 'answer'|'evade'|'unknown', core, directive, claimed, voice
  * (what the voice check needs), diagnostics (keys only, never text of a record) }.
  */
-export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning, band = bandRead } = {}) {
+export async function protectedTurn(campaignId, scene, action, { classify = classifyMeaning, band = bandRead, before = '' } = {}) {
   // engine-gaps: "I listen at the door. What do I hear?" is an act, and its check answers it.
   if (!campaignId || !scene?.here || scene.acting || !isFactQuestion(action)) return null;
   const { voices, here } = scene;
-  const q = asked(action);
   const cast = await castOf(campaignId, here.company);
   const speakers = cast.filter((p) => voices.includes(p.npcId));
+  const q = unaddressed(asked(action), speakers);
   // Whom the player means is not plain: nothing is said in anybody's name.
   const name = scene.unsure ? '' : speakers.map((p) => p.name).join(' and ');
   // Said aloud to somebody, whoever it is; else the player asks the DM.
@@ -367,7 +377,7 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
 
   // A mask of those asked (of anybody here when the DM is asked) whose subject the words name.
   const masks = (await masksFor(campaignId, voices.length ? voices : here.ids))
-    .filter((m) => speaksOf(q, m.mask_topic) || (HIDDEN.test(q) && (voices.includes(Number(m.npc_id)) || others.some((p) => p.npcId === Number(m.npc_id))))
+    .filter((m) => speaksOf(`${before} ${q}`, m.mask_topic) || (HIDDEN.test(q) && (voices.includes(Number(m.npc_id)) || others.some((p) => p.npcId === Number(m.npc_id))))
       // A secret whose mask is about the very part of their life asked of them: nothing is invented round it.
       || (selfTopic && subject && subject.npcId === Number(m.npc_id) && (others.length === 0 || others.every((p) => p.npcId === subject.npcId)) && selfTopic.record.test(String(m.mask_topic))));
   const ownMask = masks.find((m) => !others.length || others.some((p) => p.npcId === Number(m.npc_id)) || voices.includes(Number(m.npc_id)));
@@ -652,9 +662,11 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
   const show = name || 'the narrator';
   if (verdict === 'invent') {
     const first = subject.name.split(/\s+/)[0];
-    const directive = `[ENGINE, for this reply: ${subject.name} is asked about their own life (${invention.label}), and nothing is recorded about it yet. ${subject.name} knows the answer: decide it now, as the truth of who they are, fitting everything the record says of them (their work, their place, what they want)${invention.mayLie ? '; what they are after may lead them to answer falsely, and then mark it Lie=true' : ''}. ${invention.band === "tangential" ? " Something they keep to themselves lies near this part of their life: give the plainest, most ordinary answer, with no colour, story, loss or hardship in it, and nothing about anything they keep to themselves." : ""} Answer only what was asked, as one plain fact: no number, date, sum or length of time, no promise or debt, and nobody else from the record (a spouse or kin of their own gets a new name). Write one or two short sentences of gesture only, with no spoken words, then on a line of its own: [SELF_ANSWER: Fact="<one plain sentence stating the answer itself as true of ${first}, not that they said it>" Says="<what ${first} says aloud, first person, at most two sentences, no double quotes>"${invention.mayLie ? ' Lie=false' : ''}]. The engine checks it and speaks the line itself.]`;
+    const decide = `${subject.name} is asked about their own life (${invention.label}), and nothing is recorded about it yet. ${subject.name} knows the answer: decide it now, as the truth of who they are, fitting everything the record says of them (their work, their place, what they want)${invention.mayLie ? '; what they are after may lead them to answer falsely, and then mark it Lie=true' : ''}. ${invention.band === "tangential" ? " Something they keep to themselves lies near this part of their life: give the plainest, most ordinary answer, with no colour, story, loss or hardship in it, and nothing about anything they keep to themselves." : ""} Answer only what was asked, as one plain fact: no number, date, sum or length of time, no promise or debt, and nobody else from the record (a spouse or kin of their own gets a new name).`;
+    const marker = `[SELF_ANSWER: Fact="<one plain sentence stating the answer itself as true of ${first}, not that they said it>" Says="<what ${first} says aloud, first person, at most two sentences, no double quotes>"${invention.mayLie ? ' Lie=false' : ''}]`;
+    const directive = `[ENGINE, for this reply: ${decide} Write one or two short sentences of gesture only, with no spoken words, then on a line of its own: ${marker}. The engine checks it and speaks the line itself.]`;
     return {
-      verdict, core, directive, claimed, self: invention, question: q,
+      verdict, core, directive, claimed, self: invention, question: q, decide, marker,
       voice: { terms: [...new Set([subject.name, first, ...topicWords(invention.label)])], affirms: false, speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
       diagnostics: { protected: true, topics, verdict, factKeys: [], lock, self: { case: 'invent', topic: invention.topic, mayLie: invention.mayLie, ...(secretRead ? { band: invention.band, secretRead } : {}) } },
     };
@@ -666,6 +678,144 @@ export async function protectedTurn(campaignId, scene, action, { classify = clas
     voice: { terms, affirms: verdict === 'answer', speakers: speakers.map((p) => p.name), others: cast.filter((p) => !voices.includes(p.npcId)).flatMap((p) => [p.name, p.name.split(/\s+/)[0]]).filter((n) => !TITLES.has(n.toLowerCase())) },
     diagnostics: { protected: true, lock, topics, verdict, factKeys: kept.map((f) => f.key), ...(selfCase ? { self: { case: selfCase, topic: selfTopic?.topic ?? null, ...(secretRead ? { secretRead } : {}) } } : {}), ...(meaning ? { meaning } : {}) },
   };
+}
+
+// ── A message that asks for more than one thing ────────────────────────────
+
+const GUARDED_LOCKS = new Set(['secret', 'death', 'promise_or_debt']);
+/** Asked of somebody in particular, by the telling of it ("ask the smith where ..."). */
+const ASKED_OF = /\bask\b\s+(?!(?:him|her|them|what|where|who|why|when|whether|which|how|if|about|for)\b)/i;
+
+/**
+ * The engine's word on a whole message (gameplay-fixes, Zach 2026-12-26). Each question in
+ * it is judged by `protectedTurn` as though it had been sent alone, so an act or another
+ * request beside it is never answered "That I do not know". What the DM may tell goes to the
+ * DM; what is locked never reaches it, and the engine states each of those answers after the
+ * DM's words. A message with one request in it is judged exactly as before.
+ *
+ * Returns what `protectedTurn` returns, or for a message in parts { parts: true, open (the
+ * words the DM is to tell, or null when every request is the engine's), locked, core,
+ * directive, shut, claimed, voice, diagnostics }.
+ */
+export async function requestedTurn(campaignId, scene, action, opts = {}) {
+  if (!campaignId || !scene?.here || scene.acting) return null;
+  const { here } = scene;
+  const around = [...(here.people || []), ...(here.company || [])];
+  const cast = await castOf(campaignId, here.company);
+  const speaking = cast.filter((p) => scene.voices.includes(p.npcId));
+  const about = (text) => {
+    const { people, ambiguous } = namedIn(unaddressed(text, speaking), cast);
+    return people.length === 1 && !ambiguous.length ? people[0] : null;
+  };
+  const parts = requestsIn(action, around.flatMap((p) => [p.name, p.nickname]).filter(Boolean), about);
+  if (parts.length < 2) return protectedTurn(campaignId, scene, action, opts);
+
+  let still = scene.voices;
+  let unsure = !!scene.unsure;
+  const read = [];
+  for (const [i, part] of parts.entries()) {
+    const text = part.kind === 'ask' ? asAsked(part.text) : part.text;
+    const direct = voicesIn(text, here, []);
+    if (direct.length) { still = direct; unsure = false; }
+    if (part.kind !== 'ask' || !isFactQuestion(`${text}${/[?]/.test(text) ? '' : '?'}`)) { read.push({ part, turn: null }); continue; }
+    const prior = parts[i - 1];
+    // "Go to the smithy and ask the smith": nobody can answer that until the player is there.
+    if (!direct.length && prior?.kind === 'act' && goesElsewhere(prior.text) && ASKED_OF.test(text)) { read.push({ part, turn: null, later: true }); continue; }
+    const voices = ASKS_THE_DM.test(text) ? [] : still;
+    let turn = await protectedTurn(campaignId, { ...scene, voices, unsure: voices.length ? unsure : false }, /[?]/.test(text) ? text : `${text}?`, { ...opts, before: part.before });
+    // What an act turns up is the act's to tell ("I open the chest. Is the ledger in it?").
+    const finds = prior?.kind === 'act' && !/["“]|\byou(?:r|rs)?\b|\bI ask\b/i.test(text) && !ASKS_THE_DM.test(text);
+    if (finds && turn?.diagnostics.lock === 'could_not_know') turn = null;
+    read.push({ part, turn });
+  }
+  const locked = read.filter((r) => r.turn && !r.turn.voiced).map((r) => r.turn);
+  const voiced = read.filter((r) => r.turn?.voiced).map((r) => r.turn);
+  const later = read.filter((r) => r.later);
+  const claimed = [...new Set([...locked, ...voiced].flatMap((t) => t.claimed || []))];
+  const each = '[ENGINE, for this reply: the message holds more than one thing. Play every part of it, in the order given, and leave none out.]';
+  const topics = [...new Set([...locked, ...voiced].flatMap((t) => t.diagnostics.topics))];
+
+  if (!locked.length && !later.length) {
+    if (!voiced.length) return null;
+    return { ...voiced[0], claimed, directive: [each, ...new Set(voiced.map((t) => t.directive))].join('\n\n'), diagnostics: { ...voiced[0].diagnostics, topics, parts: read.map(kindOf) } };
+  }
+
+  const openRead = read.filter((r) => !r.later && !(r.turn && !r.turn.voiced));
+  const open = openRead.length ? openRead.map((r) => r.part.text).join(' ') : null;
+  // One "I do not know" from one person is enough, and it is said to be about the other question.
+  const answered = locked.length > 1 || openRead.some((r) => r.part.kind === 'ask');
+  const cores = [];
+  const dunno = new Set();
+  for (const t of locked) {
+    if (t.verdict === 'unknown') {
+      const who = t.voice.speakers.join(' and ');
+      if (dunno.has(who)) continue;
+      dunno.add(who);
+      cores.push({ turn: t, lead: answered ? 'As for your other question: ' : '' });
+    } else cores.push({ turn: t, lead: '' });
+  }
+  const invents = locked.filter((t) => t.verdict === 'invent');
+  const speakers = [...new Set(locked.flatMap((t) => t.voice.speakers))];
+  const own = new Set(speakers.flatMap((n) => [n, ...n.split(/\s+/)]).map((n) => n.toLowerCase()));
+  const asks = invents.length ? ` ${invents.map((t) => t.decide).join(' ')} After everything else, ${invents.length > 1 ? 'on lines of their own and in this order' : 'on a line of its own'}, write ${invents.map((t) => t.marker).join(' and then ')}. The engine checks ${invents.length > 1 ? 'them' : 'it'} and speaks the words itself: nothing of that is in your telling.` : '';
+  const directive = open === null
+    ? `[ENGINE, for this reply: the player asked more than one thing, and the engine itself states each answer after your words. You write only one or two short sentences of plain gesture, expression or the room around you: no spoken answer, no names, numbers, dates, materials, history or anything about what was asked.${asks}]`
+    : [
+      openRead.length > 1 ? each : '',
+      ...new Set(voiced.map((t) => t.directive)),
+      locked.length ? `[ENGINE, for this reply: the player's words above are your part of the message. Play them as on any turn, and leave none out. They also asked ${speakers.join(' and ') || 'something'}${speakers.length ? ' something' : ''} else, and the engine itself states that answer after your words: do not mention it, do not guess what it was, and have nobody answer it.${asks}]` : '',
+      later.length ? '[ENGINE, for this reply: the player is going there to ask somebody something. Bring them there if nothing stops it, let them see who is there, and end where they can ask it. Nobody answers it yet.]' : '',
+    ].filter(Boolean).join('\n\n');
+  // Words of a locked answer the DM's own part may not bring up, unless the player's open words do.
+  const shut = open === null ? [] : [...new Set(locked.filter((t) => GUARDED_LOCKS.has(t.diagnostics.lock)).flatMap((t) => {
+    const terms = t.voice.terms.filter((w) => !own.has(w.toLowerCase()));
+    return terms.some((w) => has(open, w)) ? [] : terms;
+  }))];
+  return {
+    parts: true, verdict: 'parts', open, locked, cores, core: coreOf(cores), directive, shut, claimed, voicedPart: voiced.length > 0,
+    voice: {
+      terms: [...new Set(locked.flatMap((t) => t.voice.terms))], affirms: locked.some((t) => t.voice.affirms), speakers,
+      others: [...new Set(locked.flatMap((t) => t.voice.others))].filter((n) => !own.has(n.toLowerCase())),
+    },
+    diagnostics: { protected: true, verdict: 'parts', topics, factKeys: locked.flatMap((t) => t.diagnostics.factKeys), locks: locked.map((t) => t.diagnostics.lock), parts: read.map(kindOf), selves: locked.map((t) => t.diagnostics.self).filter(Boolean) },
+  };
+}
+
+/** How one request of a message was settled, for the log: never its words. */
+const kindOf = (r) => (r.later ? 'later' : r.turn ? (r.turn.voiced ? 'voiced' : r.turn.diagnostics.lock) : `open:${r.part.kind}`);
+
+/** The engine's answers to a message in parts, in the order they were asked. */
+const coreOf = (cores) => cores.map((c) => `${c.lead}${c.turn.core}`).join('\n\n');
+
+/**
+ * Settle what somebody was asked about their own life, wherever it stood in the message.
+ * `settle(fence, narrative)` is settleInvention for one question: each sees only its own
+ * marker, in the order they were asked, and with too few or too many nobody's is taken.
+ * Sets the core(s) in place and returns the outcomes.
+ */
+export async function settleInventions(fence, narrative, settle) {
+  const turns = (fence.locked || [fence]).filter((t) => t.verdict === 'invent');
+  const marks = String(narrative || '').match(/\[SELF_ANSWER(?:\s*:[^\]]*)?\]/gi) || [];
+  const rest = String(narrative || '').replace(/\[SELF_ANSWER(?:\s*:[^\]]*)?\]\s*/gi, '').trim();
+  const outcomes = [];
+  for (const [i, turn] of turns.entries()) {
+    const mine = turns.length === 1 ? narrative : `${rest}\n${marks.length === turns.length ? marks[i] : ''}`;
+    try {
+      const settled = await settle(turn, mine);
+      turn.core = settled.core;
+      turn.voice.affirms = settled.outcome !== 'deflected';
+      outcomes.push({ outcome: settled.outcome, factId: settled.factId, reasons: settled.reasons, ...(settled.band ? { answerRead: settled.band } : {}) });
+    } catch (err) {
+      console.error('[self] invention failed; the person turns it aside:', err.message);
+      turn.core = deflection(turn.self.subject.name);
+      outcomes.push({ outcome: 'deflected', factId: null, reasons: ['check_failed'] });
+    }
+  }
+  if (fence.parts) {
+    fence.core = coreOf(fence.cores);
+    fence.voice.affirms = fence.locked.some((t) => t.voice.affirms);
+  }
+  return outcomes;
 }
 
 /** What the DM is told on an ordinary question: what is on record of it, and how it is said. */

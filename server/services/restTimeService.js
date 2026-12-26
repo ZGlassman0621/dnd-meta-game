@@ -877,7 +877,7 @@ export const nightsRest = (characterId) => applyRest({ characterId, type: 'long'
  */
 export async function applyRest({ sessionId = null, characterId, type, actor = null, dice = null, counted = false }) {
   const pc = await dbGet(
-    'SELECT id, last_long_rest_hour, name, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
+    'SELECT id, last_long_rest_hour, name, nickname, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
     [characterId]
   );
   if (!pc) return { success: false, reason: 'character not found' };
@@ -892,7 +892,7 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
   let pcTarget = true;
   let compTargets = companions;
   if (a && !/^(party|all)$/i.test(a)) {
-    if (isPlayerRef(a, pc.name)) {
+    if (isPlayerRef(a, pc.name, pc.nickname)) {
       compTargets = [];
     } else {
       const match = companions.find(c => (c.name || '').toLowerCase() === a.toLowerCase());

@@ -35,7 +35,7 @@ await dbRun(
   `UPDATE characters SET class = 'Rogue', race = 'Human', level = 5, current_hp = 40, max_hp = 40, ability_scores = ?, skills = ?, inventory = '[]', equipment = '{}' WHERE id = ?`,
   [JSON.stringify({ str: 10, dex: 16, con: 12, int: 10, wis: 16, cha: 10 }), JSON.stringify(['Perception']), pc]
 );
-const marker = async (text) => (await processResponseMarkers(text, { characterId: pc, sessionId, narrative: '', playerAction: '' })).handlerResults;
+const marker = async (text, playerAction = '') => (await processResponseMarkers(text, { characterId: pc, sessionId, narrative: '', playerAction })).handlerResults;
 const config = async () => JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId])).session_config || '{}');
 const say = (action, extra = {}) => server.post(`/api/dm-session/${sessionId}/message`, { action, ...extra });
 
@@ -174,7 +174,14 @@ delete cfg.pendingRoll;
 delete cfg.pendingSearch;
 await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cfg), sessionId]);
 await toPlayerTurn();
-const given = (await marker('[SEARCH: Searcher="Player" Target="Goblin" Perception="19"]'))[0].result;
+const invented = (await marker('[SEARCH: Searcher="Player" Target="Goblin" Perception="19"]', 'I look for the goblin'))[0].result;
+assert(!invented.found && !!(await getPendingRoll(sessionId)), 'a total only the DM wrote finds nobody: the player is asked');
+const cleared = await config();
+delete cleared.pendingRoll;
+delete cleared.pendingSearch;
+await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(cleared), sessionId]);
+await toPlayerTurn();
+const given = (await marker('[SEARCH: Searcher="Player" Target="Goblin" Perception="19"]', 'I rolled a 19'))[0].result;
 assert(given.found === true && !(await getPendingRoll(sessionId)), 'found, nothing asked');
 
 group('13. Nothing to see by: fails without a roll, as before');

@@ -34,7 +34,7 @@ import { partySaveCover } from './battlefieldService.js';
 import { lookupBestiary } from './bestiaryService.js';
 import { ensureCompanionSheet, isFlatSheet } from './companionSheetService.js';
 import { findProfessionByKey, professionCompetence } from '../data/professions.js';
-import { getConditions, findCompanionIdByName, conditionRollEffects, mergeAdvantageState, normalizeConditionKey, subclassSaveEffectsForActor, banePenalty } from './conditionService.js';
+import { getConditions, findCompanionIdByName, conditionRollEffects, mergeAdvantageState, normalizeConditionKey, subclassSaveEffectsForActor, banePenalty, isBaned } from './conditionService.js';
 import { getEntry, setField, clearField } from './actionStateService.js'; // Help for ability checks (audit item 2)
 import { ledgerKeyForPlayer, ledgerKeyForCompanion } from './turnLedgerService.js';
 import { erodeScores } from './coldExposureService.js'; // Frost Exhaustion erodes scores at this one math site
@@ -384,9 +384,9 @@ export async function musicianSong(characterId) {
  */
 registerMarkerHandler('INSPIRATION_AWARD', async (parsed, context) => {
   if (!context?.characterId) return null;
-  const pc = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
+  const pc = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);
   const raw = String(parsed?.Target || 'Player').trim();
-  const mine = isPlayerRef(raw, pc?.name);
+  const mine = isPlayerRef(raw, pc?.name, pc?.nickname);
   const compId = mine ? null : await findCompanionIdByName(context.characterId, raw);
   const no = (reason) => ({ type: 'inspiration_award', success: false, house: true, reason });
   if (!mine && !compId) return no(`nobody in the party is called ${raw}`);
@@ -422,8 +422,8 @@ export async function requestHeroicReroll(sessionId, previousOutcome = null, tar
   // class-audit gap 8: a companion's reroll (Target="<companion>") re-runs
   // that companion's last server roll after spending its Heroic Inspiration.
   if (target && session0?.character_id) {
-    const pc = await dbGet('SELECT name FROM characters WHERE id = ?', [session0.character_id]);
-    if (!isPlayerRef(String(target), pc?.name)) {
+    const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [session0.character_id]);
+    if (!isPlayerRef(String(target), pc?.name, pc?.nickname)) {
       const compId = await findCompanionIdByName(session0.character_id, String(target));
       if (!compId) return { success: false, reason: `unknown reroll target: ${target}` };
       const cfg0 = await readSessionConfig(sessionId);
@@ -483,7 +483,7 @@ export async function bendLuckTarget(sessionId) {
   return last && last.total != null ? last : null;
 }
 
-export async function applyBendLuck(sessionId, signed, answers = null) {
+export async function applyBendLuck(sessionId, signed, answers = null, { own = false } = {}) {
   const cfg = await readSessionConfig(sessionId);
   // The roll the die answers may have reached the DM while the player was
   // rolling: put it back, so the DM is told its corrected total.
@@ -498,7 +498,7 @@ export async function applyBendLuck(sessionId, signed, answers = null) {
     return { appliedTo: 'pending', check: cfg.pendingRoll.name, actor: 'Player' };
   }
   const recent = Array.isArray(cfg.recentRolls) ? cfg.recentRolls : [];
-  const last = recent[recent.length - 1];
+  const last = own ? null : recent[recent.length - 1]; // own: a die for the player's roll, never somebody else's
   if (last && last.total != null) {
     last.total = Number(last.total) + signed;
     if (last.dc != null) last.outcome = judge(last.total, last.dc);
@@ -626,10 +626,8 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   // conditions (same call sites, same algebra). Advantage merges with
   // the condition/marker state; a flat bonus is stored on the pending
   // and folded into the total at resolution like the exhaustion
-  // penalty; bonus dice (Supernatural Defense 1d6) cannot be rolled by
-  // the system for a PC — the player reports d20s only — so the
-  // pending states the die for the DM to apply at judgment (see
-  // NOTES.md). isSpellSave is false here: a ROLL_REQUEST save does not
+  // penalty; bonus dice (Supernatural Defense 1d6) are the player's to
+  // roll: asked for before the d20 (postDieWithRoll). isSpellSave is false here: a ROLL_REQUEST save does not
   // say what caused it, so Spell Resistance correctly does not fire.
   // Species advantage (Gnomish Cunning, Brave, Fey Ancestry, the poison
   // resiliences, Incisive Sense, Forceful Presence).
@@ -658,7 +656,6 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
       }
       if (sub.bonusDice) {
         subclassBonusDice = sub.bonusDice;
-        effReason = [effReason, `${sub.bonusDice.source}: roll 1d6 and add it to the save total (DM applies it — the player reports d20s only)`].filter(Boolean).join('; ');
       }
     } catch { /* subclass effects are best-effort; the roll itself must not fail */ }
   }
@@ -692,6 +689,13 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
   delete cfg.pendingSearch;
   delete cfg.pendingHide;
   await writeSessionConfig(sessionId, cfg);
+  // The player's own dice that go with this d20 (gameplay-fixes, 2026-12-26).
+  if (kind === 'save') {
+    const { postDieWithRoll } = await import('./playerReactionDiceService.js');
+    const own = { characterId, slot: 'pendingRoll', rollName: `${name} saving throw` };
+    if (subclassBonusDice) await postDieWithRoll(sessionId, { ...own, label: subclassBonusDice.source, dice: `${subclassBonusDice.count}d${subclassBonusDice.sides}` });
+    if (isBaned(await getConditions('player', characterId).catch(() => []))) await postDieWithRoll(sessionId, { ...own, label: 'Bane', dice: '1d4', sign: -1 });
+  }
   return { success: true, pending };
 }
 
@@ -766,6 +770,13 @@ export async function resolveReportedRoll(sessionId, dice) {
 const isSightPerception = (kind, name, how) => kind === 'skill' && /^perception$/i.test(String(name || '').trim()) && reliesOnSight(how);
 
 export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null, sense = null, distance = null }) {
+  // The last door: whatever sent the player's name here, their dice are never rolled for them.
+  if (characterId) {
+    const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [characterId]);
+    if (isPlayerRef(actorName, pc?.name, pc?.nickname) && !(await findCompanionIdByName(characterId, actorName).catch(() => null))) {
+      throw new Error(`${actorName} is the player: they roll their own dice`);
+    }
+  }
   const modInfo = await getNpcCheckModifier(actorName, kind, name, characterId);
   // feat-addition-14 (Sage Advice): an advised ally who is not proficient
   // adds the advisor's PB once; spent on this roll.
@@ -1098,9 +1109,9 @@ export async function resolveCheckParty(context, rawName) {
   const wanted = String(rawName || '').trim();
   if (!wanted) return null;
   const character = context.characterId
-    ? await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId])
+    ? await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId])
     : null;
-  if (character && isPlayerRef(wanted, character.name)) {
+  if (character && isPlayerRef(wanted, character.name, character.nickname)) {
     return { kind: 'player', id: character.id, key: await ledgerKeyForPlayer(character.id), name: character.name };
   }
   const comp = await dbGet(
@@ -1183,8 +1194,8 @@ const ACTIVE_SEARCH_RE = /\b(search(?:es|ing)?|look(?:s|ing)? (?:for|around|clos
 /** The auto-success result, or null when the check rolls as usual. */
 async function aspectAutoSuccess(context, { kind, name, dc, actor, target }) {
   if (kind !== 'skill' || !/^intimidation$/i.test(String(name).trim()) || !target || !context.characterId) return null;
-  const character = await dbGet('SELECT name, campaign_id FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(actor, character?.name);
+  const character = await dbGet('SELECT name, nickname, campaign_id FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(actor, character?.name, character?.nickname);
   const id = isPc ? context.characterId : await findCompanionIdByName(context.characterId, actor).catch(() => null);
   if (!id) return null;
   const { aspectIntimidationLimit } = await import('./speciesTraitService.js');
@@ -1241,9 +1252,9 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
 
     // PC actors: the session character, addressed as Player/PC or by name.
     const character = context.characterId
-      ? await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId])
+      ? await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId])
       : null;
-    const isPc = isPlayerRef(actor, character?.name);
+    const isPc = isPlayerRef(actor, character?.name, character?.nickname);
 
     if (isPc) {
       // hide-player-roll: the Stealth die for a waiting Hide is already asked

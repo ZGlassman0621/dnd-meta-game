@@ -20,6 +20,7 @@
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
+import { isPlayerRef } from '../utils/playerName.js';
 import { packContents } from '../data/equipment2024.js';
 import { loadSpeciesActor, darkvisionFeet } from './speciesTraitService.js';
 import { ancestrySight } from './ancestryFeatEngineService.js';
@@ -218,8 +219,8 @@ export async function noteSpellLight(characterId, spellName, targetName = null) 
   const key = String(spellName || '').toLowerCase().trim();
   if (SPELL_SOURCES[key]) return setCarriedLight(characterId, SPELL_SOURCES[key], true);
   if (key !== 'darkvision') return null;
-  const pc = await dbGet('SELECT name FROM characters WHERE id = ?', [characterId]);
-  const who = !targetName || /^(player|pc|self|character)$/i.test(targetName) ? pc?.name : targetName;
+  const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [characterId]);
+  const who = !targetName || isPlayerRef(targetName, pc?.name, pc?.nickname) ? pc?.name : targetName;
   if (!who) return null;
   const state = await readState(characterId);
   state.darkvision[String(who).toLowerCase()] = true;

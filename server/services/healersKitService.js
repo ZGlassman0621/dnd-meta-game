@@ -117,10 +117,10 @@ export async function clockFor(characterId) {
 // ---------------------------------------------------------------------------
 
 async function resolveMember(characterId, raw) {
-  const c = await dbGet('SELECT id, name FROM characters WHERE id = ?', [characterId]);
+  const c = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [characterId]);
   if (!c) return null;
   const wanted = String(raw || '').trim();
-  if (!wanted || isPlayerRef(wanted, c.name)) return { kind: 'player', id: c.id, name: c.name };
+  if (!wanted || isPlayerRef(wanted, c.name, c.nickname)) return { kind: 'player', id: c.id, name: c.name };
   const comp = await dbGet(
     `SELECT c.id, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id
       WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND LOWER(n.name) = LOWER(?) LIMIT 1`,

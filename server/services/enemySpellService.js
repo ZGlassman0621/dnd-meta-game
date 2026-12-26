@@ -276,9 +276,9 @@ export async function resolveTarget(sessionId, encounterSeq, targetName, session
   if (!targetName) return null;
   const wanted = String(targetName).trim().toLowerCase();
   const character = sessionCharacterId
-    ? await dbGet('SELECT name FROM characters WHERE id = ?', [sessionCharacterId])
+    ? await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [sessionCharacterId])
     : null;
-  if (isPlayerRef(wanted, character?.name)) {
+  if (isPlayerRef(wanted, character?.name, character?.nickname)) {
     return { kind: 'player', id: sessionCharacterId, name: character?.name || 'Player' };
   }
   if (sessionCharacterId) {

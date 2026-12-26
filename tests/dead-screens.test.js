@@ -42,7 +42,7 @@ const server = (state = {}) => async ({ method, path: p }) => {
   if (p.includes('/dm-session/active/')) return { session: state.session || null }
   if (p.includes('/dm-session/history/')) return { sessions: [] }
   if (p.includes('campaign-context')) return { hasPreviousSessions: false, campaignPlan: { buildState: 'ready', buildKind: 'rows', campaignName: 'Brewery' } }
-  if (p === `/api/table/${HERO.id}`) return { next: 'before_play', session: null, talk: null, prelude: null }
+  if (p === `/api/table/${HERO.id}`) return { next: 'before_play', session: null, talk: null }
   if (p === `/api/table/${HERO.id}/open`) return { next: 'before_play', talk: { id: 1, kind: 'before_play', resuming: false, messages: [{ role: 'assistant', content: 'Shall we begin at the brewery door?' }], pickUp: null, agreed: [] } }
   if (p.endsWith('/plan')) return {}
   if (p.endsWith('/chapter')) return { buildKind: 'rows', buildState: 'ready', chapter: null, present: [] }

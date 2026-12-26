@@ -95,8 +95,10 @@ async function enemyRow(id) {
   return dbGet('SELECT * FROM combat_enemies WHERE id = ?', [id]);
 }
 
-async function markerResult(text, characterId, sessionId, key) {
-  const res = await pipeline.processResponseMarkers(text, { characterId, sessionId });
+// The numbers in these markers are ones the player sent: only those count (utils/playerSaid.js).
+const saidIn = (text) => (String(text).match(/(?:Stealth|Perception)="(\d+)"/g) || []).map((m) => `I got ${m.match(/\d+/)[0]}`).join(', ');
+async function markerResult(text, characterId, sessionId, key, playerAction = saidIn(text)) {
+  const res = await pipeline.processResponseMarkers(text, { characterId, sessionId, playerAction });
   const h = res.handlerResults.filter((hr) => hr.schemaKey === key);
   return h.length ? h[0].result : null;
 }
@@ -796,6 +798,11 @@ group('14. Hide v2 + Search: DC 15 check, stored total, passive spot, finding, v
     { name: 'Tester', type: 'player', key: pcKey },
     { name: 'Spot Goblin', type: 'enemy', key: `combat:${sessionId}:1:${goblin.id}` },
   ]);
+  // A number the DM made up is not the player's roll: the engine asks for the die.
+  const madeUp = await markerResult('[HIDE: Target="Tester" Stealth="18"]', pc.id, sessionId, 'HIDE', 'I hide behind the barrels');
+  const asked = JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId])).session_config || '{}');
+  ok(madeUp && !!asked.pendingRoll && !(await ast.getEntry(sessionId, 1, pcKey))?.hidden, 'a Stealth total the player never sent hides nobody');
+  await dbRun("UPDATE dm_sessions SET session_config = json_remove(session_config, '$.pendingRoll', '$.pendingHide') WHERE id = ?", [sessionId]);
   const fail = await markerResult('[HIDE: Target="Tester" Stealth="12"]', pc.id, sessionId, 'HIDE');
   ok(fail && fail.success === false && /DC 15/.test(fail.reason), 'hide below DC 15 fails');
   ok(!(await ast.getEntry(sessionId, 1, pcKey)).hidden, 'failed hide stores nothing');

@@ -168,10 +168,10 @@ registerHandler('IMPROVISE', async (parsed, context) => {
   return { type: 'improvise', success: true, house: true, line: done.lines.join(' '), fact: done.fact };
 });
 
-/** Any check is in: keep the ruling, and do what it said. */
-export async function settleImprovised(sessionId, characterId, plan, won) {
+/** Any check is in: keep the ruling, and do what it said. The player rolls their own damage; `rolled` is that total, come back. */
+export async function settleImprovised(sessionId, characterId, plan, won, rolled = null) {
   const { ruling, targets } = plan;
-  await keepRuling(sessionId, characterId, plan.what, ruling, plan.precedentId);
+  if (rolled == null) await keepRuling(sessionId, characterId, plan.what, ruling, plan.precedentId);
   const you = plan.actor.kind === 'player';
   const who = you ? 'You' : plan.actor.name;
   if (!won) return { success: false, lines: [`${who} ${you ? 'try' : 'tries'} it, and it does not come off.`], fact: `${plan.actor.name} tried to ${plan.what} and FAILED: nothing it was meant to do happened` };
@@ -179,12 +179,20 @@ export async function settleImprovised(sessionId, characterId, plan, won) {
   const e = ruling.effect;
   const hazard = e.shape === 'hazard';
   const oiled = plan.oiled || [];
-  await oil(sessionId, plan.encounterSeq, oiled);
+  if (rolled == null) await oil(sessionId, plan.encounterSeq, oiled);
   if (oiled.length) facts.push(`${nameList(oiled)} ${oiled.length === 1 ? 'is' : 'are'} splashed with oil`);
   let amount = 0;
   if (e.damage && targets.length) {
+    if (you && rolled == null) {
+      const { postReactionDie } = await import('./playerReactionDiceService.js');
+      await postReactionDie(sessionId, {
+        kind: 'improvised', characterId, encounterSeq: plan.encounterSeq, label: plan.what, dice: TIERS[e.severity], plan,
+        prompt: `🎲 Roll ${TIERS[e.severity]} for the damage to ${nameList(targets)} and send the total.`,
+      });
+      return { success: true, pending: true, lines: ['It comes off.'], fact: `${plan.actor.name} did ${plan.what}: it WORKED${facts.length ? `. ${facts.join('. ')}` : ''}. The player is rolling the damage to ${nameList(targets)}: say no number, and not yet what it does to them` };
+    }
     const [n, d] = TIERS[e.severity].split('d').map(Number);
-    amount = roll(d, n, { reason: `improvised: ${plan.what}` }).total;
+    amount = you ? rolled : roll(d, n, { reason: `improvised: ${plan.what}` }).total;
   }
   const dc = hazard ? await hazardDc(plan.actor, e.ability) : null;
   const { woundOf } = await import('./woundService.js');

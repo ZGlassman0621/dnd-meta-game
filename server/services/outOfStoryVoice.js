@@ -1,7 +1,7 @@
 /**
  * What the DM says outside the story, made fit to be read (gameplay-systems-review).
  *
- * Used by the talks before play, the Prelude and the after-session page. The first safeguard is
+ * Used by the talks before play and the after-session page. The first safeguard is
  * what they are given: only what the player was shown or knows. This is the second: commands,
  * difficulty numbers, engine talk and unlearned item names are taken out of what comes back.
  */

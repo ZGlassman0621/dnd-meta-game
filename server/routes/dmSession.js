@@ -142,8 +142,9 @@ import { journalBlock, storyBlock } from '../services/heroStoryService.js';
 import { afterReply, loopDirectives, thinkAhead } from '../services/playLoopService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
-import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
-import { settleInvention, settleSelfState, withoutSelfAnswer, deflection } from '../services/selfKnowledgeService.js';
+import { composeProtected, protectedTurn, requestedTurn, selfStateAsk, selfStateDirective, settleInventions } from '../services/protectedTurnService.js';
+import { putAfterWords } from '../services/campaignBuilder/requests.js';
+import { settleInvention, settleSelfState, withoutSelfAnswer } from '../services/selfKnowledgeService.js';
 import { newsDirective, settleLifeEvents } from '../services/lifeEventService.js';
 import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
@@ -1533,7 +1534,8 @@ function endsFight(hr) {
 }
 
 /** Plain-words engine lines, DM notes and math for one reply's results (P2, item 7). */
-function combatResultLines(handlerResults, playerName = null) {
+function combatResultLines(handlerResults, playerName = null, fullName = null) {
+  const isPc = (n) => isPlayerRef(n, playerName, fullName); // the name they go by, and the one on the sheet
   const lines = []; const notes = []; const math = [];
   // A move or a circling may cost blows, and a cast may bring somebody: each is its own result.
   const all = (handlerResults || []).flatMap((hr) => [hr, ...(hr?.result?.opportunities || []), ...(hr?.result?.summoned ? [{ schemaKey: 'SUMMON', ok: true, parsed: {}, result: hr.result.summoned }] : [])]);
@@ -1622,10 +1624,10 @@ function combatResultLines(handlerResults, playerName = null) {
       const refused = partyAttackRefusalText(hr.result);
       // A blow declared as the fight begins waits for initiative (Q2): nobody is told it was refused.
       const waits = /^roll initiative first/i.test(hr.result?.reason || '');
-      if (refused) { if (isPlayerRef(hr.parsed?.Attacker, playerName) && !waits) lines.push(refused.line); notes.push(refused.note); continue; }
+      if (refused) { if (isPc(hr.parsed?.Attacker) && !waits) lines.push(refused.line); notes.push(refused.note); continue; }
       if (hr.result.pending) continue; // the player's d20 is asked for below
       const m = partyAttackMath(hr.result);
-      const told = partyAttackSaid(hr.result, { isPlayer: isPlayerRef(hr.result.attacker, playerName) });
+      const told = partyAttackSaid(hr.result, { isPlayer: isPc(hr.result.attacker) });
       if (told) lines.push(told);
       if (m) math.push(m);
     } else if (hr.schemaKey === 'SPELL_CAST' && 'revived' in hr.result) {
@@ -1642,11 +1644,11 @@ function combatResultLines(handlerResults, playerName = null) {
       if (r.fact || r.line) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${r.fact || r.line}`);
       if (r.math) math.push(r.math);
     } else if (hr.schemaKey === 'ENEMY_CAST') {
-      const told = enemySpellSaid(hr.result, (name) => isPlayerRef(name, playerName));
+      const told = enemySpellSaid(hr.result, isPc);
       lines.push(...told);
       if (told.length) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${told.join(' ')}`);
     } else if (['SECOND_WIND', 'LAY_ON_HANDS', 'SPELL_CAST'].includes(hr.schemaKey)) {
-      const told = partyEffectsSaid(hr.result, (name) => isPlayerRef(name, playerName));
+      const told = partyEffectsSaid(hr.result, isPc);
       lines.push(...told);
       if (told.length) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${told.join(' ')}`);
     } else if (hr.schemaKey === 'HEALERS_KIT') {
@@ -1842,6 +1844,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           actionForLlm = action;
           const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
           if (fresh) session.session_config = fresh.session_config;
+          // A die that rides on a d20 (Bane, Bardic Inspiration): nothing has happened yet, so
+          // the engine says it and asks for the d20. The DM is asked once that is in.
+          if (reactionDie.awaitsRoll) {
+            const cfgNow = safeParse(session.session_config, {});
+            const asks = await pendingRollPrompts(parseInt(sessionId), cfgNow);
+            const say = [reactionDie.line, ...asks].join('\n\n');
+            await ensurePlayLog(session);
+            await appendPlayLog(sessionId, [typed, { role: 'assistant', content: say }]);
+            return res.json({ narrative: say, messageCount: safeParse(session.messages, []).length, rollPrompts: asks, turnState: await liveTurnState(parseInt(sessionId), cfgNow) });
+          }
         }
       } catch (err) {
         console.warn('[reactionDice] settlement failed (non-fatal):', err.message);
@@ -2006,7 +2018,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     } catch (err) { console.error('[loot] the notch was not settled (non-fatal):', err.message); }
     if (hideOutcome) {
       // The attack that waited was set up just now; a refusal is said here.
-      const waited = combatResultLines(hideOutcome.released);
+      const own = (await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [session.character_id])) || {};
+      const waited = combatResultLines(hideOutcome.released, own.nickname || own.name, own.name);
       engineLines.push(hideOutcome.line, ...waited.lines);
       rollMath.push(hideOutcome.math, ...waited.math);
       const facts = [hideOutcome.fact, ...waited.notes];
@@ -2014,7 +2027,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       actionForLlm = `${actionForLlm}\n\n${facts.join('\n')}`;
     }
     if (reactionDie) {
-      engineLines.push(reactionDie.line);
+      if (reactionDie.line) engineLines.push(reactionDie.line);
       if (reactionDie.math) rollMath.push(reactionDie.math);
       if (reactionDie.fact) {
         engineFacts.push(reactionDie.fact);
@@ -2148,7 +2161,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             reactionResolved.results.push(...(rp.handlerResults || []));
           }
           const rxName = (await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [session.character_id]).catch(() => null)) || {};
-          const rl = combatResultLines(reactionResolved?.results || [], rxName.nickname || rxName.name || 'Player');
+          const rl = combatResultLines(reactionResolved?.results || [], rxName.nickname || rxName.name || 'Player', rxName.name);
           const refusals = (reactionResolved?.results || [])
             .filter((h) => h?.ok && h.result && h.result.success === false && !['ENEMY_ATTACK', 'ATTACK'].includes(h.schemaKey))
             .map((h) => `⚙ That reaction did not go through: ${h.result.reason}.`);
@@ -2405,8 +2418,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           effectOutcome = await resolveReportedSpellEffect(parseInt(sessionId), session.character_id, reportedTotal);
           if (effectOutcome) {
             actionForLlm = action;
-            const hero = (await dbGet('SELECT name FROM characters WHERE id = ?', [session.character_id]))?.name;
-            const said = effectsSaid(effectOutcome.outcomes, (n) => isPlayerRef(n, hero));
+            const hero = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [session.character_id]);
+            const said = effectsSaid(effectOutcome.outcomes, (n) => isPlayerRef(n, hero?.name, hero?.nickname));
             // In a fight the sum goes to the roll panel; outside one there is no panel, so it is read.
             const seqEff = await getCurrentEncounterSeq(sidN).catch(() => null);
             const fighting = !!(seqEff && await getTurnState(sidN, seqEff).catch(() => null));
@@ -2796,10 +2809,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     let fence = null;
     let voiced = null;
     if (scene && !revealedNow.length && !fightOn && !intentOutcome) {
-      try { fence = await protectedTurn(playCampaignId, scene, action); }
+      // gameplay-fixes (Zach, 2026-12-26): a message may ask for several things. Each question is
+      // judged by itself, and what the DM may tell of the message still goes to the DM.
+      const judge = actionForLlm.startsWith(action) ? requestedTurn : protectedTurn;
+      try { fence = await judge(playCampaignId, scene, action); }
       catch (err) { console.error('[protected] verdict failed; the turn is open:', err.message); }
       if (fence?.voiced) { voiced = fence; fence = null; }
     }
+    // The DM's own part of a message whose other part the engine answers: all it is sent of it.
+    const openPart = fence?.open ?? null;
+    if (openPart !== null) actionForLlm = `${openPart}${actionForLlm.slice(action.length)}`;
+    const fenced = !!fence && openPart === null;
+    const told = openPart ?? action;
     // self-knowledge-invention: on an open turn, the one person spoken to asked how they
     // feel or what they mean to do; what they say is theirs, and is recorded.
     let selfAsk = null;
@@ -2836,11 +2857,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       const systemPrompt = systemMessage?.content || '';
       const shapedPrompt = shapePrompt(systemPrompt, situation);
       const apiSystemPrompt = leanPrompt ? applyLeanTransforms(shapedPrompt) : shapedPrompt;
-      const resting = afterDeath || fence ? '' : await restDirective(sidN, session.character_id, action).catch((err) => { console.warn('[rest] facts not gathered (non-fatal):', err.message); return ''; });
+      const resting = afterDeath || fenced ? '' : await restDirective(sidN, session.character_id, told).catch((err) => { console.warn('[rest] facts not gathered (non-fatal):', err.message); return ''; });
       if (resting) actionForLlm = `${actionForLlm}\n\n${resting}`;
-      const counted = afterDeath || fence ? '' : await purseNote(session.character_id, action).catch(() => '');
+      const counted = afterDeath || fenced ? '' : await purseNote(session.character_id, told).catch(() => '');
       if (counted) actionForLlm = `${actionForLlm}\n\n${counted}`;
-      const meeting = afterDeath || fence || combatIntent ? '' : await meetingDirective(sidN, session.character_id, messages).catch((err) => { console.warn('[meeting] no reminder (non-fatal):', err.message); return ''; });
+      const meeting = afterDeath || fenced || combatIntent ? '' : await meetingDirective(sidN, session.character_id, messages).catch((err) => { console.warn('[meeting] no reminder (non-fatal):', err.message); return ''; });
       if (meeting) actionForLlm = `${actionForLlm}\n\n${meeting}`;
       const blast = seqAtStart ? await hearAnswer(sidN) : null;
       if (blast) actionForLlm = `${actionForLlm}\n\n${blast}`;
@@ -2851,33 +2872,34 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try {
         const { featActionDirective } = await import('../services/featMechanicsService.js');
         const fr = await dbGet('SELECT feats FROM characters WHERE id = ?', [session.character_id]);
-        actionForLlm += featActionDirective(fr?.feats, action);
+        actionForLlm += featActionDirective(fr?.feats, told);
       } catch { /* the directive is best-effort */ }
       try {
         const speciesRow = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
-        actionForLlm += speciesActionDirective(speciesRow, action);
+        actionForLlm += speciesActionDirective(speciesRow, told);
       } catch { /* the directive is best-effort */ }
-      actionForLlm += lightActionDirective(action);
+      actionForLlm += lightActionDirective(told);
       // in-session-memory: what these voices heard before the history sent. Like the
       // note below it rides the action for this turn only, and is never stored. A
       // protected turn needs none: the engine states that answer itself.
       let carry = null;
-      if (scene?.voices.length && !fence) {
+      if (scene?.voices.length && !fenced) {
         const people = [...scene.here.people, ...scene.here.company];
         // fact-intake-build: captured records chosen by relevance; the word rules for any turn not captured.
         carry = await intake.carryFor({
           campaignId: playCampaignId, sessionId: sidN, messages: augmentedMessages, voices: scene.voices,
-          sent: messagesToSend, action, people, search: intakeSearch,
+          sent: messagesToSend, action: told, people, search: intakeSearch,
           names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and '),
         }).catch((err) => {
           console.warn('[intake] carry-over by relevance failed; the word rules carry it:', err.message);
-          return heardEarlier(augmentedMessages, scene.voices, { sent: messagesToSend, action, people, names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and ') });
+          return heardEarlier(augmentedMessages, scene.voices, { sent: messagesToSend, action: told, people, names: people.filter((p) => scene.voices.includes(p.npcId)).map((p) => p.name).join(' and ') });
         });
         if (carry.block) actionForLlm = `${actionForLlm}\n\n${carry.block}`;
       }
       if (scene) {
-        const note = fence ? fence.directive : await sceneDirective(playCampaignId, scene);
+        const note = fenced ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
+        if (openPart !== null) actionForLlm = `${actionForLlm}\n\n${fence.directive}`;
         if (voiced) actionForLlm = `${actionForLlm}\n\n${voiced.directive}`;
         if (news.text) actionForLlm = `${actionForLlm}\n\n${news.text}`;
         if (selfAsk) actionForLlm = `${actionForLlm}\n\n${selfStateDirective(selfAsk)}`;
@@ -2954,26 +2976,43 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
 
     // A player working on somebody gets what that person would say, not a secret the
     // model made up because it was given none (campaign-secrets-knowledge).
+    const guarded = async (reply, opts) => {
+      const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
+      const kept = await guardReply(playCampaignId, {
+        scene, action, reply, strip: stripMarkers, ...opts,
+        given: `${system}\n${messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')}\n${actionForLlm}`,
+        again: async (note) => {
+          const shaped = shapePrompt(system, situation);
+          const redo = await wrapLlmCallWithId(
+            {
+              character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
+              prompt_builder: 'dmPromptBuilder', call_purpose: 'gameplay_turn_redo',
+              system_prompt: shaped, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {},
+            },
+            (chatOptions) => llm.continueSession(shaped, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId })
+          );
+          return withoutSelfAnswer(redo.result.response);
+        },
+      });
+      if (kept.redo) console.log(`[knowledge] reply ${kept.code}: ${kept.redo === 1 ? 'written again' : 'the mask was played'}`);
+      return kept.reply;
+    };
     if (fence) {
       // No second call: what of the model's words is only voice, then the engine's core.
       // A failed check leaves the core standing alone.
       let composed;
       // self-knowledge-invention: a person's own life, decided now. The engine checks the
       // proposed answer before the player sees it, and writes it as fact only if it passes.
-      let selfOutcome = null;
-      if (fence.verdict === 'invent') {
-        try {
-          const settled = await settleInvention(playCampaignId, fence, result.narrative, { scene, action, sessionId: sidN, turnIndex: turnFrom });
-          fence.core = settled.core;
-          fence.voice.affirms = settled.outcome !== 'deflected';
-          selfOutcome = { outcome: settled.outcome, factId: settled.factId, reasons: settled.reasons, ...(settled.band ? { answerRead: settled.band } : {}) };
-        } catch (err) {
-          console.error('[self] invention failed; the person turns it aside:', err.message);
-          fence.core = deflection(fence.self.subject.name);
-          selfOutcome = { outcome: 'deflected', factId: null, reasons: ['check_failed'] };
-        }
+      const settledSelves = await settleInventions(fence, result.narrative, (turn, words) => settleInvention(playCampaignId, turn, words, { scene, action, sessionId: sidN, turnIndex: turnFrom }));
+      const selfOutcome = fence.parts ? null : settledSelves[0] || null;
+      if (fence.parts && settledSelves.length) fence.diagnostics.settled = settledSelves;
+      try {
+        if (openPart !== null) {
+          // The DM told its own part as on any turn, under the reply guard; the engine's answers follow it.
+          const words = await guarded(withoutSelfAnswer(result.narrative), { open: openPart, shut: fence.shut, voiced: fence.voicedPart });
+          composed = { reply: putAfterWords(words, fence.core), diagnostics: { ...fence.diagnostics, voice: 'open', reasons: [], fallback: false } };
+        } else composed = composeProtected(fence, withoutSelfAnswer(result.narrative), stripMarkers);
       }
-      try { composed = composeProtected(fence, withoutSelfAnswer(result.narrative), stripMarkers); }
       catch (err) {
         console.error('[protected] voice check failed; the engine core stands alone:', err.message);
         composed = { reply: fence.core, diagnostics: { ...fence.diagnostics, voice: 'discarded', reasons: ['check_failed'], fallback: true, extraModelCalls: 0 } };
@@ -2986,27 +3025,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.protected', json(?)) WHERE id = ?", [JSON.stringify(d), __aiLogId]).catch(() => {});
     } else if (scene && !revealedNow.length && !fightOn) {
       try {
-        const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
-        const guarded = await guardReply(playCampaignId, {
-          scene, action, reply: result.narrative, strip: stripMarkers, voiced: !!voiced,
-          given: `${system}\n${messagesToSend.filter((m) => m.role !== 'system').map((m) => m.content).join('\n')}\n${actionForLlm}`,
-          again: async (note) => {
-            const shaped = shapePrompt(system, situation);
-            const redo = await wrapLlmCallWithId(
-              {
-                character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
-                prompt_builder: 'dmPromptBuilder', call_purpose: 'gameplay_turn_redo',
-                system_prompt: shaped, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {},
-              },
-              (chatOptions) => llm.continueSession(shaped, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId })
-            );
-            return redo.result.response;
-          },
-        });
-        if (guarded.redo) {
-          console.log(`[knowledge] reply ${guarded.code}: ${guarded.redo === 1 ? 'written again' : 'the mask was played'}`);
-          result.narrative = guarded.reply;
-          result.messages[result.messages.length - 1] = { role: 'assistant', content: guarded.reply };
+        const kept = await guarded(result.narrative, { voiced: !!voiced });
+        if (kept !== result.narrative) {
+          result.narrative = kept;
+          result.messages[result.messages.length - 1] = { role: 'assistant', content: kept };
         }
       } catch (err) { console.warn('[knowledge] reply guard failed (non-fatal):', err.message); }
     }
@@ -3080,6 +3102,11 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         }
       }
     } catch (err) { console.error('[meeting] could not settle how they take to the party (non-fatal):', err.message); }
+    // The engine's answer to the other part of the message stands, whatever was told again above.
+    if (openPart !== null && fence.core && !String(result.narrative).includes(fence.core)) {
+      result.narrative = putAfterWords(result.narrative, fence.core);
+      result.messages[result.messages.length - 1] = { role: 'assistant', content: result.narrative };
+    }
     // Experience is paid once, at session end, from the record: no sentence gives any (experience-systems-review).
     const unpaid = withoutAwards(result.narrative);
     if (unpaid && unpaid !== result.narrative) {
@@ -3750,7 +3777,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       const pcRow = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [session.character_id]).catch(() => null);
       const pcName = pcRow?.nickname || pcRow?.name || 'Player';
-      const mainLines = combatResultLines(pipelineResult.handlerResults, pcName);
+      const mainLines = combatResultLines(pipelineResult.handlerResults, pcName, pcRow?.name);
       if (!refusedMove) engineLines.push(...mainLines.lines);
       rollMath.push(...mainLines.math);
       for (const n of mainLines.notes) result.messages.push({ role: 'user', content: n });
@@ -3905,7 +3932,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             t.raw = checked.text;
             // Someone is casting and the player may answer: what it is stays unsaid until they place it.
             if (t.handlerResults.some((hr) => hr?.schemaKey === 'ENEMY_CAST' && hr.result?.held)) t.raw = `${t.combatant.name} begins to cast.`;
-            t.told = combatResultLines(t.handlerResults, pcName);
+            t.told = combatResultLines(t.handlerResults, pcName, pcRow?.name);
             const said = stripMarkers(t.raw).trim() || t.plain || '';
             t.said = [said, ...t.told.lines.map(atTable)].filter(Boolean).join('\n');
             t.said = [t.said, ...await announceIn(t.said)].filter(Boolean).join('\n');
@@ -3916,7 +3943,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             const own = ownActionsOnly(oneCast(reply), combatant);
             if (own.dropped.length) console.warn(`[combat] session ${sessionId}, ${combatant.name}: not theirs to do, taken out: ${own.dropped.join(' ').slice(0, 300)}`);
             const raw = own.text;
-            const ex = await extractPlayerReactions(sidN, loopSeq, session.character_id, combatDispatchText(raw, { combatActive: true }).text, pcName);
+            const ex = await extractPlayerReactions(sidN, loopSeq, session.character_id, combatDispatchText(raw, { combatActive: true }).text);
             const pr = await dispatchEngineMarkers(sidN, session.character_id, ex.text, raw);
             for (const note of ex.notes) pr.handlerResults.push({ schemaKey: 'REACTION_NOTE', ok: true, result: { note } });
             // Stamped in the round it happened: Revivify has ten of them.
@@ -3926,7 +3953,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         });
         const lastAssistant = [...result.messages].reverse().find((m) => m.role === 'assistant');
         for (const t of loop.turns) {
-          const r = t.told || combatResultLines(t.handlerResults, pcName);
+          const r = t.told || combatResultLines(t.handlerResults, pcName, pcRow?.name);
           const block = t.said ?? [stripMarkers(t.raw).trim(), ...r.lines].filter(Boolean).join('\n');
           if (block) cleanNarrative += `\n\n${block}`;
           rollMath.push(...r.math);
@@ -4012,7 +4039,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (!raw.trim()) break; // no answer is not a choice: the player can go on and it is asked again
           await noteAsked(sidN, reviver.name);
           const pr = await dispatchEngineMarkers(sidN, session.character_id, raw);
-          const told = combatResultLines(pr.handlerResults, pcName);
+          const told = combatResultLines(pr.handlerResults, pcName, pcRow?.name);
           cleanNarrative += `\n\n${[stripMarkers(raw).trim(), ...told.lines].filter(Boolean).join('\n')}`;
           for (const note of told.notes) result.messages.push({ role: 'user', content: note });
           const said = [...result.messages].reverse().find((m) => m.role === 'assistant');

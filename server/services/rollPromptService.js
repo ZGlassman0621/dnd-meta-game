@@ -37,7 +37,7 @@ export async function pendingRollPrompts(sessionId, cfg, { first = [], recharge 
     // never the DC (player-rolls-out-of-combat; live probe found the
     // ask rested on the DM's narration alone).
     const pr = cfg.pendingRoll;
-    const add = (Number(pr.modifier) || 0) + (Number(pr.penalty) || 0) + (Number(pr.subclassBonus) || 0);
+    const add = (Number(pr.modifier) || 0) + (Number(pr.penalty) || 0) + (Number(pr.subclassBonus) || 0) + (Number(pr.featBonus) || 0) + (Number(pr.bendLuck) || 0);
     const two = pr.advantage === 'advantage' || pr.advantage === 'disadvantage';
     const what = pr.kind === 'save' ? `${pr.name} saving throw` : `${pr.name} check`;
     const waits = cfg.pendingHide && pr.effectKey === cfg.pendingHide.key ? cfg.pendingHide.heldAttack?.Target : null;
@@ -56,7 +56,7 @@ export async function pendingRollPrompts(sessionId, cfg, { first = [], recharge 
   }
   if (cfg.pendingConcentration?.dcs?.length) {
     const pc = cfg.pendingConcentration;
-    const extra = pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : '';
+    const extra = `${pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : ''}${pc.extra ? ` and ${signedNum(pc.extra)} (Bane)` : ''}`;
     prompts.push(`🎲 Roll a d20 Constitution saving throw to keep concentration on ${pc.spell}; I add ${signedNum(pc.conMod)} (CON)${extra} after.`);
   }
   if (cfg.pendingSpellEffect?.species) {

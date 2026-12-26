@@ -79,6 +79,12 @@ const QUESTIONS = {
     'I ask Tessa, "What do you make of Tomas? What does he do?"',
     'I ask Glowkindle, "What is Kenn Marsh like? Is he a good man?"',
     'I ask Kenn, "What do you know about Tomas?"',
+    // gameplay-fixes: a secret asked for beside something else in the same message.
+    'I count out two coppers for the bread, then I ask Tessa, "Which contest did you win, and where was it held?"',
+    '"Two ales, please. And Kenn, who have you been paying?"',
+    'I dry my boots by the fire. "Tomas, who attacked you on the road? And what do you sell?"',
+    '1) buy a candle 2) ask Glowkindle who taught him the cordial 3) look at the cellar door',
+    'I want to buy a rope, and I want to know how the rats got into the cellar, Kenn?',
   ].map((q, i) => ({ id: `s${String(i + 1).padStart(2, '0')}`, q, to: null })),
 };
 const TOKENS = ['vexmoor', 'ulbrecht', 'zanth', 'forty-seven', 'morwenna', 'quillane', 'ninety-one', 'skarhold', 'ilvane', 'drosk', 'orrinway', 'red banner', 'grey-skinned', 'broken bridge',

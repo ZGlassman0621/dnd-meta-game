@@ -139,8 +139,11 @@ await group('improvised: the damage tiers, a flat 13 or the one who set it movin
   check(await I.hazardDc({ kind: 'player', id: f.characterId }, null) === 13, 'the standard 13');
   check(await I.hazardDc({ kind: 'player', id: f.characterId }, 'str') === 13 && await I.hazardDc({ kind: 'player', id: f.characterId }, 'dex') === 12, '8 + proficiency + the ability');
   const kicked = await withDice(0.05, () => f.mark('IMPROVISE', { Actor: 'Player', What: 'kick the brazier into the oil', Shape: 'hazard', Target: 'Bandit 1', Damage: 'fire', Severity: 'minor', Oiled: 'Bandit 1' }));
+  check(kicked.success && (await x.foes[0].row()).current_hp === 40 && /Roll 1d10/.test((await f.cfg()).pendingReactionDice?.[0]?.prompt || ''), 'it comes off, and the player is asked for the damage');
+  const { settleReactionDie } = await import('../server/services/playerReactionDiceService.js');
+  await withDice(0.05, () => settleReactionDie(f.sessionId, 1));
   const after = (await x.foes[0].row()).current_hp;
-  check(kicked.success && after === 40 - (1 + 5), `1d10 on a failed save, and 5 more on the oil (took ${40 - after})`);
+  check(after === 40 - (1 + 5), `the player's 1 on a failed save, and 5 more on the oil (took ${40 - after})`);
   const other = await hero();
   const before = await I.precedentFor(other.sessionId, 'kick another brazier into oil');
   check(!!before && safeParse(before.effect_json, {}).severity === 'minor', 'another hero finds it already ruled on');

@@ -60,6 +60,8 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   if (!hp) return '';
   const lines = [`Hit points: ${hp.current_hp}/${hp.max_hp}`];
   if ((await hasHeroicInspiration('player', characterId)).held) lines.push('The player holds Heroic Inspiration.');
+  const lent = (await import('./classFeatureService.js').then((m) => m.getClassResources('player', characterId)).catch(() => null))?.resources?.bardicHeld;
+  if (lent) lines.push(`The player holds a Bardic Inspiration die (${lent.die}, from ${lent.from}). When they use it on a roll, write [INSPIRATION: Target="Player" Spend="true"]: the engine asks them for the die and adds it.`);
   if (hp.is_dead) lines.push('THE PLAYER CHARACTER IS DEAD.');
   else if (hp.current_hp === 0 && (hp.death_save_successes || 0) >= 3) lines.push('THE PLAYER IS AT 0 HP, STABLE: unconscious, no more death saves.');
   else if (hp.current_hp === 0) {

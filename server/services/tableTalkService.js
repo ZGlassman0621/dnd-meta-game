@@ -61,14 +61,8 @@ export async function needsSessionZero(characterId) {
   if (await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? LIMIT 1', [characterId])) return false;
   return !(await dbGet("SELECT 1 AS ok FROM table_talks WHERE character_id = ? AND kind = 'session_zero' AND state = 'closed' LIMIT 1", [characterId]));
 }
-export const preludeOf = (characterId, campaignId) => dbGet('SELECT * FROM played_preludes WHERE character_id = ? AND campaign_id = ?', [characterId, campaignId]);
-/** What stands between the character and play: 'session_zero' | 'prelude' | 'before_play'. */
-export async function nextStep(characterId, campaignId) {
-  if (await needsSessionZero(characterId)) return 'session_zero';
-  if (await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? LIMIT 1', [characterId])) return 'before_play';
-  const prelude = await preludeOf(characterId, campaignId);
-  return !prelude || prelude.state === 'playing' ? 'prelude' : 'before_play';
-}
+/** What stands between the character and play: 'session_zero' | 'before_play'. */
+export const nextStep = async (characterId) => (await needsSessionZero(characterId) ? 'session_zero' : 'before_play');
 
 /** Hours since anybody last played after which coming back begins with the meeting. A default, awaiting Zach. */
 export const AWAY_HOURS = 6;
@@ -115,7 +109,7 @@ export async function tableFacts(character, campaignId) {
   const met = (await readLedger(campaignId, { reader: 'pc', types: ['person_met', 'person_died', 'person_joined', 'promise_made', 'quest_accepted', 'quest_resolved', 'quest_failed', 'word_reached'] })).slice(-30);
   if (met.length) out.push(`ON RECORD, oldest first:\n${met.map((e) => `- ${{ person_met: `met ${e.subject_name}`, person_died: `${e.subject_name} died`, person_joined: `${e.subject_name} joined them`, promise_made: `promised ${e.subject_name}: "${plain(e.detail.words)}"`, quest_accepted: `took the job "${e.subject_name}"`, quest_resolved: `finished "${e.subject_name}"`, quest_failed: `"${e.subject_name}" came to nothing`, word_reached: `heard of "${e.subject_name}": ${plain(e.detail.what)}` }[e.type]}`).join('\n')}`);
   const story = await storyOf(character.id, campaignId);
-  if (story.length) out.push(`THE LIFE BEFORE, as the player told and played it:\n${story.map((r) => `- ${r.name ? `${r.name}: ` : ''}${r.words}`).join('\n')}`);
+  if (story.length) out.push(`THE LIFE BEFORE, as the player told it:\n${story.map((r) => `- ${r.name ? `${r.name}: ` : ''}${r.words}`).join('\n')}`);
   const agreed = await agreementsOf(character.id, campaignId);
   if (agreed.length) out.push(`AGREED AT THIS TABLE, and holding:\n${agreed.map((a) => `- (${a.id}) ${a.words}`).join('\n')}`);
   const journal = await journalBlock(character.id, campaignId);
@@ -126,9 +120,6 @@ export async function tableFacts(character, campaignId) {
     const evening = lastEvening(session);
     out.push(`THE LAST SESSION, exactly as it stood on the player's page${evening.whole ? '' : ' (its later part)'}:\n${evening.text || 'Nothing was played.'}`);
   } else {
-    const prelude = await preludeOf(character.id, campaignId);
-    const played = safeParse(prelude?.messages_json, []).filter((m) => m.shown !== false).map((m) => `${m.role === 'user' ? 'PLAYER' : 'DUNGEON MASTER'}: ${m.content}`);
-    if (played.length) out.push(`THE PRELUDE, as it was played (the days before the adventure):\n${played.join('\n\n')}`);
     out.push(`Nothing of the adventure itself has been played. It opens at ${view?.chapter?.here || character.current_location || 'its first place'}. What waits there is not yours to tell.`);
   }
   return out.join('\n\n');
@@ -158,7 +149,7 @@ The vision is theirs. Never make up their past for them, never tell them how a p
 The player has already told you this. Do not ask for it again; ask what lies behind it:
 ${whoTheyAre(character)}
 
-Say nothing of what the adventure will hold: you will not have it be about them, and there is nothing to hint at. When you have enough, or the player has had enough, say so in one sentence and that you will play a little of that life next.`;
+Say nothing of what the adventure will hold: you will not have it be about them, and there is nothing to hint at. When you have enough, or the player has had enough, say so in one sentence, and that next the two of you will settle how the adventure begins.`;
 }
 
 function meetingPrompt(facts, { places, fight, resuming, first }) {
@@ -167,7 +158,7 @@ function meetingPrompt(facts, { places, fight, resuming, first }) {
 ${VOICE}
 
 HOW THIS GOES
-- You open: ${first ? 'recall what was played of the character\'s earlier life, in three to five sentences' : 'recall the last session in three to five sentences'}: what they did, how it stands, what hangs open. Only what is below. If it is not below, you do not know it and do not hint that there is more.
+- You open: ${first ? 'say back in two or three sentences who their character is, as the player told it. Nothing has been played yet, so recall no scene' : 'recall the last session in three to five sentences: what they did, how it stands, what hangs open'}. Only what is below. If it is not below, you do not know it and do not hint that there is more.
 - In the same breath you propose where to pick up. ${fight ? 'It is the middle of the fight, and nowhere else.' : `Usually ${first ? 'the start of the adventure' : 'exactly where you left off'}; somewhere else only if it would clearly serve the player better, and then you say why.`} They may agree with a word.
 - Then you listen. Talk over last time, what they liked, what they did not, what they would like more of. You may disagree, and say why. If they invent a way of doing something, suggest writing it down as how it works at this table.
 - WHAT HAS BEEN PLAYED STANDS. Whatever is agreed here holds from now on. It never undoes an event, a death, a payment, a price or a word already spoken, however kindly it is asked: say so plainly, and offer how it could go from here, or how the story could account for the change.
@@ -255,8 +246,7 @@ const opening = new Map();
 export async function openTalk(characterId, campaignId) {
   if (opening.has(characterId)) return opening.get(characterId);
   const work = (async () => {
-    const step = await nextStep(characterId, campaignId);
-    if (step === 'prelude') return null;
+    const step = await nextStep(characterId);
     const character = await characterOf(characterId);
     const session = await sessionInHand(characterId);
     let talk = await openTalkOf(characterId);
@@ -317,9 +307,9 @@ export async function viewOf(talk) {
   return { id: Number(talk.id), kind: talk.kind, resuming: talk.session_id != null, messages: talk.messages.map(({ role, content }) => ({ role, content })), pickUp: talk.proposal, agreed };
 }
 
-// ── Writing down what Session 0 or the Prelude gave ────────────────────────
+// ── Writing down what Session 0 gave ───────────────────────────────────────
 /**
- * Read a finished talk or Prelude once and put the hero's life on record. Every line has to
+ * Read the finished talk once and put the hero's life on record. Every line has to
  * rest on what was said (`said`), and on the player's own words by `playerShare`.
  */
 export async function reckonStory({ character, campaignId, source, transcript, said, playerSaid, playerShare = 0 }) {
@@ -328,7 +318,7 @@ export async function reckonStory({ character, campaignId, source, transcript, s
   const prompt = `${transcript}
 
 ---
-Write down what this settled about ${character.name}'s life before the adventure, one line each, only what ${source === 'session_zero' ? 'the player said or plainly agreed to' : 'was really played or said above'}. In plain sentences, third person, keeping names and the words used. Leave out what was only offered, asked or guessed at. Few and true is better than many: it is fine for a kind to have no line.
+Write down what this settled about ${character.name}'s life before the adventure, one line each, only what the player said or plainly agreed to. In plain sentences, third person, keeping names and the words used. Leave out what was only offered, asked or guessed at. Few and true is better than many: it is fine for a kind to have no line.
 [LIFE: Kind="person" Name="..." Words="who they are to ${heroName(character)}, and how it stands between them"]
 [LIFE: Kind="home|upbringing|event" Words="..."]
 [LIFE: Kind="craft" Words="why this calling and this gear"]

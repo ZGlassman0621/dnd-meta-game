@@ -79,8 +79,8 @@ const HP_COL = { player: 'current_hp', companion: 'companion_current_hp' };
 const MAX_HP_COL = { player: 'max_hp', companion: 'companion_max_hp' };
 
 async function resolveTarget(context, targetRaw) {
-  const character = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(targetRaw, character?.name);
+  const character = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
   if (isPc) return { kind: 'player', id: context.characterId, name: character?.name || 'Player' };
   const compId = await findCompanionIdByName(context.characterId, targetRaw);
   if (!compId) return null;

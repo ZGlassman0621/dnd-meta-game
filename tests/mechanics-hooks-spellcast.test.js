@@ -372,7 +372,9 @@ group('7. Wild Magic — d20 trigger (PC offered, companion rolls, Tides forced)
   assert(tidesFlag.forced === true && tidesFlag.row?.name === 'Lightning Strike', 'tidesOfChaos flag also forces');
 
   // Controlled Chaos (L14): roll twice, use either.
-  const chaos = wms.rollWildMagicSurge(sorc, { d20Roll: 20, rng: () => 0.5 });
+  const chaos = wms.rollWildMagicSurge(sorc, { d20Roll: 20, d100Rolls: [50, 50] });
+  const owed = wms.rollWildMagicSurge(sorc, { d20Roll: 20, rng: () => { throw new Error('rolled for the player'); } });
+  assert(owed.triggered === false && owed.offered === true && owed.reason === 'd100_owed_by_pc', 'with no d100 from the player it is asked for, never rolled');
   assert(chaos.rolls?.length === 2, 'Controlled Chaos rolls twice on the table');
   assert(chaos.via === 'controlled_chaos', 'Controlled Chaos path recorded');
   assert(chaos.row != null, 'Controlled Chaos picks one of the two rows');
@@ -452,7 +454,7 @@ group('10. All 25 rows — smoke coverage (applied, recorded, or planned)');
   const table = wms.getSurgeTable();
   for (const row of table) {
     const cfg = {};
-    const ctx = { sessionConfig: cfg, rng: rngHalf, targets: ['Goblin', 'Orc', 'Bugbear'] };
+    const ctx = { sessionConfig: cfg, rng: rngHalf, dice: Array(16).fill(3), targets: ['Goblin', 'Orc', 'Bugbear'] };
     if (row.range === '17–20') ctx.strangeRoll = 6;
     if (row.range === '97–00') ctx.boonRoll = 1;
     const res = await wms.applySurgeRow(actor, row, ctx);
@@ -461,34 +463,34 @@ group('10. All 25 rows — smoke coverage (applied, recorded, or planned)');
   }
   // Sub-table sweeps: every Strange Effect sub-row and every Boon sub-row.
   for (let d8 = 1; d8 <= 8; d8++) {
-    const res = await wms.applySurgeRow(actor, wms.findSurgeRow(18), { sessionConfig: {}, rng: rngHalf, strangeRoll: d8 });
+    const res = await wms.applySurgeRow(actor, wms.findSurgeRow(18), { sessionConfig: {}, rng: rngHalf, dice: Array(16).fill(3), strangeRoll: d8 });
     assert(res.applied.length > 0, `Strange Effect sub-row ${d8} (${wms.strangeEffectFor(d8).label}) recorded`);
   }
   for (let d6 = 1; d6 <= 6; d6++) {
-    const res = await wms.applySurgeRow(actor, wms.findSurgeRow(99), { sessionConfig: {}, rng: rngHalf, boonRoll: d6 });
+    const res = await wms.applySurgeRow(actor, wms.findSurgeRow(99), { sessionConfig: {}, rng: rngHalf, dice: Array(16).fill(3), boonRoll: d6 });
     assert(res.applied.length > 0 || res.pending.length > 0, `Boon sub-row ${d6} (${wms.boonFor(d6).label}) applied or pending`);
   }
   // Spot checks on the recorded state.
   const cfgP = {};
-  await wms.applySurgeRow(actor, wms.findSurgeRow(38), { sessionConfig: cfgP, rng: rngHalf });
+  await wms.applySurgeRow(actor, wms.findSurgeRow(38), { sessionConfig: cfgP, rng: rngHalf, dice: Array(16).fill(3) });
   assert(wms.transformedFormFor(cfgP, `player:${zaraId}`)?.kind === 'potted_plant', 'Potted Plant: form-state record (kind potted_plant)');
   assert(wms.surgeVulnerabilityFor(cfgP, `player:${zaraId}`).includes('all'), 'Potted Plant: vulnerability to all damage via vulnerabilityFor()');
   const cfgA = {};
-  await wms.applySurgeRow(actor, wms.findSurgeRow(26), { sessionConfig: cfgA, rng: rngHalf, returnPosition: 'the bridge' });
+  await wms.applySurgeRow(actor, wms.findSurgeRow(26), { sessionConfig: cfgA, rng: rngHalf, dice: Array(16).fill(3), returnPosition: 'the bridge' });
   assert(wms.isRemovedFromCombat(cfgA, `player:${zaraId}`)?.returnPosition === 'the bridge', 'Astral Jaunt: removed-from-combat state with the return position');
   const cfgR = {};
-  await wms.applySurgeRow(actor, wms.findSurgeRow(34), { sessionConfig: cfgR, rng: rngHalf });
+  await wms.applySurgeRow(actor, wms.findSurgeRow(34), { sessionConfig: cfgR, rng: rngHalf, dice: Array(16).fill(3) });
   assert(wms.surgeResistanceFor(cfgR, `player:${zaraId}`).resistance.includes('all'), 'Damage Resistance: resistance to all via resistanceFor()');
   const cfgV = {};
-  await wms.applySurgeRow(actor, wms.findSurgeRow(94), { sessionConfig: cfgV, rng: rngHalf });
+  await wms.applySurgeRow(actor, wms.findSurgeRow(94), { sessionConfig: cfgV, rng: rngHalf, dice: Array(16).fill(3) });
   assert(wms.surgeVulnerabilityFor(cfgV, `player:${zaraId}`).includes('piercing'), 'Piercing Vulnerability: vulnerability to piercing');
   const cfgF = {};
-  const friendly = await wms.applySurgeRow(actor, wms.findSurgeRow(6), { sessionConfig: cfgF, rng: () => 0.5 });
+  const friendly = await wms.applySurgeRow(actor, wms.findSurgeRow(6), { sessionConfig: cfgF, dice: [3] });
   assert(friendly.creationCall?.function === 'createFriendlyActor' && friendly.creationCall?.args?.bestiaryKey === 'monodrone', 'Friendly Creature: creation call names the entity family + bestiary key (no invented enemy row)');
   const cfgS = {};
-  const random = await wms.applySurgeRow(actor, wms.findSurgeRow(58), { sessionConfig: cfgS, rng: () => 0.45 });
+  const random = await wms.applySurgeRow(actor, wms.findSurgeRow(58), { sessionConfig: cfgS, dice: [5] });
   assert(random.cast?.spell === 'Grease' && random.cast?.noConcentration === true, 'Random Spell: cast plan returned (d10 5 → Grease, no concentration)');
-  const blue = await wms.applySurgeRow(actor, wms.findSurgeRow(18), { sessionConfig: {}, rng: rngHalf, strangeRoll: 8 });
+  const blue = await wms.applySurgeRow(actor, wms.findSurgeRow(18), { sessionConfig: {}, rng: rngHalf, dice: Array(16).fill(3), strangeRoll: 8 });
   assert(blue.applied.some((a) => /blue skin/.test(a)), 'Strange Effect 8: blue skin recorded');
 }
 
@@ -635,7 +637,7 @@ group('14. F5 surfacing — hook results reach the DM block + the report marker'
 
   // The report marker answers the offer through the real pipeline:
   // no slot spent, row lands, offer consumed, stale ask dropped.
-  const report = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=20 D100=10]', { characterId: zara2Id, sessionId: sessionM });
+  const report = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=20 D100=10]', { playerAction: '20 and 10', characterId: zara2Id, sessionId: sessionM });
   const hr = (report.handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT');
   assert(hr?.ok === true && hr?.result?.success === true, 'report marker dispatches');
   assert(hr?.result?.wildMagic?.triggered === true && hr?.result?.wildMagic?.row?.name === 'Regeneration', 'reported d20 20 + d100 10 triggers Regeneration');
@@ -649,14 +651,14 @@ group('14. F5 surfacing — hook results reach the DM block + the report marker'
 
   // Report with no pending offer refuses fail-closed.
   const sessionN = await newSession(zara2Id);
-  const noOffer = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=20]', { characterId: zara2Id, sessionId: sessionN });
+  const noOffer = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=20]', { playerAction: '20', characterId: zara2Id, sessionId: sessionN });
   const hrN = (noOffer.handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT');
   assert(hrN?.ok === true && hrN?.result?.success === false && hrN?.result?.reason === 'no_pending_wild_magic_offer', 'report with no offer refuses');
 
   // A reported 19 is an answer too: no surge, offer consumed, nothing stashed.
   const sessionO = await newSession(zara2Id);
   await scs.castSpell(zara2Id, 'Magic Missile', 1, { sessionId: sessionO });
-  const rep19 = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=19]', { characterId: zara2Id, sessionId: sessionO });
+  const rep19 = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D20=19]', { playerAction: '19', characterId: zara2Id, sessionId: sessionO });
   const hr19 = (rep19.handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT');
   assert(hr19?.result?.success === true && hr19?.result?.wildMagic?.triggered === false, 'reported d20 19: no surge');
   const cfgO = await sessionConfigOf(sessionO);
@@ -668,17 +670,19 @@ group('14. F5 surfacing — hook results reach the DM block + the report marker'
   const tides = await scs.castSpell(zara2Id, 'Magic Missile', 3, { sessionId: sessionP, tidesOfChaos: true });
   assert(tides.wildMagic?.forced === true && tides.wildMagic?.offered === true, 'Tides forced offer');
   assert(/WILD_MAGIC_REPORT: D100=/.test(tides.wildMagic?.instruction || ''), 'Tides instruction names the d100 report marker');
-  const repT = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D100=50]', { characterId: zara2Id, sessionId: sessionP });
+  const repT = await mp.processResponseMarkers('[WILD_MAGIC_REPORT: D100=50]', { playerAction: '50', characterId: zara2Id, sessionId: sessionP });
   const hrT = (repT.handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT');
   assert(hrT?.result?.wildMagic?.triggered === true && hrT?.result?.wildMagic?.row?.name === 'Spectral Shield', 'Tides report d100 50 triggers Spectral Shield');
 
   // GQ11 (Zach, 2026-12-26): every die of the player's is asked for, none rolled for them.
   {
-    const say = async (sid, body) => ((await mp.processResponseMarkers(`[WILD_MAGIC_REPORT: ${body}]`, { characterId: zara2Id, sessionId: sid })).handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT')?.result;
+    const say = async (sid, body, sent = body.replace(/D\d+=/g, '')) => ((await mp.processResponseMarkers(`[WILD_MAGIC_REPORT: ${body}]`, { playerAction: sent, characterId: zara2Id, sessionId: sid })).handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT')?.result;
     await dbRun("UPDATE characters SET spell_slots_used = '{}' WHERE id = ?", [zara2Id]);
     const sid = await newSession(zara2Id);
     await scs.castSpell(zara2Id, 'Magic Missile', 1, { sessionId: sid });
-    let r = await say(sid, 'D20=20');
+    let r = await say(sid, 'D20=20', 'I cast it');
+    assert(r?.success === false && (await sessionConfigOf(sid)).pendingWildMagicOffer != null, 'a d20 the player never sent is refused, and still waited for');
+    r = await say(sid, 'D20=20');
     assert(r?.wildMagic?.offered === true && r.wildMagic.row == null && /roll a d100/.test(r.wildMagic.instruction), 'a 20 alone asks for the d100 and rolls nothing');
     r = await say(sid, 'D100=98');
     assert(r?.wildMagic?.offered === true && /roll 1d6/.test(r.wildMagic.instruction), `the row's own die is asked for (${r?.wildMagic?.instruction})`);

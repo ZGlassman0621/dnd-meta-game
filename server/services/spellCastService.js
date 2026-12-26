@@ -29,6 +29,7 @@
  * is system-applied (it is not a reported total) and stated.
  */
 import { isPlayerRef } from '../utils/playerName.js';
+import { playerSaid } from '../utils/playerSaid.js';
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
@@ -619,8 +620,8 @@ export async function runWildMagicHook({ sessionId, characterId, casterKind, cas
       });
       return { triggered: false, offered: true, forced: tidesSpent, d20: offer.d20 ?? null, d100: offer.d100 ?? null, row: null, instruction };
     };
-    if (isPc && Number(opts.d20Roll) === 20 && opts.d100Roll == null && opts.d100Rolls == null && !opts.tamedSurgeRow && !opts.settledRow) {
-      return await ask({ d20: 20 }, 'Wild Magic Surge: the d20 came up 20. Ask the player to roll a d100, then emit [WILD_MAGIC_REPORT: D100=<roll>].');
+    if (isPc && (Number(opts.d20Roll) === 20 || opts.rollAgain) && opts.d100Roll == null && opts.d100Rolls == null && !opts.tamedSurgeRow && !opts.settledRow) {
+      return await ask({ d20: opts.rollAgain ? null : 20 }, `Wild Magic Surge: ${opts.rollAgain ? 'the table is rolled again' : 'the d20 came up 20'}. Ask the player to roll a d100, then emit [WILD_MAGIC_REPORT: D100=<roll>].`);
     }
     const roll = opts.settledRow ? { triggered: true, offered: false, forced: tidesSpent, d20: opts.d20Roll ?? null, d100: opts.settledD100 ?? null, row: opts.settledRow } : rollWildMagicSurge(actor, {
       d20Roll: opts.d20Roll ?? null,
@@ -1877,11 +1878,11 @@ async function castAnySpell(context, parsed, spell, level) {
   if (sessionId && encounterSeq && deduped.length) {
     const charmer = await charmerFor(isPc ? 'player' : 'companion', isPc ? context.characterId : compId);
     if (charmer && spellIsHarmful(spell)) {
-      const pcNameRow = await dbGet('SELECT name FROM characters WHERE id = ?', [context.characterId]).catch(() => null);
+      const pcNameRow = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]).catch(() => null);
       for (const t of deduped) {
         let tKind = null;
         let tId = null;
-        if (isPlayerRef(t, pcNameRow?.name)) {
+        if (isPlayerRef(t, pcNameRow?.name, pcNameRow?.nickname)) {
           tKind = 'player'; tId = context.characterId;
         } else {
           const tCompId = await findCompanionIdByName(context.characterId, t).catch(() => null);
@@ -2009,6 +2010,11 @@ async function castAnySpell(context, parsed, spell, level) {
 registerMarkerHandler('SPELL_CAST', async (parsed, context) => {
   if (!context?.characterId) return null;
   try {
+    // The hero named by name or nickname is the player (it used to be "unknown caster").
+    if (parsed?.Caster) {
+      const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [context.characterId]);
+      if (isPlayerRef(parsed.Caster, pc?.name, pc?.nickname)) parsed = { ...parsed, Caster: 'Player' };
+    }
     const spell = parsed?.Spell;
     const level = Number(parsed?.Level) || 0;
     if (!spell) return null;
@@ -2114,6 +2120,10 @@ registerMarkerHandler('WILD_MAGIC_REPORT', async (parsed, context) => {
       return { type: 'wild_magic_report', success: false, reason: 'invalid_d100' };
     }
     const isPc = offer.casterKind !== 'companion';
+    // The player's dice come from the player: a number they never sent leaves the offer standing.
+    if (isPc && !(await playerSaid(context, [d20Raw, d100Raw, d100SecondRaw, ...dice].filter((n) => n != null)))) {
+      return { type: 'wild_magic_report', success: false, reason: 'the player has not sent that number: ask them to roll, and report only what they say' };
+    }
     const casterRow = isPc
       ? await dbGet('SELECT * FROM characters WHERE id = ?', [offer.casterId])
       : await dbGet('SELECT * FROM companions WHERE id = ?', [offer.casterId]);

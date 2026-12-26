@@ -225,8 +225,8 @@ export async function offerOpportunity(sessionId, encounterSeq, characterId, ene
 }
 
 /** Classify one marker: null (not a player reaction) or { drop|offer }. */
-async function classify(key, f, pcName) {
-  const isPc = (v) => v === undefined || v === '' || isPlayerRef(String(v), pcName);
+async function classify(key, f, pc) {
+  const isPc = (v) => v === undefined || v === '' || isPlayerRef(String(v), pc?.name, pc?.nickname);
   const { isReactionOnlySpell } = await import('./enemySpellService.js');
   const K = key.toUpperCase();
   if (K === 'SPELL_CAST') {
@@ -271,8 +271,9 @@ async function classify(key, f, pcName) {
  * exact marker replays on "yes"); the rest are dropped with a DM note.
  * Returns { text, notes: [], offered: offer|null }.
  */
-export async function extractPlayerReactions(sessionId, encounterSeq, characterId, text, pcName) {
+export async function extractPlayerReactions(sessionId, encounterSeq, characterId, text) {
   const notes = [];
+  const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [characterId]);
   let offered = null;
   const src = String(text || '');
   const found = [];
@@ -281,7 +282,7 @@ export async function extractPlayerReactions(sessionId, encounterSeq, characterI
   while ((m = MARKER_RE.exec(src))) found.push({ raw: m[0], key: m[1], fields: fieldsOf(m[2]) });
   let out = src;
   for (const fm of found) {
-    const c = await classify(fm.key, fm.fields, pcName);
+    const c = await classify(fm.key, fm.fields, pc);
     if (!c) continue;
     out = out.replace(fm.raw, '');
     if (c.drop) { notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${fm.raw} was not run: ${c.drop}. Never spend the player's reaction for them.`); continue; }

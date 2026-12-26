@@ -1007,6 +1007,12 @@ router.post('/complete/:id', async (req, res) => {
     const dice = req.body?.dice;
     if (rolls && !longTermProjectService.playersDice(dice, rolls)) return res.status(400).json({ error: `Roll ${rolls} d20 and enter what each one showed.`, rolls });
 
+    // A night of cards or carousing turns on the player's own dice too (gameplay-fixes, 2026-12-26): a d100, then a d10.
+    const luck = downtime.activity_type === 'carouse' || (downtime.activity_type === 'work' && downtime.work_type === 'gambling');
+    if (luck && !(Array.isArray(dice) && dice.length === 2 && [100, 10].every((d, i) => Number.isInteger(dice[i]) && dice[i] >= 1 && dice[i] <= d))) {
+      return res.status(400).json({ error: 'Roll a d100 and a d10 and enter what each one showed.', rolls: 2, dice: ['d100', 'd10'] });
+    }
+
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [downtime.character_id]);
     const activity = ACTIVITIES[downtime.activity_type];
 
@@ -1297,7 +1303,7 @@ async function calculateBenefits(downtime, character, activity, dice = []) {
         // Handle special work types
         if (workOption.special === 'gambling') {
           // Gambling: risk vs reward
-          const roll = Math.random();
+          const roll = (dice[0] - 1) / 100;
           if (roll < 0.3) {
             benefits.goldEarned = -Math.floor(hours * 2 * levelMultiplier);
             benefits.events.push('Lady luck was not on your side');
@@ -1353,13 +1359,13 @@ async function calculateBenefits(downtime, character, activity, dice = []) {
       benefits.goldEarned = -Math.floor(hours * 2); // Costs money
 
       // Roll on carousing table
-      const roll = Math.random();
+      const roll = (dice[0] - 1) / 100;
       if (roll < 0.1) {
         benefits.events.push('You woke up with a terrible hangover (-2 HP)');
         benefits.hpRestored = -2;
       } else if (roll < 0.2) {
         benefits.events.push('You won at cards!');
-        benefits.goldEarned += Math.floor(Math.random() * 10) + 5;
+        benefits.goldEarned += dice[1] + 4;
       } else if (roll < 0.3) {
         benefits.events.push('You made a new friend who might be useful');
       } else if (roll < 0.4) {

@@ -1,5 +1,5 @@
 /**
- * The loop's screens, used as a player would: Session 0, the Prelude, the meeting before play, the
+ * The loop's screens, used as a player would: Session 0, the meeting before play, the
  * page after a session, and the hit die at a new level. The server is scripted.
  *
  * Run: npm test gameplay-loop-client
@@ -21,22 +21,16 @@ const talk = (kind, messages, more = {}) => ({ id: 1, kind, resuming: false, mes
 const dm = (content) => ({ role: 'assistant', content });
 const me = (content) => ({ role: 'user', content });
 
-await group('1. Session 0, the Prelude, the meeting, and play', async (mount) => {
+await group('1. Session 0, the meeting, and play', async (mount) => {
   let due = 'session_zero';
   let played = null;
   const app = await mount('components/BeforePlay.jsx', { character: HERO, disabled: false, onPlay: async (id) => { played = id; } }, ({ path, body }) => {
     if (path.endsWith('/open')) {
       return due === 'session_zero' ? { next: due, talk: talk(due, [dm('Who raised her?')]) }
-        : due === 'prelude' ? { next: due, prelude: { id: 5, state: 'playing', messages: [dm('Orla strikes the bell.')], ask: null } }
-          : { next: due, talk: talk('before_play', [dm('We left you at the door.')], { id: 2 }) };
+        : { next: due, talk: talk('before_play', [dm('We left you at the door.')], { id: 2 }) };
     }
     if (path.endsWith('/talk/1/say')) return talk('session_zero', [dm('Who raised her?'), me(body.words), dm('And where is Orla now?')]);
-    if (path.endsWith('/talk/1/close')) { due = 'prelude'; return { success: true, kind: 'session_zero', next: due }; }
-    if (path.endsWith('/prelude/5/play')) {
-      return body.words === '17' ? { id: 5, state: 'done', messages: [dm('She takes the road.')], ask: null }
-        : body.words === 'high' ? { refused: 'Type the number on the die, from 1 to 20.' }
-          : { id: 5, state: 'playing', messages: [dm('Orla strikes the bell.'), me(body.words), dm('She waits.')], ask: 'Roll a d20 for Perception and type the number on the die.' };
-    }
+    if (path.endsWith('/talk/1/close')) { due = 'before_play'; return { success: true, kind: 'session_zero', next: due }; }
     if (path.endsWith('/talk/2/close')) return { success: true, sessionId: 44 };
     return {};
   });
@@ -44,21 +38,8 @@ await group('1. Session 0, the Prelude, the meeting, and play', async (mount) =>
   await app.type('#table-words', 'Orla the bellfounder.');
   await app.click('Send');
   check(await app.sees('And where is Orla now?') && app.$('#table-words').value === '', 'the DM answers, and the box is empty again');
-  due = 'prelude';
   await app.click("That's them");
-  check(await app.sees('Orla strikes the bell.') && app.text().includes('What do you do?'), 'then the Prelude is played');
-  await app.type('#table-words', 'I listen.');
-  await app.click('Send');
-  check(await app.sees('Roll a d20 for Perception'), 'a die is asked for');
-  await app.type('#table-words', 'high');
-  await app.click('Send');
-  check(await app.sees('from 1 to 20') && app.text().includes('She waits.'), 'a word is not a die');
-  await app.type('#table-words', '17');
-  await app.click('Send');
-  await app.until(() => app.button('On to the adventure'));
-  due = 'before_play';
-  await app.click('On to the adventure');
-  check(await app.sees('We left you at the door.'), 'then the meeting');
+  check(await app.sees('We left you at the door.') && !/prelude|the life before|what do you do/i.test(app.text()), 'then the meeting at once, with no Prelude between');
   await app.click('Sounds good');
   check(await app.until(() => played === 44), '"Sounds good" opens play');
 });
@@ -129,7 +110,7 @@ await group('5. Coming back days later', async (mount) => {
   const app = await mount('components/DMSession.jsx', { character: HERO, onBack() {}, onCharacterUpdated() {}, onOpenCampaigns() {} }, ({ path }) => {
     if (path.includes('llm-status')) return { available: true };
     if (path.includes('/dm-session/active/')) return { session: { ...session, status: resumed ? 'active' : 'paused' } };
-    if (path === '/api/table/7') return { next: 'before_play', session: { id: 44, away: !resumed }, talk: null, prelude: null };
+    if (path === '/api/table/7') return { next: 'before_play', session: { id: 44, away: !resumed }, talk: null };
     if (path === '/api/table/7/open') return { next: 'before_play', talk: talk('before_play', [dm('You were at the inn, in the rain.')], { resuming: true }) };
     if (path.endsWith('/close')) return { success: true, sessionId: 44 };
     if (path.endsWith('/resume')) { resumed = true; return { success: true, opening: null }; }

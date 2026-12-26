@@ -477,8 +477,8 @@ export async function getCompanionFeats(id) {
 // ---------------------------------------------------------------------------
 
 async function resolveTarget(context, targetRaw) {
-  const character = await dbGet('SELECT id, name FROM characters WHERE id = ?', [context.characterId]);
-  const isPc = isPlayerRef(targetRaw, character?.name);
+  const character = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);
+  const isPc = isPlayerRef(targetRaw, character?.name, character?.nickname);
   if (isPc) return { kind: 'player', id: context.characterId, name: character?.name || 'Player' };
   const compId = await findCompanionIdByName(context.characterId, targetRaw);
   if (!compId) return null;
@@ -571,7 +571,8 @@ registerMarkerHandler('INSPIRATION', async (parsed, context) => {
     if (!bard) return { type: 'inspiration', success: false, reason: `unknown bard: ${bardRaw}` };
     const bardGot = await getClassResources(bard.kind, bard.id);
     const bardRow = bardGot?.row;
-    if (String(bardRow?.[CLASS_COL[bard.kind]] || '').toLowerCase().trim() !== 'bard') {
+    // Only a grant needs a bard: a held die is spent by whoever holds it, and the taught marker names no Bard=.
+    if (!truthy(parsed?.Spend) && String(bardRow?.[CLASS_COL[bard.kind]] || '').toLowerCase().trim() !== 'bard') {
       return { type: 'inspiration', success: false, reason: `${bard.name} is not a bard` };
     }
     // Item 3, Tier 2: granting Bardic Inspiration costs the BARD's
@@ -590,8 +591,26 @@ registerMarkerHandler('INSPIRATION', async (parsed, context) => {
       const got = await getClassResources(target.kind, target.id);
       const held = got?.resources?.bardicHeld;
       if (!held) return { type: 'inspiration', success: false, reason: `${target.name} holds no Bardic Inspiration die` };
+      // The player rolls it themself: before the d20 that is waiting, or onto the roll they have just failed.
+      let asked = null;
+      if (target.kind === 'player' && context.sessionId) {
+        const cfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [context.sessionId]))?.session_config, {}) || {};
+        const last = cfg.lastResolvedPcRoll;
+        const slot = cfg.pendingRoll && !cfg.pendingRoll.bank ? 'pendingRoll' : cfg.pendingAttack?.attackerKind === 'player' ? 'pendingAttack'
+          : cfg.pendingConcentration?.dcs?.length ? 'pendingConcentration' : /failure/.test(last?.resolvedOutcome || '') ? 'last' : null;
+        if (!slot) return { type: 'inspiration', success: false, reason: 'the player has no d20 roll waiting and none just failed to add it to; the die is still held' };
+        const roll = slot === 'last' ? last : cfg.pendingRoll;
+        asked = { characterId: target.id, slot, label: 'Bardic Inspiration', dice: `1${String(held.die).replace(/^1/, '')}`,
+          rollName: slot === 'pendingAttack' ? `attack on ${cfg.pendingAttack.target}` : slot === 'pendingConcentration' ? 'concentration save' : `${roll.name} ${roll.kind === 'save' ? 'saving throw' : 'check'}` };
+      }
       got.resources.bardicHeld = null;
       await writeResources(target.kind, target.id, got.resources);
+      if (asked) {
+        const { postDieWithRoll } = await import('./playerReactionDiceService.js');
+        await postDieWithRoll(context.sessionId, asked);
+        return { type: 'inspiration', success: true, target: target.name, spent: true, die: held.die, pending: true,
+          systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: Bardic Inspiration — the engine is asking the player for their ${asked.dice} and adds it to their ${asked.rollName}. Do not state the number or the result.` };
+      }
       return { type: 'inspiration', success: true, target: target.name, spent: true, die: held.die };
     }
     const spent = await spendResource(bard.kind, bard.id, 'bardic');

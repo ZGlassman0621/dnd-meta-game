@@ -38,7 +38,7 @@ await dbRun(
   [JSON.stringify({ str: 10, dex: 16, con: 12, int: 10, wis: 12, cha: 10 }), JSON.stringify(['Stealth']),
     JSON.stringify([{ name: 'Shortsword', quantity: 1 }]), JSON.stringify({ mainHand: { name: 'Shortsword' } }), pc]
 );
-const marker = async (text) => (await processResponseMarkers(text, { characterId: pc, sessionId, narrative: '', playerAction: '' })).handlerResults;
+const marker = async (text, playerAction = '') => (await processResponseMarkers(text, { characterId: pc, sessionId, narrative: '', playerAction })).handlerResults;
 const config = async () => JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId])).session_config || '{}');
 const say = (action, extra = {}) => server.post(`/api/dm-session/${sessionId}/message`, { action, ...extra });
 
@@ -214,9 +214,14 @@ assert((await attack())?.mode === 'advantage', 'set up with advantage after the 
 
 group('16. A total the player already rolled still resolves at once');
 await newTurn();
-let given = await marker(`${ATTACK} [HIDE: Target="Player" Stealth="19" Bonus="true"]`);
+let given = await marker(`${ATTACK} [HIDE: Target="Player" Stealth="19" Bonus="true"]`, 'I rolled 19 to hide');
 assert(given.find((h) => h.schemaKey === 'HIDE').result.success === true && !(await getPendingRoll(sessionId)), 'hidden, nothing asked');
 assert((await attack())?.mode === 'advantage', 'and the attack in the same reply gets it');
+
+group('16b. A total only the DM wrote is not the player\'s');
+await newTurn();
+given = await marker('[HIDE: Target="Player" Stealth="19" Bonus="true"]', 'I slip behind the pillar');
+assert(!(await hidden()) && !!(await getPendingRoll(sessionId)), 'not hidden, and the player is asked for the die');
 
 group('17. An enemy that notices anyway, with no number shown');
 seq += 1;
