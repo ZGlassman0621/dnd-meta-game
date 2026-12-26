@@ -1,7 +1,7 @@
 import StorytellingCost from './StorytellingCost.jsx';
+import BeforePlay from './BeforePlay.jsx';
 
-// Before we play (design board 4). The board draws a talk with the DM here;
-// nothing on the server answers one, so there is no box that pretends to.
+// Before we play (design board 4): the talk with the DM (BeforePlay), and beside it the adventure.
 const titleCase = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
 export default function SessionSetup({
@@ -12,13 +12,11 @@ export default function SessionSetup({
   onCheckStatus,
   // Campaign context
   campaignContext,
-  continueCampaign,
-  onContinueCampaignChange,
   // Session history
   sessionHistory,
   onShowHistory,
   // Actions
-  onStartSession,
+  onPlay,
   onOpenCampaignNotes,
   onOpenCampaigns,
   // Loading/error
@@ -31,6 +29,7 @@ export default function SessionSetup({
   // that footing (older, improvised play) can still continue.
   const unprepared = campaignContext?.campaignPlan?.buildState === 'none'
     && !campaignContext?.hasPreviousSessions;
+  const waits = unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState);
   // No model or provider name is shown to the player (kimi-integration:
   // the creator immersion rule applies game-wide).
   return (
@@ -45,69 +44,21 @@ export default function SessionSetup({
           </button>
         )}
       </div>
-      <h1>Before we play</h1>
 
       {llmStatus === null ? (
         <p className="waiting">Looking for your Dungeon Master&hellip;</p>
       ) : (
         <div className="setup">
           <div className="setup-main">
-          {/* Campaign Continuity - Show if there are previous sessions */}
-          {campaignContext?.hasPreviousSessions && (
-            <div className="callout">
-              <h4>Continue Your Story?</h4>
-              <p className="sub">Last session: {campaignContext.lastSession.title}</p>
-
-              {campaignContext.lastSession.summary && (
-                <p className="quote">&ldquo;{campaignContext.lastSession.summary}&rdquo;</p>
-              )}
-
-              <div className="choice">
-                <button
-                  type="button"
-                  className={`opt${continueCampaign ? ' on' : ''}`}
-                  onClick={() => onContinueCampaignChange(true)}
-                >
-                  <span className="n">Continue Campaign</span>
-                  <span className="d">Keep settings; your story is remembered</span>
-                </button>
-                <button
-                  type="button"
-                  className={`opt${!continueCampaign ? ' on' : ''}`}
-                  onClick={() => onContinueCampaignChange(false)}
-                >
-                  <span className="n">New Adventure</span>
-                  <span className="d">A fresh start</span>
-                </button>
-              </div>
-
-              <button type="button" className="tbtn ghost" onClick={onOpenCampaignNotes}>
-                View / Edit Campaign Memory
-              </button>
-            </div>
-          )}
-
-          {/* Campaign Notes button for new characters without previous sessions */}
-          {!campaignContext?.hasPreviousSessions && (
-            <button type="button" className="tbtn ghost" onClick={onOpenCampaignNotes}>
-              Add Campaign Notes (Optional)
-            </button>
-          )}
-
-          <div className="begin">
-            {error && <div className="alert">{error}</div>}
-            {character.is_dead ? (
-              <div className="alert">{character.name} has died. Their story ends here.</div>
-            ) : null}
-
-            <button
-              className="tbtn"
-              onClick={onStartSession}
-              disabled={isLoading || !!character.is_dead || unprepared || ['failed', 'building'].includes(campaignContext?.campaignPlan?.buildState) || (!continueCampaign && !campaignContext?.campaignPlan)}
-            >
-              {isLoading ? 'Setting the scene…' : "Sounds good — let's play"}
-            </button>
-          </div>
+          {error && <div className="alert">{error}</div>}
+          {character.is_dead ? (
+            <><h1>Before we play</h1><div className="alert">{character.name} has died. Their story ends here.</div></>
+          ) : !campaignContext ? <p className="waiting">Looking for your Dungeon Master&hellip;</p>
+            : waits ? <><h1>Before we play</h1><p>You sit down with your Dungeon Master once your adventure is ready.</p></>
+              : <BeforePlay character={character} disabled={isLoading} onPlay={onPlay} />}
+          <button type="button" className="tbtn ghost small" onClick={onOpenCampaignNotes}>
+            {campaignContext?.hasPreviousSessions ? 'View / Edit Campaign Memory' : 'Add Campaign Notes (Optional)'}
+          </button>
           </div>
           <aside>
           {/* Campaign Plan Quick Start - when a campaign plan exists, skip full config */}
@@ -146,8 +97,9 @@ export default function SessionSetup({
 
           <div className="callout">
             <h4>How this works</h4>
-            <p>This page is outside the story. Nothing here happens in the world.</p>
-            <p>When you are ready, <b>Sounds good</b> begins the first scene.</p>
+            <p>This is a conversation between you and the Dungeon Master, outside the story. Nothing said here happens in the world.</p>
+            <p>Ask for anything: a different place to pick up, days to pass, a rule of your own. What you agree holds from here on. What was already played stands.</p>
+            <p>Happy as it is? <b>Sounds good</b> and you are playing.</p>
           </div>
           <div className="provider">
             <span>

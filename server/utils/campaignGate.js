@@ -13,7 +13,7 @@
  * creation is unchanged and still does not set campaign_id; the player joins
  * through the existing New Campaign / attach flow.
  *
- * The Prelude (post-MVP) is exempt by construction, not by a flag: its sessions
+ * The older, parked Prelude is exempt by construction, not by a flag: its sessions
  * run through server/routes/prelude.js, a separate router that never touches the
  * clock, the chronicle or the shop. A Prelude session id sent to these DM
  * routes is refused like any other campaign-less session.

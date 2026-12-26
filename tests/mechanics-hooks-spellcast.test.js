@@ -672,6 +672,25 @@ group('14. F5 surfacing — hook results reach the DM block + the report marker'
   const hrT = (repT.handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT');
   assert(hrT?.result?.wildMagic?.triggered === true && hrT?.result?.wildMagic?.row?.name === 'Spectral Shield', 'Tides report d100 50 triggers Spectral Shield');
 
+  // GQ11 (Zach, 2026-12-26): every die of the player's is asked for, none rolled for them.
+  {
+    const say = async (sid, body) => ((await mp.processResponseMarkers(`[WILD_MAGIC_REPORT: ${body}]`, { characterId: zara2Id, sessionId: sid })).handlerResults || []).find((r) => r.schemaKey === 'WILD_MAGIC_REPORT')?.result;
+    await dbRun("UPDATE characters SET spell_slots_used = '{}' WHERE id = ?", [zara2Id]);
+    const sid = await newSession(zara2Id);
+    await scs.castSpell(zara2Id, 'Magic Missile', 1, { sessionId: sid });
+    let r = await say(sid, 'D20=20');
+    assert(r?.wildMagic?.offered === true && r.wildMagic.row == null && /roll a d100/.test(r.wildMagic.instruction), 'a 20 alone asks for the d100 and rolls nothing');
+    r = await say(sid, 'D100=98');
+    assert(r?.wildMagic?.offered === true && /roll 1d6/.test(r.wildMagic.instruction), `the row's own die is asked for (${r?.wildMagic?.instruction})`);
+    r = await say(sid, 'Dice="7"');
+    assert(r?.success === false, 'a 7 is not on a d6');
+    r = await say(sid, 'Dice="2"');
+    assert(r?.wildMagic?.offered === true && /roll 2d10/.test(r.wildMagic.instruction), 'a Boon that wants more dice asks for those');
+    r = await say(sid, 'Dice="4, 9"');
+    assert(r?.success === true && r.wildMagic?.triggered === true && !r.wildMagic.offered, 'and then it lands');
+    assert((await sessionConfigOf(sid)).pendingWildMagicOffer == null, 'nothing more is waited for');
+  }
+
   // Companion Wild Magic face: system roll lands in the return AND the block.
   const pip2Id = await addCompanion('Pip2', {
     progression_type: 'class_based', companion_class: 'Sorcerer', companion_subclass: 'Wild Magic Sorcery', companion_level: 3,

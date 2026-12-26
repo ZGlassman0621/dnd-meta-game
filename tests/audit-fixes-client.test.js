@@ -84,9 +84,14 @@ await group('B7. Clear History and Abort say when they fail', async (mount) => {
 
   const b = await mount(screen, { character: HERO }, play(SESSION, (c) => (c.path.endsWith('/abort') ? { status: 500, body: { error: 'could not abort' } } : undefined)))
   await b.sees(OPENING)
-  await b.click('End Adventure')
+  await b.click('Stop for now')
   ;(await b.until(() => b.$('.end-option-card.abort'))).click()
   check(await b.sees('could not abort') && b.text().includes(OPENING), 'a refused abort says so and the adventure is still there')
+
+  const c = await mount(screen, { character: HERO }, play({ ...SESSION, display_messages: [...SESSION.display_messages, { role: 'user', content: 'I sit down.' }] }))
+  await c.sees(OPENING)
+  await c.click('Stop for now')
+  check(await c.until(() => c.$('.end-option-card.complete')) && !c.$('.end-option-card.abort'), 'once a word was played it cannot be put away as if it never happened')
 })
 
 // B9 was the "Downtime Activity Detected" box. The box is gone (dead-screens,
@@ -101,22 +106,23 @@ await group('B9. A reply that names downtime opens no box', async (mount) => {
 })
 
 const GAINED = { consumed: ['Torch x 1'], gained: [], goldSpent: { gp: 0, sp: 0, cp: 0 } }
-await group('W1. Session end applies the outstanding list, and Undo goes back to what the server held', async (mount) => {
-  const before = { inventory: '[{"name":"Torch","quantity":2}]', gold_gp: 5, gold_sp: 0, gold_cp: 0 }
+const EVENING = { title: 'The Inn', summary: 'Done.', date: '1 Hammer', experience: { account: null, telling: 'Nothing this time.', held: null, total: 0 }, loot: { found: [], gone: [], coinIn: null, coinOut: null, spentOn: [], identified: [] }, counted: null, quests: { open: [], ended: [] }, carried: [], level: { owed: null, companions: [] }, timeAway: null, journal: null }
+await group('W1. Session end applies the outstanding list, and what did not happen is put back by the server', async (mount) => {
+  let back = false
   const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {
     if (c.path.endsWith('/end')) return { summary: 'Done.', rewards: { xp: 10, gold: {} }, analysis: { inventoryChanges: GAINED } }
-    if (c.path.endsWith('/apply-inventory')) return { success: true, newInventory: [{ name: 'Torch', quantity: 2 }, { name: 'Silver Ring', quantity: 1 }], newGold: { gp: 5, sp: 0, cp: 0 }, before }
+    if (c.path.endsWith('/apply-inventory')) return { success: true, newInventory: [{ name: 'Torch', quantity: 2 }, { name: 'Silver Ring', quantity: 1 }], newGold: { gp: 5, sp: 0, cp: 0 } }
+    if (c.path.endsWith('/put-back')) { back = true; return { success: true, character: HERO } }
+    if (c.path.endsWith('/account')) return { ...EVENING, counted: { changes: ['Torch x 1 used'], putBack: back } }
     return undefined
-  }), { prompt: '' })
+  }))
   await app.sees(OPENING)
-  await app.click('End Adventure')
+  await app.click('Stop for now')
   ;(await app.until(() => app.$('.end-option-card.complete'))).click()
   await app.until(() => app.sent('POST', '/apply-inventory').length)
   check(JSON.stringify(app.sent('POST', '/apply-inventory').map((c) => c.body)) === JSON.stringify([GAINED]), 'the list the server returned is applied, once')
-  await app.click('Undo')
-  await app.until(() => app.sent('PUT', '/character/7').length)
-  const put = app.sent('PUT', '/character/7')[0]?.body
-  check(put?.inventory === before.inventory && put?.gold_gp === 5, `Undo restores the pack and purse as they were just before (${JSON.stringify(put)})`)
+  await app.click('That did not happen. Put it back')
+  check(await app.sees('Put back, as you said: Torch x 1 used.') && app.sent('POST', '/put-back').length === 1 && !app.sent('PUT', '/character/7').length, 'the page asks the server to put it back, and writes nothing over the sheet itself')
 })
 
 await group('W5. A dead character: told plainly, no more play, the session can be ended', async (mount) => {
@@ -124,6 +130,7 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   const app = await mount(screen, { character: HERO, onCharacterUpdated: () => {} }, play(SESSION, (c) => {
     if (turn(c)) return { narrative: `The wolf does not stop.\n\n⚙ ${words}`, characterDead: words }
     if (c.path.endsWith('/end')) return { summary: 'She fell on the road.', rewards: { xp: 0, gold: {} } }
+    if (c.path.endsWith('/account')) return { ...EVENING, summary: 'She fell on the road.' }
     return undefined
   }))
   await app.sees(OPENING)
@@ -134,6 +141,7 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   app.$('.dm-ending button').click()
   await app.until(() => app.sent('POST', '/end').length)
   check(app.sent('POST', '/end').length === 1 && await app.sees('She fell on the road.'), 'ending the adventure still works')
+  check(!app.text().includes('Time away') && app.text().includes("Tamsin's journal"), 'no days away are asked of the dead; the last page may still be written')
 
   const back = await mount(screen, { character: HERO }, play({ ...SESSION, status: 'paused', characterDead: words }))
   check(await back.until(() => back.$('.dm-ending')) && !back.$('.dm-input-form'), 'coming back to the session shows the same ending')
@@ -176,7 +184,7 @@ await group('W5. A dead character: told plainly, no more play, the session can b
   check(await slow.until(() => slow.$('.dm-ending')?.textContent.includes(words)) && !slow.button('Continue') && slow.sent('POST', '/message').length === 3, 'when they fail the story ends, and there is no trying again')
 
   const setup = await mount(screen, { character: { ...HERO, is_dead: 1, current_hp: 0 } }, play(null))
-  check(await setup.sees(words) && (await setup.until(() => setup.button('Sounds good')))?.disabled, 'no new adventure can be begun')
+  check(await setup.sees(words) && !setup.button('Sounds good'), 'no new adventure can be begun')
 })
 
 await group('Slower revival. A companion back from the dead: the sheet shows what it cost, and nobody can lift it', async (mount) => {

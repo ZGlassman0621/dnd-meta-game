@@ -72,6 +72,8 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   lines.push(...await import('./lootFactsService.js').then((m) => m.lootLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] loot failed (non-fatal):', e.message); return []; }));
   // experience-systems-review: who is not here, and what is written down already.
   lines.push(...await import('./experienceLogService.js').then((m) => m.experienceLines(characterId, sessionId)).catch((e) => { console.error('[live-state] the session log failed (non-fatal):', e.message); return []; }));
+  // gameplay-systems-review: what was agreed before play, who is out on an errand, a thread of their own past.
+  lines.push(...await import('./playLoopService.js').then((m) => m.loopLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] the loop lines failed (non-fatal):', e.message); return []; }));
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
   if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));

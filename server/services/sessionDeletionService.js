@@ -15,6 +15,9 @@ export const SESSION_OWNED = ['npc_conversations', 'session_message_summaries', 
 export const SESSION_LINKS = [
   ['companions', 'recruited_session_id'],
   ['canon_facts', 'source_session_id'],
+  ['table_talks', 'session_id'], // the meeting it opened on still stands, for the next one
+  ['errands', 'session_id'],
+  ['journal_entries', 'session_id'],
 ];
 
 /** @returns {Promise<boolean>} false when there is no such session */

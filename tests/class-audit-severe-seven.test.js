@@ -346,8 +346,13 @@ group('8d. Tamed Surge: the chosen row is used');
   const ts = await first('[TAMED_SURGE: Target="Mirel Asch" Row="05-08"]', ctx);
   check(ts?.success === true, `Tamed Surge chooses row 05-08 (${ts?.reason || ts?.chosenRow})`);
   const row = await db.dbGet('SELECT * FROM characters WHERE id = ?', [pc]);
-  const out = await spellCast.runWildMagicHook({ sessionId: null, characterId: pc, casterKind: 'player', casterRow: row,
-    casterName: 'Mirel Asch', spellName: 'Magic Missile', slotLevel: 1, isPc: true });
+  // Its own die is the player's (gameplay-systems-review, 2026-12-26): asked for first, then used.
+  const cast = (opts) => spellCast.runWildMagicHook({ sessionId: null, characterId: pc, casterKind: 'player', casterRow: row,
+    casterName: 'Mirel Asch', spellName: 'Magic Missile', slotLevel: 1, isPc: true, opts });
+  const asked = await cast({});
+  check(asked?.offered === true && /roll 1d4/.test(asked.instruction) && !asked.triggered, `the die of the chosen effect is asked for, not rolled (${asked?.instruction})`);
+  const { surgeRowForRange } = await import('../server/services/wildMagicService.js');
+  const out = await cast({ reportingOffer: true, settledRow: surgeRowForRange('05-08'), surgeDice: [3] });
   check(out?.triggered === true && String(out?.row?.range).replace(/–/g, '-') === String(ts.chosenRange).replace(/–/g, '-'), `the surge resolves as the chosen row (got ${out?.row?.range})`);
   check(await markers.consumePendingTamedSurge('player', pc) == null, 'the choice is consumed');
 }

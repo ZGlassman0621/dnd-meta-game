@@ -7621,7 +7621,7 @@ router.post('/level-up/:id', async (req, res) => {
     let hpGain;
     if (hpRoll === 'roll' && rollValue !== undefined) {
       // Validate roll value
-      if (rollValue < 1 || rollValue > hitDie) {
+      if (!Number.isInteger(rollValue) || rollValue < 1 || rollValue > hitDie) {
         return res.status(400).json({ error: `Invalid HP roll. Must be between 1 and ${hitDie}` });
       }
       hpGain = Math.max(1, rollValue + conMod); // Minimum 1 HP

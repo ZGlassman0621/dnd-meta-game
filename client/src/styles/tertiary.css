@@ -458,3 +458,31 @@ button.chip:hover { border-color: var(--ink); }
   .hero h1, .hero .sheet-title, .roster h1 { font-size: 40px; }
   .setup .choice { grid-template-columns: 1fr; }
 }
+
+/* --- The talk before play, the Prelude, and the page after a session ---------- */
+
+.table-talk { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 18px; font: 18px/1.65 var(--serif); }
+.table-talk > div > .lab { display: block; margin-bottom: 4px; }
+.table-talk p { margin: 0 0 12px; white-space: pre-wrap; }
+.table-talk > div > :last-child { margin-bottom: 0; }
+.table-talk .mine { align-self: flex-end; max-width: 80%; padding: 12px 16px; background: var(--sel); border-radius: 16px 4px 16px 16px; }
+.table-talk.told .mine { background: none; padding: 0; text-align: right; font-style: italic; color: var(--muted); }
+.table-say { width: 100%; max-width: 760px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.screen .table-say textarea, .screen .after-session textarea { width: 100%; box-sizing: border-box; margin: 0; padding: 12px 14px; font: 17px/1.5 var(--serif); resize: vertical; }
+.table-say .asked { margin: 0; padding: 12px 16px; width: 100%; box-sizing: border-box; background: var(--panel); border: 1.5px solid var(--ink); border-radius: 10px; }
+.pick-up, .agreed { width: 100%; max-width: 760px; margin: 0; }
+.agreed ul, .after-part ul { margin: 6px 0 0; padding-left: 20px; }
+.after-session { max-width: 760px; margin: 0 auto; padding-bottom: 48px; }
+.after-session h1 { margin: 28px 0 16px; font-weight: 600; }
+.after-session .alert { margin: 12px 0; padding: 10px 14px; border: 1px solid var(--blood); border-radius: 8px; color: var(--blood); font-size: 14px; }
+.after-part { margin: 28px 0; }
+.after-part h2 { margin: 0 0 10px; font-size: 28px; }
+.after-part p { margin: 0 0 10px; line-height: 1.5; }
+.reckon { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.reckon > span { white-space: nowrap; }
+.reckon.strong { font-weight: 600; }
+.time-away { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.time-away label { display: flex; flex-direction: column; gap: 4px; font: 500 13px var(--sans); color: var(--muted); }
+.time-away .doing { flex: 1; min-width: 220px; }
+.screen .time-away input { margin: 0; min-height: 36px; box-sizing: border-box; padding: 0 10px; }
+.screen .time-away input[type="number"] { width: 90px; }

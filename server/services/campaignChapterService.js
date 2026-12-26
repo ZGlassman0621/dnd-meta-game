@@ -9,7 +9,9 @@
  *   Approach  a refused one stays on record and a fresh one is added, at most
  *             MAX_FRESH_APPROACHES per quest (Muse 2026-11-29, vetoable)
  *   Clock     one step per long rest, per day that otherwise passes, and per
- *             finished journey; the last step ends the chapter by consequence
+ *             finished journey; the last step ends the chapter by consequence.
+ *             The player hears of it from somebody who could know (hookLifeService),
+ *             and is never shown how far it has run
  *   Chapter   current → advance_available → advanced. The player advances it.
  *             A consequence ending also advances at session end. Advancing builds
  *             the next chapter; until that is built, this one stays where it is.
@@ -25,7 +27,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
 import { getClock } from './scheduleService.js';
-import { arrive, lengthWords, roadLines } from './journeyService.js';
+import { arrive, lengthWords, onTheRoadLines, roadLines, roadState, travel } from './journeyService.js';
 import { shopLines } from './placeShopService.js';
 import { deadNpcIds, promisesAsked, refusedLines, syncLedger } from './campaignLedgerService.js';
 import { PC, factsOf, knows, masksFor, presence, promptFacts, witnessPlace } from './campaignKnowledgeService.js';
@@ -153,11 +155,27 @@ async function setQuestState(quest, to, from) {
   return true;
 }
 
+/** A job that came to its end while nobody was looking, once the player has heard: taken, it is lost; never answered, it has lapsed. */
+export async function closeQuest(questRowId) {
+  const quest = await dbGet('SELECT * FROM chapter_quests WHERE id = ?', [questRowId]);
+  if (quest?.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
+  else if (quest?.state === 'offered') await setQuestState(quest, 'refused', ['offered']);
+}
+
 /** The player takes the job. A refused one may still be taken up while its chapter is in play. */
 export async function acceptQuest(campaignId, questRowId) {
   const { chapter, quest } = await questInPlay(campaignId, questRowId);
   if (!quest) return refuse('that quest is not in this chapter');
   if (chapter.status !== 'current') return refuse('this chapter has ended');
+  // It is over, and somebody here knows it: they say so. With nobody to say it, the player sets out in good faith.
+  const { heard, wordHere } = await import('./hookLifeService.js');
+  const late = (await wordHere(campaignId)).find((w) => Number(w.life.chapter_quest_id) === Number(quest.id));
+  if (late) {
+    await heard(late.life, late.who);
+    await syncLedger(campaignId);
+    return refuse(`${late.who ? `${late.who} shakes their head. ` : ''}${late.life.consequence}`);
+  }
+  if (await dbGet("SELECT 1 AS ok FROM hook_lives WHERE chapter_quest_id = ? AND fate != 'open' AND untold IS NULL", [quest.id])) return refuse('that is over and done with');
   if (!(await setQuestState(quest, 'accepted', ['offered', 'refused']))) return refuse(`that quest is already ${quest.state}`);
   await evaluateChapter(campaignId);
   await syncLedger(campaignId);
@@ -293,6 +311,8 @@ export async function evaluateChapter(campaignId) {
   }
   for (const quest of await questsOf(chapter.id)) {
     if (quest.state !== 'accepted') continue;
+    // It came to its end without the player. Nothing done now is that job any more.
+    if (await dbGet("SELECT 1 AS ok FROM hook_lives WHERE chapter_quest_id = ? AND fate != 'open'", [quest.id])) continue;
     const giver = (await peopleInChapter(chapter.id)).find((p) => p.id === quest.giver_person_id);
     const lost = safeParse(quest.objectives_json, []).find((o) => o.required && o.state === 'lost');
     if (giver?.state === 'dead' || lost) {
@@ -381,8 +401,12 @@ export async function tickSituationClock(campaignId, { steps = 1 } = {}) {
   return { ticked: to - chapter.clock_done, consequences, exhausted, consequenceExit: exhausted ? chapter.consequence_exit : null };
 }
 
-/** Time has passed in this campaign: the clock moves, and those who fled may come back. */
+/** Time has passed in this campaign: the clock moves, jobs left lying come to a head, and those who fled may come back. */
 export async function onTimePassed(campaignId, steps) {
+  if (campaignId != null) {
+    const { ageHooks } = await import('./hookLifeService.js');
+    await ageHooks(campaignId).catch((e) => console.error('[chapter] the jobs did not age:', e.message));
+  }
   const tick = await tickSituationClock(campaignId, { steps });
   if (tick.ticked) {
     const chapter = await currentChapter(campaignId);
@@ -394,7 +418,7 @@ export async function onTimePassed(campaignId, steps) {
   return tick;
 }
 
-/** What the clock has done since the player was last told, once. */
+/** What the clock did that the player never heard, once: for a chapter that is being left behind. In play, word reaches them (hookLifeService). */
 export async function takeClockNews(campaignId) {
   if (!campaignId) return [];
   const chapter = await currentChapter(campaignId);
@@ -409,15 +433,16 @@ export async function takeClockNews(campaignId) {
 
 // ── Places ─────────────────────────────────────────────────────────────────
 
+const cleanName = (s) => String(s || '').trim().toLowerCase().replace(/^the\s+/, '');
+
 /** The party is now at a place of this chapter. */
 export async function enterPlace(campaignId, name, context = null) {
   const chapter = await currentChapter(campaignId);
   if (!chapter) return refuse('no chapter is in play');
   const pc = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [chapter.character_id]);
   if (pc?.captive_json) return refuse('the player character is a captive');
-  const clean = (s) => String(s || '').trim().toLowerCase().replace(/^the\s+/, '');
   const places = await placesOf(chapter.id);
-  const place = places.find((p) => clean(p.name) === clean(name));
+  const place = places.find((p) => cleanName(p.name) === cleanName(name));
   if (!place) return refuse(`"${name}" is not a place in this chapter (places: ${places.map((p) => p.name).join(', ')})`);
   await movePartyTo(chapter, place);
   // The DM's own reply brought them in, and tells what is there: what defines it is said in it.
@@ -429,9 +454,10 @@ export async function enterPlace(campaignId, name, context = null) {
 /**
  * The player's own way to say where the party goes (live probe 2026-11-30: the
  * model does not always mark a return). Places already visited, and the place
- * of an accepted quest; never out of a fight.
+ * of an accepted quest; never out of a fight. A road of days begins here and is
+ * played; `whole`, agreed before play, lets its days pass now.
  */
-export async function goTo(campaignId, placeId) {
+export async function goTo(campaignId, placeId, { whole = false } = {}) {
   const chapter = await currentChapter(campaignId);
   if (!chapter) return refuse('no chapter is in play');
   const place = (await knownPlaces(chapter)).find((p) => Number(p.id) === Number(placeId));
@@ -440,10 +466,13 @@ export async function goTo(campaignId, placeId) {
     WHERE s.character_id = ? AND s.status = 'active' LIMIT 1`, [chapter.character_id]);
   if (fighting) return refuse('not while a fight is running');
   const { from, places } = await leaving(chapter);
-  const went = await enterPlace(campaignId, place.name);
   // Told to the open session, so the DM knows the time that passed.
   const session = await dbGet("SELECT id FROM dm_sessions WHERE character_id = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [chapter.character_id]);
-  if (went.success) await arrive(campaignId, { chapter, from, to: place, places, characterId: chapter.character_id, sessionId: session ? Number(session.id) : null });
+  const captive = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [chapter.character_id]);
+  const road = captive?.captive_json ? null : await travel(campaignId, { to: place, characterId: chapter.character_id, sessionId: session ? Number(session.id) : null, whole });
+  if (road && !road.arrived) return { success: true, place: null, onTheRoad: true, lines: [road.setOut ? `You are on the road to ${place.name}.` : `You are ${road.reason}.`] };
+  const went = await enterPlace(campaignId, place.name);
+  if (went.success && !road) await arrive(campaignId, { chapter, from, to: place, places, characterId: chapter.character_id, sessionId: session ? Number(session.id) : null });
   return went;
 }
 
@@ -469,7 +498,7 @@ export async function moveToSafety(campaignId) {
 }
 
 export async function movePartyTo(chapter, place) {
-  await dbRun('UPDATE campaign_chapters SET current_place_id = ? WHERE id = ?', [place.id, chapter.id]);
+  await dbRun("UPDATE campaign_chapters SET current_place_id = ?, journey_json = CASE WHEN json_extract(journey_json, '$.road') THEN NULL ELSE journey_json END WHERE id = ?", [place.id, chapter.id]);
   await dbRun('UPDATE chapter_places SET entered = 1 WHERE id = ?', [place.id]);
   await dbRun('UPDATE characters SET current_location = ? WHERE id = ?', [place.name, chapter.character_id]);
   await dbRun("UPDATE locations SET discovery_status = 'visited', times_visited = COALESCE(times_visited, 0) + 1 WHERE id = ?", [place.location_id]);
@@ -484,9 +513,15 @@ registerMarkerHandler('PLACE_ENTERED', async (parsed, context) => {
   if (!pc?.campaign_id || !(await isRowBuilt(pc.campaign_id))) return null;
   const chapter = await currentChapter(pc.campaign_id);
   const start = chapter && await leaving(chapter);
+  // gameplay-systems-review GQ6: a road longer than a day is walked a day at a time.
+  const captive = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [context.characterId]);
+  const dest = captive?.captive_json ? null : start?.places.find((p) => cleanName(p.name) === cleanName(parsed?.Place));
+  const road = dest ? await travel(pc.campaign_id, { to: dest, characterId: context.characterId, sessionId: context.sessionId ?? null, context }) : null;
+  if (road && !road.arrived) return { type: 'place_entered', success: false, onTheRoad: true, reason: road.reason };
   const went = await enterPlace(pc.campaign_id, parsed?.Place, context);
+  if (went.success && road) went.road = 'The road is behind them.';
   // engine-gaps: the road takes as long as the record says, there and back.
-  if (went.success && start) {
+  else if (went.success && start) {
     const to = start.places.find((p) => p.name === went.place);
     const hours = await arrive(pc.campaign_id, { chapter, ...start, to, characterId: context.characterId, sessionId: context.sessionId ?? null, context });
     if (hours) went.road = `The road took ${lengthWords(hours)}.`;
@@ -599,10 +634,11 @@ export async function chapterView(campaignId) {
     promisesAsked: await promisesAsked(campaignId),
     chapter: {
       number: chapter.number, title: chapter.title, summary: chapter.summary, status: chapter.status, exitReason: chapter.exit_reason,
-      here: (await placeById(chapter.current_place_id))?.name || null,
+      here: (await placeById(chapter.current_place_id))?.name || (await dbGet('SELECT current_location FROM characters WHERE id = ?', [chapter.character_id]))?.current_location || null,
       nextBuild: await nextBuild(campaignId, chapter),
-      clock: { done: chapter.clock_done, total: steps.length, situation: chapter.situation, consequences: steps.slice(0, chapter.clock_done).map((s) => s.consequence) },
-      ended: chapter.exit_reason === 'consequence' ? chapter.consequence_exit : null,
+      // What the player has heard of it. How far it has run, and that anything is counted, is not shown.
+      clock: { situation: chapter.situation, consequences: steps.slice(0, chapter.clock_told).map((s) => s.consequence) },
+      ended: chapter.exit_reason === 'consequence' && chapter.clock_told >= chapter.clock_done ? chapter.consequence_exit : null,
       quests,
       places: (await knownPlaces(chapter)).map((p) => ({ id: p.id, name: p.name, visited: !!p.entered, cleared: !!p.cleared })),
       people: (await peopleInChapter(chapter.id)).map((p) => ({ name: p.name, role: p.role, state: p.state, facts: [...safeParse(p.public_facts_json, []).filter((t) => !outdated.has(`${Number(p.npc_id)}|${String(t).trim()}`)), ...settled.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text), ...learned.filter((f) => f.subjectId === Number(p.npc_id)).map((f) => f.text)] })),
@@ -717,6 +753,7 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
     lines.push(`- ${p.name} (${p.type})${p.entered ? ' [visited]' : ''}: ${p.description} ${safeParse(p.features_json, []).filter((f) => !isTreasureLine(f)).join(' ')}${placeWords(p, places)}${danger}`);
   }
   // engine-gaps: what is sold here and how long the roads are, known before the DM speaks.
+  lines.push(...await onTheRoadLines(campaignId));
   if (!opening) lines.push(...await roadLines(campaignId, places.find((p) => Number(p.id) === Number(chapter.current_place_id)), places, shown));
   lines.push(...await shopLines(campaignId, shown));
   if (others.length) lines.push(`Also on record, farther off: ${others.map((p) => `${p.name} (${p.type})`).join(', ')}.`);
@@ -727,9 +764,11 @@ export async function chapterPromptBlock(campaignId, { voices = [], opening = fa
   if (checks.length) lines.push('CHECKS WRITTEN FOR THIS PLACE AND THE JOBS TAKEN (when the player tries one, ask for it with ROLL_REQUEST; the engine judges it; never tell the player the difficulty):', ...checks);
   const steps = safeParse(chapter.clock_steps_json, []);
   lines.push(`SITUATION CLOCK (${chapter.clock_done} of ${steps.length}): ${settled ? 'stopped. The trouble it counted has been dealt with.' : chapter.situation}`);
-  for (const s of steps.slice(0, chapter.clock_done)) lines.push(`- Already happened: ${s.consequence}`);
+  for (const s of steps.slice(0, chapter.clock_told)) lines.push(`- Already happened, and the player has heard: ${s.consequence}`);
+  const unheard = chapter.clock_told < chapter.clock_done;
+  if (unheard) lines.push('- More has happened that has not reached the player. You are given it when somebody who could know is with them; until then, tell and hint at nothing.');
   lines.push(chapter.status === 'advance_available'
-    ? (chapter.exit_reason === 'consequence' ? `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}` : 'THE CHAPTER MAY END: the player decides when to move on.')
+    ? (chapter.exit_reason === 'consequence' ? (unheard ? 'THE CHAPTER IS AT ITS END. How is not yet known to the player.' : `THE CHAPTER HAS ENDED: ${chapter.consequence_exit}`) : 'THE CHAPTER MAY END: the player decides when to move on.')
     : `The chapter ends when ${await exitText(chapter)}, or when the clock runs out.`);
   if (past) lines.push(past);
   lines.push('EVERY time the party moves to one of these places, back to one included (leaving the cellar, returning to the brewery, waking there after a rest), write [PLACE_ENTERED: Place="exact name"]. The quests here are the only ones: start no other.');
@@ -752,7 +791,10 @@ export async function refreshChapterBlock(systemPrompt, campaignId, scope = {}) 
 export async function startingPlace(campaignId) {
   const chapter = await currentChapter(campaignId);
   const place = await placeById(chapter?.current_place_id);
-  if (!place) return null;
   const build = await campaignBuild(campaignId);
+  if (!place) {
+    const road = await roadState(campaignId);
+    return road ? { id: 'on-the-road', name: `the road from ${road.fromName} to ${road.name}`, description: `Day ${road.day} of ${road.days} on the road.`, region: build.region } : null;
+  }
   return { id: `chapter-place-${place.id}`, name: place.name, description: place.description, region: build.region };
 }

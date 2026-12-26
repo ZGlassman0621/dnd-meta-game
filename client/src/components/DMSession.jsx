@@ -7,7 +7,6 @@ import {
 } from '../data/forgottenRealms';
 import { dayToDate } from '../../../server/config/harptos.js';
 import { Story, RollCard, ReactionCard, DyingCard, waitingOn } from './PlayCards';
-import { askDowntimeChoice, postSessionEnd } from './sessionEndDowntime.js';
 import InventoryPanel from './InventoryPanel';
 import CombatTracker from './CombatTracker';
 import RollMathPanel from './RollMathPanel';
@@ -27,7 +26,7 @@ import { useMerchantShop } from '../hooks/useMerchantShop';
 // Stored values ('light_rain') in plain words, for hover texts.
 const words = (s) => String(s).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-export default function DMSession({ character, onBack, onCharacterUpdated, onOpenCampaigns }) {
+export default function DMSession({ character, onBack, onCharacterUpdated, onOpenCampaigns, onLevelUp }) {
   const [llmStatus, setLlmStatus] = useState(null);
 
   // Campaign module selection
@@ -62,13 +61,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
   // Rewards state
   const [sessionEnded, setSessionEnded] = useState(false);
-  const [sessionRewards, setSessionRewards] = useState(null);
-  const [sessionSummary, setSessionSummary] = useState('');
-  const [hpChange, setHpChange] = useState(0);
-  const [inventoryChanges, setInventoryChanges] = useState(null);
-  const [inventoryApplied, setInventoryApplied] = useState(false);
-  const [preInventorySnapshot, setPreInventorySnapshot] = useState(null);
-  const [extractedNpcs, setExtractedNpcs] = useState([]);
   const [sessionAchievements, setSessionAchievements] = useState([]);
 
   const [sessionHistory, setSessionHistory] = useState([]);
@@ -98,7 +90,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
   // Game date and spell slots state
   const [gameDate, setGameDate] = useState(null);
-  const [sessionRecap, setSessionRecap] = useState(null);
   const [spellSlots, setSpellSlots] = useState({ max: {}, used: {} });
 
   // Recruitment state
@@ -353,7 +344,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   // Auto-scroll to bottom of messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading, sessionRecap, !!chapterLive]);
+  }, [messages, isLoading, !!chapterLive]);
 
   const checkLLMStatus = async () => {
     try {
@@ -369,6 +360,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     try {
       const response = await fetch(`/api/dm-session/active/${character.id}`);
       const data = await response.json();
+      // Laid down, or left for hours: play goes on through the meeting before it (GQ9). Real days move nothing.
+      if (['active', 'paused'].includes(data.session?.status)) {
+        const due = await fetch(`/api/table/${character.id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (due?.session?.away) data.session = null;
+      }
       if (data.session) {
         setActiveSession(data.session);
 
@@ -380,9 +376,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         // Check if it's a completed session waiting for claim
         if (data.session.status === 'completed') {
           setSessionEnded(true);
-          setSessionRewards(data.session.rewards);
-          setSessionSummary(data.session.summary || '');
-          setHpChange(data.session.hp_change || 0);
         }
 
         // Where the player left off: the fight, a captivity, or an ending.
@@ -390,19 +383,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         setCaptive(!!data.session.captive);
         setDeathNotice(data.session.characterDead || null);
         setGoesOn(!!data.session.goesOn);
-
-        // Paused sessions: resume them and get the recap
-        if (data.session.status === 'paused') {
-          // Resume the session on the server - this also generates a recap
-          const resumeResponse = await fetch(`/api/dm-session/${data.session.id}/resume`, { method: 'POST' });
-          const resumeData = await resumeResponse.json();
-          data.session.status = 'active';
-
-          // Store the recap to show to the player
-          if (resumeData.recap) {
-            setSessionRecap(resumeData.recap);
-          }
-        }
 
         // The story as it was shown in play (audit B1).
         setMessages((data.session.display_messages || []).map(m => ({
@@ -592,6 +572,16 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     }
   };
 
+  /** The meeting is over: the session that was laid down is taken up again, or a new one begins. */
+  const playOn = async (sessionId) => {
+    if (sessionId == null) return startSession();
+    setError('');
+    const response = await fetch(`/api/dm-session/${sessionId}/resume`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error || 'The story could not be taken up again just now.');
+    return checkForActiveSession();
+  };
+
   const startSession = async () => {
     setIsLoading(true);
     setError('');
@@ -660,9 +650,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
       setDeathNotice(null);
       setSessionEnded(false);
-      setSessionRewards(null);
       setSessionAchievements([]);
-      setSessionRecap(null);
       setLastMerchantContext(null);
       setMerchantDbId(null);
       setMerchantPersonality(null);
@@ -999,7 +987,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       setMessages([]);
       setShowEndOptions(false);
       setGameDate(null);
-      setSessionRecap(null);
       setSpellSlots({ max: {}, used: {} });
       setLastMerchantContext(null);
       setMerchantDbId(null);
@@ -1015,7 +1002,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   };
 
   const abortSession = async () => {
-    if (!confirm('Are you sure you want to abort? This adventure will not be saved to your history and you won\'t receive any rewards.')) return;
 
     setIsLoading(true);
     try {
@@ -1029,12 +1015,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         throw new Error(data.error || 'Failed to abort session');
       }
 
-      // Reset completely - no rewards, no logging
+      // Nobody had played in it yet: back to the table.
       setActiveSession(null);
       setMessages([]);
       setShowEndOptions(false);
       setGameDate(null);
-      setSessionRecap(null);
       setSpellSlots({ max: {}, used: {} });
       setLastMerchantContext(null);
       setMerchantDbId(null);
@@ -1051,10 +1036,12 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const endSession = async () => {
     setIsLoading(true);
     try {
-      // Nobody asks the dead how they spend their downtime.
-      const downtimeChoice = deathNotice ? { path: 'clean' } : await askDowntimeChoice(activeSession.id);
-      if (!downtimeChoice) return; // backed out; the session goes on
-      const response = await postSessionEnd(activeSession.id, downtimeChoice);
+      // Whether time passes before the next session is asked on the page that follows.
+      const response = await fetch(`/api/dm-session/${activeSession.id}/end`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ downtimeChoice: { path: 'clean' } })
+      });
 
       const data = await response.json();
 
@@ -1062,37 +1049,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         throw new Error(data.error || 'Failed to end session');
       }
 
-      // Show summary and rewards
-      setSessionEnded(true);
-      setSessionSummary(data.summary);
-      setSessionRewards(data.rewards);
-      setHpChange(data.hpChange || 0);
       setShowEndOptions(false);
+      if (data.newGameDate) setGameDate(data.newGameDate);
+
+      // What the telling used up and the record had not is counted first, so the page shows it.
       const changes = data.analysis?.inventoryChanges || null;
-      setInventoryChanges(changes);
-      setInventoryApplied(false);
-      setExtractedNpcs(data.npcsExtracted || []);
-
-      // Update game date if returned
-      if (data.newGameDate) {
-        setGameDate(data.newGameDate);
-      }
-
-      // Build summary message with time passage
-      let summaryContent = data.summary;
-      if (data.daysElapsed) {
-        summaryContent += `\n\n(${data.daysElapsed} day${data.daysElapsed > 1 ? 's' : ''} have passed)`;
-      }
-
-      setMessages(prev => [...prev, {
-        type: 'summary',
-        content: summaryContent
-      }]);
-
-      // Auto-apply inventory changes if any
-      const hasChanges = changes && (changes.consumed?.length > 0 || changes.gained?.length > 0 ||
+      const hasChanges = changes && (changes.consumed?.length > 0 ||
         (changes.goldSpent && (changes.goldSpent.gp > 0 || changes.goldSpent.sp > 0 || changes.goldSpent.cp > 0)));
       if (hasChanges) await applyInventoryChanges(changes);
+      setSessionEnded(true);
 
       // Fetch any achievements earned during this session
       try {
@@ -1138,10 +1103,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       // Reset state
       setActiveSession(null);
       setSessionEnded(false);
-      setSessionRewards(null);
       setMessages([]);
       setGameDate(null);
-      setSessionRecap(null);
       setSpellSlots({ max: {}, used: {} });
       setLastMerchantContext(null);
       setMerchantDbId(null);
@@ -1410,8 +1373,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
 
   // Put the session's outstanding item and coin changes onto the sheet. Undo
   // goes back to what the server held just before, not to this page's copy.
-  const applyInventoryChanges = async (changes = inventoryChanges) => {
-    if (!changes) return;
+  const applyInventoryChanges = async (changes) => {
     try {
       const response = await fetch(`/api/dm-session/${activeSession.id}/apply-inventory`, {
         method: 'POST',
@@ -1420,8 +1382,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setInventoryApplied(true);
-      setPreInventorySnapshot(data.before);
       onCharacterUpdated?.({
         ...character,
         inventory: JSON.stringify(data.newInventory),
@@ -1432,35 +1392,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     } catch (err) {
       console.error('Error applying inventory:', err);
       setError('Failed to apply inventory changes');
-    }
-  };
-
-  const undoInventoryChanges = async () => {
-    if (!preInventorySnapshot) return;
-    try {
-      const response = await fetch(`/api/character/${character.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          inventory: preInventorySnapshot.inventory,
-          gold_gp: preInventorySnapshot.gold_gp,
-          gold_sp: preInventorySnapshot.gold_sp,
-          gold_cp: preInventorySnapshot.gold_cp
-        })
-      });
-      if (response.ok) {
-        onCharacterUpdated({
-          ...character,
-          inventory: preInventorySnapshot.inventory,
-          gold_gp: preInventorySnapshot.gold_gp,
-          gold_sp: preInventorySnapshot.gold_sp,
-          gold_cp: preInventorySnapshot.gold_cp
-        });
-        setInventoryApplied(false);
-        setPreInventorySnapshot(null);
-      }
-    } catch (err) {
-      console.error('Undo inventory failed:', err);
     }
   };
 
@@ -1572,21 +1503,15 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   if (activeSession && sessionEnded) {
     return (
       <SessionRewards
-        sessionSummary={sessionSummary}
-        sessionRewards={sessionRewards}
-        hpChange={hpChange}
-        inventoryChanges={inventoryChanges}
-        inventoryApplied={inventoryApplied}
-        preInventorySnapshot={preInventorySnapshot}
-        extractedNpcs={extractedNpcs}
-        sessionAchievements={sessionAchievements}
-        onClaimRewards={claimRewards}
-        onApplyInventory={() => applyInventoryChanges()}
-        onUndoInventory={undoInventoryChanges}
-        isLoading={isLoading}
+        sessionId={activeSession.id}
         character={character}
-        messages={messages}
+        achievements={sessionAchievements}
+        dead={!!(deathNotice || character.is_dead)}
+        isLoading={isLoading}
         error={error}
+        onCorrected={onCharacterUpdated}
+        onLevelUp={onLevelUp && (() => onLevelUp(character))}
+        onDone={claimRewards}
       />
     );
   }
@@ -1648,7 +1573,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                 <button type="button" className="tbtn ghost small" onClick={() => setRestOpen(true)} disabled={isLoading} title="Short Rest or Long Rest">Rest</button>
               )}
               <button className="end-session-btn" onClick={() => setShowEndOptions(true)} disabled={isLoading}>
-                End Adventure
+                Stop for now
               </button>
             </div>
           </aside>
@@ -1667,16 +1592,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                   )}
                 </div>
               ))}
-
-              {/* Coming back to a paused adventure (design board 8) */}
-              {sessionRecap && (
-                <section className="session-recap card" aria-label="Welcome back">
-                  <h2>Welcome back{chapterLive?.chapter?.here ? ` to ${chapterLive.chapter.here.replace(/\.$/, '')}` : ''}.</h2>
-                  {companions.length > 0 && <p><span className="quiet">With you</span> {companions.map(c => c.nickname || c.name).join(', ')}</p>}
-                  <Story text={sessionRecap} />
-                  <button type="button" className="tbtn" onClick={() => setSessionRecap(null)}>Pick up where you left off</button>
-                </section>
-              )}
 
               {dying && <DyingCard character={character} rolls={waiting.rolls} disabled={isLoading} onSend={(n) => sendAction(null, n)} />}
 
@@ -1918,31 +1833,34 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         {showEndOptions && (
           <div className="modal-overlay" onClick={() => setShowEndOptions(false)}>
             <div className="end-adventure-modal" onClick={(e) => e.stopPropagation()}>
-              <h2>End Adventure</h2>
-              <p className="modal-subtitle">How would you like to end this session?</p>
+              <h2>Stop for now?</h2>
+              <p className="modal-subtitle">The story keeps, however you leave it.</p>
 
               <div className="end-option-cards">
                 <button type="button" className="end-option-card pause" onClick={pauseSession} disabled={isLoading}>
-                  <h3>Pause For Now</h3>
-                  <p>Save your progress and return later. Your adventure will be waiting exactly where you left off.</p>
+                  <h3>Put it down for now</h3>
+                  <p>It waits exactly where you left off, however long you are away. You and your Dungeon Master talk it over before you go on.</p>
                   {isLoading && <span className="loading-text">Pausing...</span>}
                 </button>
 
                 <button type="button" className="end-option-card complete" onClick={endSession} disabled={isLoading}>
-                  <h3>Complete Adventure</h3>
-                  <p>Wrap up this adventure and claim your rewards. The DM will provide a summary of your journey.</p>
+                  <h3>End the session</h3>
+                  <p>Close the evening here: what you learned, what you found, what is still open, and a page for your journal.</p>
                   {isLoading && <span className="loading-text">Completing...</span>}
                 </button>
 
-                <button type="button" className="end-option-card abort" onClick={abortSession} disabled={isLoading}>
-                  <h3>Abort Adventure</h3>
-                  <p>End immediately without saving. No rewards will be given and this session won't appear in your history.</p>
-                  {isLoading && <span className="loading-text">Aborting...</span>}
-                </button>
+                {/* Only before a word has been played: what was played stands. */}
+                {!messages.some(m => m.type === 'action') && (
+                  <button type="button" className="end-option-card abort" onClick={abortSession} disabled={isLoading}>
+                    <h3>Not tonight</h3>
+                    <p>You have not done anything yet. Put this session away as if you had never sat down.</p>
+                    {isLoading && <span className="loading-text">Putting it away...</span>}
+                  </button>
+                )}
               </div>
 
               <button className="modal-cancel-btn" onClick={() => setShowEndOptions(false)} disabled={isLoading}>
-                Cancel - Continue Playing
+                Keep playing
               </button>
             </div>
           </div>
@@ -2464,7 +2382,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           borderRadius: '4px'
                         }}>
                           <strong>{haggleResult.success ? 'Success!' : 'Failed.'}</strong>{' '}
-                          Rolled {haggleResult.roll} + {haggleResult.modifier} = {haggleResult.total} vs DC {haggleResult.dc}
+                          Rolled {haggleResult.roll} + {haggleResult.modifier} = {haggleResult.total}
                           {haggleResult.critical && ' (natural 20!)'}
                           {haggleResult.criticalFail && ' (natural 1!)'}
                           {haggleResult.success
@@ -2519,11 +2437,9 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       llmStatus={llmStatus}
       onCheckStatus={() => checkLLMStatus()}
       campaignContext={campaignContext}
-      continueCampaign={continueCampaign}
-      onContinueCampaignChange={setContinueCampaign}
       sessionHistory={sessionHistory}
       onShowHistory={() => setShowHistory(true)}
-      onStartSession={startSession}
+      onPlay={playOn}
       onOpenCampaignNotes={openCampaignNotes}
       onOpenCampaigns={onOpenCampaigns}
       isLoading={isLoading}

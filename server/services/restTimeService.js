@@ -70,6 +70,7 @@ function coldOn() {
 
 export const LONG_REST_HOURS = 8;
 export const SHORT_REST_HOURS = 1;
+const DAY_HOURS = 24;
 
 // ---------------------------------------------------------------------------
 // session_config helpers (rollRequestService pattern)
@@ -852,14 +853,31 @@ async function restCompanion(comp, type, diceCount) {
   return detail;
 }
 
+/** 2024: after a long rest ends, this many hours pass before another can begin (one in any 24). */
+export const BETWEEN_LONG_RESTS = DAY_HOURS - LONG_REST_HOURS;
+/** Hours until a long rest would do this person good again; 0 when it would now. */
+export const untilLongRest = (row, now) => (row?.last_long_rest_hour == null || now < Number(row.last_long_rest_hour) ? 0 : Math.max(0, Number(row.last_long_rest_hour) + BETWEEN_LONG_RESTS - now));
+const hoursWords = (n) => `${n} hour${n === 1 ? '' : 's'}`;
+
+const standStillFor = async (characterId, hours) => {
+  const campaignId = (await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId]))?.campaign_id;
+  if (campaignId == null) return;
+  const { standStill } = await import('./journeyService.js');
+  await standStill(campaignId, hours).catch((e) => console.error('[restTimeService] the halt was not counted:', e.message));
+};
+
+/** A night slept inside time that is counted already: a day on the road let pass, days agreed to be spent away. */
+export const nightsRest = (characterId) => applyRest({ characterId, type: 'long', counted: true });
+
 /**
  * Apply a rest. Scope: no Actor (or "party") → PC + active companions;
  * the PC's name / "Player" → PC only; a companion's name → that
- * companion only. The clock advances once, by the rest's duration.
+ * companion only. The clock advances once, by the rest's duration;
+ * with `counted`, not at all: its hours are inside time that has passed.
  */
-export async function applyRest({ sessionId = null, characterId, type, actor = null, dice = null }) {
+export async function applyRest({ sessionId = null, characterId, type, actor = null, dice = null, counted = false }) {
   const pc = await dbGet(
-    'SELECT id, name, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
+    'SELECT id, last_long_rest_hour, name, class, level, class_levels, subclass, race, subrace, current_hp, max_hp, temp_hp, ability_scores, spell_slots_used, pact_slots_used, hit_dice, hit_dice_used, current_location, inventory, class_resources_json, prepared_spells, known_spells, spellbook_json, mixed_ancestry_json FROM characters WHERE id = ?',
     [characterId]
   );
   if (!pc) return { success: false, reason: 'character not found' };
@@ -884,10 +902,20 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
     }
   }
 
+  // gameplay-systems-review GQ7: one long rest in 24 hours, each person by their own count.
+  const { absoluteHour, clockFor } = await import('./healersKitService.js');
+  const startedAt = absoluteHour(await clockFor(characterId));
+  const wait = (row) => (type === 'long' && !counted ? untilLongRest(row, startedAt) : 0);
+  const tooSoon = pcTarget ? wait(pc) : compTargets.length ? wait(compTargets[0]) : 0;
+  if (tooSoon) {
+    const who = pcTarget ? 'the player character' : compTargets[0].name;
+    return { success: false, tooSoon, reason: `${who} had a long rest only ${hoursWords(startedAt - Number((pcTarget ? pc : compTargets[0]).last_long_rest_hour))} ago, and sleep so soon gives nothing more; another does them good about ${hoursWords(tooSoon)} from now. They may sit quiet, or take a short rest, and no night has passed` };
+  }
+
   const results = [];
   if (pcTarget) results.push(await restPc(pc, type, dice));
   for (const comp of compTargets) {
-    const detail = await restCompanion(comp, type, dice);
+    const detail = wait(comp) ? { kind: 'companion', name: comp.name || 'Companion', rested: false, note: 'slept too lately for another long rest to do them good' } : await restCompanion(comp, type, dice);
     results.push(detail);
     if (!detail.rested) continue;
     try {
@@ -945,9 +973,15 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
   }
 
   const hours = type === 'long' ? LONG_REST_HOURS : SHORT_REST_HOURS;
-  const clk = await advanceClockForSession({
+  const clk = counted ? { flashback: false, clock: await clockFor(characterId) } : await advanceClockForSession({
     sessionId, characterId, hours, reason: `rest_${type}`
   });
+  if (type === 'long') {
+    const at = absoluteHour(clk.clock);
+    if (pcTarget && results.find((r) => r.kind === 'pc')?.rested) await dbRun('UPDATE characters SET last_long_rest_hour = ? WHERE id = ?', [at, pc.id]);
+    for (const comp of compTargets) if (results.find((r) => r.kind === 'companion' && r.name === (comp.name || 'Companion'))?.rested) await dbRun('UPDATE companions SET last_long_rest_hour = ? WHERE id = ?', [at, comp.id]);
+  }
+  if (counted) return { success: true, event: { kind: 'rest', restType: type, hours, actor: a || 'party', results, counted: true } };
 
   // Situation clock: one step for the player's long rest. The day it may cross
   // is not counted again (scheduleService skips reason 'rest_long').
@@ -1002,12 +1036,10 @@ export async function applyRest({ sessionId = null, characterId, type, actor = n
   // loot-systems-review LQ3: a short rest may be given to one thing, to learn it or to attune to it.
   if (type === 'short') {
     const { openRest } = await import('./magicItemDiscoveryService.js');
-    const { absoluteHour } = await import('./healersKitService.js');
     await openRest(sessionId, results.filter((r) => r.rested).map((r) => r.name), absoluteHour(clk.clock));
   }
   if (type === 'long' && results.some((r) => r.rested)) {
     const { openCampWork } = await import('./durabilityService.js');
-    const { absoluteHour } = await import('./healersKitService.js');
     await openCampWork(sessionId, absoluteHour(clk.clock));
   }
   const evt = {
@@ -1247,6 +1279,7 @@ registerMarkerHandler('TIME_ADVANCE', async (parsed, context) => {
       sessionId: context.sessionId ?? null, characterId: context.characterId,
       hours: road ? road.hours : hours, reason: parsed?.Reason || null
     });
+    if (!road && !evt.flashback) await standStillFor(context.characterId, hours);
     return { type: 'time_advance', success: true, ...evt, ...(road?.note ? { note: road.note } : {}) };
   } catch (e) {
     console.error('[restTimeService] TIME_ADVANCE handler failed:', e.message);
@@ -1269,12 +1302,18 @@ registerMarkerHandler('REST', async (parsed, context) => {
       if (await runningFight(context.sessionId)) return { type: 'rest', success: false, reason: 'a fight is on; nobody rests until it is over' };
     }
     const dice = parsed?.Dice != null ? Math.max(0, Math.trunc(Number(parsed.Dice)) || 0) : null;
+    // A night on the road closes a day of it: the day is walked first.
+    if (type === 'long' && !(parsed?.Actor && !/^(party|all)$/i.test(parsed.Actor.trim()))) {
+      const { beforeCamp } = await import('./journeyService.js');
+      const campaignId = (await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]))?.campaign_id;
+      if (campaignId != null) await beforeCamp(campaignId, { characterId: context.characterId, sessionId: context.sessionId ?? null });
+    }
     const r = await applyRest({
       sessionId: context.sessionId ?? null, characterId: context.characterId,
       type, actor: parsed?.Actor || null, dice
     });
     if (!r || r.success === false) {
-      return { type: 'rest', success: false, reason: r?.reason || 'rest failed' };
+      return { type: 'rest', success: false, tooSoon: !!r?.tooSoon, reason: r?.reason || 'rest failed' };
     }
     return { type: 'rest', success: true, ...r.event };
   } catch (e) {

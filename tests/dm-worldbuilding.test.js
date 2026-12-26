@@ -145,10 +145,15 @@ try {
     check(fern?.road_hours === 48 && !/raise the dead/.test(fern.description), 'told in passing it stands, two days off, with no service on the DM\'s word')
     const hour = async () => absoluteHour(await clockFor(g.characterId))
     const set = await hour()
+    // A day at a time (gameplay-systems-review, 2026-12-26): the button sets out, and goes on.
+    await C.goTo(g.campaignId, fern.id)
+    check(await hour() === set && /the road/.test((await C.chapterView(g.campaignId)).chapter.here), 'going there with the button sets out, and they are on the road')
+    await C.goTo(g.campaignId, fern.id)
+    check(await hour() - set === 24, 'pressed again, a day and its night go by')
     await C.goTo(g.campaignId, fern.id)
     const there = await hour()
-    await C.goTo(g.campaignId, (await g.place(HOME)).id)
-    check(there - set === 48 && await hour() - there === 48, 'going there with the button takes the two days, and two back')
+    await C.goTo(g.campaignId, (await g.place(HOME)).id, { whole: true })
+    check(there - set === 48 && await hour() - there === 48, 'two days in all, and two back')
     check((await g.last()).at_need === 0 && (await g.log())[0].at_need === 1, 'and the record says which was asked for at need')
   })
 

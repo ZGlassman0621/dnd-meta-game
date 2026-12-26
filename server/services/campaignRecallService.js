@@ -30,7 +30,7 @@ const RULES = 'These happened and are on record, each with when. A finished thin
 function subjectOf(e, places) {
   if (['person_met', 'person_joined', 'person_departed', 'person_fled', 'person_died', 'person_returned'].includes(e.type)) return `person:${e.npc_id}`;
   if (e.type === 'hero_returned') return 'hero:pc';
-  if (['quest_offered', 'quest_accepted', 'approach_refused', 'quest_refused', 'quest_lapsed', 'quest_resolved', 'quest_failed'].includes(e.type)) return `quest:${e.subject_id}`;
+  if (['quest_offered', 'quest_accepted', 'approach_refused', 'quest_refused', 'quest_lapsed', 'quest_resolved', 'quest_failed', 'word_reached'].includes(e.type)) return `quest:${e.subject_id}`;
   // A place keeps one identity across chapters: its location, not the chapter's row.
   if (['place_discovered', 'place_entered', 'place_cleared', 'place_destroyed'].includes(e.type)) return `place:${places.get(Number(e.subject_id))?.locationId ?? `row${e.subject_id}`}`;
   if (['item_acquired', 'item_lost'].includes(e.type)) return `item:${String(e.subject_name).toLowerCase()}`;
@@ -128,6 +128,7 @@ function teller({ people, today }, events) {
     quest_lapsed: () => 'never answered, and closed',
     quest_resolved: () => 'DONE and finished',
     quest_failed: () => 'FAILED and closed',
+    word_reached: (e) => `OVER, and the player has heard how${e.detail.from ? ` from ${clean(e.detail.from)}` : ''}: ${clean(e.detail.what)}`,
     place_discovered: () => 'learned of',
     place_entered: () => 'the party went there',
     place_cleared: () => 'cleared of its dangers',

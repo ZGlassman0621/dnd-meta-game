@@ -267,7 +267,10 @@ try {
     const { applyRest } = await import('../server/services/restTimeService.js')
     await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'long' })
     check(conds(await f.hero()).includes('ordeal_3') && conds(await f.company[0].row()).includes('ordeal_3'), 'a long rest takes one off, for the hero and a companion alike')
-    for (let i = 0; i < 3; i++) await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'long' })
+    for (let i = 0; i < 3; i++) {
+      await dbRun('UPDATE characters SET last_long_rest_hour = NULL WHERE id = ?', [f.characterId]) // another night: one long rest in 24 hours
+      await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'long' })
+    }
     check(!conds(await f.hero()).some((c) => c.startsWith('ordeal')), 'and four end it')
 
     await cs.setOrdeal('player', f.characterId, 4)

@@ -159,7 +159,12 @@ export async function advanceTurn(sessionId, encounterSeq) {
             const actor = t.type === 'player'
               ? { className: row.class, subclassName: row.subclass, level: row.level, kind: 'player', id: row.id }
               : { className: row.companion_class, subclassName: row.companion_subclass, level: row.companion_level, kind: 'companion', id: row.id };
-            const { row: surgeRow } = rollSurgeTable(actor);
+            if (t.type === 'player') {
+              // The player's die: it is asked for, and WILD_MAGIC_REPORT answers it.
+              cfg.pendingWildMagicOffer = { casterKind: 'player', casterId: row.id, casterName: row.name, spellName: 'Wild Magic', slotLevel: 1, forced: false, again: true, postedAt: Date.now() };
+              notes.push('Wild Magic (Roll Again): the player rolls on the table again. Ask for a d100, then emit [WILD_MAGIC_REPORT: D100=<roll>].');
+            }
+            const { row: surgeRow } = t.type === 'player' ? {} : rollSurgeTable(actor);
             if (surgeRow) {
               await applySurgeRow(actor, surgeRow, { sessionId, sessionConfig: cfg, encounterSeq });
               notes.push(`Wild Magic (Roll Again): re-rolled ${surgeRow.range} ${surgeRow.name}.`);

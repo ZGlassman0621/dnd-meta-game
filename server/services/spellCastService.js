@@ -62,7 +62,7 @@ import {
   lifeHealingDiceMaxed,
   lifePreserveLifePool,
   featuresForActor, hasSubclassFeature, featureByKey } from './subclassService.js';
-import { rollWildMagicSurge, applySurgeRow } from './wildMagicService.js';
+import { rollWildMagicSurge, applySurgeRow, surgeDice, surgeRowForRange } from './wildMagicService.js';
 import { saveMade, damageAfterSave } from './combatHouseRules.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -595,7 +595,7 @@ export async function runWildMagicHook({ sessionId, characterId, casterKind, cas
         tidesSpent = await isTidesOfChaosSpent(actor.kind, actor.id);
       } catch { /* not spent */ }
     }
-    if (tidesSpent && isPc && opts.d100Roll == null && opts.d100Rolls == null && !opts.tamedSurgeRow) {
+    if (tidesSpent && isPc && opts.d100Roll == null && opts.d100Rolls == null && !opts.tamedSurgeRow && !opts.settledRow) {
       const chaosNote = hasSubclassFeatureKey(actor, 'controlled_chaos')
         ? ' (Controlled Chaos: roll two d100s and choose either).'
         : '';
@@ -611,13 +611,24 @@ export async function runWildMagicHook({ sessionId, characterId, casterKind, cas
         instruction,
       };
     }
-    const roll = rollWildMagicSurge(actor, {
+    /** Every die of the player's is asked for (GQ11, Zach 2026-12-26): the offer waits, and nothing is rolled for them. */
+    const ask = async (offer, instruction) => {
+      await recordWildMagicOffer(sessionId, {
+        casterKind, casterId: characterId, casterName: casterName || casterRow?.name,
+        spellName, slotLevel: lvl, forced: tidesSpent, again: !!opts.rollAgain, postedAt: Date.now(), ...offer,
+      });
+      return { triggered: false, offered: true, forced: tidesSpent, d20: offer.d20 ?? null, d100: offer.d100 ?? null, row: null, instruction };
+    };
+    if (isPc && Number(opts.d20Roll) === 20 && opts.d100Roll == null && opts.d100Rolls == null && !opts.tamedSurgeRow && !opts.settledRow) {
+      return await ask({ d20: 20 }, 'Wild Magic Surge: the d20 came up 20. Ask the player to roll a d100, then emit [WILD_MAGIC_REPORT: D100=<roll>].');
+    }
+    const roll = opts.settledRow ? { triggered: true, offered: false, forced: tidesSpent, d20: opts.d20Roll ?? null, d100: opts.settledD100 ?? null, row: opts.settledRow } : rollWildMagicSurge(actor, {
       d20Roll: opts.d20Roll ?? null,
       d100Roll: opts.d100Roll ?? null,
       d100Rolls: opts.d100Rolls ?? null,
       tableChoiceIndex: opts.tableChoiceIndex,
       tamedSurgeRow: opts.tamedSurgeRow,
-      forced: tidesSpent || tamedForced,
+      forced: tidesSpent || tamedForced || !!opts.rollAgain,
       alreadyRolledThisTurn: false,
     });
     if (roll.offered) {
@@ -631,6 +642,17 @@ export async function runWildMagicHook({ sessionId, characterId, casterKind, cas
       };
     }
     if (!roll.triggered || !roll.row) return roll;
+    const targets = opts.targets?.length ? opts.targets : (opts.target ? [opts.target] : []);
+    const dice = opts.surgeDice || [];
+    if (isPc) {
+      const wants = surgeDice(roll.row, { creatures: targets.length, dice });
+      if (dice.length < wants.length) {
+        const left = wants.slice(dice.length);
+        const spec = [...new Set(left)].map((sides) => `${left.filter((d) => d === sides).length}d${sides}`).join(' and ');
+        return await ask({ d20: roll.d20, d100: roll.d100, row: roll.row.range, dice, targets },
+          `Wild Magic Surge, ${roll.row.name}: ${roll.row.effect} Ask the player to roll ${spec} for it, then emit [WILD_MAGIC_REPORT: Dice="<every die on its own, with commas>"]. Say no result before they have rolled.`);
+      }
+    }
     if (!cfg && sessionId) {
       try { ({ cfg } = await readSessionCfg(sessionId)); } catch { cfg = {}; }
     }
@@ -646,7 +668,8 @@ export async function runWildMagicHook({ sessionId, characterId, casterKind, cas
       sessionId: sessionId || null,
       encounterSeq,
       characterId,
-      targets: opts.targets?.length ? opts.targets : (opts.target ? [opts.target] : []),
+      targets,
+      dice,
       targetZone: opts.targetZone || null,
       canSee: opts.canSee,
       position: opts.position || null,
@@ -2069,7 +2092,16 @@ registerMarkerHandler('WILD_MAGIC_REPORT', async (parsed, context) => {
     const d20Raw = parsed?.D20 != null ? Number(parsed.D20) : null;
     const d100Raw = parsed?.D100 != null ? Number(parsed.D100) : null;
     const d100SecondRaw = parsed?.D100Second != null ? Number(parsed.D100Second) : null;
-    if (d20Raw == null && d100Raw == null) {
+    // The dice of the row itself: as many as were asked for, each as the die can show it.
+    const row = offer.row ? surgeRowForRange(offer.row) : null;
+    const dice = String(parsed?.Dice ?? '').split(/[^\d]+/).filter(Boolean).map(Number);
+    if (row) {
+      const wants = surgeDice(row, { creatures: (offer.targets || []).length, dice: offer.dice || [] }).slice((offer.dice || []).length);
+      if (dice.length !== wants.length || dice.some((d, i) => d < 1 || d > wants[i])) {
+        return { type: 'wild_magic_report', success: false, reason: `the player still rolls ${wants.map((s) => `d${s}`).join(', ')} for this, one number for each die` };
+      }
+    }
+    if (d20Raw == null && d100Raw == null && !row) {
       return { type: 'wild_magic_report', success: false, reason: 'no_roll_reported' };
     }
     if (d20Raw != null && (!Number.isFinite(d20Raw) || d20Raw < 1 || d20Raw > 20)) {
@@ -2088,7 +2120,9 @@ registerMarkerHandler('WILD_MAGIC_REPORT', async (parsed, context) => {
     if (!casterRow) return { type: 'wild_magic_report', success: false, reason: 'unknown caster' };
     const choiceIndex = parsed?.Choice != null ? (Number(parsed.Choice) === 2 ? 1 : 0) : undefined;
     const hookOpts = {
-      d20Roll: d20Raw, d100Roll: d100Raw,
+      d20Roll: d20Raw ?? offer.d20 ?? null, d100Roll: d100Raw,
+      ...(row ? { settledRow: row, settledD100: offer.d100 ?? null, surgeDice: [...(offer.dice || []), ...dice], targets: offer.targets || [] } : {}),
+      rollAgain: !!offer.again,
       d100Rolls: (d100Raw != null && d100SecondRaw != null) ? [d100Raw, d100SecondRaw] : null,
       tableChoiceIndex: choiceIndex,
       tidesOfChaos: !!offer.forced,
@@ -2104,7 +2138,7 @@ registerMarkerHandler('WILD_MAGIC_REPORT', async (parsed, context) => {
     // on the same channel as a cast's own surge.
     try {
       const { cfg: freshCfg } = await readSessionCfg(sessionId);
-      delete freshCfg.pendingWildMagicOffer;
+      if (!wildMagic?.offered) delete freshCfg.pendingWildMagicOffer; // the next die is asked for already
       // Drop the now-stale offer line from the pending spell-effects
       // block, so the DM is not asked for the same roll twice.
       if (Array.isArray(freshCfg.recentSpellEffects)) {

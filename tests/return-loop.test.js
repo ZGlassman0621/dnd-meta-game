@@ -606,56 +606,30 @@ try {
     check(out.xp.status === 'complete' && out.xp.xpAwarded === 0, '[protect] with nothing in the log, nothing is paid and no model is asked')
   }
 
-  // The opt-in is offered in play (G-6): the client's own end-session code,
-  // with scripted answers in place of the browser prompt, against the real route.
+  // G-6: whether time passes, and what everybody does with it, is asked on the page after the
+  // session (gameplay-systems-review, 2026-12-26), against the real routes.
   {
-    let client = {}
-    try { client = await import('../client/src/components/sessionEndDowntime.js') } catch { /* pre-fix: no such module */ }
-    const viaServer = async (url, opts = {}) => {
-      const r = opts.method === 'POST' ? await server.post(url, JSON.parse(opts.body)) : await server.get(url)
-      return { ok: r.ok, status: r.status, json: async () => r.body }
-    }
-    const answering = (answers) => { const asked = []; return { asked, ask: (q) => { asked.push(q); return answers.length ? answers.shift() : null } } }
-    const askWith = async (f, answers, fetchFn = viaServer) => {
-      const p = answering(answers)
-      const choice = client.askDowntimeChoice ? await client.askDowntimeChoice(f.sessionId, { fetchFn, ask: p.ask }) : undefined
-      return { choice, asked: p.asked }
-    }
-
     const C = await buildLoopFixture('TEST_RL_C')
     await dbRun('UPDATE entity_schedule SET end_day = ? WHERE id = ?', [ABS_START, C.activityId])
-    const words = `${C.companionName} should guard the bridge.`
-    const picked = await askWith(C, [words, 'a while', '0', '4'])
-    check(picked.asked[0]?.includes("What should everyone be doing while you're away?"),
-      '[protect] GAP G-6: the steward\'s downtime question is put to the player at session end')
-    check(eq(picked.choice, { path: 'full', text: words, spanDays: 4 }) && picked.asked.length === 4,
-      `[protect] the player's words and the days are the choice; a length that isn't a whole number is asked again (${show(picked.choice)})`)
-    const res = client.postSessionEnd ? await client.postSessionEnd(C.sessionId, picked.choice, viaServer) : null
     cleanup.runs.push(String(C.sessionId))
+    const early = await server.post(`/api/table/session/${C.sessionId}/time-away`, { days: 4 })
+    check(early.status === 409, '[protect] no time passes while the session is still being played')
+    const ended = await server.post(`/api/dm-session/${C.sessionId}/end`, { downtimeChoice: { path: 'clean' } })
+    const at = (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [C.campaignId])).current_day
+    const words = `${C.companionName} should guard the bridge.`
+    const res = await server.post(`/api/table/session/${C.sessionId}/time-away`, { days: 4, doing: words })
     const row = await dbGet("SELECT activity, end_day - start_day AS days FROM entity_schedule WHERE json_extract(details_json, '$.downtime') = 1 AND entity_name = ?", [C.companionName])
     const clk = await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [C.campaignId])
-    check(res?.ok && row?.activity === 'guarding' && row?.days === 4 && clk.current_day === ABS_START + 4,
-      `[protect] GAP G-6: the client's end-session request can carry the player's downtime choice (scheduled ${show(row)}, clock moved ${clk.current_day - ABS_START})`)
-
+    check(ended.ok && res.ok && row?.activity === 'guarding' && row?.days === 4 && clk.current_day === at + 4,
+      `[protect] GAP G-6: the player's words and the days they give are what everyone does (scheduled ${show(row)}, clock moved ${clk.current_day - at})`)
     const Q = await buildLoopFixture('TEST_RL_Q', { withPendingState: false })
-    for (const [label, answers, want, asks] of [
-      ['an empty answer', [''], { path: 'clean' }, 1],
-      ['"I\'ll be right back"', ["I'll be right back"], { path: 'clean' }, 1],
-      ['Cancel at the question', [null], null, 1],
-      ['Cancel at the length', ['Everyone rests.', null], null, 2]
-    ]) {
-      const r = await askWith(Q, answers)
-      check(eq(r.choice, want) && r.asked.length === asks, `[protect] ${label} gives no downtime (${show(r.choice)})`)
-    }
-    const down = await askWith(Q, ['Everyone rests.', '9'], async () => { throw new Error('offline') })
-    check(eq(down.choice, { path: 'clean' }) && down.asked.length === 0, '[protect] if the question can\'t be fetched, nothing is asked and the end is clean')
-
-    // The End button runs exactly that code, and stops when the player backs out.
+    cleanup.runs.push(String(Q.sessionId))
+    await server.post(`/api/dm-session/${Q.sessionId}/end`, {})
+    const still = (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [Q.campaignId])).current_day
+    const none = await server.post(`/api/table/session/${Q.sessionId}/time-away`, { days: 0 })
+    check(none.ok && (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [Q.campaignId])).current_day === still, '[protect] "no time passes" moves nothing')
     const src = read('client/src/components/DMSession.jsx')
-    const at = src.indexOf('const endSession = async')
-    const endCall = src.slice(at, at + 600)
-    check(/const downtimeChoice = deathNotice \? \{ path: 'clean' \} : await askDowntimeChoice\(activeSession\.id\);\s*if \(!downtimeChoice\) return;[^\n]*\s*const response = await postSessionEnd\(activeSession\.id, downtimeChoice\);/.test(endCall),
-      '[protect] Complete Adventure asks the question, stops on Cancel, and posts the answer')
+    check(!/window\.prompt|askDowntimeChoice/.test(src), '[protect] no browser box asks about downtime any more')
   }
 
   // A failed payment never blocks the return, and is retried at the next start.

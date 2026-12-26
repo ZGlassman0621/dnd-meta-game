@@ -60,7 +60,6 @@ export default function ChapterPanel({ campaignId, live = null, disabled = false
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
         <strong style={{ color: 'var(--ink)' }}>Chapter {chapter.number}: {chapter.title}</strong>
         {part === 'all' && chapter.here && <span>You are at {chapter.here}</span>}
-        <span title={chapter.clock.situation}>Situation {chapter.clock.done}/{chapter.clock.total}</span>
         {part !== 'quests' && chapter.status === 'advance_available' && (
           <button type="button" style={button} disabled={off} onClick={() => act('chapter/advance', 'Writing the next chapter. This takes about half a minute, or a few minutes if the model has to load first.')}>{failed ? `Try to build chapter ${failed.number} again` : 'Move on from this chapter'}</button>
         )}

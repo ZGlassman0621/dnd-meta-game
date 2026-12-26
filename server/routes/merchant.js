@@ -317,8 +317,9 @@ router.post('/:merchantId/haggle', async (req, res) => {
       skill
     });
 
+    const { dc: _heldBack, ...shown } = result; // no number to beat is ever shown
     res.json({
-      ...result,
+      ...shown,
       roller: { name: rollerName, type: rollerType, level },
       merchant: { id: merchant.id, name: merchant.merchant_name, disposition },
       themeBonus,

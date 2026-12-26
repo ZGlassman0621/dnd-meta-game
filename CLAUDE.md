@@ -4,7 +4,7 @@ D&D Meta Game: a solo D&D 2024 campaign game with an AI Dungeon Master.
 
 **This file is a present-tense snapshot, not a history.** What each job changed belongs in its report under `docs/pm/reports/`. Update this file when architecture changes, not when a bug is fixed.
 
-> **Status: building the MVP under a PM workflow.** The product is a solo D&D 2024 "forever game": one human player character, with the DM, NPCs, companions and enemies all played by AI, in a persistent Forgotten Realms world. The MVP starting point is the brewery chapter, *A Most Potent Brew* (Zach, 2026-11-29; `server/data/campaignOutlines/brewery.js`). It covers core play: create, play, leave, return, loot, XP, level, quests, companions, roleplay, combat, story, memory. Prologue (Prelude), full downtime, fortress/domain, Mythic and legacy are **post-MVP** (Zach, 2026-11-11), even where code for them exists. The posture is still **progression on, simulation off**, and several subsystems are switched off; see **Feature flags** below before assuming one is live.
+> **Status: building the MVP under a PM workflow.** The product is a solo D&D 2024 "forever game": one human player character, with the DM, NPCs, companions and enemies all played by AI, in a persistent Forgotten Realms world. The MVP starting point is the brewery chapter, *A Most Potent Brew* (Zach, 2026-11-29; `server/data/campaignOutlines/brewery.js`). It covers core play: create, play, leave, return, loot, XP, level, quests, companions, roleplay, combat, story, memory. Session 0 and the played Prelude are **MVP** (Zach, 2026-12-26). Full downtime, fortress/domain, Mythic and legacy are **post-MVP** (Zach, 2026-11-11), even where code for them exists. The posture is still **progression on, simulation off**, and several subsystems are switched off; see **Feature flags** below before assuming one is live.
 >
 > **How work arrives:** read `docs/pm/HANDOFF.md` before every job. Muse (the PM) writes each brief at `docs/pm/<job-slug>/BRIEF.md`; Claude Code builds on the PC copy of the repo (`D:\DnD Meta Game\dnd-meta-game`, branch `phase-4-hybrid-combat`) and writes the report at `docs/pm/reports/<job-slug>-REPORT.md`. Zach gates with `npm test` on the PC. Old plans, audits and the v1-era `CHANGELOG.md` / `DECISION_LOG.md` are in `archive/`, which is history, not guidance.
 
@@ -118,7 +118,7 @@ All defaults live in `server/config/featureFlags.js`.
 
 ### Which screens exist (dead-screens, 2026-12-23)
 
-The player reaches the roster, the creator, and four screens: Character Sheet, Companions, Campaigns, Play (plus level up and the one Settings overlay). The other components in `client/src/components/` are **post-MVP and deliberately not imported** (journal, downtime, stronghold, Mythic, Prelude, nicknames, commissions, library import and so on): their server routes and data are kept. The Merchants panel in play is parked the same way, the one Settings overlay holds storytelling cost and Delete Character only, and New Campaign makes *A Most Potent Brew* and nothing else (Zach, 2026-12-23). Don't wire any of it back without a ruling. `tests/dead-screens.test.js` holds this, the import part from the bundler's graph.
+The player reaches the roster, the creator, and four screens: Character Sheet, Companions, Campaigns, Play (plus level up and the one Settings overlay). The other components in `client/src/components/` are **post-MVP and deliberately not imported** (the old journal and Prelude screens, downtime, stronghold, Mythic, nicknames, commissions, library import and so on): their server routes and data are kept. The Merchants panel in play is parked the same way, the one Settings overlay holds storytelling cost and Delete Character only, and New Campaign makes *A Most Potent Brew* and nothing else (Zach, 2026-12-23). Don't wire any of it back without a ruling. `tests/dead-screens.test.js` holds this, the import part from the bundler's graph.
 
 ### The tertiary look (tertiary-play, 2026-12-23)
 
@@ -241,6 +241,22 @@ Structured prerequisites and the +1 of a half-feat are checked at level-up for r
 `tests/hybrid-combat-dice.test.js` covers both layers — the pure functions, and the real route over the stubbed-LLM harness.
 
 Session-end HP heuristics are retired (`hpChange = 0`). All three `Math.max(1, ...)` floors are gone, and `PUT /api/character/:id` clamps `current_hp` to `[0, max_hp]`.
+
+### The loop around a session (gameplay-systems-review, 2026-12-26)
+
+Creator → Session 0 → Prelude → meeting before play → play → after the session → meeting before play. `nextStep` (`tableTalkService.js`) says which comes next, `playLoopService.js` is what the loop adds to a turn, and the Play page follows it (`SessionSetup.jsx`). `/start` and `/resume` do not themselves check that a meeting was held: they use one that was. Screens: `BeforePlay.jsx` (all three talks), `SessionRewards.jsx` (after the session); routes: `server/routes/tableTalk.js` (`/api/table`). Tables: migration 145. Every number here (hours, turns, chances) is a default awaiting Zach, named as a constant at the top of its service.
+
+- **Session 0 and the meeting** (`tableTalkService.js`): out-of-character talk on the main voice, given only what the player knows (`tableFacts`); it never sees the DM's play prompt. What is agreed is a `table_agreements` row and binds from now on. Every reply goes through `fit` (`outOfStoryVoice.js`): no difficulty, no machinery, no locked secret. "Sounds good" ends it at any point.
+- **Session 0 asks only what the creator did not** (`creatorAnswers`, `heroStoryService.js`); its answers are `hero_story` rows. Threads left open by the Prelude come up later, one at a time (`hookForSession`).
+- **The Prelude** (`playedPreludeService.js`) is played in story, moves no clock, asks the player for every roll, and may give a keepsake. The older `server/routes/prelude.js` code is not it, and is still parked.
+- **No retcons** (Zach): a session with a player's word in it cannot be put away or deleted, days cannot be taken back, and a slip of the engine's is corrected by an event that says so (`record_corrected`).
+- **Jobs do not wait** (`hookLifeService.js`, `hook_lives`): the voice judges each offer once (nature, days, two or three endings, a named other band), the engine rolls which comes true and when. An ending is recorded before anybody hears it and reaches the player only through a person who could know. Nothing on the page says it ended until then.
+- **Errands** (`errandService.js`, `[ERRAND]`) take time, come back with what was bought or a reason, and are told by the DM. **Roads of more than a day** (`journeyService.js`) are lived a day at a time unless the player asks to hurry. **One long rest in 24 hours** (`restTimeService.js`).
+- **After the session** (`afterSessionService.js`): read from the record, never from a model. The journal is kept word for word, handed to the next meeting as the player's own view, and is never a world fact.
+- **In play the player hears only the DM**: a place entered or a job settled is told to the DM as fact, never printed over the story. A check nobody answered lapses once eight hours have passed (`lapseOldRoll`).
+- **The player's dice are the player's**: every die, Wild Magic's and a level's hit die included, is asked for. Only the banked Perception die is hidden.
+
+Tests: `gameplay-loop`, `gameplay-loop-client`. Live scenes: `tests/helpers/liveLoop.js`, which refuses any database outside a `live-throwaway` folder.
 
 ### Session end — `POST /:sessionId/end`
 
@@ -394,7 +410,7 @@ There is no sign-in. The account system (register, bcrypt, JWT, per-request Bear
 
 **Ancestry feats**: who is offered which feat, and which are parked, is `ancestryFeatRulesService.js`; every offer site asks it (picker route with `?character=`, creation commit, level-up, companion auto-pick, Prelude hints), and a holder keeps their feat. The seed refreshes name and text on existing rows. The feats that change a trait the engine counts are applied by it. Their numbers live in one marked homebrew module, `ancestryFeatEngineService.js` (Healing Hands Expanded, Mourner's Gift, Miracle Hands, Guardian Ascendant, Necrotic Shroud Expanded, Inner Radiance Expanded, Wings of Mercy, Breath Intensified, Breath Fury, Dragon Aspect, Elder's Breath, Hellish Wrath, Dark Sight); Breath Practiced and Tremor Adept sit with the use pools. Elder's Breath's recharge is a d6 the player rolls at the start of their turn (`pendingRecharge`, asked on its own), engine-rolled for companions. A species reaction spell (the Infernal Hellish Rebuke) spends its free cast like any other species spell, with the lineage ability's save DC. Other ancestry feats are DM prompt text
 
-**Prelude (post-MVP; the code exists but is out of MVP scope)**: `server/routes/prelude.js`, `preludeSessionService.js`, `preludeMarkerDetection.js`, `preludeArcService.js`, `preludeCanonService.js`
+**The older Prelude (parked; the one that is played is `playedPreludeService.js`)**: `server/routes/prelude.js`, `preludeSessionService.js`, `preludeMarkerDetection.js`, `preludeArcService.js`, `preludeCanonService.js`
 
 ---
 

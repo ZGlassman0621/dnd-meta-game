@@ -228,6 +228,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Form state
   const [hpChoice, setHpChoice] = useState('average')
   const [hpRoll, setHpRoll] = useState(null)
+  const [hpTyped, setHpTyped] = useState('')
   const [asiPoints, setAsiPoints] = useState(2)
   const [asiDistribution, setAsiDistribution] = useState({
     str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0
@@ -286,6 +287,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
   // Choices kept by "Finish later", put back once the class is selected again.
   const restoring = useRef(null)
+  const forgotten = useRef(false)
   const [resumed, setResumed] = useState(false)
 
   useEffect(() => {
@@ -294,6 +296,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     if (selectedClassOption && kept) {
       setHpChoice(kept.hpChoice)
       setHpRoll(kept.hpRoll)
+      setHpTyped(kept.hpRoll == null ? '' : String(kept.hpRoll))
       setSelectedSubclass(kept.selectedSubclass)
       setAsiPoints(kept.asiPoints)
       setAsiDistribution(kept.asiDistribution)
@@ -331,6 +334,10 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
   // Every choice is kept as it is made, so leaving the page loses nothing.
   useEffect(() => {
+    if (forgotten.current && !selectedClassOption) { // a save still on its way when they started over must not bring the choices back
+      forgotten.current = false
+      return dropDraft(character)
+    }
     if (!selectedClassOption || restoring.current) return
     try {
       localStorage.setItem(draftKey(character), JSON.stringify({
@@ -357,6 +364,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
   const startOver = () => {
     dropDraft(character)
+    forgotten.current = true
     setResumed(false)
     setStep('class-selection')
     setSelectedClassOption(null)
@@ -457,12 +465,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       })
   }
 
-  const rollHitDie = () => {
-    if (!selectedClassOption) return
-    const hitDie = selectedClassOption.hpGain.hitDie
-    const roll = Math.floor(Math.random() * hitDie) + 1
-    setHpRoll(roll)
-    setHpChoice('roll')
+  // The player rolls it, once, with a real die, and types what it showed.
+  const typeHitDie = (typed) => {
+    const shown = Number(typed)
+    setHpRoll(/^\d+$/.test(typed) && shown >= 1 && shown <= selectedClassOption.hpGain.hitDie ? shown : null)
+    setHpTyped(typed)
   }
 
   const handleAsiChange = (ability, delta) => {
@@ -1135,6 +1142,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   onClick={() => {
                     setHpChoice('average')
                     setHpRoll(null)
+                    setHpTyped('')
                   }}
                 >
                   <span className="hp-option-label">Take the steady amount</span>
@@ -1142,23 +1150,21 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 </button>
                 <button
                   className={`hp-option ${hpChoice === 'roll' ? 'selected' : ''}`}
-                  onClick={rollHitDie}
+                  onClick={() => setHpChoice('roll')}
                 >
                   <span className="hp-option-label">Roll d{activeHpGain.hitDie}</span>
-                  {hpChoice === 'roll' && hpRoll !== null ? (
-                    <span className={`hp-option-value rolled ${hpRoll === 1 ? 'low' : hpRoll === activeHpGain.hitDie ? 'high' : ''}`}>
-                      Rolled: {hpRoll} (+{Math.max(1, hpRoll + activeHpGain.conMod)} HP)
-                    </span>
-                  ) : (
-                    <span className="hp-option-value">Click to roll</span>
-                  )}
+                  <span className={`hp-option-value${hpChoice === 'roll' && hpRoll !== null ? ' rolled' : ''}`}>
+                    {hpChoice === 'roll' && hpRoll !== null ? `You rolled ${hpRoll}: +${Math.max(1, hpRoll + activeHpGain.conMod)} HP` : 'Roll your own die, once'}
+                  </span>
                 </button>
               </div>
 
-              {hpChoice === 'roll' && hpRoll !== null && (
-                <button className="reroll-button" onClick={rollHitDie}>
-                  Re-roll
-                </button>
+              {hpChoice === 'roll' && (
+                <div className="roll-row">
+                  <label>What your d{activeHpGain.hitDie} showed
+                    <input type="number" inputMode="numeric" min={1} max={activeHpGain.hitDie} value={hpTyped} onChange={(e) => typeHitDie(e.target.value)} />
+                  </label>
+                </div>
               )}
 
               <p className="current-hp">Current HP: {character.current_hp}/{character.max_hp}</p>

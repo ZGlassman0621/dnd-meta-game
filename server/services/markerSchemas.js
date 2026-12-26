@@ -89,6 +89,30 @@ export const MARKER_SCHEMAS = {
     }
   },
 
+  // gameplay-systems-review: somebody is sent to do something (errandService.js),
+  // and a thread of the hero's own past shows itself (heroStoryService.js).
+  ERRAND: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Task: { type: 'string', required: true },
+      Where: { type: 'string', required: false },
+      Hours: { type: 'number', required: false },
+      Fetch: { type: 'string', required: false },
+      Qty: { type: 'number', required: false },
+      Coin_GP: { type: 'number', required: false },
+      Coin_SP: { type: 'number', required: false },
+      Coin_CP: { type: 'number', required: false }
+    }
+  },
+  PERSONAL_HOOK: {
+    position: 'inline',
+    fields: {
+      Thread: { type: 'int', required: true },
+      Do: { type: 'enum', enum: ['shown', 'taken up', 'let lie', 'settled'], required: true }
+    }
+  },
+
   PERSON_MET: {
     position: 'inline',
     fields: {
@@ -508,6 +532,7 @@ export const MARKER_SCHEMAS = {
       D20: { type: 'number', required: false },
       D100: { type: 'number', required: false },
       D100Second: { type: 'number', required: false },
+      Dice: { type: 'string', required: false }, // the dice of the surge's own effect, "4, 7"
       Choice: { type: 'number', required: false }
     }
   },

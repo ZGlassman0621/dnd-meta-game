@@ -122,8 +122,7 @@ export async function abandonProject(projectId) {
  * - Pass (meet/beat DC): 1 segment
  * - Beat by 5+: 2 segments
  */
-export function rollForProgress(skillModifier, dc) {
-  const roll = Math.floor(Math.random() * 20) + 1;
+export function rollForProgress(skillModifier, dc, roll) { // roll: the player's own d20
   const total = roll + skillModifier;
   const margin = total - dc;
 
@@ -155,21 +154,26 @@ export function rollForProgress(skillModifier, dc) {
   };
 }
 
+/** One d20 for every two hours. The player rolls them (GQ11, 2026-12-26): nothing here rolls for them. */
+export const rollsFor = (hoursSpent) => Math.max(1, Math.floor(hoursSpent / 2));
+export const playersDice = (dice, count) => Array.isArray(dice) && dice.length === count && dice.every((d) => Number.isInteger(d) && d >= 1 && d <= 20);
+
 /**
  * Perform a full downtime work session on a project.
  * 1 roll per 2 hours spent.
  */
-export async function workOnProject(projectId, hoursSpent, skillModifier) {
+export async function workOnProject(projectId, hoursSpent, skillModifier, dice = []) {
   const project = await getProjectById(projectId);
   if (!project) throw new Error('Project not found');
   if (project.status !== 'active') throw new Error('Project is not active');
 
-  const numRolls = Math.max(1, Math.floor(hoursSpent / 2));
+  const numRolls = rollsFor(hoursSpent);
+  if (!playersDice(dice, numRolls)) throw new Error(`The player rolls these: ${numRolls} d20`);
   const rolls = [];
   let totalSegments = 0;
 
   for (let i = 0; i < numRolls; i++) {
-    const result = rollForProgress(skillModifier, project.dc);
+    const result = rollForProgress(skillModifier, project.dc, dice[i]);
     rolls.push(result);
     totalSegments += result.segmentsGained;
   }

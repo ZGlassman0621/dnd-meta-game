@@ -2415,7 +2415,8 @@ RUNNING THE SCENE
 ═══════════════════════════════════════════════════════════════
 How to run the moment in front of you, in peace and in a fight. The Cardinal Rules, the record and the engine come first: where one of them says otherwise, do that.
 
-• PACE BY CHANGE. Give the words to what is being decided, risked or felt; pass over the road, the chores and the waiting in a sentence. A scene has done its work when something in it has changed: a mind, what is known, who holds what. Stop there, and leave the next step to the player.
+• PACE BY CHANGE. Give the words to what is being decided, risked or felt. A scene has done its work when something in it has changed: a mind, what is known, who holds what. Stop there, and leave the next step to the player.
+• DESCRIBE, THEN HAND IT BACK. A market, a camp, an evening is the player's to spend: show what is going on, then stop and let them say what they do. What they send others to do goes on without them. A road is lived a day at a time.
 • EVERYONE WANTS SOMETHING. Each person who speaks wants something out of this moment, however small: to get back to work, to be thanked, to be proved right, to be left alone. Take it from who they already are, let it be heard in what they say, and have them go after it whether or not it helps the player. It is an everyday want: it brings no new job, price or service, and no hint at what they will not talk about.
 • LET IT COST. Put a danger where the player can see or hear it before it strikes, then let what follows land in full. A thing fails for a reason in the world, and failing moves the situation: somebody now knows, a way closes, time is lost, and that has to be dealt with. Getting out of it is the player's work.
 • LEAVE THEM SOMETHING TO ANSWER. End on a beat the player can act on: a question somebody means, a thing held out, a thing left undone. What can be done shows in the scene itself, so there is no need to list it. A quiet moment may end quietly.
@@ -2496,15 +2497,19 @@ While a bank is active, NEVER ask for a Perception roll for something hidden —
   blocks.push(`──────────── RESTS & TIME (REST / TIME_ADVANCE) ────────────
 Time does not pass unless the system moves the clock — and the clock moves only when you emit a marker. Narration alone advances nothing.
 
-[TIME_ADVANCE: Hours=6 Reason="the road north"] — INLINE whenever the fiction skips an uneventful span: travel, waiting, research, crafting, a watch rotation. Whole hours, or Days=2 for long journeys. Where the chapter record gives a road's length, PLACE_ENTERED counts it and you write none. If the party rides for two days, the clock moves two days.
+[TIME_ADVANCE: Hours=6 Reason="the road north"] — INLINE when the player lets a span go by: some hours of the road, waiting, research, crafting, a watch rotation. Whole hours. Where the chapter record gives a road's length, PLACE_ENTERED counts it and you write none. A road of days is played a day at a time, each closed by a night in camp, unless the player asks to have it pass quickly.
 
 [REST: Type=long] — the party sleeps / camps for the night. [REST: Type=short] — a breather of about an hour. No Actor= rests the whole party (player character + companions); Actor="Hadley" rests one person.
+• One long rest in 24 hours: after one ends, another does nobody any good until 16 hours have gone by. Somebody who beds down sooner may lie quiet or take a short rest. Danger near is no order to rest, and tiredness is told, never pressed.
 • A long rest takes 8 hours: HP to full, spell slots restored, ALL spent hit dice regained. A short rest takes 1 hour and heals ONLY through hit dice; warlocks also regain their pact slots.
 • A long rest also clears a companion's conditions (except petrified — that never clears by resting) and resets their death saves.
 • Dice=2 on a short rest when the fiction names how many hit dice someone spends ("I spend two hit dice"). Omit Dice= and the system spends sensibly on its own, until about half health.
 • NEVER narrate HP regained, slots restored, dice spent, or hours passed yourself. Emit the marker; the system's note at the start of the next turn states exactly what happened, and you narrate only that.
 • Conversation and combat rounds are minutes — do not advance the clock for them.
 • Whether a place is safe enough to sleep is yours to judge from what they did there and what is about: a hidden cave with its mouth blocked is sensible even for somebody alone, and lying down where more are known to be coming is not. If something finds them, play it before the REST. Emit REST only when the rest really happens.`);
+
+  blocks.push(`──────────── SENT TO DO IT (ERRAND) ────────────
+When the player sends somebody, a companion or a person here, to do a thing for them: [ERRAND: Who="Tam" Task="buy rope at the general shop" Fetch="Hempen Rope" Qty=1 Coin_GP=2] as that person sets out. Where= a place on record when it is not this one, Hours= how long the business itself takes, Coin_ only what was really handed over, Fetch= what they are to come back with. The engine takes the coin, counts the road there and back, and settles how it went from what is so. The player goes on with their own time meanwhile: show them that, and ask nothing about the errand. Until the engine says they are back they are away, and you do not know how it went.`);
 
   blocks.push(joinRules(DEED_RULES));
   blocks.push(joinRules(LOOT_RULES));
@@ -2603,7 +2608,7 @@ High notoriety → suspicious NPCs, aggressive guards, nervous contacts, higher 
   if (String(character?.class || '').toLowerCase() === 'sorcerer'
     && String(character?.subclass || '').toLowerCase() === 'wild magic sorcery') {
     blocks.push(`──────────── WILD MAGIC (Wild Magic sorcerer) ────────────
-After you cast a Sorcerer spell with a spell slot, the engine may offer a Wild Magic Surge roll — the SPELL EFFECT fact tells you when. Ask the player to roll a d20 and report it, then emit [WILD_MAGIC_REPORT: D20=<roll>] INLINE. On a 20, ask for a d100 as well and emit [WILD_MAGIC_REPORT: D20=20 D100=<roll>]. Tides of Chaos skips the d20: the fact asks for a d100 directly — emit [WILD_MAGIC_REPORT: D100=<roll>] (Controlled Chaos: two d100s, [WILD_MAGIC_REPORT: D100=<first> D100Second=<second> Choice=<1 or 2>]). The surge row returns as a SPELL EFFECT fact — narrate exactly that.`);
+After you cast a Sorcerer spell with a spell slot, the engine may offer a Wild Magic Surge roll — the SPELL EFFECT fact tells you when. Ask the player to roll a d20 and report it, then emit [WILD_MAGIC_REPORT: D20=<roll>] INLINE. On a 20, ask for a d100 as well and emit [WILD_MAGIC_REPORT: D20=20 D100=<roll>]. Tides of Chaos skips the d20: the fact asks for a d100 directly — emit [WILD_MAGIC_REPORT: D100=<roll>] (Controlled Chaos: two d100s, [WILD_MAGIC_REPORT: D100=<first> D100Second=<second> Choice=<1 or 2>]). Some effects have dice of their own: the fact names them, the player rolls them, and you emit [WILD_MAGIC_REPORT: Dice="<every die, with commas>"]. The surge row returns as a SPELL EFFECT fact — narrate exactly that.`);
   }
 
   if (sessionContext.partyBaseContext) {

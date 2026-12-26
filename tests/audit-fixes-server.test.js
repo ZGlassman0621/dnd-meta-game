@@ -230,8 +230,13 @@ try {
       return f
     }
     const f = await played()
+    // What was played stands (gameplay-systems-review, 2026-12-26): only a session nobody has acted in is put away.
+    const refused = await server.post(`/api/dm-session/${f.sessionId}/abort`)
+    check(refused.status === 409 && !!(await f.session()), `a session that was played is not taken back (got ${refused.status})`)
+    const { messages, ...rest } = await f.session()
+    await dbRun('UPDATE dm_sessions SET messages = ?, play_log = NULL, transcript = NULL WHERE id = ?', [J(JSON.parse(messages || '[]').filter((m) => m.role !== 'user')), rest.id])
     const r = await server.post(`/api/dm-session/${f.sessionId}/abort`)
-    check(r.status === 200 && !(await f.session()), `Abort works after real play (got ${r.status})`)
+    check(r.status === 200 && !(await f.session()), `one nobody has acted in is put away (got ${r.status})`)
     check((await dbGet('SELECT recruited_session_id AS s FROM companions WHERE id = ?', [f.companion]))?.s === null && !!(await dbGet('SELECT 1 AS ok FROM canon_facts WHERE id = ?', [f.fact])), 'the companion and what was established stay')
     check((await dbGet('SELECT status FROM narrative_queue WHERE id = ?', [f.news])).status === 'pending', 'news told in the aborted session is waiting to be told again')
 
@@ -284,7 +289,12 @@ try {
     const done = await server.post(`/api/dm-session/${g.sessionId}/apply-inventory`, { ...plain, gained: ['Rope x2'] })
     const after = JSON.parse((await g.hero()).inventory)
     check(J(after) === J([{ name: 'String', quantity: 1 }]), `and applied by name: the ring goes, the string stays, and no rope comes of a page asking for it (${J(after)})`)
-    check(JSON.parse(done.body?.before?.inventory || '[]').length === 2, 'Undo is told what was held just before')
+    // A miscount is put right by the engine, on record, once (gameplay-systems-review, 2026-12-26).
+    check(done.status === 200 && (await server.post(`/api/dm-session/${g.sessionId}/apply-inventory`, plain)).status === 409, 'and counted once')
+    const back = await server.post(`/api/table/session/${g.sessionId}/put-back`)
+    check(back.status === 200 && JSON.parse((await g.hero()).inventory).some((i) => i.name === 'Ring'), 'said not to have happened, the ring is back')
+    check((await server.post(`/api/table/session/${g.sessionId}/put-back`)).status === 409 && JSON.parse((await g.hero()).inventory).filter((i) => i.name === 'Ring').length === 1, 'once')
+    if (g.campaignId) check(!!(await dbGet("SELECT 1 AS ok FROM campaign_events WHERE campaign_id = ? AND type = 'record_corrected'", [g.campaignId])), 'and the correction is itself on record')
 
     const h = await fixture({ playerTurns: 1 })
     await insertRow('session_holdings_log', { session_id: h.sessionId, kind: 'untracked' }).catch(() => {})

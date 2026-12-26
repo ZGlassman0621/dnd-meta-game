@@ -67,6 +67,8 @@ export function rollDie(sides, rng = Math.random) {
   return 1 + Math.floor(r * sides);
 }
 
+const dieOf = rollDie; // applySurgeRow uses the player's dice before this one
+
 export function rollDice(count, sides, rng = Math.random) {
   const rolls = [];
   for (let i = 0; i < count; i++) rolls.push(rollDie(sides, rng));
@@ -578,10 +580,31 @@ function pickRandom(list, rng) {
  * Returns { row, actor, applied, pending, notes, cast? }.
  * `cast` (Random Spell only) is a plan for spellCastService to execute.
  */
+/**
+ * The dice a row asks for, in the order they are used: [sides, …]. A Boon of 1 or 2 wants two more
+ * once its first die is known (`dice`). For the player these are asked for, never rolled here.
+ */
+export function surgeDice(row, { creatures = 1, dice = [] } = {}) {
+  const each = Math.min(3, Math.max(1, creatures));
+  switch (normalizeRange(row?.range)) {
+    case '05-08': case '77-80': return [4];
+    case '17-20': return [8];
+    case '57-60': return [10];
+    case '85-88': return Array(each).fill(10);
+    case '89-92': return Array(4 * each).fill(10);
+    case '97-00': return [1, 2].includes(dice[0]) ? [6, 10, 10] : [6];
+    default: return [];
+  }
+}
+
+/** ctx.dice: the dice the player rolled for this row, in surgeDice's order. */
 export async function applySurgeRow(actor, row, ctx = {}) {
   const res = resultBase(actor, row);
   if (!row) { res.notes.push('no row to apply'); return res; }
   const rng = ctx.rng || Math.random;
+  const given = Array.isArray(ctx.dice) ? [...ctx.dice] : [];
+  const rollDie = (sides) => (given.length ? given.shift() : dieOf(sides, rng));
+  const rollDice = (count, sides) => ({ total: Array.from({ length: count }, () => rollDie(sides)).reduce((a, b) => a + b, 0) });
   const sessionConfig = ctx.sessionConfig || null;
   const actorKey = actorKeyFor(actor);
   const range = normalizeRange(row.range);

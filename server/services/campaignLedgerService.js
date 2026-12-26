@@ -37,6 +37,9 @@ export const EVENT_TYPES = Object.freeze({
   quest_lapsed: { audience: 'public', basis: 'fact' }, // never answered before the chapter ended
   quest_resolved: { audience: 'public', basis: 'fact' },
   quest_failed: { audience: 'public', basis: 'fact' },
+  hook_ended: { audience: 'secret', basis: 'fact' }, // what became of a job nobody saw to; the player has not heard
+  record_corrected: { audience: 'person', basis: 'fact' }, // a miscount put right, with what it was; never a change to what was played
+  word_reached: { audience: 'person', basis: 'told' }, // and now they have
   person_died: { audience: 'public', basis: 'fact' },
   person_returned: { audience: 'public', basis: 'fact' }, // a spell brought them back from the dead
   hero_returned: { audience: 'person', basis: 'fact' }, // the player's companions carried them to it: whoever carried them knows

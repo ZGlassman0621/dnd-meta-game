@@ -42,6 +42,8 @@ const server = (state = {}) => async ({ method, path: p }) => {
   if (p.includes('/dm-session/active/')) return { session: state.session || null }
   if (p.includes('/dm-session/history/')) return { sessions: [] }
   if (p.includes('campaign-context')) return { hasPreviousSessions: false, campaignPlan: { buildState: 'ready', buildKind: 'rows', campaignName: 'Brewery' } }
+  if (p === `/api/table/${HERO.id}`) return { next: 'before_play', session: null, talk: null, prelude: null }
+  if (p === `/api/table/${HERO.id}/open`) return { next: 'before_play', talk: { id: 1, kind: 'before_play', resuming: false, messages: [{ role: 'assistant', content: 'Shall we begin at the brewery door?' }], pickUp: null, agreed: [] } }
   if (p.endsWith('/plan')) return {}
   if (p.endsWith('/chapter')) return { buildKind: 'rows', buildState: 'ready', chapter: null, present: [] }
   if (p === '/api/campaign') return [{ id: 3, name: 'Brewery', status: 'active', build_state: 'ready' }]
@@ -126,7 +128,7 @@ await group('4. The play screen', async (mount) => {
   const app = await open(mount, { session: SESSION })
   await nav(app, 'Play')
   check(await app.sees('Rain drums'), 'the running session is on the page')
-  for (const label of ['Sheet', 'Inventory', 'Spells', 'Quests', 'Notes', 'Conditions', 'End Adventure', 'Rest']) {
+  for (const label of ['Sheet', 'Inventory', 'Spells', 'Quests', 'Notes', 'Conditions', 'Stop for now', 'Rest']) {
     check(has(app, label), `still there: ${label}`)
   }
   check(!has(app, 'Commissions') && !has(app, 'Downtime') && !buttons(app).includes('Stats') && !has(app, 'Merchants'), 'no Commissions, Downtime, Stats or Merchants')

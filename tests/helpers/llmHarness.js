@@ -373,6 +373,7 @@ export async function startTurnServer({ companions = false } = {}) {
   const app = express()
   app.use(express.json({ limit: '2mb' }))
   app.use('/api/dm-session', dmSessionRoutes)
+  app.use('/api/table', (await import('../../server/routes/tableTalk.js')).default)
   if (companions) app.use('/api/companion', (await import('../../server/routes/companion.js')).default)
 
   const server = app.listen(0, '127.0.0.1')

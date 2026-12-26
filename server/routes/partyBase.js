@@ -419,10 +419,12 @@ router.post('/projects/:projectId/advance', async (req, res) => {
 // POST /api/projects/:projectId/work — work on project (hours + skill roll)
 router.post('/projects/:projectId/work', async (req, res) => {
   try {
-    const { hoursSpent, skillModifier } = req.body;
+    const { hoursSpent, skillModifier, dice } = req.body;
     if (!hoursSpent || hoursSpent <= 0) return res.status(400).json({ error: 'hoursSpent is required' });
+    const rolls = longTermProjectService.rollsFor(hoursSpent);
+    if (!longTermProjectService.playersDice(dice, rolls)) return res.status(400).json({ error: `Roll ${rolls} d20 and enter what each one showed.`, rolls });
     const result = await longTermProjectService.workOnProject(
-      req.params.projectId, hoursSpent, skillModifier || 0
+      req.params.projectId, hoursSpent, skillModifier || 0, dice
     );
     res.json(result);
   } catch (err) {

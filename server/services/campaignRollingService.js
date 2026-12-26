@@ -180,6 +180,9 @@ export async function prepareNext({ campaign, number, skeleton, outline, seed, f
 
 /** Finish the ended chapter's work: accepted jobs fail, offers lapse. Once; a second try finds nothing to do. */
 async function closeWork(chapter, setQuestState) {
+  // What became of a job nobody saw to goes on record first; word of it may still reach the player.
+  const { endHooks } = await import('./hookLifeService.js');
+  await endHooks(chapter.id);
   for (const quest of await dbAll('SELECT * FROM chapter_quests WHERE chapter_id = ? ORDER BY id', [chapter.id])) {
     if (quest.state === 'accepted') await setQuestState(quest, 'failed', ['accepted']);
     else if (quest.state === 'offered') await setQuestState(quest, 'refused', ['offered']);

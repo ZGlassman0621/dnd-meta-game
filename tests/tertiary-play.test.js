@@ -64,7 +64,10 @@ function world({ pc = {}, session = null, turns = [], answer = () => undefined }
     if (p.endsWith('/dm-session/start')) { w.session = { id: 40, status: 'active' }; return { sessionId: 40, title: 'The Brewery', openingNarrative: 'Rain ticks on the slate roof.' } }
     if (p.endsWith('/message')) { const t = w.turns.shift(); const r = typeof t === 'function' ? await t(c.body, w) : t; return r ?? { narrative: 'The moment holds.' } }
     if (p.endsWith('/pause')) { w.session.status = 'paused'; return { success: true } }
-    if (p.endsWith('/resume')) return { recap: 'You had read the scratches.' }
+    if (p.endsWith('/resume')) { w.session.status = 'active'; return { success: true, opening: null } }
+    if (p.endsWith('/api/table/7')) return { next: 'before_play', session: w.session ? { id: 40, away: w.session.status === 'paused' } : null }
+    if (p.endsWith('/api/table/7/open')) return { next: 'before_play', talk: { id: 1, kind: 'before_play', messages: [{ role: 'assistant', content: w.session ? 'You had read the scratches.' : 'Shall we begin at the brewery?' }], agreed: [], pickUp: null } }
+    if (p.endsWith('/api/table/talk/1/close')) return { success: true, kind: 'before_play', sessionId: w.session?.id ?? null }
     if (p.includes('/api/npc/')) return []
     if (p.includes('/away')) return []
     if (p.includes('/api/companion/character/')) return w.companions
@@ -114,7 +117,7 @@ await group('The whole way: roster, sheet, campaign, before we play, play, a fig
 
   await nav(app, 'Play')
   check(await app.sees('Before we play') && await app.sees('Tonight\'s adventure'), 'before we play')
-  check(!app.document.querySelector('.session-setup textarea, .session-setup input[type="text"]'), 'no box that nobody would answer')
+  check(await app.sees('Shall we begin at the brewery?') && !!app.document.querySelector('.session-setup textarea'), 'a talk with the DM, and a box that is answered')
   await app.click('Sounds good')
   check(await app.sees('Rain ticks on the slate roof.'), '"Sounds good" opens the first scene')
   check(!!app.$('.tone-play'), 'on the play paper')
@@ -220,14 +223,14 @@ await group('Waiting, slipping, stopping and coming back', async (mount) => {
   check(await app.sees('You hear breathing.') && !app.$('.slipped'), 'Send it again sends it')
 
   await app.until(() => !app.$('.answering'))
-  await app.click('End Adventure')
-  check(['Pause For Now', 'Complete Adventure', 'Abort Adventure', 'Cancel'].every((l) => app.button(l)), 'End Adventure offers all it did')
-  await app.click('Pause For Now')
+  await app.click('Stop for now')
+  check(['Put it down for now', 'End the session', 'Keep playing'].every((l) => app.button(l)) && !app.button('Not tonight'), 'it can be put down or ended; what was played is not taken back')
+  await app.click('Put it down for now')
   check(await app.until(() => app.sent('POST', '/pause').length), 'Pause pauses')
   const back = await mount('components/DMSession.jsx', { character: w.pc }, w.server)
-  check(await back.sees('Welcome back to') && back.text().includes('You had read the scratches.'), 'coming back, the page welcomes the player with the recap')
-  await back.click('Pick up where you left off')
-  check(await back.until(() => !back.$('.session-recap')) && back.text().includes('Rain ticks.'), 'and goes on')
+  check(await back.sees('You had read the scratches.') && !back.text().includes('Rain ticks.'), 'coming back, the DM recalls where things stood, at the table')
+  await back.click('Sounds good')
+  check(await back.sees('Rain ticks.'), 'and goes on')
 })
 
 await group('Level up, finished later', async (mount) => {
@@ -240,6 +243,10 @@ await group('Level up, finished later', async (mount) => {
   ;(await app.until(() => app.$('.class-option'))).click()
   check(await app.sees('Level 2') && await app.sees('of 1 chosen'), 'the page counts what is chosen')
   ;(await app.until(() => [...app.document.querySelectorAll('.hp-option')].find((b) => /Roll/.test(b.textContent)))).click()
+  await app.until(() => app.$('.roll-row input'))
+  app.type('.roll-row input', '11')
+  check(!app.$('.hp-option-value.rolled'), 'a d10 does not show an 11')
+  app.type('.roll-row input', '7')
   const rolled = await app.until(() => app.$('.hp-option-value.rolled')?.textContent)
   await app.click('Finish later')
   check(left === 1 && app.sent('POST', '').length === 0, 'Finish later leaves, and takes nothing')

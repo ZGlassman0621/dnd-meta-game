@@ -62,7 +62,7 @@ export async function spendRest(context, who) {
 export async function makeKnown(characterId, entry) {
   const before = await lootRow(entry.loot_id);
   if (!before) return null;
-  await dbRun('UPDATE loot_items SET known = 1 WHERE id = ?', [before.id]);
+  await dbRun("UPDATE loot_items SET known = 1, data_json = json_set(COALESCE(data_json, '{}'), '$.knownAt', datetime('now')) WHERE id = ?", [before.id]);
   const row = await lootRow(before.id);
   const pack = await packOf(characterId);
   const at = pack.findIndex((i) => i.loot_id === before.id);

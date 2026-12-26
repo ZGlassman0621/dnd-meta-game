@@ -1001,11 +1001,17 @@ router.post('/complete/:id', async (req, res) => {
       });
     }
 
+    // The player's own d20s (GQ11, 2026-12-26): asked for before anything is counted.
+    const rolls = downtime.activity_type === 'gather_intel' ? 1
+      : downtime.activity_type === 'long_project' && downtime.work_type?.startsWith('project:') ? longTermProjectService.rollsFor(downtime.duration_hours) : 0;
+    const dice = req.body?.dice;
+    if (rolls && !longTermProjectService.playersDice(dice, rolls)) return res.status(400).json({ error: `Roll ${rolls} d20 and enter what each one showed.`, rolls });
+
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [downtime.character_id]);
     const activity = ACTIVITIES[downtime.activity_type];
 
     // Calculate benefits based on activity type and duration
-    const benefits = await calculateBenefits(downtime, character, activity);
+    const benefits = await calculateBenefits(downtime, character, activity, dice);
 
     // Update downtime record
     await dbRun(`
@@ -1077,7 +1083,7 @@ router.get('/history/:characterId', async (req, res) => {
 });
 
 // Calculate benefits based on activity
-async function calculateBenefits(downtime, character, activity) {
+async function calculateBenefits(downtime, character, activity, dice = []) {
   const hours = downtime.duration_hours;
   const benefits = {
     type: downtime.activity_type,
@@ -1423,7 +1429,7 @@ async function calculateBenefits(downtime, character, activity) {
       // DC based on faction — default 14, spy network gives bonus
       const intelDC = 14;
       const intelBonus = hasSpyNetwork ? 3 : 0;
-      const intelRoll = Math.floor(Math.random() * 20) + 1 + intelBonus;
+      const intelRoll = dice[0] + intelBonus;
       if (intelRoll >= intelDC) {
         benefits.events.push('You uncovered valuable intelligence');
         if (intelFactionId) {
@@ -1537,7 +1543,7 @@ async function calculateBenefits(downtime, character, activity) {
           if (hasBonus) bonusSegments = 1;
         } catch (_e) { /* no perk */ }
 
-        const result = await longTermProjectService.workOnProject(projectId, hours, skillMod);
+        const result = await longTermProjectService.workOnProject(projectId, hours, skillMod, dice);
         const totalGained = result.totalSegmentsGained + bonusSegments;
         if (bonusSegments > 0 && result.project.status === 'active') {
           await longTermProjectService.advanceProject(projectId, bonusSegments);

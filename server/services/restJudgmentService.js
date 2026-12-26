@@ -35,6 +35,10 @@ export async function restFacts(sessionId, characterId) {
   if (await heardFight(sessionId, characterId)) facts.push('there was a fight here within the hour, and anybody near enough heard it');
   const comps = (await dbAll("SELECT n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' AND COALESCE(c.companion_current_hp, 0) > 0", [characterId])).map((c) => c.name);
   facts.push(comps.length ? `${comps.join(', ')} could keep watch by turns with the player` : 'the player is alone, with nobody to share a watch');
+  const { untilLongRest } = await import('./restTimeService.js');
+  const { absoluteHour, clockFor } = await import('./healersKitService.js');
+  const soon = untilLongRest(await dbGet('SELECT last_long_rest_hour FROM characters WHERE id = ?', [characterId]), absoluteHour(await clockFor(characterId)));
+  if (soon) facts.push(`the player slept a full night's rest not long ago, and another long rest would do them no good for about ${soon} hour${soon === 1 ? '' : 's'} yet: a short rest is what there is`);
   try { if (hasShelter(pc?.current_location, safeParse(pc?.inventory, []))) facts.push('they have shelter from the weather'); } catch { /* unknown is unsaid */ }
   return facts;
 }

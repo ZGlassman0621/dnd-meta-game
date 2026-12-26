@@ -369,6 +369,7 @@ function App() {
           onBack={goHome}
           onCharacterUpdated={handleCharacterUpdated}
           onOpenCampaigns={() => navigateTo('showCampaigns')}
+          onLevelUp={handleShowLevelUp}
         /></div>
       ) : activeView === 'showAIBehavior' ? (
         <div className="legacy-dark"><AIBehaviorDebugPage

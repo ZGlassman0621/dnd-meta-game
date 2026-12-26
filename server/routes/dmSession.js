@@ -107,7 +107,7 @@ import { currentReactionDie, settleReactionDie, clearReactionDice, reactionDieFa
 // ROLL_REQUEST: non-combat check mechanics. The service registers its marker
 // handler at module load; the named imports drive the pending-roll flow in
 // the /message handler below.
-import { getPendingRoll, resolveReportedRoll, formatRollOutcomeBlock } from '../services/rollRequestService.js';
+import { getPendingRoll, lapseOldRoll, resolveReportedRoll, formatRollOutcomeBlock } from '../services/rollRequestService.js';
 // Perception pre-roll: importing the module registers the
 // PERCEPTION_PREROLL / PERCEPTION_USE marker handlers (see
 // markerPipeline.js — a handler service must be imported for
@@ -134,8 +134,12 @@ import {
   refreshChapterBlock, startingPlace, takeClockNews,
 } from '../services/campaignChapterService.js';
 import {
-  bringBackReturning, captivity, checkRunningFight, COMBAT_INTENTS, ENDING_TEXT, finishFight, handleIntent, settleIntentRoll,
+  bringBackReturning, captivity, checkRunningFight, COMBAT_INTENTS, ENDING_TEXT, finishFight, handleIntent, runningFight, settleIntentRoll,
 } from '../services/defeatOutcomeService.js';
+// gameplay-systems-review: the meeting before play, the life before, and what comes of errands and jobs left lying.
+import { agreedFor, agreedWords, agreementsTold, movedOn, useTalk } from '../services/tableTalkService.js';
+import { journalBlock, storyBlock } from '../services/heroStoryService.js';
+import { afterReply, loopDirectives, thinkAhead } from '../services/playLoopService.js';
 // Secrets and knowledge: who speaks this turn, what they know, and what has come out.
 import { recall, recallDelivery } from '../services/campaignRecallService.js';
 import { composeProtected, protectedTurn, selfStateAsk, selfStateDirective } from '../services/protectedTurnService.js';
@@ -236,7 +240,7 @@ import { endSession, runDowntimeStage, retryHeldXpAwards } from '../services/ses
 // Loading it also registers the ACCOMPLISHED and COMPANION_PRESENCE handlers.
 import '../services/experienceLogService.js';
 import { plainAccount, tellAccount, withoutAwards } from '../services/experienceTellService.js';
-import { SKIP_PHRASES, promptDowntimeOptIn, readDowntimeChoice, downtimeRoster } from '../services/downtimeService.js';
+import { readDowntimeChoice, downtimeRoster } from '../services/downtimeService.js';
 import { processAbsenceEffects } from '../services/npcAgingService.js';
 import { shouldCompress, compressMessageHistory, estimateTokens, calculateChronicleBudget, sliceTailByTokens, MAX_NOTES_TOKENS, MAX_MEMORIES_TOKENS } from '../utils/contextManager.js';
 import { handleServerError, conflict } from '../utils/errorHandler.js';
@@ -1206,9 +1210,13 @@ router.post('/start', async (req, res) => {
       });
     }
 
+    const meeting = await agreedFor(characterId);
     let result;
     {
-      const systemPrompt = createDMSystemPrompt(character, sessionConfig);
+      // gameplay-systems-review: the life before, and the player's journal, for the DM to read.
+      const lived = await Promise.all([storyBlock(characterId, character.campaign_id), journalBlock(characterId, character.campaign_id)])
+        .catch((e) => { console.error('[story] the life before was not read (non-fatal):', e.message); return []; });
+      const systemPrompt = [createDMSystemPrompt(character, sessionConfig), ...lived.filter(Boolean)].join('\n\n');
 
       // Build opening prompt (simplified version of what Ollama does internally)
       const charName = character.nickname || character.name.split(' ')[0];
@@ -1259,6 +1267,11 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
       if (rowBuilt && await dbGet("SELECT 1 AS ok FROM campaign_events WHERE campaign_id = ? AND type = 'session_ended' LIMIT 1", [character.campaign_id])) {
         openingPrompt = `Continue the adventure! This campaign is already under way. Start where the party is now, ${startingLocation?.name || 'where they were'}. The engine's record of the chapter and the past is the truth: what it lists as finished is over, so do not offer it, start it or play it again. Write in second person ("you see", "you hear"). Do not speak dialogue for the player character.${lastSessionSummary ? `\n\nHonor any plans, decisions or timing the party made last time: start at exactly that moment.\n\nWhat happened last time, where the record does not say otherwise:\n${lastSessionSummary}` : ''}`;
       }
+
+      // Where the meeting before play agreed to begin, and what days have gone by since.
+      const agreedOn = agreedWords(meeting?.agreed);
+      if (agreedOn) openingPrompt += `\n\n${agreedOn} Open at that point, told as the story.`;
+      openingPrompt += '\n\nThe player has just been through what happened before, outside the story: do not go over it again.';
 
       // Lean prompt: strips MECHANICAL MARKERS.
       // Applied per-call only — the FULL prompt is what we store in messages[0]
@@ -1413,6 +1426,8 @@ The character ${charName} is currently at ${currentLoc}. Pick up the story from 
     `, [JSON.stringify(campaignConfigToSave), characterId]);
 
     const sessionId = Number(info.lastInsertRowid);
+    await dbRun("UPDATE dm_sessions SET last_played_at = datetime('now') WHERE id = ?", [sessionId]);
+    if (meeting) await useTalk(meeting.id, sessionId);
 
     // Mark narrative queue items as delivered now that they're included in session context
     if (narrativeQueueItemIds && narrativeQueueItemIds.length > 0) {
@@ -2050,18 +2065,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       engineFacts.push(...intentOutcome.facts);
       if (intentOutcome.facts.length) actionForLlm = `${actionForLlm}\n\n${intentOutcome.facts.join('\n')}`;
     }
-    // The situation clock moved since the player was last told (a rest, a day,
-    // a journey, downtime): the consequence is a fact the DM narrates now.
     const playCampaignId = (await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [session.character_id]))?.campaign_id ?? null;
     const rowCampaign = await isRowBuilt(playCampaignId);
-    let clockNews = [];
+    const clockNews = [];
     if (rowCampaign) {
-      const news = await takeClockNews(playCampaignId);
-      for (const n of news) {
-        engineLines.push(`⚙ ${n}`);
-        engineFacts.push(`[SITUATION CLOCK — system fact: ${n} Work it into this reply.]`);
-      }
-      clockNews = engineFacts.slice(engineFacts.length - news.length);
+      // gameplay-systems-review: the player hears of it from somebody who could know, or sees it.
+      // Rides this turn only: what the reply did not tell is offered again the next time.
+      clockNews.push(...await loopDirectives(playCampaignId, { sessionId: sidN, fighting: !!(await runningFight(sidN).catch(() => null)) }));
       // What came out since the player was last told: a confession, proof found, a death.
       const out = await takeRevealNews(playCampaignId);
       engineLines.push(...out.lines);
@@ -4053,6 +4063,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     if (rowCampaign) {
       try {
         const news = [];
+        const told = []; // for the DM alone: in play the player hears only the DM, and the page shows where they are and how a job stands (gameplay-systems-review)
         for (const hr of pipelineResult.handlerResults) {
           // dm-worldbuilding: the DM learns what the engine made of an addition; the player, only when what they read is not so.
           if (hr.ok && hr.result && ['PLACE_ADDED', 'PERSON_MET'].includes(hr.schemaKey)) {
@@ -4061,14 +4072,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             continue;
           }
           if (!hr.ok || hr.schemaKey !== 'PLACE_ENTERED' || !hr.result) continue;
-          if (hr.result.success) news.push(`You are at ${String(hr.result.place).replace(/\.$/, '')}.${hr.result.road ? ` ${hr.result.road}` : ''}`, ...(hr.result.lines || []));
+          if (hr.result.success) told.push(`The party is at ${String(hr.result.place).replace(/\.$/, '')}.${hr.result.road ? ` ${hr.result.road}` : ''}`, ...(hr.result.lines || []));
           else result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: PLACE_ENTERED was not applied: ${hr.result.reason}.` });
         }
-        news.push(...(await evaluateChapter(playCampaignId)).lines);
+        told.push(...(await evaluateChapter(playCampaignId)).lines);
         if (scene) await heardInReply(playCampaignId, stripMarkers(result.narrative || ''), scene, scene.here, { action });
         const out = await takeRevealNews(playCampaignId);
         revealedNow.push(...out.factIds);
         news.push(...out.lines.map((l) => l.replace(/^⚙ /, '')));
+        for (const line of told) result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [SYSTEM FACT: ${line} Nothing announced it to the player: where your last reply did not already say it, let the story show it in the next.]` });
         for (const line of news) {
           cleanNarrative += `\n⚙ ${line}`;
           result.messages.push({ role: 'user', content: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: [SYSTEM FACT: ${line}]` });
@@ -4109,6 +4121,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // What the player rolls next, in plain words, plus the live turn state
     // for the tracker (P5).
     try {
+      await lapseOldRoll(sidN);
       const pcfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {});
       const waiting = await pendingRollPrompts(sidN, pcfg, {
         first: rollPrompts,
@@ -4183,12 +4196,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try { await tagTurn(playCampaignId, result.messages, turnFrom, scene, revealedNow, fence?.claimed || []); } catch (err) { console.error('[knowledge] turn tags failed:', err.message); }
     }
     // recall-in-play: what this turn's markers did goes on record with today's date.
+    if (rowCampaign) await afterReply(playCampaignId, cleanNarrative);
     if (rowCampaign) await syncLedger(playCampaignId).catch((e) => console.error('[recall] capture failed:', e.message));
     // This replaces five separate UPDATEs of the same column — one eager write
     // before dispatch plus four conditional re-writes after it — which on the
     // Turso path meant up to five sequential round trips per turn to store
     // successively longer versions of the same array.
-    await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(result.messages), sessionId]);
+    await dbRun("UPDATE dm_sessions SET messages = ?, last_played_at = datetime('now') WHERE id = ?", [JSON.stringify(result.messages), sessionId]);
+    if (rowCampaign) thinkAhead(playCampaignId, sidN);
 
     // self-knowledge-invention: a feeling or plan the person stated, asked of them, is
     // theirs. Checked and written after the turn is saved; the player never waits on it.
@@ -4862,11 +4877,13 @@ router.post('/:sessionId/adjust-date', requireSessionCampaign, async (req, res) 
       return res.status(404).json({ error: 'Session not found' });
     }
 
+    // No retcons (GQ3, Zach 2026-12-26): time that was played has passed.
+    if (daysToAdd < 0) return res.status(409).json({ error: 'Time does not run backwards here. What has been played stands.' });
+
     // Get current game date from session
     const currentDay = session.game_start_day || 1;
     const currentYear = session.game_start_year || 1492;
 
-    // Advance (or go back) the date
     const newDate = advanceTime(currentDay, currentYear, daysToAdd);
 
     // Update the session with new date
@@ -5011,12 +5028,6 @@ function endedInFlashback({ startDay, startYear, clock, clockGapAtStart, downtim
   if (Number.isFinite(gapAtStart)) return gapAtStart > 0;
   return daysBetween(startDay, startYear, clock.dayOfYear, clock.year) - downtimeDays > 0;
 }
-
-// The steward's downtime question, put to the player when they end a session.
-// The skip answers ride along so the client never asks "how long?" after one.
-router.get('/:sessionId/downtime-question', requireSessionCampaign, (req, res) => {
-  res.json({ question: promptDowntimeOptIn(), skipPhrases: SKIP_PHRASES });
-});
 
 router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
   try {
@@ -5499,6 +5510,7 @@ router.post('/:sessionId/end', requireSessionCampaign, async (req, res) => {
       WHERE id = ?
     `, [summary, JSON.stringify(rewards), hpChange, newGameDate.day, newGameDate.year, sessionId]);
     if (character?.campaign_id) await syncLedger(character.campaign_id).catch((e) => console.error('[recall] capture failed:', e.message));
+    await agreementsTold(session.character_id).catch((e) => console.error('[table] agreements not marked:', e.message));
 
     // Playtest session-end summary — walks the FULL transcript (not the
     // possibly-compacted LLM-facing messages) so totals reflect the whole
@@ -5629,9 +5641,12 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
     if (!character) {
       return res.status(404).json({ error: 'Character not found' });
     }
+    // Counted once, and kept on the session: the after-session page shows it, and can put it back.
+    if (safeParse(session.rewards, {})?.counted) return res.status(409).json({ error: 'What was used is counted already.' });
 
     let inventory = safeParse(character.inventory, []);
     const changes = [];
+    const used = [];
 
     // Process consumed items
     if (consumed && consumed.length > 0) {
@@ -5645,6 +5660,7 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
 
         if (itemIndex !== -1) {
           const item = inventory[itemIndex];
+          used.push({ ...item, quantity: Math.min(quantity, Number(item.quantity) || 1) });
           if (item.quantity && item.quantity > quantity) {
             item.quantity -= quantity;
             changes.push(`Used ${quantity}x ${item.name}`);
@@ -5661,11 +5677,14 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
     let newSp = character.gold_sp || 0;
     let newCp = character.gold_cp || 0;
 
+    let spentCp = 0;
     if (goldSpent) {
       // Convert everything to copper for easier math
       let totalCopper = (newGp * 100) + (newSp * 10) + newCp;
+      const heldCopper = totalCopper;
       const spentCopper = ((goldSpent.gp || 0) * 100) + ((goldSpent.sp || 0) * 10) + (goldSpent.cp || 0);
       totalCopper = Math.max(0, totalCopper - spentCopper);
+      spentCp = heldCopper - totalCopper;
 
       // Convert back
       newGp = Math.floor(totalCopper / 100);
@@ -5684,14 +5703,15 @@ router.post('/:sessionId/apply-inventory', requireSessionCampaign, async (req, r
       SET inventory = ?, gold_gp = ?, gold_sp = ?, gold_cp = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [JSON.stringify(inventory), newGp, newSp, newCp, character.id]);
+    if (changes.length) {
+      await dbRun("UPDATE dm_sessions SET rewards = json_set(COALESCE(rewards, '{}'), '$.counted', json(?)) WHERE id = ?", [JSON.stringify({ changes, used, spentCp }), sessionId]);
+    }
 
     res.json({
       success: true,
       changes,
       newInventory: inventory,
-      newGold: { gp: newGp, sp: newSp, cp: newCp },
-      // What the character held just before, for the player's Undo.
-      before: { inventory: character.inventory, gold_gp: character.gold_gp, gold_sp: character.gold_sp, gold_cp: character.gold_cp }
+      newGold: { gp: newGp, sp: newSp, cp: newCp }
     });
   } catch (error) {
     handleServerError(res, error, 'apply inventory changes');
@@ -5759,46 +5779,42 @@ router.post('/:sessionId/resume', requireSessionCampaign, async (req, res) => {
       `, [character.id]);
     }
 
-    // Generate a "Previously on..." recap if we don't have one yet
-    let recap = session.recap;
-    if (!recap && messages.length > 3) {
+    // gameplay-systems-review GQ9: the recap is the meeting's (tableTalkService), told fresh from what
+    // the player was shown. Here play is taken up where the meeting agreed. Where they left off needs no
+    // new words; somewhere else, or days later, the DM sets the scene.
+    let opening = null;
+    const meeting = await dbGet("SELECT id, agreed_json FROM table_talks WHERE session_id = ? AND kind = 'before_play' AND state = 'closed' AND closed_by IN ('sounds_good', 'talked') ORDER BY id DESC LIMIT 1", [sessionId]);
+    const agreed = safeParse(meeting?.agreed_json, null);
+    if (movedOn(agreed) && !agreed.used) {
       try {
-        const recapPrompt = `The player is returning to a paused adventure. Write a brief "Previously on..." style recap (2-3 sentences max) summarizing what has happened so far in this adventure. Write in past tense. Be dramatic but concise. Do NOT include any meta-commentary.`;
-        const systemMessage = messages.find(m => m.role === 'system');
-        const systemPrompt = systemMessage?.content || '';
-        const recapMessages = [
-          ...messages.filter(m => m.role !== 'system'),
-          { role: 'user', content: recapPrompt }
-        ];
-        recap = await loggedChat(
-          { call_purpose: 'dm_session_recap', prompt_builder: 'dmSession_route',
-            session_id: parseInt(req.params.sessionId) },
-          systemPrompt, recapMessages, 3, 'summary'
-        );
-
-        // The recap is written with the DM's own prompt, so it can carry
-        // markers; it is display-only, so strip before saving (marker-strip fix).
-        recap = stripMarkers(recap);
-        // Save the recap so we don't regenerate it each time
-        await dbRun('UPDATE dm_sessions SET recap = ? WHERE id = ?', [recap, sessionId]);
+        const system = messages.find((m) => m.role === 'system')?.content || '';
+        const fresh = await isRowBuilt(character.campaign_id) ? await refreshChapterBlock(system, character.campaign_id) : system;
+        const directive = `[PICKING UP: ${agreedWords(agreed)} The party is now where the record says. Set the scene there in two short paragraphs, as the story, and hand it to the player. Go over nothing that was already played. Write no markers.]`;
+        const r = await llm.continueSession(await refreshVitals(fresh, session.character_id, { sessionId: Number(sessionId) }), messages, directive, 'dm', { sessionId: Number(sessionId), purpose: 'pick_up', ...(voiceFor('dm') === 'kimi' ? { effort: 'low' } : {}) });
+        opening = stripMarkers(r.response);
+        messages = [...messages, { role: 'user', content: directive }, { role: 'assistant', content: r.response }];
+        await ensurePlayLog(session);
+        await appendPlayLog(sessionId, [{ role: 'assistant', content: opening }]);
+        await appendToTranscript(Number(sessionId), [{ role: 'assistant', content: r.response }]).catch(() => {});
+        await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(messages), sessionId]);
+        await dbRun("UPDATE table_talks SET agreed_json = json_set(agreed_json, '$.used', json('true')) WHERE id = ?", [meeting.id]);
       } catch (e) {
-        console.error('Could not generate recap:', e);
-        // Continue without recap
+        if (/^LOCAL_MODEL_/.test(e.message)) return res.status(503).json({ error: "Your Dungeon Master isn't ready", message: `${e.message.replace(/^LOCAL_MODEL_[A-Z]+: /, '')} Try again in a moment.`, retryable: true });
+        throw e;
       }
     }
 
     // Update session status to active
     await dbRun(`
       UPDATE dm_sessions
-      SET status = 'active'
+      SET status = 'active', last_played_at = datetime('now')
       WHERE id = ?
     `, [sessionId]);
 
     res.json({
       success: true,
       message: 'Adventure resumed. Continue where you left off!',
-      // Also covers a recap saved before the strip existed.
-      recap: stripMarkers(recap),
+      opening,
       downtimeAcknowledged: pendingNarratives.length > 0 ? pendingNarratives.length : 0
     });
   } catch (error) {
@@ -5836,7 +5852,7 @@ router.post('/:sessionId/pause', async (req, res) => {
   }
 });
 
-// Abort a session - ends without saving to history or giving rewards
+// Put away a session nobody has played in yet
 router.post('/:sessionId/abort', async (req, res) => {
   try {
     const { sessionId } = req.params;
@@ -5850,13 +5866,14 @@ router.post('/:sessionId/abort', async (req, res) => {
       return res.status(400).json({ error: 'Session is not active or paused' });
     }
 
-    // Delete the session entirely - no logging, no rewards
+    // No retcons (GQ3, Zach 2026-12-26): a session that was played is on record, and what it
+    // did has been done. Only one in which the player has said nothing can be put away unplayed.
+    if (displayMessages(session).some((m) => m.role === 'user')) {
+      return res.status(409).json({ error: 'You have played this one, and what happened stands. Pause it to come back later, or end the session.' });
+    }
     await deleteSession(sessionId);
 
-    res.json({
-      success: true,
-      message: 'Adventure aborted. No rewards have been given and no record has been kept.'
-    });
+    res.json({ success: true, message: 'Put away before it began. Nothing had happened yet.' });
   } catch (error) {
     handleServerError(res, error, 'abort session');
   }
@@ -5953,9 +5970,11 @@ router.post('/:sessionId/claim', requireSessionCampaign, async (req, res) => {
 // Delete a session
 router.delete('/:sessionId', async (req, res) => {
   try {
-    if (!(await deleteSession(req.params.sessionId))) {
-      return res.status(404).json({ error: 'Session not found' });
-    }
+    const session = await dbGet('SELECT * FROM dm_sessions WHERE id = ?', [req.params.sessionId]);
+    if (!session) return res.status(404).json({ error: 'Session not found' });
+    // The same fence as putting one away: a session that was played stays on record.
+    if (displayMessages(session).some((m) => m.role === 'user')) return res.status(409).json({ error: 'You have played this one, and what happened stands.' });
+    await deleteSession(req.params.sessionId);
     res.json({ success: true });
   } catch (error) {
     handleServerError(res, error, 'delete session');

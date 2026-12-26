@@ -309,7 +309,7 @@ try {
     const after = (await dbGet('SELECT gold_gp, experience FROM characters WHERE id = ?', [two.characterId]));
     check((await mainQuest(two)).state === 'resolved' && after.gold_gp === gold.gold_gp + 25, 'returning resolves the job and pays 25 gold');
     check((after.experience || 0) === (gold.experience || 0), 'no experience is paid for it');
-    check(/Chapter 1 can end here/.test(r.body.narrative) && r.body.chapter.chapter.status === 'advance_available', 'the chapter may now end, and the player is told');
+    check(!r.body.narrative.includes('⚙') && r.body.chapter.chapter.status === 'advance_available', 'the chapter may now end: the page shows it, and nothing is announced over the story');
     await C.evaluateChapter(two.campaignId);
     check((await dbGet('SELECT gold_gp FROM characters WHERE id = ?', [two.characterId])).gold_gp === after.gold_gp, 'it pays once');
   }
@@ -379,15 +379,20 @@ try {
     check(rest.success && (await s()).clock_done === 1, 'a long rest ticks it once');
     await advanceHours(20 - (await getClock(f.campaignId)).hour, { campaignId: f.campaignId });
     const beforeMidnight = (await s()).clock_done;
+    await dbRun('UPDATE characters SET last_long_rest_hour = NULL WHERE id = ?', [f.characterId]); // a day since the last one
     await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'long' });
     check((await s()).clock_done === beforeMidnight + 1, 'a long rest over midnight is still one tick');
     await applyRest({ sessionId: f.sessionId, characterId: f.characterId, type: 'short' });
     check((await s()).clock_done === beforeMidnight + 1, 'a short rest is none');
     llm.reply('Word reaches you.');
     const r = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I get up.' });
-    check(r.body.narrative.includes(`⚙ ${steps[0].consequence}`) && r.body.chapter.chapter.clock.consequences.length === beforeMidnight + 1, 'the consequence reaches the player');
+    // No announcement (gameplay-systems-review, 2026-12-26): it is heard from somebody who is there, once a reply really says it.
+    check(!r.body.narrative.includes('⚙') && r.body.chapter.chapter.clock.consequences.length === 0, 'nothing is announced: until somebody says it, the player has not heard');
     const sent = (await dbGet("SELECT user_message FROM ai_call_log WHERE session_id = ? AND call_purpose = 'gameplay_turn' ORDER BY id DESC LIMIT 1", [f.sessionId]))?.user_message || '';
-    check(sent.includes('SITUATION CLOCK') && sent.includes(steps[0].consequence), 'and the DM, as a fact to narrate');
+    check(sent.includes('WORD THAT CAN REACH THEM NOW') && sent.includes(steps[0].consequence), 'the DM is given it, for somebody here to say');
+    llm.reply(steps.slice(0, beforeMidnight + 1).map((x) => `"${x.consequence}"`).join(' '));
+    const told = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'What is the news?' });
+    check(told.body.chapter.chapter.clock.consequences.length === beforeMidnight + 1, 'said, it is known');
     llm.reply('Quiet.');
     const r2 = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'I wait.' });
     check(!r2.body.narrative.includes(steps[0].consequence), 'it is told once');
@@ -404,9 +409,9 @@ try {
     check((await C.acceptQuest(f.campaignId, q.id)).success === false, 'and nothing more can be taken up');
     check((await C.currentChapter(a.campaignId)).clock_done === other, 'another campaign\'s clock did not move');
     check((await C.tickSituationClock(f.campaignId, { steps: 3 })).ticked === 0, 'it does not run past its end');
-    llm.reply('It is over.');
+    llm.reply(`${steps.map((x) => x.consequence).join(' ')} ${ended.consequence_exit}`);
     const over = await server.post(`/api/dm-session/${f.sessionId}/message`, { action: 'What happened?' });
-    check(over.body.narrative.includes(ended.consequence_exit), 'the player is told how it ended');
+    check(over.body.narrative.includes(ended.consequence_exit) && over.body.chapter.chapter.ended === ended.consequence_exit, 'the player is told how it ended');
     check((await C.advanceChapter(f.campaignId, { by: 'session_end', fill: templateFill })).success === true, 'a consequence ending moves on at session end');
     const idle = await built('TEST_PS_IDLE');
     await advanceDays(30, { campaignId: idle.campaignId });

@@ -546,6 +546,26 @@ async function writeSessionConfig(sessionId, cfg) {
     [JSON.stringify(cfg), sessionId]);
 }
 
+/** The campaign's hour, or null: what a check was asked at. */
+async function gameHour(sessionId) {
+  const c = await dbGet('SELECT c.campaign_id FROM dm_sessions s JOIN characters c ON c.id = s.character_id WHERE s.id = ?', [sessionId]);
+  if (!c?.campaign_id) return null;
+  const { absoluteHour } = await import('./healersKitService.js');
+  const { getClock } = await import('./scheduleService.js');
+  return absoluteHour(await getClock(c.campaign_id));
+}
+/** A check nobody answered before the night was slept or the day walked is about a moment that has gone: it is not asked again. */
+export async function lapseOldRoll(sessionId) {
+  const pending = await getPendingRoll(sessionId);
+  if (!pending || pending.bank || pending.effectKey || pending.askedHour == null) return false;
+  const now = await gameHour(sessionId);
+  if (now == null || now - pending.askedHour < 8) return false;
+  const cfg = await readSessionConfig(sessionId);
+  delete cfg.pendingRoll;
+  await writeSessionConfig(sessionId, cfg);
+  return true;
+}
+
 export async function getPendingRoll(sessionId) {
   const cfg = await readSessionConfig(sessionId);
   return cfg.pendingRoll || null;
@@ -650,7 +670,8 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     // feat-addition-14: a flat feat rider (Hound +5 tracking), folded
     // into the total at resolution like the subclass bonus.
     ...(featBonus ? { featBonus } : {}),
-    requestedAt: new Date().toISOString()
+    requestedAt: new Date().toISOString(),
+    askedHour: await gameHour(sessionId)
   };
   const cfg = await readSessionConfig(sessionId);
   cfg.pendingRoll = pending;

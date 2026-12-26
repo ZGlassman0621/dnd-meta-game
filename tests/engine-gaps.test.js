@@ -133,7 +133,8 @@ try {
     let r = await f.turn('I walk to the small town.', `The road is long. [PLACE_ENTERED: Place="${TOWN}"]`);
     const t1 = await f.hours();
     check(t1 - t0 === 5, `arriving takes the road's 5 hours though the DM moved no clock (${t1 - t0})`);
-    check(/You are at The small town\. The road took 5 hours\./.test(r.narrative), 'the player is told how long it took');
+    check(!/You are at|The road took/.test(r.narrative), 'no engine line announces it in play');
+    check(/The party is at The small town\. The road took 5 hours\./.test(await f.notes()), 'the DM is told, to bring it into the story');
     r = await f.turn('I walk back to the brewery.', `Three days of rain. [TIME_ADVANCE: Days=3 Reason="walking back to the brewery"] [PLACE_ENTERED: Place="${HOME}"]`);
     const t2 = await f.hours();
     check(t2 - t1 === 5, `the way back is the same road, whatever the DM writes (${t2 - t1})`);
@@ -149,7 +150,7 @@ try {
     await dbRun("UPDATE chapter_places SET road_hours = 30 WHERE campaign_id = ? AND name = ?", [f.campaignId, TOWN]);
     await dbRun('INSERT OR REPLACE INTO campaign_weather (campaign_id, weather_type, temperature_f, weather_duration_hours, weather_started_game_day, last_weather_change_day) SELECT campaign_id, ?, 65, 1, current_day_of_year, -1 FROM world_clock WHERE campaign_id = ?', ['clear', f.campaignId]).catch(() => {});
     const day = (await dbGet('SELECT current_day_of_year AS d FROM world_clock WHERE campaign_id = ?', [f.campaignId])).d;
-    await C.goTo(f.campaignId, (await f.place(HOME)).id);
+    await C.goTo(f.campaignId, (await f.place(HOME)).id, { whole: true });
     const now = await dbGet('SELECT current_day_of_year AS d FROM world_clock WHERE campaign_id = ?', [f.campaignId]);
     const sky = await dbGet('SELECT last_weather_change_day AS d FROM campaign_weather WHERE campaign_id = ?', [f.campaignId]);
     check(now.d > day && sky?.d === now.d, 'over a day on the road the date moves, and the weather with it');

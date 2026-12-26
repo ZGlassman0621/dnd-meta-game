@@ -331,6 +331,8 @@ group('H2 (b) PC + companion long rest: every spent die comes back');
   check(used(pc, 'hit_dice_used') === 0 && pcRes?.diceRegained === 3, `PC: 3 of 5 spent -> all 3 regained (got ${pcRes?.diceRegained}, still spent ${used(pc, 'hit_dice_used')})`);
   check(used(comp, 'companion_hit_dice_used') === 0 && compRes?.diceRegained === 4, `companion: all 4 spent -> all 4 regained (got ${compRes?.diceRegained})`);
   // Again with nothing spent: nothing to regain, never above the maximum.
+  const nextDay = () => Promise.all([db.dbRun('UPDATE characters SET last_long_rest_hour = NULL WHERE id = ?', [pcId]), db.dbRun('UPDATE companions SET last_long_rest_hour = NULL WHERE id = ?', [compId])]);
+  await nextDay();
   const again = await rt.applyRest({ sessionId, characterId: pcId, type: 'long' });
   const pcAgain = again.event?.results?.find((x) => x.kind === 'pc');
   const compAgain = again.event?.results?.find((x) => x.kind === 'companion');
@@ -353,6 +355,8 @@ group('H2 (c) short rest still spends dice to heal (PC and companion)');
   const comp = await db.dbGet('SELECT companion_current_hp, companion_hit_dice_used FROM companions WHERE id = ?', [compId]);
   check(used(pc, 'hit_dice_used') === 2 && pc.current_hp > 10, `PC: Dice=2 spends 2 and heals (hp ${pc.current_hp}, spent ${used(pc, 'hit_dice_used')})`);
   check(used(comp, 'companion_hit_dice_used') === 2 && comp.companion_current_hp > 6, `companion: spends 2 and heals (hp ${comp.companion_current_hp})`);
+  await db.dbRun('UPDATE characters SET last_long_rest_hour = NULL WHERE id = ?', [pcId]);
+  await db.dbRun('UPDATE companions SET last_long_rest_hour = NULL WHERE id = ?', [compId]);
   const long = await rt.applyRest({ sessionId, characterId: pcId, type: 'long' });
   check(long.event?.results?.find((x) => x.kind === 'pc')?.diceRegained === 2
     && long.event?.results?.find((x) => x.kind === 'companion')?.diceRegained === 2,
