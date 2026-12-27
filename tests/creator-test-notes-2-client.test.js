@@ -52,6 +52,7 @@ const { LANGUAGES, concreteLanguages, isChoiceLanguage, languageChoiceCount } = 
 const { blankStage1State, buildStage1ProgressBody, rehydrateStateFromServerRow, rehydrateFromServerCharacter } = await import(svc('client/src/components/creator-next/stage1Persistence.js'));
 const { versatileThemeConflict } = await import(svc('client/src/components/creator-next/mixedAncestry.js'));
 const { regionsForSetting } = await import(svc('client/src/data/originSettings.js'));
+const { themeLocationOptions } = await import(svc('client/src/components/creator-next/themeLocation.js'));
 const { isOutsideFR } = await import(svc('client/src/components/creator-next/speciesAdapter.js'));
 
 const stage1 = readRepo('client/src/components/creator-next/Stage1OriginIdentity.jsx');
@@ -361,7 +362,7 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   // shell's stale-pick clear); Stage 3 renders what it returns.
   const themeLocationSrc = readRepo('client/src/components/creator-next/themeLocation.js');
   const pathChoices = readRepo('client/src/components/creator-next/ThemePathChoices.jsx');
-  ok(stage3.includes('<ThemePathChoices ') && pathChoices.includes('themeLocationOptions(theme, state)'), 'Stage 3 resolves location options through the shared helper');
+  ok(stage3.includes('<ThemePathChoices ') && pathChoices.includes('themeLocationOptions(theme, state, originPlaces)'), 'Stage 3 resolves location options through the shared helper');
   ok(themeLocationSrc.includes('theme?.creation_choice_options'), 'Stage 3 reads the served creation_choice_options (via themeLocation.js)');
   ok(themeLocationSrc.includes('theme?.creation_choice_label'), 'Stage 3 reads the served creation_choice_label (via themeLocation.js)');
   // 2026-12-10 redesign: both theme sub-choices are tiles, built by one helper.
@@ -370,17 +371,20 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   const eberron = regionsForSetting('Eberron');
   ok(eberron.length === 22, `Eberron carries ${eberron.length} regions (derived from originSettings.js)`);
   ok(eberron.every(r => typeof r.name === 'string' && typeof r.description === 'string' && r.description.length > 0), 'every Eberron region carries a name + description');
-  ok(regionsForSetting('Forgotten Realms').length === 46, 'the Realms carry 46 regions (derived)');
+  ok(regionsForSetting('Forgotten Realms', 1501).length === 46, 'the Realms carry 46 regions in 1501 (derived)');
   ok(regionsForSetting('No Such Setting').length === 0, 'an unknown setting resolves to no regions (never invented)');
   // The real gate (no logic re-implemented): a non-FR origin IS
   // outside the Realms, an FR origin is not, an unset origin is.
   ok(isOutsideFR('Eberron') === true, 'isOutsideFR: Eberron is outside the Realms');
   ok(isOutsideFR('Forgotten Realms') === false, 'isOutsideFR: the Realms are not outside the Realms');
   ok(isOutsideFR('') === true, 'isOutsideFR: an unset origin counts as outside (served list kept)');
-  ok(themeLocationSrc.includes("creation_choice_source === 'origin_regions'"), 'Stage 3 keys the region resolution on creation_choice_source (via themeLocation.js)');
-  // Non-FR origins always get regions; an FR origin keeps the theme's served list (FR cities)
-  // and only falls back to the region list when the theme serves none (hermit, folk_hero).
-  ok(/&& originSetting\s*&& \(isOutsideFR\(originSetting\) \|\| creationOptions\.length === 0\)/.test(themeLocationSrc), 'Stage 3 offers regions to non-FR origins, and to an FR origin only when the theme serves no list of its own (never FR cities as local)');
+  ok(themeLocationSrc.includes("creation_choice_source !== 'origin_regions'"), 'Stage 3 keys the region resolution on creation_choice_source (via themeLocation.js)');
+  // Non-FR origins always get their own regions; an FR origin gets the kind of place the theme
+  // asks for (city: city_watch, urchin; region: hermit, folk_hero).
+  const placeOptions = (kind, setting) => themeLocationOptions({ creation_choice_source: 'origin_regions', creation_choice_place: kind }, { origin_setting: setting }, { year: 1501 }).options.map(o => o.value);
+  ok(placeOptions('city', 'Eberron').includes('Breland') && !placeOptions('city', 'Eberron').includes('Waterdeep')
+    && placeOptions('city', 'Forgotten Realms').includes('Waterdeep') && placeOptions('region', 'Forgotten Realms').includes('Amn'),
+  'Stage 3 offers regions to non-FR origins, and to an FR origin the kind of place the theme asks for (never FR cities as local)');
   ok(themeLocationSrc.includes("'Home Region'"), 'a non-FR origin labels the field "Home Region"');
   // Soldier second field (e): the SERVER shape — creation_choice_second_field
   // { key, label, options } — bound to path_data as a JSON string.

@@ -30,25 +30,11 @@
  * (already exists, write-only today, selected by progressionService).
  */
 
-// The Forgotten Realms home-city list (R2-11(g) FR default). Shared
-// by City Watch and Urchin — one list, no drift. A character from
-// outside the Forgotten Realms is NOT offered these cities: their
-// location options are their origin setting's REGIONS, resolved
-// client-side from the origin data (creation_choice_source:
-// 'origin_regions' on the entries below). The server passes the
-// flag + this FR list through toClientShape untouched.
-const FR_HOME_CITIES = [
-  { value: 'Waterdeep', label: 'Waterdeep', description: 'The City of Splendors — cosmopolitan, wealthy, and layered with political intrigue. The Waterdhavian Watch is disciplined, heavily regulated, and famous for its uniformed patrols through districts whose laws each twist a little differently.' },
-  { value: "Baldur's Gate", label: "Baldur's Gate", description: 'A sprawling port city divided between the wealthy Upper City and the rougher Lower City below. The Flaming Fist — mercenary company and de facto law — keeps a harsh, pragmatic peace among dockhands, sellswords, and Gondian priests.' },
-  { value: 'Neverwinter', label: 'Neverwinter', description: 'Rebuilt jewel of the Sword Coast, warmed by hot springs and scarred by cataclysm. The Neverwinter Guard walks streets still pocked with old damage, and half the city remembers when there was no law at all.' },
-  { value: 'Luskan', label: 'Luskan', description: 'A lawless northern pirate haven run by the five High Captains. "Watch" here is whatever a High Captain says it is — their thugs in surcoats, more protection racket than peacekeeping. You survived by knowing which crew to never cross.' },
-  { value: 'Silverymoon', label: 'Silverymoon', description: 'The Gem of the North — a city of scholars, bards, and diverse kin walking one peaceful street. The Knights in Silver guard Silverymoon with courtesy and blade alike, and their watchposts double as study halls.' },
-  { value: 'Mithral Hall', label: 'Mithral Hall', description: 'The great dwarven hold under the Spine of the World. Its watch is a clan-warrior rotation — axe and shield, stone-trained ears, and a keen sense for which disturbance is a drunk cousin and which is something worse coming up from below.' },
-  { value: 'Candlekeep', label: 'Candlekeep', description: 'The fortified library-city atop the cliffs of the Sea of Swords. The Watchers who guard it are part librarian, part warrior-monk — the rules are strict, the books irreplaceable, and every visitor is scrutinized.' },
-  { value: 'Menzoberranzan', label: 'Menzoberranzan', description: 'The great drow city deep in the Underdark. House-bound patrols keep a brittle, cruel peace under Lolth\'s priestesses; "law" bends to whichever noble is rising. You learned to read politics before you learned to walk.' },
-  { value: 'Calimport', label: 'Calimport', description: 'Sun-baked jewel of the southern coast — merchant palaces and labyrinthine slums side by side. The Pasha\'s watch is bought and sold like any other commodity; enforcement depends entirely on who you offended and how wealthy their family is.' },
-  { value: 'Athkatla', label: 'Athkatla', description: 'The City of Coin, heart of Amn. Every guard wears a Cowled Wizard\'s invisible leash — magic is licensed, crime is taxed, and the Council of Six hears all. You learned that gold rewrites most laws before sunrise.' }
-];
+// A theme whose choice is a place carries creation_choice_source:
+// 'origin_regions' and creation_choice_place ('region' or 'city'), and no
+// option list: which places there are depends on the campaign's year, so the
+// creator and the commit both read client/src/data/realmsPlaces.js. A character
+// from outside the Forgotten Realms is offered their own setting's REGIONS.
 
 export const THEMES = [
   // ============ BATCH 1: Core Archetypes ============
@@ -354,11 +340,10 @@ export const THEMES = [
     ability_score_increase: { wis: 2, con: 1 },
     name: 'Hermit',
     creation_choice_label: 'Region of Seclusion',
-    // Origin-following location (R2-11(g)): no FR city list — the
-    // options are the character's origin setting's REGIONS,
-    // resolved client-side from the origin data. The server passes
-    // the flag through and requires a non-empty pick at Review.
+    // Origin-following location (R2-11(g)): a region of the
+    // character's origin setting (see the note at the top).
     creation_choice_source: 'origin_regions',
+    creation_choice_place: 'region',
     creation_choice_options: null,
     identity: 'Someone who withdrew from society to seek truth in solitude. Power from inner revelation and mental fortress.',
     description: 'You withdrew from civilization for reasons that mattered to you — a spiritual calling, a grief, a question you could not answer with other people around. In your years of solitude, you discovered something: a piece of knowledge, a revelation, a thing the world needs to know, and now you carry it back out among people.',
@@ -399,20 +384,15 @@ export const THEMES = [
     ability_score_increase: { str: 2, wis: 1 },
     name: 'City Watch',
     creation_choice_label: 'Home City',
-    // Origin-following location (R2-11(g)): the FR default list
-    // is FR_HOME_CITIES (shared with Urchin, above); a character
-    // from outside the Forgotten Realms is offered their origin
-    // setting's REGIONS instead (label "Home Region"), resolved
-    // client-side from the origin data. The server passes the flag
-    // + the FR list through toClientShape untouched, and Review
-    // requires a non-empty pick (see validateCreatorNextStage6 §6).
-    // The settlement this character patrolled. Drawn from the
-    // Forgotten Realms cities list so NPCs and the DM recognize it
-    // as canon. Non-human strongholds (Menzoberranzan, Mithral Hall)
+    // Origin-following location (R2-11(g)): the settlement this
+    // character patrolled, from the Realms' home cities so NPCs and
+    // the DM recognize it as canon (see the note at the top); outside
+    // the Realms, a region (label "Home Region"). Non-human strongholds (Menzoberranzan, Mithral Hall)
     // are included for unusual concepts — a drow City Watch or a
     // dwarven clan guard both work narratively.
     creation_choice_source: 'origin_regions',
-    creation_choice_options: FR_HOME_CITIES,
+    creation_choice_place: 'city',
+    creation_choice_options: null,
     identity: 'A civilian peacekeeper rooted in a specific settlement — deep community knowledge, informal networks, the authority of place.',
     description: 'You walked a specific beat for years, learning one settlement the way its residents never could — its alleys, its troublemakers, its quiet deals, its decent people. The watch made you a part of the city, and even if you have moved on, the city still knows you by name.',
     signature_skill_1: 'Athletics',
@@ -495,11 +475,10 @@ export const THEMES = [
     ability_score_increase: { con: 2, str: 1 },
     name: 'Folk Hero',
     creation_choice_label: 'Home Region',
-    // Origin-following location (R2-11(g)): no FR city list — the
-    // options are the character's origin setting's REGIONS,
-    // resolved client-side from the origin data. The server passes
-    // the flag through and requires a non-empty pick at Review.
+    // Origin-following location (R2-11(g)): a region of the
+    // character's origin setting (see the note at the top).
     creation_choice_source: 'origin_regions',
+    creation_choice_place: 'region',
     creation_choice_options: null,
     identity: 'A local legend born from a single brave act. Power from the love of the common folk — and their willingness to rise.',
     description: 'You did one brave thing, once, that other people still talk about. A bully you stood up to, a disaster you averted, a tyrant you shamed — whatever it was, the common folk of your home remember your name, and they will remember it again in whatever town or village you pass through next.',
@@ -520,12 +499,10 @@ export const THEMES = [
     ability_score_increase: { dex: 2, cha: 1 },
     name: 'Urchin',
     creation_choice_label: 'Home City',
-    // Same FR default list as City Watch (shared FR_HOME_CITIES
-    // above); non-FR origins resolve their setting's regions
-    // client-side — see the City Watch note. No FR city is ever
-    // presented to a non-FR character as local.
+    // The same home cities as City Watch; see the note there.
     creation_choice_source: 'origin_regions',
-    creation_choice_options: FR_HOME_CITIES,
+    creation_choice_place: 'city',
+    creation_choice_options: null,
     identity: 'Survived the streets as a child — learned to be small, quick, underestimated, invisible. Power from being overlooked.',
     description: 'You grew up on the streets, learning to survive in the places adults barely noticed: the back alleys, the rooftops, the gaps between a city\'s official systems. You became small, quick, invisible — and that invisibility has served you longer than any formal education ever could.',
     signature_skill_1: 'Sleight of Hand',

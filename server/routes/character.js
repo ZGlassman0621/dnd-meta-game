@@ -96,6 +96,7 @@ import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
 import { resolveTheme } from '../services/themeService.js';
+import { campaignYear, originPlaceErrors, originPlacesFor, recordOriginPlaces } from '../services/originPlaceService.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
 import { ARMOR_DATA, CLASS_CASTING_ABILITY, featCombatFields, handWeapon } from '../services/combatStatsService.js';
 import { shieldBonusForOffHand } from '../data/armsArmorVariants.js';
@@ -2659,11 +2660,9 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   } else if (theme) {
     const pathChoice = merged.theme_path_choice ?? merged.themePathChoice ?? null;
     if (theme.creation_choice_source === 'origin_regions') {
-      // R2-11(g): the location follows the character's origin —
-      // the client resolves regions (non-FR) or the FR default
-      // list (FR) from origin data the server does not hold, so
-      // Review requires a non-empty pick but cannot
-      // membership-check it; the picker enforces membership.
+      // R2-11(g): the location follows the character's origin.
+      // Review requires a pick; the check below refuses a listed
+      // place that is not there in the campaign's year.
       if (pathChoice == null || !String(pathChoice).trim()) {
         errors.push(`themePathChoice: theme '${theme.name}' requires a ${theme.creation_choice_label || 'choice'} at Review`);
       }
@@ -2697,6 +2696,13 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
       }
     }
   }
+
+  // --- 6b. The places named stand in the campaign's year (creator-era-gating). ---
+  errors.push(...originPlaceErrors(
+    { originSetting, originRegion, theme, pathChoice: merged.theme_path_choice ?? merged.themePathChoice ?? null },
+    await campaignYear(row?.campaign_id),
+    { row, themeId: ctx.themeId, pathChoice: ctx.themePathChoice }
+  ));
 
   // --- 7. Origin feat (theme slot) + versatile slot. ---
   if (!forgoOn) {
@@ -3214,6 +3220,16 @@ router.get('/', async (req, res) => {
     res.json(characters.map((c) => ({ ...c, ...featCombatFields(c) })));
   } catch (error) {
     handleServerError(res, error, 'fetch characters');
+  }
+});
+
+// Where a character can be from: the campaign's year, and what a finished
+// character already holds. The creator lists the places from it.
+router.get('/origin-places', async (req, res) => {
+  try {
+    res.json(await originPlacesFor({ characterId: req.query.character_id ?? null, userId: req.user?.id }));
+  } catch (error) {
+    handleServerError(res, error, 'read the places a character can be from');
   }
 });
 
@@ -3761,6 +3777,7 @@ router.post('/', async (req, res) => {
     if (originUpdates.length > 0) {
       await dbRun(`UPDATE characters SET ${originUpdates.join(', ')} WHERE id = ?`, [...originValues, characterId]);
     }
+    if (originUpdates.length > 0 || theme_id) await recordOriginPlaces(characterId);
 
     // Mixed Ancestry (2026-11-06, migration 108): persist the
     // validated record (normalized: canonical ids/names, effective
@@ -5188,6 +5205,9 @@ router.put('/:id', async (req, res) => {
     if (hasThemePersist) {
       await persistThemeSelection(req.params.id, req.body.theme_id, req.body.theme_path_choice ?? null, req.body.level ?? 1, req.body.theme_path_data ?? req.body.themePathData);
     }
+    if (hasThemePersist || req.body.origin_setting !== undefined || req.body.origin_region !== undefined) {
+      await recordOriginPlaces(req.params.id);
+    }
     if (hasOriginFeatPersist) {
       await persistOriginFeatSelection(
         req.params.id,
@@ -5603,6 +5623,7 @@ router.post('/:id/commit', async (req, res) => {
     if (merged.theme_id) {
       await persistThemeSelection(characterId, merged.theme_id, merged.theme_path_choice ?? null, 1, merged.theme_path_data ?? merged.themePathData);
     }
+    await recordOriginPlaces(characterId);
     if (merged.origin_feat && !forgoOn) {
       await persistOriginFeatSelection(
         characterId,

@@ -155,17 +155,18 @@ group('(1) theme choices: labelled lines, snapshot, DM prompt, stale clear');
 
   // Stale location pick: a FR city stops being legal after the origin
   // moves outside the Realms.
-  const cityTheme = toClientShape(resolveTheme('city_watch') || (await import(fromRepo('server/data/themes.js'))).THEMES.find((t) => t.creation_choice_source === 'origin_regions' && Array.isArray(t.creation_choice_options)));
+  const cityTheme = toClientShape(resolveTheme('city_watch'));
+  const LATE = { year: 1501, held: null };
   check(!!cityTheme, 'a city theme resolves to its client shape');
   const frState = { origin_setting: 'Forgotten Realms', themePathChoice: 'Waterdeep' };
-  check(themeLocationOptions(cityTheme, frState).options.some((o) => o.value === 'Waterdeep'), 'an FR origin offers the FR city list');
-  check(isStaleThemePathChoice(cityTheme, frState) === false, 'Waterdeep under an FR origin is not stale');
+  check(themeLocationOptions(cityTheme, frState, LATE).options.some((o) => o.value === 'Waterdeep'), 'an FR origin offers the FR city list');
+  check(isStaleThemePathChoice(cityTheme, frState, LATE) === false, 'Waterdeep under an FR origin is not stale');
   const eberronState = { origin_setting: 'Eberron', themePathChoice: 'Waterdeep' };
   check(themeLocationOptions(cityTheme, eberronState).label === 'Home Region', 'an Eberron origin switches to Home Region');
   check(isStaleThemePathChoice(cityTheme, eberronState) === true, 'Waterdeep under an Eberron origin IS stale (to clear)');
   check(isStaleThemePathChoice(cityTheme, { origin_setting: 'Eberron', themePathChoice: '' }) === false, 'an empty pick is never stale');
   const shell = readRepo('client/src/components/creator-next/CreatorNextShell.jsx');
-  check(shell.includes('isStaleThemePathChoice(theme, state)') && shell.includes("themePathChoice: ''"),
+  check(shell.includes('isStaleThemePathChoice(theme, state, originPlaces)') && shell.includes("themePathChoice: ''"),
     'the shell clears a stale pick with the shared rule');
 
   // Hermit / Folk Hero serve NO fixed list. Under an FR origin the picker used to render
@@ -173,15 +174,14 @@ group('(1) theme choices: labelled lines, snapshot, DM prompt, stale clear');
   // "theme 'Folk Hero' requires a Home Region at Review").
   for (const id of ['folk_hero', 'hermit']) {
     const t = toClientShape(resolveTheme(id));
-    const fr = themeLocationOptions(t, { origin_setting: 'Forgotten Realms' });
+    const fr = themeLocationOptions(t, { origin_setting: 'Forgotten Realms' }, LATE);
     check(fr.options.length > 40, `${id} under an FR origin offers the origin's region list (${fr.options.length})`);
     check(fr.options.some((o) => o.value === 'Amn'), `${id} FR list includes Amn`);
     check(fr.label === t.creation_choice_label, `${id} under FR keeps the theme's own label (${fr.label})`);
     check(themeLocationOptions(t, { origin_setting: 'Eberron' }).label === 'Home Region', `${id} under Eberron reads Home Region`);
     check(themeLocationOptions(t, { origin_setting: '' }).options.length === 0, `${id} with no origin yet offers nothing`);
   }
-  // A theme with its own FR list is unchanged by the fallback.
-  check(themeLocationOptions(cityTheme, frState).options.length === 10, 'city_watch under FR still shows its own 10 cities');
+  check(themeLocationOptions(cityTheme, frState, LATE).options.length === 10, 'city_watch under FR still shows its own 10 cities');
 }
 
 // Species-level innate spells must reach the creator, or granted cantrips are dropped from the final list.
@@ -214,7 +214,7 @@ group('(3) extra language forced at Review and at commit');
   const vd = validateStage1({ race: 'dwarf', ancestry_feat_id: 1, languageChoices: [] }, { featListAvailable: true, speciesEntry: dwarf });
   check(!vd.needed.includes('Extra language'), 'a species with no extra-language promise is never asked');
   const review = readRepo('client/src/components/creator-next/Stage6ReviewCommit.jsx');
-  check(review.includes('validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true })'),
+  check(review.includes('validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true, originPlaces })'),
     'Review reuses validateStage1 (so the needed line blocks the commit)');
   check(review.includes('/extra language/.test(m)) return 0'), 'a server extra-language refusal jumps to Stage 1');
 

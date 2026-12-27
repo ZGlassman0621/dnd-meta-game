@@ -86,7 +86,7 @@ function creatorState(overrides = {}) {
     first_name: 'Cap', last_name: 'Tester', gender: 'Male', race: 'aasimar', subrace: 'Scourge', size: 'Medium',
     origin_setting: 'Forgotten Realms', origin_region: 'Great Glacier', ancestry_feat_id: feat.id,
     classId: 'cleric', knownCantrips: ['light', 'sacred flame', 'word of radiance', 'spare the dying'],
-    themeId: 'city_watch', themePathChoice: 'Luskan', originFeat: 'alert',
+    themeId: 'city_watch', themePathChoice: 'Illusk', originFeat: 'alert',
     generation_method: 'manual', base_scores: BASE, ability_scores: FINAL,
     skills: ['Athletics', 'Insight', 'History', 'Medicine'], classSkillPicks: ['History', 'Medicine'],
     languages: ['Common', 'Celestial'], prepared_spells: ['bless', 'ceremony', 'guiding bolt', 'shield of faith'],

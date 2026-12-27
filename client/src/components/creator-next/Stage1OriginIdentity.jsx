@@ -94,7 +94,7 @@ function formatASI(asi) {
 // the code keys on and the player should not read.
 const playerMessage = (m) => String(m).replace(/^[a-zA-Z_]+(\.[a-zA-Z_]+)?: /, '')
 
-export default function Stage1OriginIdentity({ state, set, mode, payload, species = [], mixedTables: mixedTablesProp = null, view, onFeatSeen }) {
+export default function Stage1OriginIdentity({ state, set, mode, payload, species = [], mixedTables: mixedTablesProp = null, originPlaces = null, view, onFeatSeen }) {
   // The frame shows one decision at a time and says which in `view`.
   // A hidden decision stays mounted. No view: everything shows.
   const show = (...ids) => view === undefined || ids.includes(view)
@@ -299,6 +299,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // on a missing feat (it would make the species unplayable).
   const featListAvailable = !featsLoaded || feats.length > 0 || !!featId
   const validation = validateStage1(state, {
+    originPlaces,
     featListAvailable,
     mixedTables: mixedTableList,
     speciesEntries: species,
@@ -335,10 +336,11 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // origins — any species can come from any setting; the outside-FR
   // explanation gate is what keeps that honest, not the list.
   const regionMode = regionFieldMode(originSetting)
-  const settingRegions = regionsForSetting(originSetting)
+  // The Realms list is the campaign year's (originPlaces, from the shell).
+  const settingRegions = regionsForSetting(originSetting, originPlaces?.year, originPlaces?.held?.region)
   // A stored region not on the list (a legacy free-text draft, or one
   // typed through Other) keeps its text and shows the Other input.
-  const regionIsCustom = regionMode === 'dropdown' && !!state.origin_region && !isListedRegion(originSetting, state.origin_region)
+  const regionIsCustom = regionMode === 'dropdown' && !!state.origin_region && !isListedRegion(originSetting, state.origin_region, originPlaces?.year, originPlaces?.held?.region)
   // Local UI flag only: picking Other must reveal the text input even
   // before anything is typed. The stored string stays the source of
   // truth — this flag never reaches persistence, and both selects
@@ -1086,7 +1088,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   value={state.origin_region || ''}
                   onChange={e => set({ ...state, origin_region: e.target.value })}
                   maxLength={96}
-                  placeholder="e.g. Baldur's Gate"
+                  placeholder="e.g. a fishing village on the Sword Coast"
                 />
               )}
             </>

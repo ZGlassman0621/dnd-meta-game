@@ -8,9 +8,9 @@ import { themeLocationOptions } from './themeLocation.js'
 
 export const pathChoicesOnGear = (theme) => theme?.id === 'soldier'
 
-export default function ThemePathChoices({ theme, state, set }) {
+export default function ThemePathChoices({ theme, state, set, originPlaces = null }) {
   if (!theme) return null
-  const { options: locationOptions, label: locationLabel } = themeLocationOptions(theme, state)
+  const { options: locationOptions, label: locationLabel } = themeLocationOptions(theme, state, originPlaces)
   // The server serves the second field as creation_choice_second_field
   // { key, label, options }; the pick is stored as state.themePathData.
   const secondField = theme.creation_choice_second_field || null

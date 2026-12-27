@@ -68,6 +68,7 @@ export async function mountClient(component, props, server, answers = {}) {
   }
   window.EventSource = class { addEventListener() {} close() {} }
   window.Element.prototype.scrollIntoView = () => {}
+  window.Element.prototype.scrollTo = () => {}
   window.confirm = () => answers.confirm ?? true
   window.prompt = () => answers.prompt ?? null
   window.alert = () => {}

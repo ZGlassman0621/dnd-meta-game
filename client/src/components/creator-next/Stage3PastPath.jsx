@@ -199,7 +199,7 @@ export function spellDescriptionFor(name) {
   return hit?.description || ''
 }
 
-export default function Stage3PastPath({ state, set, themes = null, speciesEntry = null }) {
+export default function Stage3PastPath({ state, set, themes = null, speciesEntry = null, originPlaces = null }) {
   const themeList = useMemo(() => {
     const src = Array.isArray(themes) ? themes : (Array.isArray(themes?.themes) ? themes.themes : null)
     if (!src) return null
@@ -533,7 +533,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       </div>
       )}
 
-      {theme && !pathChoicesOnGear(theme) && <ThemePathChoices theme={theme} state={state} set={set} />}
+      {theme && !pathChoicesOnGear(theme) && <ThemePathChoices theme={theme} state={state} set={set} originPlaces={originPlaces} />}
 
       {theme && featKey === 'musician' && (
         <div style={{ marginTop: 6 }}>

@@ -125,10 +125,11 @@ export function toClientShape(entry) {
     creation_choice_label: entry.creation_choice_label || null,
     creation_choice_options: entry.creation_choice_options || null,
     // R2-11(g): 'origin_regions' means the location options follow
-    // the character's origin setting — the client resolves regions
-    // (non-FR) or the FR default list (FR) from the origin data.
-    // Passed through untouched, like the options themselves.
+    // the character's origin setting and the campaign's year; the
+    // creator lists them from the origin data. creation_choice_place
+    // says which kind of place: 'region' or 'city'.
     creation_choice_source: entry.creation_choice_source || null,
+    creation_choice_place: entry.creation_choice_place || null,
     // R2-11(e): soldier's second field (active-duty status) — a
     // { key, label, options } descriptor, or null. Stored in
     // character_themes.path_data; see persistThemeSelection.

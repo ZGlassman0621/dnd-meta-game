@@ -359,13 +359,13 @@ export function cantripCompleteness(state, ctx = {}) {
  * words, each carrying the stage index its jump button targets.
  */
 export function validateReview(state, ctx = {}) {
-  const { speciesEntry = null, speciesEntries = null, mixedTables = null, themes = null, subclassesByClass = null, characterLevel = 1, classLevels = null } = ctx
+  const { speciesEntry = null, speciesEntries = null, mixedTables = null, themes = null, subclassesByClass = null, characterLevel = 1, classLevels = null, originPlaces = null } = ctx
   const errors = []
   // `message` is the full sentence; `short` is what the banner prints.
   const push = (stageIndex, field, message, short = null) => errors.push({ stage: STAGE_NAMES[stageIndex], stageIndex, field, message, short })
 
   // Stage 1 — reuse the Stage 1 validator (origin gates + needed list).
-  const v1 = validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true })
+  const v1 = validateStage1(state, { featListAvailable: true, mixedTables, speciesEntries, speciesEntry, editing: ctx.editing === true, originPlaces })
   for (const b of v1.blocking) {
     const field = String(b).split(':')[0] || 'origin'
     push(0, field, String(b))
@@ -428,7 +428,7 @@ export function validateReview(state, ctx = {}) {
     }
     // Uses the same option rule Stage 3 renders, so a theme whose list comes from the origin's
     // regions (Folk Hero, Hermit) is required here too, not only at the server.
-    if (theme && themeLocationOptions(theme, state).options.length > 0 && !state.themePathChoice) {
+    if (theme && themeLocationOptions(theme, state, originPlaces).options.length > 0 && !state.themePathChoice) {
       const what = theme.creation_choice_label || 'Path choice'
       const at = pathChoicesOnGear(theme) ? 4 : 2
       push(at, 'themePathChoice', `${what} is still needed. Pick one on ${at === 4 ? 'Gear & Story' : 'the Past screen'} before you create your character.`, `Choose your ${what.toLowerCase()}.`)
@@ -675,7 +675,7 @@ export default function Stage6ReviewCommit({
   state, characterId = null, onCharacterId,
   speciesEntry = null, speciesEntries = null, mixedTables = null,
   themes = null, subclassesByClass = null, featCantrips = [],
-  characterLevel = 1, classLevels = null,
+  characterLevel = 1, classLevels = null, originPlaces = null,
   mode = 'manual', onCommitted, onJump, commitRef
 }) {
   const isEdit = mode === 'edit'
@@ -688,9 +688,9 @@ export default function Stage6ReviewCommit({
     [state.base_scores, state.generation_method, state.ability_choice_picks, speciesEntry, state.subrace, theme, mixed]
   )
   const validation = useMemo(
-    () => validateReview(state, { speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels, editing: isEdit }),
+    () => validateReview(state, { speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels, editing: isEdit, originPlaces }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels]
+    [state, speciesEntry, speciesEntries, mixedTables, themes, subclassesByClass, characterLevel, classLevels, originPlaces]
   )
   const granted = useMemo(
     () => grantedSpells(state, { speciesEntry, subclassesByClass, featCantrips }),

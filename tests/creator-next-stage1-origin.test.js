@@ -87,7 +87,7 @@ ok(routeSrc.includes(`'origin_explanation'`), 'PUT allowlist includes origin_exp
 
 group('Origin settings list (Stage 1 dropdown)');
 const {
-  FORGOTTEN_REALMS_REGIONS, ORIGIN_SETTINGS, REGIONS_BY_SETTING, SETTING_DESCRIPTIONS,
+  ORIGIN_SETTINGS, REGIONS_BY_SETTING, SETTING_DESCRIPTIONS,
   ARRIVAL_OPTIONS, OTHER_SETTING_VALUE, OTHER_REGION_VALUE, OTHER_ARRIVAL_VALUE,
   regionsForSetting, settingDescription, regionDescription, regionFieldMode, isListedRegion, isListedArrival,
 } = await import(svc('client/src/data/originSettings.js'));
@@ -106,7 +106,7 @@ for (const s of ORIGIN_SETTINGS) {
 group('Regions per setting (Stage 1 dropdown)');
 let totalRegions = 0;
 for (const s of ORIGIN_SETTINGS) {
-  const list = REGIONS_BY_SETTING[s] || [];
+  const list = regionsForSetting(s);
   totalRegions += list.length;
   ok(list.length >= 5, `${s} has a region list (${list.length})`);
   const names = list.map(r => r.name);
@@ -116,9 +116,9 @@ for (const s of ORIGIN_SETTINGS) {
   ok(list.every(r => r.description && r.description.trim().length > 10), `${s} regions all have descriptions`);
 }
 ok(totalRegions >= 200, `plenty of regions across settings (${totalRegions})`);
-ok(REGIONS_BY_SETTING['Forgotten Realms'].length === 46, 'FR regions unchanged (46)');
+ok(regionsForSetting('Forgotten Realms', 1501).length === 46, 'all 46 FR regions stand in 1501');
 for (const r of ['Sword Coast', 'Dalelands', 'Cormyr', 'Amn', 'Calimshan', 'Chult', 'Underdark', 'Silver Marches', 'Moonsea', 'Icewind Dale', 'Thay', 'Rashemen']) {
-  ok(FORGOTTEN_REALMS_REGIONS.map(e => e.name).includes(r), `FR region list includes ${r}`);
+  ok(regionsForSetting('Forgotten Realms', 1501).map(e => e.name).includes(r), `FR region list in 1501 includes ${r}`);
 }
 ok(REGIONS_BY_SETTING['Exandria'].some(e => e.name === 'Wildemount'), 'Wildemount is an Exandria region');
 ok(regionsForSetting('Eberron').some(e => e.name === 'Breland'), 'regionsForSetting returns Eberron regions');
@@ -161,7 +161,7 @@ ok(settingDescription('Forgotten Realms').includes('Faerûn'), 'FR description n
 ok(settingDescription('Eberron').toLowerCase().includes('lightning rail'), 'Eberron description names the lightning rail');
 ok(settingDescription('A Custom Setting') === '', 'custom setting has no description');
 ok(settingDescription('') === '', 'no setting has no description');
-ok(regionDescription('Forgotten Realms', 'Sword Coast').includes('Waterdeep'), 'Sword Coast description names Waterdeep');
+ok(regionDescription('Forgotten Realms', 'Sword Coast', 1501).includes('Waterdeep') && !regionDescription('Forgotten Realms', 'Sword Coast').includes('Waterdeep'), 'Sword Coast description names Waterdeep once it is there');
 ok(regionDescription('Eberron', 'Breland').length > 10, 'Breland has a description');
 ok(regionDescription('Forgotten Realms', 'Khorvaire') === '', 'a region from another setting has no description here');
 ok(regionDescription('A Custom Setting', 'Somewhere') === '', 'custom setting regions have no description');

@@ -43,7 +43,7 @@ ok(!review.includes('A language already known can never be re-picked'), 'the int
 ok(!review.includes('JSON.stringify(v)') && !review.includes('The server resolves these picks'), 'package picks are not dumped as JSON and no server-internals note remains');
 ok(!review.includes('Manual entry') && !review.includes('Method:'), 'the review carries no generation-method note at all (creator-review-fixes)');
 ok(review.includes("['Your pick']") && review.includes('breakdown.rows.some(r => r.choice)'), 'the ability table shows the pick column only when a species choice exists');
-ok(review.includes('themeLocationOptions(theme, state).options.length > 0 && !state.themePathChoice'), 'Review requires the location pick whenever Stage 3 offers one (Folk Hero, Hermit)');
+ok(review.includes('themeLocationOptions(theme, state, originPlaces).options.length > 0 && !state.themePathChoice'), 'Review requires the location pick whenever Stage 3 offers one (Folk Hero, Hermit)');
 ok(!review.includes('Origin feats grant no ability increase in 2024'), 'the review no longer talks about a ruleset');
 
 console.log('\n=== Stage 1 Versatile Magic Initiate no longer crashes ===\n');

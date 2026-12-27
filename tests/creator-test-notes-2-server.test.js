@@ -244,11 +244,10 @@ group('(a) theme data — five new creation choices');
   check(cityWatch.creation_choice_source === 'origin_regions', 'city watch source is origin_regions');
   check(urchin.creation_choice_source === 'origin_regions', 'urchin source is origin_regions');
   check(urchin.creation_choice_label === 'Home City', 'urchin label is Home City (FR default)');
-  check(Array.isArray(urchin.creation_choice_options) && urchin.creation_choice_options.length === 10,
-    `urchin carries the 10-city FR default list (got ${urchin.creation_choice_options?.length})`);
-  check(JSON.stringify(urchin.creation_choice_options.map((o) => o.value)) === JSON.stringify(cityWatch.creation_choice_options.map((o) => o.value)),
-    'urchin FR list is exactly the city watch FR list (one shared list, no drift)');
-  check(cityWatch.creation_choice_options[0].value === 'Waterdeep', 'FR list starts with Waterdeep');
+  check(urchin.creation_choice_place === 'city' && cityWatch.creation_choice_place === 'city' && hermit.creation_choice_place === 'region' && folk.creation_choice_place === 'region',
+    'each place choice says which kind of place it means');
+  check(urchin.creation_choice_options === null && cityWatch.creation_choice_options === null, 'no theme carries its own city list (realmsPlaces.js, by year)');
+  check(toClientShape(urchin).creation_choice_place === 'city', 'toClientShape passes the kind of place through');
 
   // toClientShape passes the new fields through untouched.
   const soldierShape = toClientShape(soldier);
@@ -356,8 +355,8 @@ group('(c) R2-11 Review §6 + soldier path_data');
   check(urchinCreated.status === 201, `urchin draft POST creates 201 (got ${urchinCreated.status}: ${errOf(urchinCreated)})`);
   const urchinId = urchinCreated.json?.id;
   await expectCommitRefusal(urchinId, { ...urchinDraft }, 'themePathChoice', 'urchin without a city');
-  const urchinCommitted = await commitCharacter(urchinId, wireBody({ ...urchinDraft, theme_path_choice: 'Waterdeep' }));
-  check(urchinCommitted.status === 200, `urchin commit with Waterdeep is 200 (got ${urchinCommitted.status}: ${errOf(urchinCommitted)})`);
+  const urchinCommitted = await commitCharacter(urchinId, wireBody({ ...urchinDraft, theme_path_choice: 'Calimport' }));
+  check(urchinCommitted.status === 200, `urchin commit with Calimport is 200 (got ${urchinCommitted.status}: ${errOf(urchinCommitted)})`);
 
   // Folk Hero + Hermit: regions only, no FR list — a region commits,
   // a missing pick refuses.

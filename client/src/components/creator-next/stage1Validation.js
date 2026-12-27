@@ -1,4 +1,5 @@
 import { isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
+import { placeNotThere, unheardOf } from '../../data/realmsPlaces.js'
 import { choiceSlotsFor, missingChoices, speciesLanguageSlotCount } from '../../data/speciesChoices.js'
 import { hasMixedVersatileTrait, isMixedAncestry, validateMixedAncestryClient, versatileThemeConflict } from './mixedAncestry.js'
 
@@ -7,8 +8,9 @@ import { hasMixedVersatileTrait, isMixedAncestry, validateMixedAncestryClient, v
  *
  * Plan rule: Review is the only hard gate EXCEPT the origin gates,
  * which block leaving their stage. So Stage 1's Continue is blocked by
- * exactly one thing: an outside-FR origin without its required
- * explanation. Everything else missing is reported as "still needed
+ * an outside-FR origin without its required explanation, and by a
+ * home that names a place nobody has heard of yet (originPlaces: the
+ * campaign's year and what a finished character already holds). Everything else missing is reported as "still needed
  * before Review" — a checklist, not a block — so a player can move
  * forward, save a draft, and come back through the jump menu.
  *
@@ -18,7 +20,7 @@ import { hasMixedVersatileTrait, isMixedAncestry, validateMixedAncestryClient, v
  * make that species unplayable. Species with a list still require
  * the feat before Review.
  */
-export function validateStage1(state, { featListAvailable = true, mixedTables = null, speciesEntries = null, speciesEntry = null, editing = false } = {}) {
+export function validateStage1(state, { featListAvailable = true, mixedTables = null, speciesEntries = null, speciesEntry = null, editing = false, originPlaces = null } = {}) {
   const blocking = []
   const needed = []
 
@@ -68,6 +70,9 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
     needed.push('Origin setting')
   } else if (isOutsideFR(originSetting) && !(state.origin_explanation || '').trim()) {
     blocking.push('Origin explanation is required when your origin is outside the Forgotten Realms — say how you came to be in the Realms.')
+  } else if (!isOutsideFR(originSetting) && originPlaces && state.origin_region !== originPlaces.held?.region) {
+    const unknown = placeNotThere(state.origin_region, originPlaces.year)
+    if (unknown) blocking.push(unheardOf(unknown))
   }
   if (!state.origin_region?.trim()) needed.push('Origin region')
   if (!state.first_name?.trim()) needed.push('First name')

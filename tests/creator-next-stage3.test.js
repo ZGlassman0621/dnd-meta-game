@@ -634,18 +634,19 @@ group('(g) creation sub-choice themes — outlander / city_watch / knight');
 {
   const subChoiceThemes = {
     outlander: { label: 'Chosen Biome', options: 9 },
-    city_watch: { label: 'Home City', options: 10 },
+    city_watch: { label: 'Home City', options: 0 },
     knight_of_the_order: { label: 'Order Type', options: 4 },
     // Round 2 (creator test-notes 2): Soldier rank (8) + Guild Artisan
     // trade (6) are static option lists. Folk Hero / Hermit carry NO
     // server options — creation_choice_source 'origin_regions' means
     // the client resolves options from the character's origin setting,
-    // so the served list is null and the count below is 0 by design.
+    // (and, in the Realms, the campaign's year), so the served list is
+    // null and the count below is 0 by design.
     soldier: { label: 'Military Rank', options: 8 },
     guild_artisan: { label: 'Guild Trade', options: 6 },
     folk_hero: { label: 'Home Region', options: 0 },
     hermit: { label: 'Region of Seclusion', options: 0 },
-    urchin: { label: 'Home City', options: 10 },
+    urchin: { label: 'Home City', options: 0 },
   };
   for (const [id, expected] of Object.entries(subChoiceThemes)) {
     const entry = THEMES.find((t) => t.id === id);
@@ -677,7 +678,7 @@ group('(g) creation sub-choice themes — outlander / city_watch / knight');
   // stale-pick clear); Stage 3 renders what it returns.
   const themeLocation = readRepo('client/src/components/creator-next/themeLocation.js');
   const pathChoices = readRepo('client/src/components/creator-next/ThemePathChoices.jsx');
-  check(stage3.includes('<ThemePathChoices theme={theme}') && pathChoices.includes('themeLocationOptions(theme, state)') && themeLocation.includes('theme?.creation_choice_label'),
+  check(stage3.includes('<ThemePathChoices theme={theme}') && pathChoices.includes('themeLocationOptions(theme, state, originPlaces)') && themeLocation.includes('theme?.creation_choice_label'),
     'Stage 3 renders the creation_choice_label (via themeLocationOptions)');
   check(themeLocation.includes('theme?.creation_choice_options'),
     'Stage 3 reads creation_choice_options (via themeLocationOptions)');

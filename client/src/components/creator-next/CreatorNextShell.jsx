@@ -13,6 +13,7 @@ import { validateStage1 } from './stage1Validation.js'
 import { isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
 import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry } from './mixedAncestry.js'
 import { isStaleThemePathChoice } from './themeLocation.js'
+import { DEFAULT_CAMPAIGN_YEAR } from '../../data/realmsPlaces.js'
 import { withDerivedSize } from './sizeFromHeight.js'
 
 /**
@@ -190,6 +191,22 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Which places of the Realms can be a home: the year of the campaign this
+  // character is for, and what a finished character already holds. Null until
+  // the server has answered; unreachable, the year a new campaign opens in.
+  const [originPlaces, setOriginPlaces] = useState(null)
+  useEffect(() => {
+    let live = true
+    const settle = (d) => { if (live) setOriginPlaces(Number.isInteger(d?.year) ? d : { year: DEFAULT_CAMPAIGN_YEAR, held: null }) }
+    fetch(`/api/character/origin-places${resumeCharacterId ? `?character_id=${resumeCharacterId}` : ''}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(settle)
+      .catch(() => settle(null))
+    return () => { live = false }
+    // Runs once on mount: the resume id is fixed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Species come from the server registry (/api/species) when reachable;
   // the interim adapter over races.json is the offline fallback, not the
   // authority. Registry entries already match the adapter shape Stage 1
@@ -267,7 +284,8 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
     mixedTables,
     speciesEntries: species,
     speciesEntry,
-    editing: mode === 'edit'
+    editing: mode === 'edit',
+    originPlaces
   })
 
   // Themes come from the server theme registry (/api/themes) when
@@ -296,14 +314,15 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
   // options — the select showed blank and Review/server refused it.
   // Clear it here (same rule Stage 3 renders, themeLocation.js), so
   // Review asks for a fresh pick instead of carrying a dead one. Runs
-  // only when themes are loaded; a pick that is still legal is kept.
+  // only when themes and the campaign's year are loaded; a pick that is
+  // still legal is kept.
   useEffect(() => {
-    if (!Array.isArray(themes) || !state?.themeId || !state?.themePathChoice) return
+    if (!Array.isArray(themes) || !originPlaces || !state?.themeId || !state?.themePathChoice) return
     const theme = themes.find(t => t.id === state.themeId)
-    if (theme && isStaleThemePathChoice(theme, state)) {
+    if (theme && isStaleThemePathChoice(theme, state, originPlaces)) {
       setState(prev => (prev.themePathChoice === state.themePathChoice ? { ...prev, themePathChoice: '' } : prev))
     }
-  }, [themes, state?.themeId, state?.themePathChoice, state?.origin_setting, state?.origin_setting_custom])
+  }, [themes, originPlaces, state?.themeId, state?.themePathChoice, state?.origin_setting, state?.origin_setting_custom])
 
   // Magic Initiate cantrips (item 15): the single source of truth is
   // character_origin_feats.choices_json.cantrips, which Stage 3 picks
@@ -494,7 +513,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
           <main className="cr-main">
             {unreachable}
             <OriginHeading view={view} speciesEntry={speciesEntry} subrace={state.subrace} />
-            <Stage1OriginIdentity state={state} set={setState} mode={mode} payload={null} species={species} mixedTables={mixedTables} view={view} onFeatSeen={setFeatSeen} />
+            <Stage1OriginIdentity state={state} set={setState} mode={mode} payload={null} species={species} mixedTables={mixedTables} originPlaces={originPlaces} view={view} onFeatSeen={setFeatSeen} />
             {foot}
           </main>
           <CharacterSoFar state={state} speciesEntry={speciesEntry} themes={themes} featName={featName} />
@@ -514,7 +533,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             />
           )}
           {step === 2 && (
-            <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} />
+            <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} originPlaces={originPlaces} />
           )}
           {step === 3 && (
             <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
@@ -535,6 +554,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
               featCantrips={miCantrips}
               characterLevel={characterLevel ?? 1}
               classLevels={classLevels}
+              originPlaces={originPlaces}
               mode={mode}
               onCommitted={onCommitted}
               onJump={jumpTo}

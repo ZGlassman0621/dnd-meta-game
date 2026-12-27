@@ -42,12 +42,14 @@
 // information; the text boxes are the escape hatch, and their help
 // text says so. Nothing free-text is ever silently dropped.
 //
-// Dependency-free except for the FR list import below: the client
-// component imports this, and the Stage 1 origin test imports it
-// from node. No other imports here.
-import { FORGOTTEN_REALMS_REGIONS } from './forgottenRealmsRegions.js'
-
-export { FORGOTTEN_REALMS_REGIONS }
+// Dependency-free except for the FR places below: the client
+// components, the server and the tests all import this. No other
+// imports here.
+//
+// The Forgotten Realms list depends on the campaign's year (realmsPlaces.js,
+// creator-era-gating), so its helpers take that year. Every other setting has
+// one list whatever the year.
+import { DEFAULT_CAMPAIGN_YEAR, placeOnceNamed, placesIn } from './realmsPlaces.js'
 
 export const ORIGIN_SETTINGS = [
   'Birthright',
@@ -84,7 +86,6 @@ export const SETTING_DESCRIPTIONS = {
 }
 
 export const REGIONS_BY_SETTING = {
-  'Forgotten Realms': FORGOTTEN_REALMS_REGIONS,
   'Birthright': [
   { name: 'Aduria', description: 'A southern continent of Cerilia — where the old empires fell and the new ones rise.' },
   { name: 'Anuire', description: 'The heartland of Cerilia — where the Anuirean kings once ruled and the Iron Throne stands empty.' },
@@ -373,8 +374,24 @@ export const ARRIVAL_OPTIONS = [
 // The region list for a resolved origin setting, or [] when the
 // setting has no curated list (a custom Other setting, or none yet).
 // Entries are { name, description } — the stored value is the name.
-export function regionsForSetting(originSetting) {
-  return REGIONS_BY_SETTING[originSetting] || []
+// `held` is the region a finished character already has: it stays on the
+// Realms list even when the years have moved past its name.
+export function regionsForSetting(originSetting, year = DEFAULT_CAMPAIGN_YEAR, held = null) {
+  if (originSetting !== 'Forgotten Realms') return REGIONS_BY_SETTING[originSetting] || []
+  return withHeld(placesIn('region', year), held)
+}
+
+// A list of places, plus the one a finished character already has.
+export function withHeld(places, held) {
+  const kept = held && !places.some(p => p.name === held) ? placeOnceNamed(held) : null
+  return kept ? [...places, kept] : places
+}
+
+// Whether a theme's place ('region' or 'city') is a place in the Realms for
+// this origin: always for a Realms origin, and for a city also when the
+// setting has no list of its own to offer.
+export function picksRealmsPlace(originSetting, kind) {
+  return originSetting === 'Forgotten Realms' || (kind === 'city' && regionsForSetting(originSetting).length === 0)
 }
 
 // The description of one setting, or '' when it has none (a custom
@@ -385,8 +402,8 @@ export function settingDescription(originSetting) {
 
 // The description of one region within its setting, or '' when the
 // region is not on that setting's list (a typed custom region).
-export function regionDescription(originSetting, regionName) {
-  const entry = regionsForSetting(originSetting).find(r => r.name === regionName)
+export function regionDescription(originSetting, regionName, year) {
+  const entry = regionsForSetting(originSetting, year).find(r => r.name === regionName)
   return entry ? entry.description : ''
 }
 
@@ -397,8 +414,8 @@ export function regionFieldMode(originSetting) {
   return regionsForSetting(originSetting).length > 0 ? 'dropdown' : 'text'
 }
 
-export function isListedRegion(originSetting, value) {
-  return regionsForSetting(originSetting).some(r => r.name === value)
+export function isListedRegion(originSetting, value, year, held) {
+  return regionsForSetting(originSetting, year, held).some(r => r.name === value)
 }
 
 export function isListedArrival(value) {
