@@ -102,6 +102,8 @@ import { reconcileTurn } from '../services/fictionMarkerReconciliation.js';
 // Structural #9: Fiction-marker reconciliation (strict both directions). Service
 // file deployed separately; import here wires it into the turn pipeline.
 import { getPendingSpellEffect, resolveReportedSpellEffect, formatSpellEffectBlock } from '../services/spellCastService.js';
+import { castingNotes, runningSpellsBlock, spellsAfterFight } from '../services/activeSpellService.js';
+import { featsAfterFight, magicFeatDirective, magicFeatLines } from '../services/magicFeatService.js';
 import { currentReactionDie, settleReactionDie, clearReactionDice, reactionDieFact } from '../services/playerReactionDiceService.js';
 // Combat Pipeline #3: SPELL_CAST handler registration.
 // ROLL_REQUEST: non-combat check mechanics. The service registers its marker
@@ -1640,8 +1642,11 @@ function combatResultLines(handlerResults, playerName = null, fullName = null) {
         notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${hr.schemaKey} was REFUSED and did not happen: ${r.why || r.reason}.`);
         continue;
       }
+      // A cast with more to it than its first effect still says that effect.
+      const told = hr.schemaKey === 'ENEMY_CAST' ? enemySpellSaid(r, isPc) : hr.schemaKey === 'SPELL_CAST' ? partyEffectsSaid(r, isPc) : [];
+      lines.push(...told);
       if (r.line) lines.push(r.line);
-      if (r.fact || r.line) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${r.fact || r.line}`);
+      if (r.fact || r.line || told.length) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${[...told, r.fact || r.line].filter(Boolean).join(' ')}`);
       if (r.math) math.push(r.math);
     } else if (hr.schemaKey === 'ENEMY_CAST') {
       const told = enemySpellSaid(hr.result, isPc);
@@ -2121,14 +2126,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       actionForLlm = `${actionForLlm}\n\n${f}`;
     }
     if (pendingEffectOutcome?.slot === 'pendingCounteredCast') {
-      if (pendingEffectOutcome.countered) {
+      if (pendingEffectOutcome.pain && pendingEffectOutcome.countered) {
+        engineLines.push('⚙ The pain breaks your spell off. Your action is spent, but the spell slot is not.');
+        engineFacts.push('[PAIN: system fact: the player failed the Constitution save the pain demands before a spell. Their spell has NO effect; the action is wasted and the slot is kept. Narrate the spell breaking off in pain.]');
+      } else if (pendingEffectOutcome.countered) {
         engineLines.push('⚙ Your spell is countered: it has no effect. Your action is spent, but the spell slot is not.');
         engineFacts.push('[COUNTERSPELL — system fact: the player failed the Constitution save. Their spell was COUNTERED: it has NO effect at all (no damage, no condition, nothing lands). Their action is wasted; their spell slot is not expended. Narrate the spell unravelling, never hitting.]');
       } else {
-        engineLines.push('⚙ You resist the counterspell: your spell goes off.');
+        engineLines.push(pendingEffectOutcome.pain ? '⚙ You hold on through the pain: your spell goes off.' : '⚙ You resist the counterspell: your spell goes off.');
+        if (pendingEffectOutcome.completed?.line) engineLines.push(pendingEffectOutcome.completed.line);
         const back = revivalResultText(pendingEffectOutcome.completed, 'You');
         if (back) { engineLines.push(back.line); engineFacts.push(back.note); actionForLlm = `${actionForLlm}\n\n${back.note}`; }
-        engineFacts.push('[COUNTERSPELL — system fact: the player made the Constitution save. The counterspell failed and their spell takes effect as the engine resolved it.]');
+        engineFacts.push(`[${pendingEffectOutcome.pain ? 'PAIN: system fact: the player made the Constitution save' : 'COUNTERSPELL — system fact: the player made the Constitution save. The counterspell failed'} and their spell takes effect as the engine resolved it.${pendingEffectOutcome.completed?.fact ? ` ${pendingEffectOutcome.completed.fact}.` : ''}]`);
       }
       // Facts reach the model only on the action text it reads this turn.
       actionForLlm = `${actionForLlm}\n\n${engineFacts[engineFacts.length - 1]}`;
@@ -2260,7 +2269,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             rollMath.push(initiativeRes.math);
             engineFacts.push(formatInitiativeFact(initiativeRes));
             if (initiativeRes.swap?.error) engineLines.push(`⚙ Initiative swap refused: ${initiativeRes.swap.error}.`);
-          } else if ((concentrationRes = await resolvePendingConcentration(sidN, d[0]))) {
+          } else if ((concentrationRes = await resolvePendingConcentration(sidN, d[0], d[1]))?.needsTwo) {
+            engineLines.push('Your hold on the spell is shaken: send two d20s, like "14 8". The lower counts.');
+            concentrationRes = null;
+          } else if (concentrationRes) {
             rollMath.push(concentrationRes.math);
             engineLines.push(concentrationSaid(concentrationRes));
             engineFacts.push(`[CONCENTRATION — system fact: the player rolled ${concentrationRes.roll} for the Constitution save (total ${concentrationRes.total} vs DC ${concentrationRes.dc}). ${concentrationRes.broken ? `Concentration BROKEN: ${concentrationRes.spell} ends now.` : `Concentration on ${concentrationRes.spell} holds.`} Narrate it.]`);
@@ -2425,6 +2437,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             const fighting = !!(seqEff && await getTurnState(sidN, seqEff).catch(() => null));
             if (fighting && effectOutcome.line) rollMath.push(spoken(effectOutcome.line));
             engineLines.push(...(said.length && (fighting || !effectOutcome.line) ? said : effectOutcome.line ? [effectOutcome.line] : []));
+            if (effectOutcome.after?.length) {
+              engineLines.push(...effectOutcome.after);
+              engineFacts.push(`[SPELL: system fact, binding: ${effectOutcome.after.join(' ')}]`);
+            }
             if (effectOutcome.concentrationCheck?.pending) await queueConcentrationSaves(sidN, [effectOutcome.concentrationCheck]);
             const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
             if (fresh) session.session_config = fresh.session_config;
@@ -2686,6 +2702,15 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Silent-fail — attack outcome injection is additive.
     }
 
+    // arcana-spells-feats: the spells still running, and what can be done with them.
+    try {
+      const held = await magicFeatLines(session.character_id);
+      const running = [await runningSpellsBlock(sidN), await castingNotes(session.character_id), held.length ? `FEATS OF MAGIC (engine-enforced):\n  ${held.join('\n  ')}` : ''].filter(Boolean).join('\n');
+      if (running && engineSpeaks == null && augmentedMessages[0]?.role === 'system' && augmentedMessages[0]?.content) {
+        augmentedMessages = [{ ...augmentedMessages[0], content: `${augmentedMessages[0].content}\n${running}` }, ...augmentedMessages.slice(1)];
+      }
+    } catch (err) { console.error('[spells] running spells were not listed (non-fatal):', err.message); }
+
     // SPELL EFFECT injection (spell-damage build): pending spell
     // damage/healing asks and resolved spell effects are facts for
     // the DM, same consume-once pattern as ATTACK RESULT.
@@ -2873,6 +2898,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const { featActionDirective } = await import('../services/featMechanicsService.js');
         const fr = await dbGet('SELECT feats FROM characters WHERE id = ?', [session.character_id]);
         actionForLlm += featActionDirective(fr?.feats, told);
+        actionForLlm += await magicFeatDirective(session.character_id, told);
       } catch { /* the directive is best-effort */ }
       try {
         const speciesRow = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
@@ -4067,6 +4093,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       try {
         const endSeq = await getCurrentEncounterSeq(sessionId);
         await clearReactionDice(sidN, endSeq);
+        await spellsAfterFight(sidN, session.character_id);
+        await featsAfterFight(sidN);
         const escaped = (pipelineResult.handlerResults || []).some((hr) => hr?.ok && hr.schemaKey === 'COMBAT_ESCAPE' && hr.result?.success === true);
         const outcome = endSeq ? await fightOutcome(sidN, endSeq, { escaped: escaped || fightEnding?.ending === 'escaped' }) : null;
         // The ending is recorded once, and acts on the chapter.

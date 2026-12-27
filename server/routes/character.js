@@ -1,4 +1,5 @@
 import express from 'express';
+import { playerSlotMax } from '../services/spellSlotService.js';
 import { creationLockRefusal, isFinishedCharacter } from '../services/creationLockService.js';
 import db, { dbAll, dbGet, dbRun } from '../database.js';
 import { assignWorldId } from '../services/worldIdService.js';
@@ -26,7 +27,6 @@ import {
   getSpellsKnown,
   getSpellsPrepared,
   spellcastingAbilityFor,
-  getSpellSlots,
   SUBCLASS_LEVELS,
   getAvailableMulticlassOptions,
   getMulticlassSpellSlots,
@@ -106,6 +106,7 @@ import { getFeatEffect, listFightingStyleFeats, normalizeFeatName, featPrerequis
 import { getCatalogFeat, checkCatalogFeatPick } from '../data/featCatalog.js';
 import { characterTraining, featPickContext, refuseFeatWrite } from '../services/featEligibilityService.js';
 import { initialFeatUses, energyAffinityGrant } from '../services/featMechanicsService.js';
+import { asksForPicks, checkFeatChoices, choiceContext, chooseFeatPicks, featChoiceOptions, featMagicFor, featSwapOptions, grantedCantrips, swapFeatPick, withCantrips } from '../services/magicFeatService.js';
 import {
   validateMixedAncestry,
   mixedAncestrySpeciesLabel,
@@ -378,6 +379,8 @@ function originSubchoicePicks(choices) {
 function validateOriginFeatChoices(entry, choices, field, fixedList, themeName) {
   const errs = [];
   if (choices == null) return errs;
+  // arcana-spells-feats: the feat's own picks, a missing one being a draft.
+  if (asksForPicks(entry.key)) return checkFeatChoices(entry.key, choices, {}, { partial: true }).errors.map((e) => `${field}: ${e}`);
   // HOMEBREW feat-addition-14: Energy Affinity's one choice.
   if (entry.key === 'energy_affinity') {
     const raw = typeof choices === 'object' && !Array.isArray(choices) ? (choices.affinity ?? null) : null;
@@ -2312,6 +2315,7 @@ function creatorNextAncestryListInfo(race, subrace) {
 function stage6OriginFeatChoicesComplete(entry, choices, field, fixedList, themeName) {
   const errs = [];
   if (!entry) return errs;
+  if (asksForPicks(entry.key)) return checkFeatChoices(entry.key, choices).errors.map((e) => `${field}: ${e}`);
   if (entry.key === 'energy_affinity') {
     const raw = choices && typeof choices === 'object' && !Array.isArray(choices) ? choices.affinity : null;
     if (!['mind', 'soul', 'death'].includes(String(raw || '').trim().toLowerCase())) {
@@ -2389,6 +2393,8 @@ async function stage6CheckCantrips(merged, cls, subclass, race, subrace, mixedCo
       const g = energyAffinityGrant(choicesRaw);
       if (g) featCantrips.push(g.cantrip);
     }
+    // arcana-spells-feats: the cantrips those feats give, fixed or picked (Magic Initiate's are taken above).
+    if (featRaw && normFeatKey(featRaw) !== 'magic initiate') featCantrips.push(...grantedCantrips(featRaw, choicesRaw));
   }
   const ancFeatId = merged.ancestry_feat_id ?? merged.ancestryFeatId ?? null;
   if (ancFeatId != null) {
@@ -3241,7 +3247,7 @@ router.get('/:id', async (req, res) => {
       return notFound(res, 'Character');
     }
     const withFeats = { ...character, ancestry_feat_names: await ancestryFeatNames(character.id) };
-    res.json({ ...character, ...featCombatFields(character), species_magic: speciesMagicFor(withFeats), lineage_picks: pendingLineagePicks(character) });
+    res.json({ ...character, ...featCombatFields(character), species_magic: speciesMagicFor(withFeats), lineage_picks: pendingLineagePicks(character), feat_magic: await featMagicFor(character.id) });
   } catch (error) {
     handleServerError(res, error, 'fetch character');
   }
@@ -3256,6 +3262,30 @@ router.post('/:id/lineage-cantrip', async (req, res) => {
     res.json(result);
   } catch (error) {
     handleServerError(res, error, 'replace lineage cantrip');
+  }
+});
+
+// arcana-spells-feats: the picks a feat asks for, with the options each may take.
+// ?characterId= counts what the character already holds, ?class= the class being taken.
+router.get('/feat-choices/:key', async (req, res) => {
+  try {
+    const row = req.query.characterId ? await dbGet('SELECT * FROM characters WHERE id = ?', [req.query.characterId]) : null;
+    const ctx = row ? await choiceContext(row) : { classes: [] };
+    if (req.query.class) ctx.classes = [...new Set([...ctx.classes, String(req.query.class)])];
+    res.json({ choices: featChoiceOptions(req.params.key, ctx) });
+  } catch (error) {
+    handleServerError(res, error, 'fetch feat choices');
+  }
+});
+
+// Picks a held feat still owes (a fighting style, a warlock's lesson, a mixed heritage), made once.
+router.post('/:id/feat-choices', async (req, res) => {
+  try {
+    const result = await chooseFeatPicks(req.params.id, req.body || {});
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json(result);
+  } catch (error) {
+    handleServerError(res, error, 'choose feat picks');
   }
 });
 
@@ -6971,7 +7001,7 @@ router.get('/spell-slots/:id', async (req, res) => {
 
     // Get max spell slots based on class and level (subclass-aware:
     // warden/scholar slots need the casting subclass).
-    const spellSlots = getSpellSlots(character.class, character.level, character.subclass);
+    const spellSlots = playerSlotMax(character);
     const spellSlotsUsed = safeParse(character.spell_slots_used, {});
 
     res.json({
@@ -6998,7 +7028,7 @@ router.post('/spell-slots/:id/use', async (req, res) => {
       return res.status(404).json({ error: 'Character not found' });
     }
 
-    const maxSlots = getSpellSlots(character.class, character.level, character.subclass);
+    const maxSlots = playerSlotMax(character);
     const usedSlots = safeParse(character.spell_slots_used, {});
 
     const maxForLevel = maxSlots[level] || 0;
@@ -7045,7 +7075,7 @@ router.post('/spell-slots/:id/restore', async (req, res) => {
       return res.status(404).json({ error: 'Character not found' });
     }
 
-    const maxSlots = getSpellSlots(character.class, character.level, character.subclass);
+    const maxSlots = playerSlotMax(character);
     const usedSlots = safeParse(character.spell_slots_used, {});
 
     const maxForLevel = maxSlots[level] || 0;
@@ -7366,6 +7396,7 @@ router.get('/level-up-info/:id', async (req, res) => {
         new: newProficiency,
         increased: proficiencyIncreased
       },
+      featSwaps: await featSwapOptions(character), // a feat's own spell that may be exchanged on this level
       progression: progressionDecisions,
       // Legacy fields for backward compatibility
       className: character.class,
@@ -7525,6 +7556,7 @@ router.post('/level-up/:id', async (req, res) => {
       asiChoice, // { type: 'asi', increases: { str: 1, dex: 1 } } or { type: 'feat', feat: 'Alert' }
       newCantrips, // array of cantrip names to learn
       newSpells, // array of spell names to learn
+      swapFeatSpells, // arcana-spells-feats: [{ feat, from, to }] — a feat's own spell exchanged on a level
       swapSpell, // { old: string, new: string } - swap one spell at level-up: a known spell for known casters, a prepared spell for prepared casters (PHB: one prepared spell per Long Rest)
       // Phase 5: progression choices at level-up
       ancestryFeatId, // L3/L7/L13/L18 — the feat.id chosen from the 3 options
@@ -7653,6 +7685,7 @@ router.post('/level-up/:id', async (req, res) => {
 
     // Handle ASI if applicable (based on the class being leveled)
     let newAbilityScores = { ...abilityScores };
+    let featCantripsGained = []; // arcana-spells-feats: cantrips a feat taken here gives
     let pendingFeatsJson = null; // Set when feat-instead-of-ASI path is taken
     if (hasASI(targetClassName, newClassLevel) && asiChoice) {
       if (asiChoice.type === 'asi' && asiChoice.increases) {
@@ -7730,6 +7763,15 @@ router.post('/level-up/:id', async (req, res) => {
           }
           if (want && !sent) asiChoice.featAbilityChoice = want;
         }
+        // arcana-spells-feats: the picks made with the feat (ability, cantrips,
+        // spells, damage type, school), judged with this level's class counted.
+        let featPicks = null;
+        if (asksForPicks(catEntry.key)) {
+          const verdict = checkFeatChoices(catEntry.key, asiChoice.featChoices, await choiceContext({ ...character, class_levels: classLevels }));
+          if (verdict.errors.length) return res.status(400).json({ error: verdict.errors.join('; ') });
+          featPicks = verdict.choices;
+        }
+        featCantripsGained = grantedCantrips(catEntry.key, featPicks);
         // Feat-instead-of-ASI: append the chosen feat to the character's feats
         // JSON array using the same shape as the character creation wizard
         // (so downstream consumers — character sheet, DM prompt — see a unified list).
@@ -7739,7 +7781,7 @@ router.post('/level-up/:id', async (req, res) => {
           key: asiChoice.feat,
           name: asiChoice.featName || asiChoice.feat,
           abilityChoice: asiChoice.featAbilityChoice || null,
-          choices: asiChoice.featChoices || null,
+          choices: featPicks || asiChoice.featChoices || null,
           acquiredAtLevel: newTotalLevel,
           ...(featUses ? { uses: featUses } : {})
         });
@@ -7774,6 +7816,20 @@ router.post('/level-up/:id', async (req, res) => {
       }
     }
 
+    // arcana-spells-feats: one spell or cantrip of a feat may be exchanged on a level
+    // (Magic Connoisseur, Arcane Warrior): [{ feat, from, to }], one a feat.
+    const featCantripSwaps = [];
+    if (swapFeatSpells != null) {
+      if (!Array.isArray(swapFeatSpells)) return res.status(400).json({ error: 'swapFeatSpells: must be a list of { feat, from, to }' });
+      if (new Set(swapFeatSpells.map((s) => normFeatKey(s?.feat))).size !== swapFeatSpells.length) return res.status(400).json({ error: 'swapFeatSpells: a feat lets go of one spell a level' });
+      for (const s of swapFeatSpells) {
+        const r = await swapFeatPick(character, s, { feats: safeParse(pendingFeatsJson ?? character.feats, []) });
+        if (r.error) return res.status(400).json({ error: r.error });
+        pendingFeatsJson = JSON.stringify(r.feats);
+        if (r.cantrip) featCantripSwaps.push(r.cantrip);
+      }
+    }
+
     // Pre-compute cantrip / spell updates (no DB writes yet — transactional phase below)
     let pendingCantripsJson = null;
     let pendingSpellsJson = null;
@@ -7782,6 +7838,11 @@ router.post('/level-up/:id', async (req, res) => {
     if (newCantrips && Array.isArray(newCantrips) && newCantrips.length > 0) {
       const existingCantrips = safeParse(character.known_cantrips, []);
       pendingCantripsJson = JSON.stringify([...new Set([...existingCantrips, ...newCantrips])]);
+    }
+    if (featCantripsGained.length || featCantripSwaps.length) {
+      const gone = featCantripSwaps.map((c) => String(c.from).trim().toLowerCase());
+      const kept = safeParse(pendingCantripsJson ?? character.known_cantrips, []).filter((c) => !gone.includes(String(c?.name ?? c).trim().toLowerCase()));
+      pendingCantripsJson = JSON.stringify(withCantrips(kept, [...featCantripsGained, ...featCantripSwaps.map((c) => c.to)]));
     }
 
     // swapSpell routing (2026-11-06, ranger PHB reconciliation):

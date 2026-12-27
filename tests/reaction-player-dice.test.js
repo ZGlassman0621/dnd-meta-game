@@ -53,7 +53,7 @@ async function pc(fields = {}) {
   const all = {
     class: 'Wizard', level: 5, max_hp: 60, armor_class: 14,
     ability_scores: JSON.stringify({ str: 16, dex: 12, con: 14, int: 16, wis: 10, cha: 16 }),
-    spell_slots: JSON.stringify({ 1: 4, 2: 3, 3: 2 }), spell_slots_used: '{}',
+    spell_slots: JSON.stringify({ 1: 4, 2: 3, 3: 2, 4: 1 }), spell_slots_used: '{}',
     known_spells: JSON.stringify(['Hellish Rebuke', 'Backlash', 'Absorb Elements']),
     equipment: JSON.stringify({ mainHand: { name: 'Longsword' } }),
     ...fields,
@@ -151,7 +151,7 @@ group('Backlash: the reduction and then the damage are both the player’s dice'
   const f = await pc();
   const ogre = await fight(f);
   await hitBy(f, ogre, 'player', f.characterId, 9, 'fire');
-  const cast = await marker(f, '[SPELL_CAST: Spell="Backlash" Level=1 Reaction="true"]', 'SPELL_CAST');
+  const cast = await marker(f, '[SPELL_CAST: Spell="Backlash" Level=4 Reaction="true"]', 'SPELL_CAST');
   check(cast?.pendingReduction === true, `the reduction pends (${cast?.reason})`);
   clearRollLog();
   const res = await ess.resolveBacklashReduction(f.sessionId, 10);

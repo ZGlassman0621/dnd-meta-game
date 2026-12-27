@@ -1,4 +1,5 @@
 import express from 'express';
+import { companionSlotMax } from '../services/spellSlotService.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { assignWorldId } from '../services/worldIdService.js';
 import {
@@ -7,7 +8,6 @@ import {
   getClassFeatures,
   hasASI,
   SUBCLASS_LEVELS,
-  getSpellSlots,
   getMulticlassSpellSlots,
   getTotalLevel,
   getXPForLevel
@@ -860,10 +860,10 @@ router.get('/:id/spell-slots', async (req, res) => {
 
     if (classLevels.length > 1) {
       const mc = getMulticlassSpellSlots(classLevels);
-      max = mc.spellSlots || {};
+      max = companionSlotMax(companion);
       pactMagic = mc.pactMagic || null;
     } else {
-      max = getSpellSlots(companion.companion_class, companion.companion_level) || {};
+      max = companionSlotMax(companion);
     }
 
     const used = safeParse(companion.companion_spell_slots_used, {});
@@ -896,7 +896,7 @@ router.post('/:id/spell-slots/use', async (req, res) => {
       return res.status(400).json({ error: 'Only class-based companions have spell slots' });
     }
 
-    const max = getSpellSlots(companion.companion_class, companion.companion_level) || {};
+    const max = companionSlotMax(companion);
     const used = safeParse(companion.companion_spell_slots_used, {});
 
     const maxForLevel = max[level] || 0;
@@ -932,7 +932,7 @@ router.post('/:id/spell-slots/restore', async (req, res) => {
     const companion = await dbGet('SELECT * FROM companions WHERE id = ?', [req.params.id]);
     if (!companion) return res.status(404).json({ error: 'Companion not found' });
 
-    const max = getSpellSlots(companion.companion_class, companion.companion_level) || {};
+    const max = companionSlotMax(companion);
     const used = safeParse(companion.companion_spell_slots_used, {});
 
     const maxForLevel = max[level] || 0;

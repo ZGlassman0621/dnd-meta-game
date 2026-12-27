@@ -7,6 +7,7 @@
  * of its own (2024 rules). A curse is told by neither: it shows when it bites, and it does what
  * that thing's own text says, not one rule for all of them.
  */
+import { playerSlotMax, companionSlotMax } from './spellSlotService.js';
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll } from '../utils/rng.js';
@@ -17,7 +18,6 @@ import { CURSES, needsAttunement } from '../data/magicItemFacts.js';
 import { TELL } from '../data/lootLooks.js';
 import { MINUTES, scrollDc } from '../data/lootRules.js';
 import { lookupSpell } from '../data/spellCatalog.js';
-import { getSpellSlots } from '../config/levelProgression.js';
 import { checkSpellMaterial } from './spellMaterialService.js';
 import { carriedBy, companionsOf, lootRow, meant, norm, packEntry, packOf, removeFromPack, saveData, savePack } from './lootLedgerService.js';
 import { check, doer, fighting, hurt, no, passMinutes, settles } from './lootRollService.js';
@@ -243,8 +243,8 @@ registerHandler('SCROLL_READ', async (parsed, context) => {
   if (!entry || !spell) return no(entry ? 'no spell is on record for that scroll' : `the party has no ${parsed.Scroll}`);
   const info = lookupSpell(spell);
   const level = Number(info?.level) || 0;
-  const cls = who.player ? await dbGet('SELECT class, level FROM characters WHERE id = ?', [who.id]) : { class: who.row.companion_class, level: who.row.companion_level };
-  const slots = getSpellSlots(cls.class, cls.level) || {};
+  const cls = who.player ? await dbGet('SELECT class, level, subclass, class_levels, spell_slots FROM characters WHERE id = ?', [who.id]) : { class: who.row.companion_class, level: who.row.companion_level };
+  const slots = who.player ? playerSlotMax(cls) : companionSlotMax(who.row);
   const theirs = (info?.classes || []).some((c) => norm(c) === norm(cls.class)) && (level === 0 || Object.keys(slots).some((l) => Number(l) >= level && Number(slots[l]) > 0));
   const effect = { kind: 'scroll', scroll: entry.name, spell, level, target: parsed.Target || null };
   // Their own spell, of a level they can cast: the book asks no roll.

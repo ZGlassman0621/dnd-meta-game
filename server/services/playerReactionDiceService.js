@@ -20,6 +20,8 @@
  *   with_roll   — a die that changes a d20 of the player's own: Bane's 1d4, a
  *                 Bardic Inspiration die, Supernatural Defense's 1d6. It is
  *                 asked before the d20 it belongs to and joins that total.
+ *   spell_followup — a running spell's later dice (activeSpellService)
+ *   feat_die    — a feat's dice: Hit Point Dice, temporary hit points (magicFeatService)
  *   improvised  — the damage of an improvised action that came off
  *   display     — what goes wrong (or gloriously right) with a display
  */
@@ -78,7 +80,7 @@ export async function clearReactionDice(sessionId, encounterSeq = null) {
 
 /** Is the creature this ask would damage still in the fight? */
 async function stillWanted(sessionId, ask) {
-  if (ask.kind === 'bend_luck') return true;
+  if (ask.kind === 'bend_luck' || ask.kind === 'feat_die') return true;
   if (ask.kind === 'with_roll') return ask.slot === 'last' || stampOf((await readCfg(sessionId))[ask.slot]) === ask.stamp;
   const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
   if (ask.encounterSeq && (await getCurrentEncounterSeq(sessionId)) !== ask.encounterSeq) return false;
@@ -96,8 +98,9 @@ export async function currentReactionDie(sessionId) {
 }
 
 function bounds(dice) {
-  const m = /^(\d+)d(\d+)$/.exec(String(dice || ''));
-  return m ? { min: Number(m[1]), max: Number(m[1]) * Number(m[2]) } : { min: 0, max: 999 };
+  const terms = String(dice || '').split('+').map((t) => /^(\d+)d(\d+)$/.exec(t.trim()));
+  if (terms.some((m) => !m)) return { min: 0, max: 999 };
+  return terms.reduce((b, m) => ({ min: b.min + Number(m[1]), max: b.max + Number(m[1]) * Number(m[2]) }), { min: 0, max: 0 });
 }
 
 const signed = (n) => `${n >= 0 ? '+' : '−'} ${Math.abs(n)}`;
@@ -126,6 +129,17 @@ async function applyAsk(sessionId, a, total) {
   if (a.kind === 'martial') {
     const { applyMartialDie } = await import('./martialFeatService.js');
     return applyMartialDie(sessionId, a, total);
+  }
+  // arcana-spells-feats: the dice of a running spell, and of a feat.
+  if (a.kind === 'spell_followup') {
+    const { settleSpellDice } = await import('./activeSpellService.js');
+    const r = await settleSpellDice(sessionId, a.data, total);
+    return { ...r, fact: `[SYSTEM FACT, binding: ${r.line.replace(/^⚙ /, '')}]`, result: r };
+  }
+  if (a.kind === 'feat_die') {
+    const { settleFeatDie } = await import('./magicFeatService.js');
+    const r = await settleFeatDie(sessionId, a, total);
+    return { ...r, fact: r.fact || `[SYSTEM FACT, binding: ${r.line.replace(/^⚙ /, '')}]`, result: r };
   }
   if (a.kind === 'with_roll') {
     const text = `${a.label}: ${a.sign > 0 ? '+' : '−'}${total} ${a.slot === 'last' ? 'on' : 'to'} your ${a.rollName}`;

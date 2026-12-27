@@ -248,15 +248,16 @@ export async function getNpcCheckModifier(actorName, kind, name, characterId = n
  * Judge a set of d20s. Crits judge the TAKEN die: nat 1 never succeeds,
  * nat 20 always succeeds, regardless of modifier or DC (Zach, 2026-10-20).
  */
-export function resolveDice({ dice, modifier, dc, advantage = null }) {
+export function resolveDice({ dice, modifier, dc, advantage = null, floor = 0 }) {
   const taken = advantage === 'advantage'
     ? Math.max(...dice)
     : advantage === 'disadvantage'
       ? Math.min(...dice)
       : dice[0];
-  const total = taken + modifier;
+  // floor: a die that counts as at least this much (Zone of Amicability).
+  const total = Math.max(taken, floor) + modifier;
   let outcome;
-  if (taken === 1) outcome = 'critical_failure';
+  if (taken === 1 && !(floor > 1)) outcome = 'critical_failure';
   else if (taken === 20) outcome = 'critical_success';
   else outcome = total >= dc ? 'success' : 'failure';
   return { takenDie: taken, total, outcome };
@@ -369,9 +370,10 @@ async function passInspiration(kind, id) {
 
 /** Musician (2024 origin feat): the song after a rest inspires as many allies as the proficiency bonus. Returns their names. */
 export async function musicianSong(characterId) {
-  const pc = await dbGet('SELECT feats, level FROM characters WHERE id = ?', [characterId]);
-  const plays = (safeParse(pc?.feats, []) || []).some((f) => /^musician$/i.test(String(f?.name || f?.key || f)));
-  if (!plays) return [];
+  const pc = await dbGet('SELECT level FROM characters WHERE id = ?', [characterId]);
+  // Any slot: Musician is an Origin feat, and the origin slots are a table of their own.
+  const { characterHasFeat } = await import('./featMechanicsService.js');
+  if (!(await characterHasFeat(characterId, 'musician'))) return [];
   const comps = await dbAll("SELECT c.id, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id LIMIT ?", [characterId, 2 + Math.floor((Number(pc.level || 1) - 1) / 4)]);
   const heard = [];
   for (const c of comps) { const g = await grantHeroicInspiration('companion', c.id); if (g.success && !g.alreadyHeld) heard.push(c.name); }
@@ -638,6 +640,20 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
       effReason = [effReason, `species: ${sp.join(', ')}`].filter(Boolean).join('; ');
     }
   } catch (e) { console.error('[rolls] species advantage failed:', e.message); }
+  // arcana-spells-feats: an Aura of Evasion, a floor under words that win people over, a stored omen.
+  let dieFloor = 0;
+  try {
+    const { auraOfEvasion, influenceFloor } = await import('./activeSpellService.js');
+    if (kind === 'save' && /^dex/i.test(String(name)) && await auraOfEvasion('player', characterId, sessionId)) {
+      effAdvantage = mergeAdvantageState(effAdvantage, 'advantage');
+      effReason = [effReason, 'Aura of Evasion'].filter(Boolean).join('; ');
+    }
+    if (kind !== 'save') dieFloor = await influenceFloor(sessionId, 'player', characterId, name);
+    const { featRollEffects } = await import('./magicFeatService.js');
+    const mf = await featRollEffects(sessionId, 'player', characterId, { kind, name, against });
+    for (const m of mf.modes) effAdvantage = mergeAdvantageState(effAdvantage, m.mode);
+    if (mf.modes.length) effReason = [effReason, ...mf.modes.map((m) => m.reason)].filter(Boolean).join('; ');
+  } catch (e) { console.error('[rolls] running spells and feats failed:', e.message); }
   let subclassBonus = 0;
   let subclassBonusDice = null;
   if (kind === 'save') {
@@ -667,6 +683,7 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     // feat-addition-14: a flat feat rider (Hound +5 tracking), folded
     // into the total at resolution like the subclass bonus.
     ...(featBonus ? { featBonus } : {}),
+    ...(dieFloor ? { dieFloor } : {}),
     requestedAt: new Date().toISOString(),
     askedHour: await gameHour(sessionId)
   };
@@ -696,6 +713,14 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     if (subclassBonusDice) await postDieWithRoll(sessionId, { ...own, label: subclassBonusDice.source, dice: `${subclassBonusDice.count}d${subclassBonusDice.sides}` });
     if (isBaned(await getConditions('player', characterId).catch(() => []))) await postDieWithRoll(sessionId, { ...own, label: 'Bane', dice: '1d4', sign: -1 });
   }
+  try {
+    const { featCheckDie } = await import('./magicFeatService.js');
+    const die = await featCheckDie('player', characterId, { kind, name });
+    if (die) {
+      const { postDieWithRoll } = await import('./playerReactionDiceService.js');
+      await postDieWithRoll(sessionId, { characterId, slot: 'pendingRoll', rollName: `${name} check`, label: die.label, dice: die.dice });
+    }
+  } catch (e) { console.error('[rolls] a feat die was not asked for:', e.message); }
   return { success: true, pending };
 }
 
@@ -716,7 +741,7 @@ export async function resolveReportedRoll(sessionId, dice) {
   // feat-addition-14: the feat rider's flat bonus joins the subclass bonus.
   // class-audit gap 8 (Bend Luck): a Bend Luck d4 waiting on this roll joins too.
   const subclassBonus = (pending.subclassBonus || 0) + (pending.featBonus || 0) + (pending.bendLuck || 0);
-  const res = resolveDice({ dice, modifier: pending.modifier + penalty + subclassBonus, dc: pending.dc, advantage: pending.advantage });
+  const res = resolveDice({ dice, modifier: pending.modifier + penalty + subclassBonus, dc: pending.dc, advantage: pending.advantage, floor: pending.dieFloor || 0 });
   if (pending.forcedPass) Object.assign(res, { outcome: 'success', forcedPass: true }); // HB-EXHAUSTION-COIN
   const rollId = await logRoll({
     sessionId, campaignId: character?.campaign_id ?? null,
@@ -765,6 +790,19 @@ export async function resolveReportedRoll(sessionId, dice) {
 // ---------------------------------------------------------------------------
 // Server-side rolls (companions / NPCs / enemies)
 // ---------------------------------------------------------------------------
+
+/** A failed save a feat or a spell may still answer (magicFeatService). */
+async function noteFailure(sessionId, r) {
+  try { await (await import('./magicFeatService.js')).noteFailedSave(sessionId, r); } catch { /* the roll stands either way */ }
+}
+
+async function enemyCalled(sessionId, name) {
+  if (!sessionId) return null;
+  const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
+  const seq = await getCurrentEncounterSeq(sessionId);
+  const enemy = seq ? await findActiveEnemy(sessionId, seq, name) : null;
+  return enemy ? { kind: 'enemy', id: enemy.id } : null;
+}
 
 /** light-and-components: is this a Perception check the eyes do? */
 const isSightPerception = (kind, name, how) => kind === 'skill' && /^perception$/i.test(String(name || '').trim()) && reliesOnSight(how);
@@ -946,10 +984,25 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
     const { luckyDie } = await import('./speciesTraitService.js');
     return rolled.map((d) => luckyDie(speciesActor, d));
   };
+  // arcana-spells-feats: running spells and feats around whoever this is.
+  let dieFloor = 0;
+  try {
+    const who = modInfo.actorType === 'companion' && characterId ? { kind: 'companion', id: await findCompanionIdByName(characterId, actorName) } : await enemyCalled(sessionId, actorName);
+    if (who?.id) {
+      const { auraOfEvasion, influenceFloor } = await import('./activeSpellService.js');
+      if (kind === 'save' && /^dex/i.test(String(name)) && await auraOfEvasion(who.kind, who.id, sessionId)) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); context = [context, 'Aura of Evasion'].filter(Boolean).join('; '); }
+      if (kind !== 'save') dieFloor = await influenceFloor(sessionId, who.kind, who.id, name);
+      const { featRollEffects, featCheckDie } = await import('./magicFeatService.js');
+      const mf = await featRollEffects(sessionId, who.kind, who.id, { kind, name, against });
+      for (const m of mf.modes) { effAdvantage = mergeAdvantageState(effAdvantage, m.mode); context = [context, m.reason].filter(Boolean).join('; '); }
+      const extra = who.kind === 'companion' ? await featCheckDie('companion', who.id, { kind, name }) : null;
+      if (extra) { const n = roll(4, 1, { reason: extra.label }).total; subBonus += n; subReasons = [...subReasons, `${extra.label} +${n}`]; }
+    }
+  } catch (e) { console.error('[rolls] running spells and feats failed:', e.message); }
   let dice = effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
                           : [rollD20(`roll-request:${actorName}`)];
   dice = await lucky(dice);
-  let res = resolveDice({ dice, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage });
+  let res = resolveDice({ dice, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage, floor: dieFloor });
   const character = characterId
     ? await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId])
     : null;
@@ -974,7 +1027,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
           const dice2 = await lucky(effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
                                                  : [rollD20(`roll-request:${actorName}`)]);
           const bonusDice2 = rollSubBonusDice(subBonusDice);
-          const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + bonusDice2, dc, advantage: effAdvantage });
+          const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + bonusDice2, dc, advantage: effAdvantage, floor: dieFloor });
           const rollId2 = await logRoll({
             sessionId, campaignId: character?.campaign_id ?? null, characterId,
             actorType: modInfo.actorType, actorName,
@@ -1000,7 +1053,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
     } else if (use === 'reroll') {
       const dice2 = await lucky(effAdvantage ? [rollD20(`roll-request:${actorName}`), rollD20(`roll-request:${actorName}`)]
                                              : [rollD20(`roll-request:${actorName}`)]);
-      const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage });
+      const res2 = resolveDice({ dice: dice2, modifier: modInfo.modifier + penalty + subBonus + subBonusDiceTotal, dc, advantage: effAdvantage, floor: dieFloor });
       firstRoll = { rollId, dice, takenDie: res.takenDie, total: res.total, outcome: res.outcome };
       rollId = await logRoll({
         sessionId, campaignId: character?.campaign_id ?? null, characterId,
@@ -1012,6 +1065,7 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
       dice = dice2; res = res2;
     }
   }
+  if (kind === 'save' && !forcedPass && /failure/.test(res.outcome)) await noteFailure(sessionId, { actor: actorName, kind, modifier: res.total - res.takenDie, total: res.total, takenDie: res.takenDie, dc, against });
   return { rollId, actor: actorName, actorType: modInfo.actorType, check: name,
            kind, dc, modifier: modInfo.modifier, penalty, subclassBonus: subBonus,
            subclassBonusDice: subBonusDiceTotal || null, subclassReasons: subReasons,
@@ -1443,7 +1497,7 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
             pcAdvantageReason = [pcAdvantageReason, em.reason].filter(Boolean).join('; ');
           }
           if (parsed?.Feat) {
-            const rider = await fm.judgeFeatRider(context.characterId, parsed.Feat, kind, name, true);
+            const rider = await fm.judgeFeatRider(context.characterId, parsed.Feat, kind, name, true, context.sessionId);
             if (rider?.applies) {
               if (rider.effect === 'advantage') pcAdvantage = mergeAdvantageState(pcAdvantage, 'advantage');
               if (rider.effect === 'bonus') featBonus += rider.bonus;
@@ -1553,7 +1607,11 @@ registerMarkerHandler('HELP_CHECK', async (parsed, context) => {
       : null;
     const enc = await currentCheckEncounter(context.sessionId);
     await setField(context.sessionId, enc, ally.key, 'checkHelp', { helperKey: helper.key, helperName: helper.name, scope });
-    return { type: 'help_check', success: true, helper: helper.name, ally: ally.name, scope };
+    // Arcane Safeguard: whoever is helped is sheltered as well.
+    const { shelterHelped } = await import('./magicFeatService.js');
+    const sheltered = await shelterHelped(helper, ally).catch(() => 0);
+    return { type: 'help_check', success: true, helper: helper.name, ally: ally.name, scope,
+      ...(sheltered ? { house: true, line: `${helper.name}'s help shelters ${ally.name}: ${sheltered} temporary hit points.`, fact: `${helper.name} helps ${ally.name}, who has Advantage on the check and ${sheltered} temporary hit points` } : {}) };
   } catch (e) {
     console.error('[rollRequestService] HELP_CHECK handler failed:', e.message);
     return null;

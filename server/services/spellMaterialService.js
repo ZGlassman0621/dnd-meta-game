@@ -114,7 +114,9 @@ export async function selectMaterialUnits(inventory, material) {
  * Returns { ok: true } when nothing is enforced, or
  * { ok, material, take, reason }.
  */
-export async function checkSpellMaterial(characterId, spellName) {
+export async function checkSpellMaterial(characterId, spellName, lifted = null) {
+  // A feat's own casting that needs none (magicFeatService.castExemption).
+  if (lifted?.all || lifted?.material) return { ok: true, enforced: false };
   const material = spellMaterial(spellName);
   if (!materialIsEnforced(material)) return { ok: true, enforced: false };
   const row = characterId ? await dbGet('SELECT inventory FROM characters WHERE id = ?', [characterId]) : null;

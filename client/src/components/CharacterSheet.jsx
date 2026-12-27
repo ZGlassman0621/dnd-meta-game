@@ -12,6 +12,7 @@ import spellsData from '../data/spells/index.js'
 import SpeciesMagic from './SpeciesMagic.jsx'
 import Tip from './creator-next/Tooltip.jsx'
 import HeldFeats from './HeldFeats.jsx'
+import FeatMagic from './FeatMagic.jsx'
 import SheetPartyAndQuests from './SheetPartyAndQuests.jsx'
 import { normalizeGender } from '../data/genders.js'
 import { xpProgress } from '../utils/xpProgress.js'
@@ -2306,6 +2307,15 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                 </section>
               )
             })()}
+
+            <FeatMagic
+              characterId={character.id}
+              version={`${character.level}:${character.feats}:${character.updated_at}`}
+              onChanged={async () => {
+                const fresh = await fetch(`/api/character/${character.id}`).then(r => (r.ok ? r.json() : null)).catch(() => null)
+                if (fresh) { setCharacter(fresh); onCharacterUpdated && onCharacterUpdated(fresh) }
+              }}
+            />
 
             {/* Subclass Features */}
             {character.subclass && subclassFeatures.length > 0 && (

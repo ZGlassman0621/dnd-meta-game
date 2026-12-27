@@ -519,7 +519,16 @@ export async function applyResistanceForActor(actor, amount, damageType, context
   }
   if (!descriptor) return { amount: originalAmount, result: null, source: null, featureKey: null, featureName: null, cancelled: false, originalAmount };
   const features = await featuresForActorSafe(descriptor);
-  const out = applyResistanceToAmount(originalAmount, damageType, features, descriptor, context);
+  let out = applyResistanceToAmount(originalAmount, damageType, features, descriptor, context);
+  // arcana-spells-feats: a running spell, or a feat's chosen resistance. Resistance never counts twice.
+  if (out.amount > 0 && ['player', 'companion'].includes(actor?.kind)) {
+    const { spellTurnsDamage, spellResists } = await import('./activeSpellService.js');
+    const { featResists } = await import('./magicFeatService.js');
+    const turned = await spellTurnsDamage(actor.kind, actor.id, damageType, actor.sessionId || null);
+    if (turned) return { ...out, amount: 0, result: 'immune', source: turned };
+    const by = out.result ? null : await spellResists(actor.kind, actor.id, damageType, actor.sessionId || null) || await featResists(actor.kind, actor.id, damageType);
+    if (by) out = { ...out, amount: Math.floor(out.amount / 2), result: 'resistant', source: by };
+  }
   // loot-systems-review LQ4: Armor of Vulnerability. Doubled after any resistance, as the book orders it.
   if (out.amount > 0 && ['player', 'companion'].includes(actor?.kind)) {
     const { cursesOn } = await import('./magicItemDiscoveryService.js');

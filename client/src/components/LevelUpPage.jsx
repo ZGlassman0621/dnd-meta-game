@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import classesData from '../data/classes.json'
 import spellsData from '../data/spells/index.js'
 import featsData from '../data/featCatalog.js'
+import FeatChoicePicker, { useFeatChoices } from './FeatChoicePicker.jsx'
+import { picksMade } from '../data/featMagic.js'
 import { featAbilityOptions, featPickBlockReason, characterSaveProficiencies } from './featPickHelpers.js'
 import { SPELLBOOK_START_SIZE } from './spellbookHelpers.js'
 
@@ -237,6 +239,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const [asiOrFeat, setAsiOrFeat] = useState('asi')
   const [selectedFeatKey, setSelectedFeatKey] = useState('')
   const [selectedFeatAbility, setSelectedFeatAbility] = useState('')
+  const [featChoices, setFeatChoices] = useState({}) // the picks made with the feat
+  const [featSwaps, setFeatSwaps] = useState({}) // feat -> { from, to }: a feat's own spell exchanged on a level
+  const asked = useFeatChoices(selectedFeatKey, { characterId: character?.id, classId: selectedClassOption?.class })
   // class-audit gap 5: the artificer's infusion-plan picks at a level that
   // grants plans — { plan, detail } each; the catalog comes from the server.
   const [planPicks, setPlanPicks] = useState([])
@@ -303,6 +308,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       setAsiOrFeat(kept.asiOrFeat)
       setSelectedFeatKey(kept.selectedFeatKey)
       setSelectedFeatAbility(kept.selectedFeatAbility)
+      setFeatChoices(kept.featChoices || {})
+      setFeatSwaps(kept.featSwaps || {})
       setPlanPicks(kept.planPicks)
       setInvocationPicks(kept.invocationPicks)
       setInvocationReplacement(kept.invocationReplacement)
@@ -343,12 +350,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       localStorage.setItem(draftKey(character), JSON.stringify({
         type: selectedClassOption.type, class: selectedClassOption.class, step,
         hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey, selectedFeatAbility,
-        planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells, startEmptyBook, swapSpell,
+        featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells, startEmptyBook, swapSpell,
         selectedAncestryFeatId,
       }))
     } catch { /* storage blocked: the choices last this visit */ }
   }, [selectedClassOption, step, hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey,
-    selectedFeatAbility, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells,
+    selectedFeatAbility, featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells,
     startEmptyBook, swapSpell, selectedAncestryFeatId])
 
   useEffect(() => {
@@ -693,7 +700,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             type: 'feat',
             feat: selectedFeatKey,
             featName: feat?.name || selectedFeatKey,
-            featAbilityChoice: selectedFeatAbility || null
+            featAbilityChoice: selectedFeatAbility || null,
+            ...(asked.asked.length ? { featChoices } : {})
           }
         } else {
           const increases = {}
@@ -705,6 +713,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
           body.asiChoice = { type: 'asi', increases }
         }
       }
+
+      const exchanged = Object.entries(featSwaps).filter(([, s]) => s?.from && s?.to).map(([feat, s]) => ({ feat, from: s.from, to: s.to }))
+      if (exchanged.length) body.swapFeatSpells = exchanged
 
       if (activeChoices.needsSubclass && selectedSubclass) {
         body.subclass = selectedSubclass
@@ -833,10 +844,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const activeNewFeatures = selectedClassOption?.newFeatures || []
   // Every decision this level asks for, and which are made ("2 of 3 chosen").
   const feat = featsData[selectedFeatKey]
+  const featPicksReady = !asked.loading && !asked.failed && picksMade(asked.asked, featChoices)
   const decisions = selectedClassOption ? [
     ['Hit points', hpChoice === 'average' || hpRoll !== null],
     activeChoices.needsSubclass && ['Subclass', !!selectedSubclass],
-    activeChoices.needsASI && ['Ability scores or a feat', asiOrFeat === 'asi' ? asiPoints === 0 : !!feat && (!feat.abilityIncrease || !!selectedFeatAbility)],
+    activeChoices.needsASI && ['Ability scores or a feat', asiOrFeat === 'asi' ? asiPoints === 0 : !!feat && (!feat.abilityIncrease || !!selectedFeatAbility) && featPicksReady],
     levelUpInfo?.progression?.ancestry_feat_tier && ['Ancestry feat', !!selectedAncestryFeatId],
     activeChoices.newInvocations > 0 && ['Invocations', invocationPicks.length >= activeChoices.newInvocations],
     activeChoices.newPlans > 0 && ['Plans', planPicks.length >= activeChoices.newPlans],
@@ -1292,6 +1304,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         value={selectedFeatKey}
                         onChange={e => {
                           setSelectedFeatKey(e.target.value)
+                          setFeatChoices({})
                           // A fixed +1 (Actor: Cha) needs no choice — preselect it.
                           const opts = featAbilityOptions(featsData[e.target.value], featPickCtx)
                           setSelectedFeatAbility(opts.length === 1 ? opts[0] : '')
@@ -1360,12 +1373,41 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                             </select>
                           </div>
                         )}
+                        <FeatChoicePicker {...asked} value={featChoices} onChange={setFeatChoices} />
                       </div>
                     )}
                   </div>
                 )}
               </section>
             )}
+
+            {(levelUpInfo?.featSwaps || []).map(f => {
+              const swap = featSwaps[f.feat] || {}
+              const set = (patch) => setFeatSwaps(s => ({ ...s, [f.feat]: { ...swap, ...patch } }))
+              const options = f.picks.find(p => p.from === swap.from)?.options || []
+              return (
+                <section key={f.feat} className="choice-section">
+                  <h3>{f.name}</h3>
+                  <p>You may exchange one of this feat&apos;s spells on gaining a level, or keep them as they are.</p>
+                  <label>
+                    Let go of{' '}
+                    <select value={swap.from || ''} onChange={e => set({ from: e.target.value, to: '' })}>
+                      <option value="">nothing</option>
+                      {f.picks.map(p => <option key={p.from} value={p.from}>{p.from}</option>)}
+                    </select>
+                  </label>
+                  {swap.from && (
+                    <label>
+                      {' '}and take{' '}
+                      <select value={swap.to || ''} onChange={e => set({ to: e.target.value })}>
+                        <option value="">Choose…</option>
+                        {options.map(o => <option key={o.value} value={o.value}>{o.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </section>
+              )
+            })}
 
             {/* Progression: Theme tier unlock (auto — no choice) */}
             {levelUpInfo?.progression?.theme_tier_unlock && (
@@ -1497,7 +1539,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   (activeChoices.needsASI && asiOrFeat === 'asi' && asiPoints > 0) ||
                   (activeChoices.needsASI && asiOrFeat === 'feat' && !selectedFeatKey) ||
                   (activeChoices.needsASI && asiOrFeat === 'feat' && selectedFeatKey &&
-                    featsData[selectedFeatKey]?.abilityIncrease && !selectedFeatAbility) ||
+                    ((featsData[selectedFeatKey]?.abilityIncrease && !selectedFeatAbility) || !featPicksReady)) ||
+                  // A feat's spell let go needs the one taken in its place.
+                  Object.values(featSwaps).some(s => s?.from && !s?.to) ||
                   (activeChoices.needsSubclass && !selectedSubclass) ||
                   (hpChoice === 'roll' && hpRoll === null) ||
                   // Progression: ancestry feat pick required when tier crossed
@@ -1931,6 +1975,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                           <span className="review-value">{selectedFeatAbility.toUpperCase()}</span>
                         </div>
                       )}
+                      {asked.asked.map(c => (
+                        <div className="review-row" key={c.id}>
+                          <span className="review-label">{c.label}</span>
+                          <span className="review-value">{[].concat(featChoices[c.id] || []).map(v => c.options.find(o => o.value === v)?.name || v).join(', ')}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
 

@@ -8,7 +8,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { rollD20 } from '../utils/rng.js';
 import { proficiencyBonusForLevel } from './combatStatsService.js';
 import { classSaveProficiencies } from './rollRequestService.js';
-import { getConditions, d20Penalty, d20PenaltySource, removeCondition } from './conditionService.js';
+import { getConditions, d20Penalty, d20PenaltySource } from './conditionService.js';
 import { combatFallbackId } from './worldIdService.js';
 import { saveMade } from './combatHouseRules.js';
 import { companionPush } from './lifeHouseRules.js';
@@ -37,11 +37,11 @@ export async function breakConcentration(characterId, reason = 'unknown') {
 }
 
 /** Settle a pending player concentration save with the player's d20. */
-export async function resolveConcentrationSave(characterId, reportedD20, dc, { forcedPass = false } = {}) {
+export async function resolveConcentrationSave(characterId, reportedD20, dc, { forcedPass = false, extra = 0 } = {}) {
   const c = await dbGet('SELECT concentrating_on, ability_scores FROM characters WHERE id = ?', [characterId]);
   if (!c?.concentrating_on) return null;
   // DC 10 or half the damage: the damage that yields this DC is 2 × DC.
-  return checkConcentration(characterId, Math.max(1, Number(dc) * 2), reportedD20, { forcedPass });
+  return checkConcentration(characterId, Math.max(1, Number(dc) * 2), reportedD20, { forcedPass, extra });
 }
 
 export async function getConcentration(characterId) {
@@ -72,12 +72,16 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
   const conditions = await getConditions('player', characterId);
   const penalty = d20Penalty(conditions);
+  const { concentrationFeats } = await import('./magicFeatService.js');
+  const feats = await concentrationFeats('player', characterId, c.concentrating_on);
+  if (feats.unbreakable) return null;
   const die = Number(reportedD20);
   if (!Number.isInteger(die) || die < 1 || die > 20) {
-    return { type: 'concentration_check', pending: true, characterId, spell: c.concentrating_on, damageTaken, dc, conMod, penalty };
+    return { type: 'concentration_check', pending: true, characterId, spell: c.concentrating_on, damageTaken, dc, conMod, penalty,
+      ...(feats.bonus ? { featBonus: feats.bonus } : {}), ...(conditions.includes('disrupted') ? { disadvantage: true } : {}) };
   }
   const roll = die;
-  const total = roll + conMod + penalty + extra; // extra: Bane's d4, the player's own
+  const total = roll + conMod + penalty + extra + feats.bonus; // extra: Bane's d4, the player's own
   const success = forcedPass || saveMade(roll, total, dc);
   if (!success) {
     await breakConcentration(characterId, 'failed_save');
@@ -92,6 +96,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
     conMod,
     penalty,
     extra,
+    ...(feats.bonus ? { featBonus: feats.bonus } : {}),
     penaltySource: d20PenaltySource(conditions),
     total,
     success,
@@ -142,10 +147,15 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   const conMod = Math.floor(((Number(conScore) || 10) - 10) / 2);
   const proficient = classSaveProficiencies(c.companion_class).includes('con');
   const saveBonus = conMod + (proficient ? proficiencyBonusForLevel(c.companion_level || 1) : 0);
+  const { concentrationFeats } = await import('./magicFeatService.js');
+  const feats = await concentrationFeats('companion', companionId, c.concentrating_on);
+  if (feats.unbreakable) return null;
   const dc = Math.max(10, Math.floor(damageTaken / 2));
-  const roll = rollD20('companion concentration save');
+  const conditions = await getConditions('companion', companionId);
+  const throwDie = () => (conditions.includes('disrupted') ? Math.min(rollD20('companion concentration save'), rollD20('companion concentration save')) : rollD20('companion concentration save'));
+  const roll = throwDie();
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
-  const penalty = d20Penalty(await getConditions('companion', companionId));
+  const penalty = d20Penalty(conditions) + feats.bonus;
   const total = roll + saveBonus + penalty;
   let die = roll;
   let finalTotal = total;
@@ -154,7 +164,7 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   const use = await companionPush(companionId, { takenDie: die, failed: !success });
   if (use === 'pass') success = true;
   if (use === 'reroll') {
-    die = rollD20('companion concentration save');
+    die = throwDie();
     finalTotal = die + saveBonus + penalty;
     success = saveMade(die, finalTotal, dc);
   }
@@ -189,6 +199,7 @@ async function clearCasterEffects(kind, id, sessionId = null, encounterSeq = nul
   if (kind !== 'enemy') {
     try { await (await import('./summonService.js')).endWithConcentration(kind, id); } catch (e) { console.error('[concentration] summons not dismissed:', e.message); }
   }
+  try { await (await import('./activeSpellService.js')).endCasterSpells(kind, id, sessionId); } catch (e) { console.error('[concentration] running spells not ended:', e.message); }
   let key = null;
   try {
     if (kind === 'player') {
@@ -204,12 +215,10 @@ async function clearCasterEffects(kind, id, sessionId = null, encounterSeq = nul
   } catch { return 0; }
   let rows = [];
   try {
-    rows = await dbAll('SELECT id, target_kind, target_id, condition_name FROM spell_effects WHERE caster_key = ? AND concentration = 1', [key]);
+    rows = await dbAll('SELECT id, spell, target_kind, target_id, condition_name FROM spell_effects WHERE caster_key = ? AND concentration = 1', [key]);
   } catch { return 0; }
-  for (const r of rows) {
-    try { if (r.condition_name) await removeCondition(r.target_kind, r.target_id, r.condition_name); } catch { /* best-effort */ }
-    try { await dbRun('DELETE FROM spell_effects WHERE id = ?', [r.id]); } catch { /* best-effort */ }
-  }
+  const { clearSpellRow } = await import('./enemySpellService.js');
+  for (const r of rows) await clearSpellRow(r).catch(() => null);
   return rows.length;
 }
 
@@ -255,9 +264,10 @@ export async function checkEnemyConcentration(sessionId, encounterSeq, combatEne
   if (!c?.concentrating_on) return null;
   const { enemySaveModifier } = await import('./spellCastService.js');
   const saveBonus = await enemySaveModifier(c, 'con');
-  const penalty = d20Penalty(await getConditions('enemy', combatEnemyId));
+  const conditions = await getConditions('enemy', combatEnemyId);
+  const penalty = d20Penalty(conditions);
   const dc = Math.max(10, Math.floor(damageTaken / 2));
-  const roll = rollD20('enemy concentration save');
+  const roll = conditions.includes('disrupted') ? Math.min(rollD20('enemy concentration save'), rollD20('enemy concentration save')) : rollD20('enemy concentration save');
   const total = roll + saveBonus + penalty;
   const success = saveMade(roll, total, dc);
   if (!success) {

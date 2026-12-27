@@ -1005,7 +1005,9 @@ group('11. Damage trio: Absorb, Rebuke, Backlash, and their guards');
     ok(rec && rec.amount === fail.applied, 'burning hands records the applied damage on the PC');
     const hpBefore = await pcHp(pc.id);
     const gobHpBefore = await enemyHp(g.id);
-    const bl = await markerResult('[SPELL_CAST: Spell="Backlash" Level=1 Reaction="true"]', pc.id, sessionId, 'SPELL_CAST');
+    // A level 4 spell takes a level 4 slot (arcana-spells-feats: Level=1 used to cast it for nothing).
+    await dbRun('UPDATE characters SET spell_slots = ? WHERE id = ?', [JSON.stringify({ 1: 4, 2: 3, 3: 2, 4: 1 }), pc.id]);
+    const bl = await markerResult('[SPELL_CAST: Spell="Backlash" Level=4 Reaction="true"]', pc.id, sessionId, 'SPELL_CAST');
     ok(bl && bl.pendingReduction === true, 'Backlash reduction pends for the player reported total');
     const done = await ess.resolveBacklashReduction(sessionId, 10);
     ok(done && done.refunded === Math.min(10, rec.amount), 'refund capped at the damage taken');
@@ -1030,8 +1032,8 @@ group('11. Damage trio: Absorb, Rebuke, Backlash, and their guards');
     await markerResult('[ENEMY_CAST: Enemy="GobA" Spell="Burning Hands" Level=1 Target="Player" Dc=14]', pc.id, sessionId, 'ENEMY_CAST');
     const c = await cfg(sessionId);
     await ess.applyPendingSaveEffect(sessionId, c.pendingRoll.effectKey, { total: 2, dc: 14 });
-    await dbRun('UPDATE characters SET current_hp = 0 WHERE id = ?', [pc.id]);
-    const bl = await markerResult('[SPELL_CAST: Spell="Backlash" Level=1 Reaction="true"]', pc.id, sessionId, 'SPELL_CAST');
+    await dbRun('UPDATE characters SET current_hp = 0, spell_slots = ? WHERE id = ?', [JSON.stringify({ 1: 4, 2: 3, 3: 2, 4: 1 }), pc.id]);
+    const bl = await markerResult('[SPELL_CAST: Spell="Backlash" Level=4 Reaction="true"]', pc.id, sessionId, 'SPELL_CAST');
     ok(bl && bl.success === false, 'Backlash refused when the reactor is down');
   }
 }

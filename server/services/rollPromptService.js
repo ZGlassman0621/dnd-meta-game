@@ -56,8 +56,8 @@ export async function pendingRollPrompts(sessionId, cfg, { first = [], recharge 
   }
   if (cfg.pendingConcentration?.dcs?.length) {
     const pc = cfg.pendingConcentration;
-    const extra = `${pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : ''}${pc.extra ? ` and ${signedNum(pc.extra)} (Bane)` : ''}`;
-    prompts.push(`🎲 Roll a d20 Constitution saving throw to keep concentration on ${pc.spell}; I add ${signedNum(pc.conMod)} (CON)${extra} after.`);
+    const extra = `${pc.penalty ? ` and ${signedNum(pc.penalty)} (exhaustion)` : ''}${pc.featBonus ? ` and ${signedNum(pc.featBonus)} (Conjuration Adept)` : ''}${pc.extra ? ` and ${signedNum(pc.extra)} (Bane)` : ''}`;
+    prompts.push(`🎲 Roll ${pc.mode ? 'two d20s (disadvantage) and send both for a' : 'a d20'} Constitution saving throw to keep concentration on ${pc.spell}; I add ${signedNum(pc.conMod)} (CON)${extra} after.`);
   }
   if (cfg.pendingSpellEffect?.species) {
     const ps = cfg.pendingSpellEffect;

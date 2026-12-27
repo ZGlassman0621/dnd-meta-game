@@ -22,11 +22,16 @@
  * transcribed, not invented. No origin feat grants an ASI in 2024.
  */
 
+import feats from '../../data/feats.json' with { type: 'json' }
+
 export const MIXED_ANCESTRY_BASE_BUDGET = 7
 export const MIXED_ANCESTRY_FORGO_BONUS = 4
 export const MIXED_ANCESTRY_DEFAULT_SPEED = 30
 export const MIXED_ANCESTRY_DARKVISION_DOWNGRADE_FORM = 'darkvision60'
 export const MIXED_ANCESTRY_DARKVISION_DOWNGRADE_COST = 1
+
+/** The ten origin feats of arcana-spells-feats, read from the feat catalog. */
+const ARCANE_ORIGIN = ['arcane_artist', 'arcane_eloquence', 'arcane_infiltrator', 'arcane_omens', 'arcane_overload', 'arcane_safeguard', 'arcane_undertaker', 'familiar_friend', 'portal_jumper', 'transmuted_anatomy']
 
 export const ORIGIN_FEATS = [
   { key: 'alert', name: 'Alert', effect: 'Add your proficiency bonus to Initiative; immediately after rolling Initiative, you may swap your Initiative with a willing ally in the same combat (neither can have the Incapacitated condition)' },
@@ -39,6 +44,7 @@ export const ORIGIN_FEATS = [
   { key: 'skilled', name: 'Skilled', effect: 'Proficiency in any combination of three skills or tools of your choice; repeatable' },
   { key: 'tavern_brawler', name: 'Tavern Brawler', effect: 'When you hit with an Unarmed Strike and deal damage, deal 1d4 + Strength bludgeoning instead of the normal damage; reroll any 1 on an Unarmed Strike damage die (must use the new roll); proficiency with improvised weapons; once per turn, when you hit a creature with an Unarmed Strike as part of the Attack action, push it 5 ft away in addition to dealing damage' },
   { key: 'tough', name: 'Tough', effect: 'Your Hit Point maximum increases by twice your character level when you gain this feat; thereafter it increases by 2 each time you level up' },
+  ...ARCANE_ORIGIN.map(key => ({ key, name: feats[key].name, effect: feats[key].benefits.join(' ') })),
   // HOMEBREW feat-addition-14 (feat PDFs, Zach 2026-11-21): not a 2024
   // book feat — the registry tags it source 'homebrew'. `homebrew` is
   // data only; the provenance fence (Muse 2026-11-24) keeps every source

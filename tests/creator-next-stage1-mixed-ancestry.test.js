@@ -135,7 +135,8 @@ group('(b) pure helpers');
   const bOver = maClient.mixedBudget([{ cost: 5 }, { cost: 3 }], false);
   check(bOver.over === true && bOver.remaining === -1, '8/7 is over budget');
   // 11 since feat-addition-14 (2026-11-24): the homebrew Energy Affinity joins the 10 book origin feats.
-  check(maClient.ORIGIN_FEAT_KEYS.length === 11 && maClient.ORIGIN_FEATS.filter((f) => !f.homebrew).length === 10, 'exactly 10 book origin feats + Energy Affinity (homebrew)');
+  // 21 since arcana-spells-feats: ten more.
+  check(maClient.ORIGIN_FEAT_KEYS.length === 21 && maClient.ORIGIN_FEATS.filter((f) => !f.homebrew).length === 20, 'exactly 20 book origin feats + Energy Affinity (homebrew)');
   check(maClient.ORIGIN_FEAT_KEYS.includes('lucky') && maClient.ORIGIN_FEAT_KEYS.includes('magic_initiate'), 'origin list includes lucky + magic_initiate');
   check(maClient.isOriginFeatKey('Lucky') === true, 'origin-feat check is case-insensitive');
   check(maClient.isOriginFeatKey('fireball') === false, 'fireball is not an origin feat');

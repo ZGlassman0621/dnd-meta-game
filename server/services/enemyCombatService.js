@@ -103,11 +103,20 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
       if (adjustment?.vulnerable) damage = damage * 2;
     }
   }
+  // A running spell on it: Invulnerability, Iron Body.
+  if (damage > 0) {
+    const { spellTurnsDamage, spellResists } = await import('./activeSpellService.js');
+    const turned = await spellTurnsDamage('enemy', enemy.id, opts?.damageType, sessionId);
+    if (turned) { damage = 0; adjustment = { immune: true, label: `immune (${turned})` }; }
+    else if (!opts.ignoreResistance && !adjustment?.resistant && await spellResists('enemy', enemy.id, opts?.damageType, sessionId)) { damage = Math.floor(damage / 2); adjustment = { ...(adjustment || {}), resistant: true, label: 'resistant (Iron Body)' }; }
+  }
   const damageAdjustment = opts.ignoreResistance && adjustment?.resistant && !adjustment.vulnerable ? null : adjustment?.label || null;
   if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false, wound: woundOf(enemy)?.word ?? null, woundFact: woundFact(enemy) };
   const newHp = Math.max(0, enemy.current_hp - damage);
   // Q17: a melee blow that drops it may leave it out cold instead of dead.
-  const knockedOut = newHp === 0 && !!opts.knockout;
+  // Dueling Ground: a duelist who falls is out cold and Stable, never dead.
+  const caught = newHp === 0 ? await (await import('./activeSpellService.js')).duelCatch('enemy', enemy.id) : null;
+  const knockedOut = newHp === 0 && (!!opts.knockout || !!caught);
   const killed = newHp === 0 && !knockedOut;
   await dbRun('UPDATE combat_enemies SET current_hp = ?, status = ?, out_reason = ? WHERE id = ?', [newHp, killed ? 'dead' : knockedOut ? 'settled' : 'active', knockedOut ? 'unconscious' : null, enemy.id]);
   // Combat Pipeline #8: Death is an event, not just a flag
@@ -144,6 +153,8 @@ export async function recordDeathEvent(sessionId, encounterSeq, enemy, killedBy 
      VALUES (?, ?, ?, ?, ?, ?)`,
     [sessionId, encounterSeq, enemy.id, enemy.name, killedBy, xpValue]
   );
+  try { await (await import('./activeSpellService.js')).lanternCatches(sessionId, encounterSeq, enemy); }
+  catch (e) { console.error('[enemyCombat] spirit lantern failed:', e.message); }
   return { deathEventId: Number(r.lastInsertRowid), enemyName: enemy.name, xpValue };
 }
 
@@ -355,6 +366,10 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
       hasAdvantage = true;
     }
   } catch { /* best-effort */ }
+  // Divination Adept stepped into this roll.
+  const seen = await (await import('./magicFeatService.js')).consumePrescience(sessionId, 'enemy', enemy.id);
+  if (seen?.mode === 'advantage') hasAdvantage = true;
+  if (seen?.mode === 'disadvantage') hasDisadvantage = true;
   attackMode = hasAdvantage && hasDisadvantage ? null : hasAdvantage ? 'advantage' : hasDisadvantage ? 'disadvantage' : null;
   let attackRoll;
   if (attackMode) {
@@ -410,6 +425,17 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
       }
     } catch (e) { console.warn('[enemyCombat] reaction offer failed (non-fatal):', e.message); }
   }
+  // Warlike Familiar: for a companion or a summoned friend it steps in by itself, when that turns the blow.
+  if (hit && !isCrit && (target.type === 'companion' || target.type === 'ally')) {
+    const pc = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
+    const { interceptReady } = await import('./magicFeatService.js');
+    const guard = await interceptReady(sessionId, encounterSeq, pc?.character_id, { kind: target.type, id: target.id });
+    if (guard && guard.familiar !== target.name && totalToHit < targetAc + guard.ac) {
+      await (await import('./reactionService.js')).useReaction(sessionId, encounterSeq, guard.familiar);
+      await (await import('./enemySpellService.js')).pushDmNotice(sessionId, `${guard.familiar} used its Reaction to throw itself between ${enemy.name} and ${target.name}, and the blow missed.`);
+      return landEnemyAttack(sessionId, encounterSeq, enemy, target, { ...judged, hit: false, targetAc: targetAc + guard.ac });
+    }
+  }
   return landEnemyAttack(sessionId, encounterSeq, enemy, target, judged);
 }
 
@@ -426,6 +452,8 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
     damage = Math.max(0, r.total + dice.modifier + (judged.gearAdds || 0));
     // What the player's reaction took off it, before any resistance.
     if (judged.soften?.reduce) damage = Math.max(0, damage - judged.soften.reduce);
+    // Grave Ground's withering: its hits are 1d6 weaker.
+    if ((safeParse(enemy.active_conditions, []) || []).map((c) => String(c).toLowerCase()).includes('withered')) damage = Math.max(0, damage - roll(6, 1, { reason: 'withered' }).total);
   }
   // The target's resistances (species, subclass, feat) against a typed attack.
   let resisted = null;
@@ -472,7 +500,7 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
     } else if (target.type === 'ally') {
       // class-audit gap 8: a summon takes the hit (temp HP first; 0 HP ends it).
       const { applyDamageToAlly } = await import('./entityService.js');
-      const res = await applyDamageToAlly(target.id, damage);
+      const res = await applyDamageToAlly(target.id, damage, { damageType });
       hpResult = { ...(res || {}), applied: true, damage, hpDamage: res?.damageDealt ?? 0 };
     }
   }

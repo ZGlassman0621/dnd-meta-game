@@ -27,7 +27,7 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll, rollD20 } from '../utils/rng.js';
 import { lookupSpell, isConcentrationSpell, spellSaveAbility, spellEffectSpec, REPEAT_SAVE_SPELLS, COUNTING_SAVE_SPELLS } from '../data/spellCatalog.js';
-import { getConditions, addCondition, removeCondition, conditionRollEffects, findCompanionIdByName, normalizeConditionKey, resolveActorId, saveDisadvantageFromMarks, targetSaveMarksActive, banePenalty, slowAcPenalty } from './conditionService.js';
+import { getConditions, addCondition, removeCondition, conditionRollEffects, findCompanionIdByName, normalizeConditionKey, resolveActorId, saveDisadvantageFromMarks, targetSaveMarksActive, banePenalty, slowAcPenalty, exhaustionLevel } from './conditionService.js';
 import { applyResistanceForActor } from './resistanceService.js';
 import { combatFallbackId } from './worldIdService.js';
 import { findActiveEnemy, applyPartyDamageToEnemy } from './enemyCombatService.js';
@@ -43,7 +43,7 @@ import { saveMade, rolledSaveMade, damageAfterSave, rollCritical } from './comba
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 const ABILITY_SHORT = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
 const ELEMENTAL_TYPES = ['acid', 'cold', 'fire', 'lightning', 'thunder'];
-const REACTION_ONLY_SPELLS = ['shield', 'counterspell', 'absorb elements', 'hellish rebuke', 'backlash', 'silvery barbs', 'temporal shunt', 'feather fall', 'gift of gab', 'soul cage'];
+const REACTION_ONLY_SPELLS = ['shield', 'counterspell', 'absorb elements', 'hellish rebuke', 'backlash', 'silvery barbs', 'temporal shunt', 'feather fall', 'gift of gab', 'soul cage', 'moment of prescience', 'reweave fate'];
 
 // ---------------------------------------------------------------------------
 // Session-config helpers (pending effects, notices, recent rolls)
@@ -340,7 +340,13 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
       markReasons = imposed.reasons;
     } catch { /* marks are best-effort; the save proceeds without them */ }
   }
-  const disadv = fx.disadvantage || markDisadvantage || !!opts.disadvantage;
+  let disadv = fx.disadvantage || markDisadvantage || !!opts.disadvantage;
+  // Divination Adept stepped into this roll.
+  const seen = await (await import('./magicFeatService.js')).consumePrescience(sessionId, 'enemy', enemyRow.id);
+  if (seen?.mode === 'advantage') dodgeAdv = true;
+  if (seen?.mode === 'disadvantage') disadv = true;
+  // A running Aura of Evasion, or a dragon already seen through.
+  if (opts.advantage || (ability === 'dex' && await (await import('./activeSpellService.js')).auraOfEvasion('enemy', enemyRow.id, sessionId))) dodgeAdv = true;
   let dice = null;
   let takenDie = null;
   let autoFail = false;
@@ -362,6 +368,8 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
   const { shrugsOff } = await import('./legendaryResistanceService.js');
   const legendary = !success && await shrugsOff(sessionId, encounterSeq, enemyRow, { spell: spellName, condition: opts.condition || lookupSpell(spellName)?.appliesCondition || null });
   if (legendary) success = true;
+  const { noteFailedSave } = await import('./magicFeatService.js');
+  if (!success && !autoFail) await noteFailedSave(sessionId, { actor: enemyRow.name, kind: 'save', spell: spellName, dc, modifier: total - takenDie, total, takenDie });
   await stashRoll(sessionId, {
     spell: spellName, actor: enemyRow.name, check: ABILITY_FULL[ability], kind: 'save',
     dc, modifier, dice, takenDie, total, outcome: success ? 'success' : 'failure', autoFail,
@@ -376,8 +384,9 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
  *  Inspiration for a reroll (D4, rollRequestService). */
 export async function rollCompanionSave(sessionId, characterId, compName, ability, dc, spellName, opts = {}) {
   const res = await rollForNpc({ sessionId, characterId, actorName: compName, kind: 'save', name: ABILITY_FULL[ability], dc, rerollWithHeroic: opts.rerollWithHeroic || false,
-    against: lookupSpell(spellName)?.appliesCondition || null, advantage: opts.disadvantage ? 'disadvantage' : null });
+    against: lookupSpell(spellName)?.appliesCondition || null, advantage: opts.disadvantage && !opts.advantage ? 'disadvantage' : opts.advantage && !opts.disadvantage ? 'advantage' : null });
   const success = res.autoFail ? false : rolledSaveMade({ ...res, dc });
+  if (!success && !res.autoFail) await (await import('./magicFeatService.js')).noteFailedSave(sessionId, { actor: compName, kind: 'save', spell: spellName, dc, modifier: res.total - res.takenDie, total: res.total, takenDie: res.takenDie });
   await stashRoll(sessionId, {
     spell: spellName, actor: compName, check: ABILITY_FULL[ability], kind: 'save',
     dc, modifier: res.modifier, dice: res.dice, takenDie: res.takenDie, total: res.total,
@@ -570,8 +579,36 @@ export async function createSpellEffect(sessionId, encounterSeq, target, spell, 
   return Number(r.lastInsertRowid);
 }
 
+/** The conditions a spell lays beside its first one. */
+export function alsoApplied(spell, condition) {
+  if (/^power word pain$/i.test(String(spell || '').trim())) return condition === 'charmed' ? ['wracked'] : [];
+  const info = lookupSpell(spell);
+  return info?.appliesCondition === condition ? info.alsoApplies || [] : [];
+}
+/** Clear a spell_effects row and every condition it carried. */
+export async function clearSpellRow(row) {
+  for (const c of [row.condition_name, ...alsoApplied(row.spell, row.condition_name)]) if (c) await removeCondition(row.target_kind, row.target_id, c).catch(() => null);
+  await dbRun('DELETE FROM spell_effects WHERE id = ?', [row.id]);
+}
+async function dropConcentrationOf(sessionId, encounterSeq, target, condition = null) {
+  try {
+    const { breakConcentration, breakCompanionConcentration, breakEnemyConcentration } = await import('./concentrationService.js');
+    const { keepsConcentration } = await import('./magicFeatService.js');
+    if (await keepsConcentration(target.kind, target.id, condition)) return;
+    if (target.kind === 'player') await breakConcentration(target.id, 'incapacitated');
+    else if (target.kind === 'companion') await breakCompanionConcentration(target.id, 'incapacitated');
+    else if (target.kind === 'enemy') await breakEnemyConcentration(sessionId, encounterSeq, target.id);
+  } catch { /* best-effort */ }
+}
+/** One end-of-turn tick, or two when the creature's own turn is running now. */
+export async function roundsToNextTurnEnd(sessionId, encounterSeq, target) {
+  const st = await getTurnState(sessionId, encounterSeq).catch(() => null);
+  const now = st?.currentTurn ? await keyToTarget(st.currentTurn, sessionId, encounterSeq).catch(() => null) : null;
+  return now && now.kind === target.kind && Number(now.id) === Number(target.id) ? 2 : 1;
+}
+
 /** Apply a catalog condition + its spell_effects row (upsert by spell). */
-export async function applySpellCondition(sessionId, encounterSeq, target, spell, caster, { condition, saveAbility, saveDc, choice = null } = {}) {
+export async function applySpellCondition(sessionId, encounterSeq, target, spell, caster, { condition, saveAbility, saveDc, choice = null, rounds: lasts = null } = {}) {
   // Command's Choice= is the word spoken, not a condition: whatever the word, the turn is spent
   // obeying, and Grovel also puts them on the ground.
   const command = String(spell).toLowerCase() === 'command';
@@ -589,23 +626,23 @@ export async function applySpellCondition(sessionId, encounterSeq, target, spell
     meta = cond === 'charmed' ? { charmer: ref } : { grappler: ref };
   }
   const applied = await addCondition(target.kind, target.id, cond, meta).catch(() => null);
+  // What comes with it: Entrancing Mirrors halves a Stunned creature's Speed, Transfix
+  // Incapacitates the Charmed, Power Word Pain wracks them. It leaves with the row.
+  if (applied?.success !== false) for (const also of alsoApplied(spell, cond)) await addCondition(target.kind, target.id, also).catch(() => null);
+  if (/^disruptive tune$/i.test(spell)) await dropConcentrationOf(sessionId, encounterSeq, target);
   // Combat item 8 (extends item 6 Tier D): incapacitation breaks
   // concentration for every kind, not just enemies — a paralyzed,
   // stunned, unconscious, petrified, or incapacitated creature drops
   // whatever it was concentrating on. This runs before the new
   // effect row is created, so it can never clear the row being
   // applied; it fires only when the condition actually landed.
-  if (applied?.success && ['paralyzed', 'stunned', 'unconscious', 'petrified', 'incapacitated'].includes(String(cond).toLowerCase())) {
-    try {
-      const { breakConcentration, breakCompanionConcentration, breakEnemyConcentration } = await import('./concentrationService.js');
-      if (target.kind === 'player') await breakConcentration(target.id, 'incapacitated');
-      else if (target.kind === 'companion') await breakCompanionConcentration(target.id, 'incapacitated');
-      else if (target.kind === 'enemy') await breakEnemyConcentration(sessionId, encounterSeq, target.id);
-    } catch { /* best-effort */ }
+  if (applied?.success && ['paralyzed', 'stunned', 'unconscious', 'petrified', 'incapacitated'].some((c) => [String(cond).toLowerCase(), ...alsoApplied(spell, cond)].includes(c))) {
+    await dropConcentrationOf(sessionId, encounterSeq, target, cond);
   }
   const key = String(spell).toLowerCase();
   const repeat = REPEAT_SAVE_SPELLS.has(key) || COUNTING_SAVE_SPELLS.has(key) ? 'end_of_turn' : 'none';
-  const rounds = command ? 1 : durationRoundsFor(spell);
+  // Grave Ground's hands weaken a creature until the end of its next turn, not for the spell's minute.
+  const rounds = command ? 1 : lasts ?? (key === 'grave ground' ? await roundsToNextTurnEnd(sessionId, encounterSeq, target) : durationRoundsFor(spell));
   const concentration = isConcentrationSpell(spell);
   const id = await createSpellEffect(sessionId, encounterSeq, target, spell, caster, {
     condition: cond, saveAbility, saveDc, repeat, rounds, concentration,
@@ -720,7 +757,7 @@ export async function enemyCastPrereqs(sessionId, encounterSeq, enemyRow, spellN
 }
 
 /** Enemy casting modifier, derived (attackBonus − prof, or DC − 8 − prof). */
-async function enemyCastingMod(enemyRow, dc = null, atk = null) {
+export async function enemyCastingMod(enemyRow, dc = null, atk = null) {
   const cr = await enemyCr(enemyRow);
   const prof = crScaledModifier(Number(cr) || 1);
   if (atk != null) return atk - prof;
@@ -1212,6 +1249,18 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
     return { type: 'enemy_cast', success: true, spell: spellName, level, targets: results };
   }
   const saveAbility = spellSaveAbility(spellName);
+  // Power Word Pain: the damage simply lands.
+  if (spec?.auto) {
+    for (const name of targetNames) {
+      const target = await resolveTarget(sessionId, encounterSeq, name, sessionCharacterId);
+      if (!target) { results.push({ target: name, skipped: 'target not found' }); continue; }
+      const total = rollSpecString(spec.spec) + (spec.addCastingMod ? mod : 0);
+      const dmg = await damageToTarget(sessionId, encounterSeq, target, total, { type: spec.damageType, attacker: caster, spell: spellName, sessionCharacterId });
+      await stashSpellOutcome(sessionId, { spell: spellName, kind: 'damage', caster: enemyRow.name, target: target.name, total, applied: dmg.applied, saveSuccess: null, killed: dmg.killed || false });
+      results.push({ target: target.name, kind: target.kind, total, applied: dmg.applied, killed: dmg.killed || false, hp: hpLeft(dmg) });
+    }
+    return { type: 'enemy_cast', success: true, spell: spellName, level, targets: results };
+  }
   // Save spells: each target saves independently.
   if (saveAbility) {
     if (dc == null) {
@@ -1242,7 +1291,7 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
       let save = null;
       let hp = null;
       if (target.kind === 'player') {
-        const effect = { spell: spellName, spec: spec?.spec || null, addCastingMod: spec?.addCastingMod || false, mod, damageOnSave: spec?.damageOnSave || null, damageType: spec?.damageType || null, choice: opts.choice || null, target, caster, encounterSeq, sessionCharacterId };
+        const effect = { spell: spellName, spec: spec?.spec || null, addCastingMod: spec?.addCastingMod || false, mod, lifesteal: spec?.lifesteal || null, damageOnSave: spec?.damageOnSave || null, damageType: spec?.damageType || null, choice: opts.choice || null, target, caster, encounterSeq, sessionCharacterId };
         const posted = await postPendingSave(sessionId, target.id, ABILITY_FULL[saveAbility], dc, 'pendingEnemySpellEffect', effect);
         if (!posted) { results.push({ target: target.name, skipped: 'could not post the save request' }); continue; }
         await pushDmNotice(sessionId, `Ask ${target.name} for a ${ABILITY_FULL[saveAbility]} save vs ${spellName} DC ${dc} — the damage applies from it.`);
@@ -1263,13 +1312,14 @@ export async function resolveEnemyCast(sessionId, encounterSeq, enemyRow, enemyK
         total = spec.flat
           ? (spec.flatAmount === 'full' ? 0 : spec.flatAmount + (spec.addCastingMod ? mod : 0))
           : rollSpecString(spec.spec) + (spec.addCastingMod ? mod : 0);
-        const onSave = spec.damageOnSave || 'half';
-        applied = damageAfterSave(total, save, onSave);
+        const { evadedDamage } = await import('./activeSpellService.js');
+        applied = await evadedDamage(target, saveAbility, spec.damageOnSave, total, save, sessionId);
         if (applied > 0) {
           const dmg = await damageToTarget(sessionId, encounterSeq, target, applied, { type: spec.damageType, attacker: caster, spell: spellName, sessionCharacterId });
           applied = dmg.applied;
           killed = dmg.killed || false;
           hp = hpLeft(dmg);
+          if (spec.lifesteal === 'half') await healEnemy(sessionId, encounterSeq, enemyRow.name, Math.floor(applied / 2));
         } else {
           applied = 0;
         }
@@ -1408,11 +1458,17 @@ export async function applyRepeatSaveResult(sessionId, encounterSeq, row, succes
     return { cleared: false, failures: n };
   }
   if (success) {
-    await removeCondition(row.target_kind, row.target_id, row.condition_name).catch(() => null);
-    await dbRun('DELETE FROM spell_effects WHERE id = ?', [row.id]);
+    await clearSpellRow(row);
     await pushDmNotice(sessionId, `${target} saved against ${row.spell} — ${row.condition_name} ends.`);
     await stashSpellOutcome(sessionId, { spell: row.spell, kind: 'condition', caster: row.caster_name, target, condition: row.condition_name, cleared: true, saveSuccess: true });
     return { cleared: true };
+  }
+  // Vision of Elapsing Eons: every failed repeat costs a level of Exhaustion.
+  if (key === 'vision of elapsing eons') {
+    const tired = exhaustionLevel(await getConditions(row.target_kind, row.target_id)) + 1;
+    await addCondition(row.target_kind, row.target_id, `exhaustion_${Math.min(6, tired)}`).catch(() => null);
+    await pushDmNotice(sessionId, `${target} failed the ${row.spell} repeat save: ${row.condition_name} continues, and they gain a level of Exhaustion.`);
+    return { cleared: false, exhaustion: tired };
   }
   await pushDmNotice(sessionId, `${target} failed the ${row.spell} repeat save — ${row.condition_name} continues.`);
   return { cleared: false };
@@ -1434,9 +1490,21 @@ export async function processTurnBoundary(sessionId, encounterSeq, outgoing, inc
     const to = incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null;
     await speciesTurnBoundary(sessionId, encounterSeq, from, to);
   } catch (e) { console.error('[enemySpell] species turn boundary failed:', e.message); }
-  if (!outgoing) return out;
+  // The start of a turn waits until the end of the last one is done (below).
+  const startOf = async () => {
+    try {
+      const { spellTurnBoundary } = await import('./activeSpellService.js');
+      await spellTurnBoundary(sessionId, encounterSeq, null, incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null, await getSessionCharacter(sessionId));
+    } catch (e) { console.error('[enemySpell] running spells at the start of a turn failed:', e.message); }
+  };
+  if (!outgoing) { await startOf(); return out; }
   const target = await keyToTarget(outgoing, sessionId, encounterSeq);
-  if (!target) return { ...out, targetUnknown: outgoing.name };
+  try {
+    const { spellTurnBoundary } = await import('./activeSpellService.js');
+    await spellTurnBoundary(sessionId, encounterSeq, target, null, await getSessionCharacter(sessionId));
+    await (await import('./magicFeatService.js')).featTurnEnd(sessionId, encounterSeq, outgoing);
+  } catch (e) { console.error('[enemySpell] running spells at the end of a turn failed:', e.message); }
+  if (!target) { await startOf(); return { ...out, targetUnknown: outgoing.name }; }
   const rows = await dbAll('SELECT * FROM spell_effects WHERE session_id = ? AND encounter_seq = ? AND target_kind = ? AND target_id = ? ORDER BY id ASC', [sessionId, encounterSeq, target.kind, target.id]);
   const pcId = await getSessionCharacter(sessionId);
   for (const row of rows) {
@@ -1465,14 +1533,14 @@ export async function processTurnBoundary(sessionId, encounterSeq, outgoing, inc
   for (const row of live) {
     const left = (row.rounds_remaining || 0) - 1;
     if (left <= 0) {
-      await removeCondition(row.target_kind, row.target_id, row.condition_name).catch(() => null);
-      await dbRun('DELETE FROM spell_effects WHERE id = ?', [row.id]);
+      await clearSpellRow(row);
       await pushDmNotice(sessionId, `${row.spell} on ${row.target_name} expired (duration ended).`);
       out.expired.push({ target: row.target_name, spell: row.spell });
     } else {
       await dbRun('UPDATE spell_effects SET rounds_remaining = ? WHERE id = ?', [left, row.id]);
     }
   }
+  await startOf();
   return out;
 }
 
@@ -1519,8 +1587,10 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   if (slot === 'pendingEnemySpellEffect') {
     let total = 0;
     if (effect.spec) total = rollSpecString(effect.spec) + (effect.addCastingMod ? (effect.mod || 0) : 0);
-    const damage = damageAfterSave(total, { success, takenDie: rollOutcome?.takenDie }, effect.damageOnSave);
+    const { evadedDamage, settlePlayerSave } = await import('./activeSpellService.js');
+    const damage = await evadedDamage(effect.target, rollOutcome?.check, effect.damageOnSave, total, { success, takenDie: rollOutcome?.takenDie }, sessionId);
     const dmg = await damageToPc(sessionId, effect.encounterSeq, effect.target.id, damage, { type: effect.damageType, attacker: effect.caster, spell: effect.spell });
+    if (effect.lifesteal === 'half' && effect.caster?.kind === 'enemy' && dmg.applied > 0) await healEnemy(sessionId, effect.encounterSeq, effect.caster.name, Math.floor(dmg.applied / 2));
     await stashSpellOutcome(sessionId, { spell: effect.spell, kind: 'damage', caster: effect.caster?.name, target: effect.target.name, total, applied: dmg.applied, saveSuccess: success });
     // Failed saves also land the spell's condition (except Sleep,
     // whose two-stage text contradicts its catalog condition — the
@@ -1528,7 +1598,9 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     let condition = null;
     if (!success && String(effect.spell).toLowerCase() !== 'sleep') {
       const info = lookupSpell(effect.spell);
-      condition = await applySpellCondition(sessionId, effect.encounterSeq, effect.target, effect.spell, effect.caster, { condition: info?.appliesCondition || null, saveAbility: spellSaveAbility(effect.spell), saveDc: rollOutcome?.dc ?? null, choice: effect.choice || null });
+      const also = effect.later ? await settlePlayerSave(sessionId, effect, success) : null;
+      const lands = effect.later ? (also ? null : effect.later.condition) : info?.appliesCondition || null;
+      condition = await applySpellCondition(sessionId, effect.encounterSeq, effect.target, effect.spell, effect.caster, { condition: lands, saveAbility: spellSaveAbility(effect.spell), saveDc: rollOutcome?.dc ?? null, choice: effect.choice || null });
       if (condition) {
         await stashSpellOutcome(sessionId, { spell: effect.spell, kind: 'condition', caster: effect.caster?.name, target: effect.target.name, condition: condition.condition, saveSuccess: false });
       }
@@ -1558,9 +1630,9 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
       const r = await restoreSpellSlot(isPc ? effect.casterId : (effect.characterId ?? null), isPc ? null : effect.casterName, isPc, isPc ? null : effect.casterId, effect.level).catch(() => null);
       slotRefunded = !!r?.restored;
     }
-    await pushDmNotice(sessionId, `${effect.casterName}'s ${effect.spell} was countered — no effect, the action is wasted, and the spell slot is not expended.`);
+    await pushDmNotice(sessionId, `${effect.casterName}'s ${effect.spell} ${effect.pain ? 'failed: the pain broke it' : 'was countered'} — no effect, the action is wasted, and the spell slot is not expended.`);
     await clear();
-    return { slot, countered: true, slotRefunded };
+    return { slot, countered: true, slotRefunded, ...(effect.pain ? { pain: true } : {}) };
   }
   if (effect.hold) {
     // The counter failed against a readied spell: the hold happens now
@@ -1573,10 +1645,11 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   const { castSpell, castCompanionSpell } = await import('./spellCastService.js');
   let completed = null;
   if (effect.casterKind === 'companion') {
-    completed = await castCompanionSpell(effect.casterId, effect.casterName, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipSlotSpend: true });
+    completed = await castCompanionSpell(effect.casterId, effect.casterName, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true });
   } else {
-    completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipSlotSpend: true });
-    const { finishCounteredRevival } = await import('./spellCastService.js');
+    completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true, paidSlot: true });
+    const { finishCounteredRevival, leaveBehind } = await import('./spellCastService.js');
+    if (completed?.success) completed = await leaveBehind({ sessionId, characterId: effect.casterId }, { ...effect, res: completed });
     if (completed?.success) completed = { ...completed, caster: effect.casterName, ...await finishCounteredRevival(sessionId, effect) };
   }
   await clear();
@@ -1584,7 +1657,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   // report a second spend (same correction as readied releases).
   if (completed && completed.slotsUsed != null) { completed.slotsUsed -= 1; completed.slotsRemaining += 1; }
   if (completed) completed.slotConsumed = false;
-  return { slot, countered: false, completed };
+  return { slot, countered: false, completed, ...(effect.pain ? { pain: true } : {}) };
 }
 
 /**

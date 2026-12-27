@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
+import { featCantrips as arcaneCantrips, featPicksMade } from '../../data/featMagic.js'
+import { energyAffinityCantrip } from './mixedAncestry.js'
 import { buildStage1ProgressBody, isMagicInitiateOriginFeat, saveStage1Progress, saveStage1LocalDraft } from './stage1Persistence.js'
 import { cantripsKnownFor, knownCountFor, preparedCountFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
 import { validateStage1 } from './stage1Validation.js'
@@ -279,19 +281,22 @@ export function grantedSpells(state, { speciesEntry = null, subclassesByClass = 
     pushC(typeof f === 'string' ? f : f?.name, 'feat')
   }
   if (isMagicInitiateOriginFeat(state.originFeat)) {
-    const miSpell = (state.originFeatChoices || {}).spell
+    const miSpell = (state.originFeatChoices || {}).level1_spell || (state.originFeatChoices || {}).spell
     if (typeof miSpell === 'string' && miSpell.trim()) pushS(miSpell.trim(), 1, 'origin feat (Magic Initiate)')
     for (const c of (Array.isArray((state.originFeatChoices || {}).cantrips) ? state.originFeatChoices.cantrips : [])) {
       if (typeof c === 'string' && c.trim()) pushC(c.trim(), 'origin feat (Magic Initiate)')
     }
   }
+  // The other origin feats that give a cantrip, counted here so the list Review asks for is the one the server does.
+  if (state.versatileFeat === 'energy_affinity') pushC(energyAffinityCantrip(state.versatileFeatChoices), 'versatile feat')
+  for (const c of arcaneCantrips(state.versatileFeat, state.versatileFeatChoices)) pushC(c, 'versatile feat')
   // Versatile Magic Initiate (human Versatile slot): the server
   // supplies its cantrips from versatile_feat_choices alongside the
   // origin slot's, so the client must grant them here too — otherwise
   // a Versatile-MI caster's final cantrip list could never include
   // them and the commit would refuse. Same shape as the origin slot.
   if (isMagicInitiateOriginFeat(state.versatileFeat)) {
-    const miSpell = (state.versatileFeatChoices || {}).spell
+    const miSpell = (state.versatileFeatChoices || {}).level1_spell || (state.versatileFeatChoices || {}).spell
     if (typeof miSpell === 'string' && miSpell.trim()) pushS(miSpell.trim(), 1, 'versatile feat (Magic Initiate)')
     for (const c of (Array.isArray((state.versatileFeatChoices || {}).cantrips) ? state.versatileFeatChoices.cantrips : [])) {
       if (typeof c === 'string' && c.trim()) pushC(c.trim(), 'versatile feat (Magic Initiate)')
@@ -395,6 +400,9 @@ export function validateReview(state, ctx = {}) {
       && classLevelFor(state.classId, characterLevel, classLevels) >= styleLevel
     if (offersFightingStyle && !state.fightingStyle) {
       push(1, 'fightingStyle', `Fighting style is still needed. ${cls?.name || prettify(state.classId)} picks a fighting style at level ${styleLevel} — pick one on the Class screen before you create your character.`, 'Choose a fighting style.')
+    }
+    if (state.versatileFeat && !featPicksMade(state.versatileFeat, state.versatileFeatChoices)) {
+      push(0, 'versatileFeat', 'Your origin feat still has a choice to make. Make it on the Origin screen before you create your character.', 'Finish the choices of your origin feat.')
     }
     // Cantrips: the final list (class picks + granted + species
     // choices) must be complete — the server refuses a commit without

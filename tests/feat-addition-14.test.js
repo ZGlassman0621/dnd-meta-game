@@ -129,7 +129,7 @@ group('1. Catalog: fourteen feats, right slots, homebrew-tagged');
   const gen = ADDED.filter((k) => k !== 'energy_affinity');
   ok(gen.every((k) => clientFeats[k]?.name === reg.getFeatEffect(k).name), 'the level-up catalog offers the thirteen general feats');
   ok(!clientFeats.energy_affinity, 'Energy Affinity is not offered in the general (level-up) slot');
-  ok(clientMixed.isOriginFeatKey('energy_affinity') && clientMixed.ORIGIN_FEATS.length === 11, 'the origin picker (Human Versatile) offers Energy Affinity');
+  ok(clientMixed.isOriginFeatKey('energy_affinity') && clientMixed.ORIGIN_FEATS.length === 21, 'the origin picker (Human Versatile) offers Energy Affinity');
   ok(!J(reg.listAddedFeats()).match(/inspiration point|feat tier|morale di/i), 'no Book of Revised Feats house system rides in');
   const core = reg.getFeatEffect('Alert');
   ok(core.source === 'core' && reg.getFeatEffect('Lucky').source === 'core', 'the 2024 core feats are untouched (still core)');

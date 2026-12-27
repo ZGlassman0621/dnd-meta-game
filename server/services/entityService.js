@@ -214,6 +214,11 @@ export async function createFriendlyActor(sessionId, encounterSeq, spec = {}) {
  * heals it for half). 0 HP → status 'dead'. Shape mirrors
  * enemyCombatService.applyDamageToEnemy.
  */
+/** Gone from the fight, it holds nobody. */
+async function letGo(id) {
+  try { await (await import('./conditionService.js')).releaseGrapplesHeldBy('ally', id); } catch { /* best-effort */ }
+}
+
 export async function applyDamageToAlly(id, amount, { damageType = null } = {}) {
   const ally = await getFriendlyActor(id);
   if (!ally) return null;
@@ -223,7 +228,13 @@ export async function applyDamageToAlly(id, amount, { damageType = null } = {}) 
   if (ally.flags.untargetable || ally.flags.immuneAllDamage) {
     return { type: 'ally_damage', allyId: ally.id, name: ally.name, damageDealt: 0, currentHp: ally.currentHp, maxHp: ally.maxHp, status: ally.status, killed: false, reason: `${ally.name} cannot be damaged (${ally.flags.untargetable ? 'attacks miss it automatically' : 'immune to all damage'})` };
   }
-  const rawDamage = Math.max(0, Math.trunc(amount) || 0);
+  let rawDamage = Math.max(0, Math.trunc(amount) || 0);
+  // What its own block or its owner's feats make of a typed blow.
+  if (rawDamage > 0 && damageType) {
+    const { familiarResists } = await import('./magicFeatService.js');
+    if (familiarResists(ally, damageType)) rawDamage = Math.floor(rawDamage / 2);
+    if ((ally.flags.vulnerable || []).includes(String(damageType).toLowerCase())) rawDamage *= 2;
+  }
   if (rawDamage === 0) {
     return { type: 'ally_damage', allyId: ally.id, name: ally.name, damageDealt: 0, currentHp: ally.currentHp, maxHp: ally.maxHp, status: ally.status, killed: false };
   }
@@ -240,6 +251,9 @@ export async function applyDamageToAlly(id, amount, { damageType = null } = {}) 
   const killed = newHp === 0;
   await dbRun('UPDATE combat_allies SET current_hp = ?, temp_hp = ?, status = ? WHERE id = ?',
     [newHp, newTemp, killed ? 'dead' : 'active', id]);
+  if (killed) await letGo(id);
+  // An empowered familiar is itself again once the temporary hit points are gone.
+  else if (ally.flags.battle?.was && newTemp === 0) await (await import('./summonService.js')).endBattleForm(await getFriendlyActor(id));
   return { type: 'ally_damage', allyId: ally.id, name: ally.name, damageDealt: rawDamage, tempAbsorbed, currentHp: newHp, maxHp: ally.maxHp, status: killed ? 'dead' : 'active', killed };
 }
 
@@ -260,6 +274,7 @@ export async function dismissFriendlyActor(id, reason = 'dismissed') {
   if (!ally) return null;
   if (ally.status !== 'active') return { success: false, reason: `ally is ${ally.status}`, ally };
   await dbRun("UPDATE combat_allies SET status = 'dismissed' WHERE id = ?", [id]);
+  await letGo(id);
   return { success: true, ally: { ...ally, status: 'dismissed' }, reason };
 }
 

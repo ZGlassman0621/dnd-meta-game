@@ -73,6 +73,13 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     };
   }
 
+  // Invulnerability: no damage of any kind.
+  if (delta < 0) {
+    const { spellTurnsDamage } = await import('./activeSpellService.js');
+    const source = await spellTurnsDamage('player', characterId);
+    if (source) return { type: 'hp_change', applied: false, reason: 'immune', source, characterId, previousHp: before.current_hp, currentHp: before.current_hp, maxHp: before.max_hp, tempHp: before.temp_hp || 0, previousTempHp: before.temp_hp || 0, droppedToZero: false };
+  }
+
   const d = Math.trunc(delta);
   // Temp HP (D&D 2024): damage hits temp HP first, then regular HP.
   // Healing does not restore temp HP. Single atomic UPDATE.
@@ -156,6 +163,14 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     );
   }
 
+  // arcana-spells-feats: a duelist who falls is Stable; a Catnap sleeper who is hurt wakes.
+  let caught = null;
+  if (d < 0) {
+    const { duelCatch, wokenByHurt } = await import('./activeSpellService.js');
+    if (droppedToZero) caught = await duelCatch('player', characterId);
+    else if (after.current_hp < before.current_hp) await wokenByHurt('player', characterId);
+  }
+
   // Combat Pipeline #4: Concentration check on HP damage (not temp HP damage).
   // Per D&D 2024: DC 10 or half HP damage taken, whichever is higher.
   let concentrationCheck = null;
@@ -182,6 +197,7 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     previousTempHp: before.temp_hp || 0,
     droppedToZero,
     ...(relentless ? { relentlessEndurance: true } : {}),
+    ...(caught ? { stable: true, caughtBy: caught.spell } : {}),
     roseAboveZero,
     isUnconscious: droppedToZero ? true : roseAboveZero ? false : Boolean(before.is_unconscious),
     concentrationCheck,
@@ -250,6 +266,9 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
   if (!(dmg > 0) || row.status === 'dead' || row.status === 'deceased') {
     return { applied: 0, previousHp: hp, currentHp: hp, tempHp: row.temp_hp || 0, droppedToZero: false };
   }
+  const { spellTurnsDamage, duelCatch, wokenByHurt } = await import('./activeSpellService.js');
+  const turned = await spellTurnsDamage('companion', companionId);
+  if (turned) return { applied: 0, previousHp: hp, currentHp: hp, tempHp: row.temp_hp || 0, droppedToZero: false, immune: turned };
   const absorbed = Math.min(row.temp_hp || 0, dmg);
   const pastTemp = dmg - absorbed;
   let nextHp = Math.max(0, hp - pastTemp);
@@ -283,12 +302,15 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
     [nextHp, nextTemp, successes, failures, companionId]
   );
   if (atZero?.dead) await (await import('./companionDeathService.js')).stampCompanionDeath(companionId);
+  const caught = droppedToZero ? await duelCatch('companion', companionId) : null;
+  if (!droppedToZero && nextHp < hp) await wokenByHurt('companion', companionId);
   return {
     applied: hp - nextHp,
     previousHp: hp,
     currentHp: nextHp,
     tempHp: nextTemp,
     droppedToZero,
+    ...(caught ? { stable: true, caughtBy: caught.spell } : {}),
     ...(relentless ? { relentlessEndurance: true } : {}),
     ...(atZero ? { deathSaveFailuresAdded: atZero.added, deathSaveFailures: failures, deathSaveSuccesses: successes, crit: !!crit, dead: atZero.dead, ...(atZero.stabilisationCleared ? { stabilisationCleared: true } : {}) } : {}),
   };

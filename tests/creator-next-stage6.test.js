@@ -1230,7 +1230,7 @@ group('(j) Edit-mode L2 fighting-style picker');
   const fsRes = await fetch('/api/fighting-styles');
   check(fsRes.ok, 'the live fighting-styles endpoint answers for the gate fixtures');
   const liveStyles = (await fsRes.json())?.fightingStyles?.map((f) => f?.name).filter(Boolean) || [];
-  check(liveStyles.length === 10, `the live list serves 10 styles (got ${liveStyles.length})`);
+  check(liveStyles.length === 11, `the live list serves 11 styles (got ${liveStyles.length})`);
   check(liveStyles.includes('Defense') && liveStyles.includes('Archery'),
     'the live list includes Defense and Archery');
 

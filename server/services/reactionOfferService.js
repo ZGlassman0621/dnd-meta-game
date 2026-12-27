@@ -117,16 +117,22 @@ export async function playerReactionState(sessionId, encounterSeq, characterId) 
 /** The spell is known/prepared and a slot of at least minLevel is left. */
 export async function playerSpellReady(characterId, spell, minLevel = 1) {
   const row = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [characterId]);
-  if (!row || !(listHas(row.known_spells, spell) || listHas(row.prepared_spells, spell))) return { ok: false, reason: `${spell} is not known` };
+  const { featKnowsSpell, featFreeCast } = await import('./magicFeatService.js');
+  if (!row || !(listHas(row.known_spells, spell) || listHas(row.prepared_spells, spell) || await featKnowsSpell('player', characterId, spell))) return { ok: false, reason: `${spell} is not known` };
   // Never offer a reaction spell the player cannot supply the components of.
   const { checkSpellComponents } = await import('./spellComponentService.js');
-  const parts = await checkSpellComponents(characterId, spell);
+  const base = Math.max(1, minLevel);
+  const parts = await checkSpellComponents(characterId, spell, { level: base });
   if (!parts.ok) return { ok: false, reason: parts.reason };
+  // A feat's own cast: at will always, a counted one only when the slots are gone.
+  const own = await featFreeCast('player', characterId, spell, base, { slotsLeft: 0, peek: true });
+  if (own.free && own.max == null) return { ok: true, level: base, free: true };
   const { peekSpellSlot } = await import('./spellCastService.js');
   for (let lvl = Math.max(1, minLevel); lvl <= 9; lvl++) {
     const p = await peekSpellSlot(characterId, null, true, null, lvl).catch(() => null);
     if (p?.ok && p.slotsMax > 0) return { ok: true, level: lvl };
   }
+  if (own.free) return { ok: true, level: base, free: true };
   return { ok: false, reason: `no spell slot of level ${minLevel}+ left` };
 }
 
@@ -141,7 +147,7 @@ export function offerPrompt(o) {
   }
   if (o.kind === 'harm') return `⚡ Reaction: ${harmQuestion(o.held, o.options)}`;
   if (o.kind === 'counterspell') {
-    const cost = `Counterspell would take a level ${o.level} slot and your reaction.`;
+    const cost = `Counterspell would take ${o.free ? '' : `a level ${o.level} slot and `}your reaction.`;
     if (o.placed === undefined) return `⚡ Reaction: ${o.enemyName} is casting something, and you do not know what yet. You may roll for Arcana first, free, to place the spell: send two d20s (the higher counts if it is a spell you know yourself, otherwise the first). ${cost} Reply "counter" or "pass".`;
     return `⚡ Reaction: ${o.placed ? `You know those words: ${o.enemyName} is casting ${o.spell}.` : `You cannot place the spell ${o.enemyName} is casting.`} ${cost} Reply "counter" or "pass".`;
   }
@@ -178,10 +184,10 @@ async function offerBlow(kind, find, sessionId, encounterSeq, held) {
   if (!sess || Number(sess.character_id) !== Number(characterId)) return null;
   if (await getOffer(sessionId)) return null;
   const rx = await playerReactionState(sessionId, encounterSeq, characterId);
-  if (!rx.ok) return null;
-  const options = await find(sessionId, encounterSeq, characterId, held);
+  // A familiar's reaction is its own: it can answer when the player's is spent.
+  const options = (await find(sessionId, encounterSeq, characterId, held)).filter((o) => rx.ok || o.reactor);
   if (!options.length) return null;
-  const offer = { kind, encounterSeq, characterId, held, options, turnOf: rx.currentTurn, queue: [] };
+  const offer = { kind, encounterSeq, characterId, held, options, turnOf: rx.currentTurn || null, queue: [] };
   if (!(await setOffer(sessionId, offer))) return null;
   return { ...offer, prompt: offerPrompt(offer) };
 }
@@ -197,7 +203,7 @@ export async function maybeOfferCounterspell(sessionId, encounterSeq, characterI
   if (!rx.ok) return null;
   const sp = await playerSpellReady(characterId, 'Counterspell', 3);
   if (!sp.ok) return null;
-  const offer = { kind: 'counterspell', encounterSeq, characterId, level: sp.level, turnOf: rx.currentTurn, queue: [], ...data };
+  const offer = { kind: 'counterspell', encounterSeq, characterId, level: sp.level, ...(sp.free ? { free: true } : {}), turnOf: rx.currentTurn, queue: [], ...data };
   if (!(await setOffer(sessionId, offer))) return null;
   return { ...offer, prompt: offerPrompt(offer) };
 }
@@ -356,7 +362,7 @@ export async function resolveOffer(sessionId, answer) {
     const option = answer?.rolled != null ? offer.die : (answer && typeof answer === 'object' ? answer : null);
     let effect = {};
     if (option) {
-      const rx = await playerReactionState(sessionId, seq, characterId);
+      const rx = option.reactor ? { ok: true, name: option.reactor } : await playerReactionState(sessionId, seq, characterId);
       const paid = rx.ok && !option.marker ? await payFor(characterId, option) : { ok: rx.ok, reason: rx.reason };
       if (!paid.ok) lines.push(`${option.name} fails you: ${paid.reason}.`);
       else if (option.marker) {
@@ -385,8 +391,8 @@ export async function resolveOffer(sessionId, answer) {
     let countered = false;
     if (accept && enemy) {
       const rx = await playerReactionState(sessionId, seq, characterId);
-      const { spendSpellSlot } = await import('./spellCastService.js');
-      const spent = rx.ok ? await spendSpellSlot(characterId, null, true, null, offer.level) : { ok: false };
+      const { payReady } = await import('./magicFeatService.js');
+      const spent = { ok: rx.ok && await payReady(characterId, 'Counterspell', offer) };
       if (rx.ok && spent.ok) {
         const { useReaction } = await import('./reactionService.js');
         await useReaction(sessionId, seq, rx.name);

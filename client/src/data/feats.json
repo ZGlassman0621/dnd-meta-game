@@ -1840,5 +1840,776 @@
     "category": "General",
     "repeatable": false,
     "source": "Homebrew — adaptation of Xanathar's Guide to Everything"
+  },
+  "arcane_artist": {
+    "name": "Arcane Artist",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Minor Illusion cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Inspiring Magic. When you cast an Illusion spell, choose one ally within 30 feet of yourself that you can see. That ally gains Heroic Inspiration. Once you use this benefit, you can't use it again until you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_eloquence": {
+    "name": "Arcane Eloquence",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Vicious Mockery cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Smooth Talker. When you make a Charisma (Deception, Intimidation, or Persuasion) check, you roll 1d4 and add it to the check."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_infiltrator": {
+    "name": "Arcane Infiltrator",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Friends cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Cunning Diversion. You can take the Dodge action as a Bonus Action. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_omens": {
+    "name": "Arcane Omens",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Guidance cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Helpful Premonition. When you or a creature you can see within 30 feet of yourself fails a saving throw, you can take a Reaction to roll 1d4 and add it to the total, potentially turning the failure into a success. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_overload": {
+    "name": "Arcane Overload",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Fire Bolt cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Power Surge. When you cast an Evocation spell and deal damage with it, you can add your Proficiency Bonus to one damage roll of that spell. Once you use this benefit, you can't use it again until you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_safeguard": {
+    "name": "Arcane Safeguard",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Magical Gift. You know the Resistance cantrip. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat. You can cast it as a Bonus Action a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest.",
+      "Sheltering Aid. When you take the Help action to assist an ally's ability check, that ally gains Temporary Hit Points equal to your Proficiency Bonus."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "arcane_undertaker": {
+    "name": "Arcane Undertaker",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Grave Magic. You know one Necromancy cantrip of your choice from the Cleric or Wizard spell list. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Knowledge from the Dead. When you make an Intelligence (History) or Wisdom (Medicine) check, you roll 1d4 and add it to the check.",
+      "Understanding of Death. When you take the Help action to stabilize a creature that has 0 Hit Points, you gain Heroic Inspiration. Once you use this benefit, you can't use it again until you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      },
+      {
+        "id": "cantrip",
+        "type": "spell_grid",
+        "spell_level": "cantrip",
+        "count": 1,
+        "label": "One Necromancy cantrip from the Cleric or Wizard list"
+      }
+    ]
+  },
+  "familiar_friend": {
+    "name": "Familiar Friend",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Call Familiar. You always have the Find Familiar spell prepared. You can cast it once without a spell slot or Material components, and you regain the ability to do so when you finish a Long Rest. You can also cast it using any spell slots you have. Intelligence, Wisdom, or Charisma is your spellcasting ability for it, chosen when you select this feat.",
+      "Fortified Familiar. Your familiar's Hit Point maximum and current Hit Points increase by twice your character level.",
+      "Helpful Friend. While your familiar is within 5 feet of you, you can give yourself Advantage on an ability check that uses a skill you are proficient in. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      }
+    ]
+  },
+  "portal_jumper": {
+    "name": "Portal Jumper",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Planar Resilience. You have Resistance to Necrotic, Psychic, or Radiant damage, chosen when you select this feat.",
+      "Portal Step. Once on each of your turns, you can spend 15 feet of movement to teleport to an unoccupied space you can see within 15 feet of yourself. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "damage_type",
+        "type": "damage_type",
+        "count": 1,
+        "label": "Resistance",
+        "options": [
+          "necrotic",
+          "psychic",
+          "radiant"
+        ]
+      }
+    ]
+  },
+  "transmuted_anatomy": {
+    "name": "Transmuted Anatomy",
+    "category": "Origin",
+    "description": "Origin Feat",
+    "benefits": [
+      "Quick on Your Feet. Your Speed increases by 5 feet.",
+      "Settled Form. You have Advantage on saving throws against effects that would change your shape against your will.",
+      "Steadfast Body. When you fail a Constitution saving throw, you can take a Reaction to roll 1d4 and add it to the total, potentially turning the failure into a success. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": null,
+    "repeatable": false
+  },
+  "abjuration_adept": {
+    "name": "Abjuration Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Shield (level 1), Lesser Restoration (level 2), Protection from Energy (level 3), Banishment (level 4), Mass Cure Wounds (level 5).",
+      "Protective Ward. When you cast an Abjuration spell with a spell slot, you or one creature you can see within 30 feet of yourself gains Temporary Hit Points equal to twice the slot's level."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "conjuration_adept": {
+    "name": "Conjuration Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Entangle (level 1), Misty Step (level 2), Conjure Animals (level 3), Dimension Door (level 4), Conjure Elemental (level 5).",
+      "Persistent Conjuration. While you are Concentrating on a Conjuration spell, you add the modifier of the ability score increased by this feat to Constitution saving throws you make to maintain it."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "divination_adept": {
+    "name": "Divination Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Detect Evil and Good (level 1), Mind Spike (level 2), Clairvoyance (level 3), Divination (level 4), Scrying (level 5).",
+      "Prescient Intervention. When a creature you can see within 60 feet of yourself makes a D20 Test, you can take a Reaction to give it Advantage or Disadvantage on the roll. Once you use this benefit, you can't use it again until you finish a Long Rest or cast a Divination spell with a spell slot."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "enchantment_adept": {
+    "name": "Enchantment Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Dissonant Whispers (level 1), Enthrall (level 2), Hold Person (level 3), Dominate Beast (level 4), Modify Memory (level 5).",
+      "Subtle Enchantments. When you cast an Enchantment spell with a spell slot, it needs no Verbal, Somatic, or Material components, except a Material component that has a specified cost or is consumed by the spell."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "evocation_adept": {
+    "name": "Evocation Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Chromatic Orb (level 1), Shatter (level 2), Fireball (level 3), Vitriolic Sphere (level 4), Wall of Force (level 5).",
+      "Fueled Evocation. Once per turn when you cast an Evocation spell and deal damage with it, you can roll up to two of your unexpended Hit Point Dice and add the total to one of the spell's damage rolls. Those dice are then expended."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "illusion_adept": {
+    "name": "Illusion Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Silent Image (level 1), Phantasmal Force (level 2), Major Image (level 3), Hallucinatory Terrain (level 4), Seeming (level 5).",
+      "Masterful Illusions. When you cast an Illusion spell with a spell slot, it needs no Verbal, Somatic, or Material components, except a Material component that has a specified cost or is consumed by the spell. Creatures have Disadvantage on Intelligence (Investigation) checks made to see through illusions your spells create."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "necromancy_adept": {
+    "name": "Necromancy Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Inflict Wounds (level 1), Ray of Enfeeblement (level 2), Vampiric Touch (level 3), Blight (level 4), Raise Dead (level 5).",
+      "Life Manipulation. Immediately after you cast a Necromancy spell with a spell slot, you can roll up to two of your unexpended Hit Point Dice and regain Hit Points equal to the total plus the slot's level. Those dice are then expended."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "transmutation_adept": {
+    "name": "Transmutation Adept",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. When you have spell slots of a spell's level, you always have it prepared: Jump (level 1), Spider Climb (level 2), Slow (level 3), Polymorph (level 4), Animate Objects (level 5).",
+      "Magical Augmentation. When you cast a Transmutation spell with a spell slot on your turn, your Speed increases by five times the slot's level until the end of the turn."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "elemental_familiar": {
+    "name": "Elemental Familiar",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Familiar Friend)",
+    "benefits": [
+      "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 20.",
+      "Elemental Bond. When you cast Find Familiar, choose Acid, Cold, Fire, Lightning, or Thunder. Until you cast the spell again, your familiar has Resistance to that damage type.",
+      "Elemental Burst. As a Bonus Action, you can command your familiar to burst with that energy while it is within 120 feet of you, using its Reaction. Each creature in a 5-foot Emanation originating from the familiar makes a Dexterity saving throw against a DC of 8 plus your Proficiency Bonus and your spellcasting modifier for Find Familiar. On a failed save, a creature takes 2d4 damage of the chosen type and has the Prone condition if it is Medium or smaller."
+    ],
+    "prerequisites": "Level 4+, Familiar Friend",
+    "minLevel": 4,
+    "prerequisiteFeat": {
+      "key": "familiar_friend",
+      "name": "Familiar Friend"
+    },
+    "abilityIncrease": {
+      "choice": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "otherworldly_familiar": {
+    "name": "Otherworldly Familiar",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Familiar Friend)",
+    "benefits": [
+      "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 20.",
+      "Planar Bond. When you cast Find Familiar, choose Necrotic, Poison, Psychic, Radiant, or Thunder. Until you cast the spell again, your familiar has Resistance to that damage type.",
+      "Phase Walk. Your familiar can move through creatures and objects as if they were Difficult Terrain. If it ends its turn inside an object, it is shunted to the last unoccupied space it was in."
+    ],
+    "prerequisites": "Level 4+, Familiar Friend",
+    "minLevel": 4,
+    "prerequisiteFeat": {
+      "key": "familiar_friend",
+      "name": "Familiar Friend"
+    },
+    "abilityIncrease": {
+      "choice": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "soothing_familiar": {
+    "name": "Soothing Familiar",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Familiar Friend)",
+    "benefits": [
+      "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 20.",
+      "Healing Beacon. While your familiar is within 120 feet of you, an ally in a 5-foot Emanation originating from it who rolls a die to determine the number of Hit Points restored can treat a 1 or 2 on the die as a 3."
+    ],
+    "prerequisites": "Level 4+, Familiar Friend",
+    "minLevel": 4,
+    "prerequisiteFeat": {
+      "key": "familiar_friend",
+      "name": "Familiar Friend"
+    },
+    "abilityIncrease": {
+      "choice": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "warlike_familiar": {
+    "name": "Warlike Familiar",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Familiar Friend)",
+    "benefits": [
+      "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 20.",
+      "Battle Familiar. You always have the Battle Familiar spell prepared. You can cast it once without a spell slot, and you regain the ability to do so when you finish a Long Rest. You can also cast it using spell slots you have. Its spellcasting ability is the one you chose for Familiar Friend.",
+      "Intercept Attack. When a creature within 5 feet of your familiar is hit by an attack roll, your familiar can take a Reaction to add your Proficiency Bonus to that creature's Armor Class against that attack, potentially causing it to miss."
+    ],
+    "prerequisites": "Level 4+, Familiar Friend",
+    "minLevel": 4,
+    "prerequisiteFeat": {
+      "key": "familiar_friend",
+      "name": "Familiar Friend"
+    },
+    "abilityIncrease": {
+      "choice": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "magic_connoisseur": {
+    "name": "Magic Connoisseur",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Magic Initiate Feat)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Additional Spells. Choose a level 1 and a level 2 spell from the spell list you chose for Magic Initiate. You always have those spells prepared. You can cast each of them once without a spell slot, and you regain the ability to do so when you finish a Long Rest. You can also cast them using spell slots you have. Their spellcasting ability is the one you chose for Magic Initiate.",
+      "Spell Change. Whenever you gain a new level, you can replace one of the spells you chose for this feat with a different spell of the same level from that list."
+    ],
+    "prerequisites": "Level 4+, Magic Initiate Feat",
+    "minLevel": 4,
+    "prerequisiteFeat": {
+      "key": "magic_initiate",
+      "name": "Magic Initiate"
+    },
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "level1_spell",
+        "type": "spell_grid",
+        "spell_level": "1st",
+        "count": 1,
+        "label": "One level 1 spell from your Magic Initiate list"
+      },
+      {
+        "id": "level2_spell",
+        "type": "spell_grid",
+        "spell_level": "2nd",
+        "count": 1,
+        "label": "One level 2 spell from your Magic Initiate list"
+      }
+    ]
+  },
+  "spell_resistant": {
+    "name": "Spell Resistant",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+)",
+    "benefits": [
+      "Ability Score Increase. Increase your Dexterity or Constitution score by 1, to a maximum of 20.",
+      "Warded Body. You have Resistance to Necrotic, Psychic, Radiant, or Thunder damage, chosen when you select this feat.",
+      "Magic Defiance. When you would fail a saving throw against a spell or other magical effect, you can roll 1d6 and add it to the total, potentially turning the failure into a success. You can do this a number of times equal to your Proficiency Bonus, and you regain all uses when you finish a Long Rest."
+    ],
+    "prerequisites": "Level 4+",
+    "minLevel": 4,
+    "abilityIncrease": {
+      "choice": [
+        "dex",
+        "con"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "damage_type",
+        "type": "damage_type",
+        "count": 1,
+        "label": "Resistance",
+        "options": [
+          "necrotic",
+          "psychic",
+          "radiant",
+          "thunder"
+        ]
+      }
+    ]
+  },
+  "spell_subterfuge": {
+    "name": "Spell Subterfuge",
+    "category": "General",
+    "description": "General Feat (Prerequisite: Level 4+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20.",
+      "Shrouding Spells. After you cast a spell that has a casting time of an action with a spell slot, you can take both the Dash and Hide actions as a Bonus Action. You can do this a number of times equal to the modifier of the ability score increased by this feat, and you regain all uses when you finish a Long Rest.",
+      "Sneaky Casting. While you have the Invisible condition from the Hide action, casting a spell with a Verbal component or making a spell attack doesn't end that condition if you end the turn behind Three-Quarters Cover or Total Cover."
+    ],
+    "prerequisites": "Level 4+, Spellcasting or Pact Magic Feature",
+    "minLevel": 4,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 20
+    },
+    "repeatable": false
+  },
+  "arcane_warrior": {
+    "name": "Arcane Warrior",
+    "category": "Fighting Style",
+    "description": "Fighting Style Feat (Prerequisite: Fighting Style Feature)",
+    "benefits": [
+      "Battle Cantrips. You know two Wizard cantrips of your choice; Mage Hand and Ray of Frost are recommended. Intelligence, Wisdom, or Charisma is your spellcasting ability for them, chosen when you select this feat. Whenever you gain a level, you can replace one of these cantrips with another Wizard cantrip."
+    ],
+    "prerequisites": "Fighting Style Feature",
+    "prerequisiteFeature": "fighting_style",
+    "repeatable": false,
+    "choices": [
+      {
+        "id": "spellcasting_ability",
+        "type": "custom",
+        "count": 1,
+        "label": "Spellcasting ability for this feat",
+        "options": [
+          "int",
+          "wis",
+          "cha"
+        ]
+      },
+      {
+        "id": "cantrips",
+        "type": "spell_grid",
+        "spell_level": "cantrip",
+        "class_from": "wizard",
+        "count": 2,
+        "label": "Two Wizard cantrips"
+      }
+    ]
+  },
+  "boon_of_erupting_spellpower": {
+    "name": "Boon of Erupting Spellpower",
+    "category": "Epic Boon",
+    "description": "Epic Boon Feat (Prerequisite: Level 19+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.",
+      "Spell Overload. When you cast a spell with a spell slot and it deals damage, you can treat any 1 or 2 on its damage dice as a 3, and each creature that takes damage from the spell has the Prone condition. Once you use this benefit, you can't use it again until you roll Initiative or finish a Short or Long Rest."
+    ],
+    "prerequisites": "Level 19+, Spellcasting or Pact Magic Feature",
+    "minLevel": 19,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 30
+    },
+    "repeatable": false
+  },
+  "boon_of_magic_school_mastery": {
+    "name": "Boon of Magic School Mastery",
+    "category": "Epic Boon",
+    "description": "Epic Boon Feat (Prerequisite: Level 19+, Spellcasting or Pact Magic Feature)",
+    "benefits": [
+      "Ability Score Increase. Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.",
+      "School of Magic. Choose one of the eight schools of magic. The spells below must belong to it.",
+      "Rote Casting. Choose a level 1 spell from your class's spell list. You always have it prepared, and you can cast it without a spell slot or components.",
+      "Signature Arcanum. Choose a spell of level 7 or lower. You always have it prepared, and you can cast it once without a spell slot. You regain the ability to do so when you finish a Long Rest.",
+      "Repeatable. You can take this feat more than once, but you must choose a different school each time."
+    ],
+    "prerequisites": "Level 19+, Spellcasting or Pact Magic Feature",
+    "minLevel": 19,
+    "prerequisiteFeature": "spellcasting_or_pact_magic",
+    "abilityIncrease": {
+      "choice": [
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 30
+    },
+    "repeatable": true,
+    "choices": [
+      {
+        "id": "school",
+        "type": "custom",
+        "count": 1,
+        "label": "School of magic",
+        "options": [
+          "abjuration",
+          "conjuration",
+          "divination",
+          "enchantment",
+          "evocation",
+          "illusion",
+          "necromancy",
+          "transmutation"
+        ]
+      },
+      {
+        "id": "level1_spell",
+        "type": "spell_grid",
+        "spell_level": "1st",
+        "count": 1,
+        "label": "Rote Casting: a level 1 spell of that school from your class list"
+      },
+      {
+        "id": "signature_spell",
+        "type": "spell_grid",
+        "spell_level": "1-7",
+        "count": 1,
+        "label": "Signature Arcanum: a spell of that school, level 7 or lower"
+      }
+    ]
+  },
+  "boon_of_the_iron_mind": {
+    "name": "Boon of the Iron Mind",
+    "category": "Epic Boon",
+    "description": "Epic Boon Feat (Prerequisite: Level 19+)",
+    "benefits": [
+      "Ability Score Increase. Increase one ability score of your choice by 1, to a maximum of 30.",
+      "Unshakable Focus. Your Concentration ends only if you cast another spell or start another effect that requires Concentration, if you have the Petrified or Unconscious condition, or if you die."
+    ],
+    "prerequisites": "Level 19+",
+    "minLevel": 19,
+    "abilityIncrease": {
+      "choice": [
+        "str",
+        "dex",
+        "con",
+        "int",
+        "wis",
+        "cha"
+      ],
+      "amount": 1,
+      "max": 30
+    },
+    "repeatable": false
   }
 }

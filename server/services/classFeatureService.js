@@ -44,13 +44,14 @@
  * "not confidently sourced" line is superseded by that table.
  */
 
+import { playerSlotMax, companionSlotMax } from './spellSlotService.js';
 import { isPlayerRef } from '../utils/playerName.js';
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { roll } from '../utils/rng.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { findCompanionIdByName, hasIncapacitatingCondition } from './conditionService.js';
-import { getSpellSlots, SNEAK_ATTACK_DICE, RAGE_PROGRESSION, KI_POINTS, SORCERY_POINTS, MARTIAL_ARTS_DIE } from '../config/levelProgression.js';
+import { SNEAK_ATTACK_DICE, RAGE_PROGRESSION, KI_POINTS, SORCERY_POINTS, MARTIAL_ARTS_DIE } from '../config/levelProgression.js';
 import { subclassPoolMaxima, subclassPoolRestRule, isSubclassValuePool } from './subclassService.js'; // Mechanics hooks F2+7: subclass pools
 
 // Proficiency bonus, same formula as combatStatsService
@@ -440,19 +441,10 @@ export async function spendResource(kind, id, key) {
 export async function spendSpellSlot(kind, id, slotLevel) {
   const table = TABLE[kind];
   const usedCol = kind === 'player' ? 'spell_slots_used' : 'companion_spell_slots_used';
-  const maxCol = kind === 'player' ? 'spell_slots' : null;
   const row = await dbGet(`SELECT * FROM ${table} WHERE id = ?`, [id]);
   if (!row) return { success: false, reason: 'unknown actor' };
   const used = safeParse(row[usedCol], {}) || {};
-  let max = null;
-  if (maxCol) {
-    const stored = safeParse(row[maxCol], {}) || {};
-    if (stored[String(slotLevel)] != null) max = Number(stored[String(slotLevel)]);
-  }
-  if (max == null) {
-    const tableSlots = getSpellSlots(row[CLASS_COL[kind]], row[LEVEL_COL[kind]]);
-    max = Number(tableSlots?.[slotLevel] ?? tableSlots?.[String(slotLevel)] ?? 0);
-  }
+  const max = Number((kind === 'player' ? playerSlotMax(row) : companionSlotMax(row))[slotLevel]) || 0;
   const cur = Number(used[String(slotLevel)] ?? used[slotLevel] ?? 0);
   if (cur >= max) return { success: false, reason: `no ${slotLevel}-level slots left (${cur}/${max})`, used: cur, max };
   used[String(slotLevel)] = cur + 1;

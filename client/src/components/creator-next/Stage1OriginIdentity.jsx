@@ -15,6 +15,8 @@ import { ARRIVAL_OPTIONS, ORIGIN_SETTINGS, OTHER_ARRIVAL_VALUE, OTHER_REGION_VAL
 import { validateStage1 } from './stage1Validation.js'
 import { choiceCountOf, heldValuesForChoice, isHeldOption, normalizeChoiceValues, resolveChoiceOptions } from './choiceOptions.js'
 import SpellPickRow from './SpellPickRow.jsx'
+import FeatChoicePicker, { useFeatChoices } from '../FeatChoicePicker.jsx'
+import { asksForPicks } from '../../data/featMagic.js'
 import OptionCardList from './OptionCardList.jsx'
 import { spellOut } from './spellOut.js'
 import { catalogSpellRow } from './spellBlurb.js'
@@ -468,6 +470,7 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
     setVersatileChoice(key, cur)
   }
   const versatileChoices = state.versatileFeatChoices || {}
+  const versatileAsked = useFeatChoices(versatileFeatKey)
   const versatileList = (versatileChoices.spell_list || '').toLowerCase()
   const versatileCantripOptions = useMemo(() => {
     if (versatileFeatKey !== 'magic_initiate' || !versatileList) return []
@@ -883,6 +886,10 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
                   </>
                 )}
               </>
+            )}
+
+            {asksForPicks(versatileFeatKey) && (
+              <FeatChoicePicker {...versatileAsked} value={versatileChoices} onChange={next => set({ ...state, versatileFeatChoices: next })} />
             )}
 
             {versatileFeatKey === 'energy_affinity' && (

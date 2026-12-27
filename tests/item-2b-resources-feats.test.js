@@ -1,7 +1,7 @@
 // tests/item-2b-resources-feats.test.js — combat item 2, Tier 2 +
 // feats refresh: resource maxima/reset/spend, RAGE / INSPIRATION /
 // SECOND_WIND / LAY_ON_HANDS markers, migration 091 columns, and
-// the 2024 feat texts (14 core + 10 fighting styles, homebrew
+// the 2024 feat texts (14 core + 11 fighting styles, homebrew
 // untouched). Throwaway-DB pattern, real services, real DB.
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -224,7 +224,7 @@ group('8. Feats refresh: 2024 texts, fighting styles, homebrew untouched');
   const lucky = fr.getFeatEffect('Lucky');
   ok(lucky && lucky.effect.includes('proficiency bonus') && !lucky.effect.includes('3 luck points'), 'Lucky 2024: PB luck points, not 3 rerolls');
   const styles = fr.listFightingStyleFeats();
-  ok(styles.length === 10, '10 fighting style feats listed');
+  ok(styles.length === 11, '11 fighting style feats listed');
   for (const name of ['Archery', 'Blind Fighting', 'Defense', 'Dueling', 'Great Weapon Fighting', 'Interception', 'Protection', 'Thrown Weapon Fighting', 'Two-Weapon Fighting', 'Unarmed Fighting']) {
     const e = fr.getFeatEffect(name);
     ok(e && e.source === 'core' && e.category === 'fighting_style', `${name} resolves as a core fighting style feat`);

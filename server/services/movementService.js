@@ -214,6 +214,11 @@ export async function speedFor(sessionId, kind, id) {
   const slower = exhaustionSpeedReduction(await getConditions(kind, id).catch(() => []));
   let speed = Math.max(0, await stateSpeedFor(sessionId, kind, id) - slower);
   if ((await getConditions(kind, id).catch(() => [])).includes('slowed')) speed = Math.floor(speed / 2); // Slow
+  // Uncertain Footing halves it, Power Word Pain caps it, and what a spell or feat adds comes on top.
+  try {
+    const { spellSpeed } = await import('./activeSpellService.js');
+    speed = await spellSpeed(sessionId, kind, id, speed);
+  } catch (e) { console.error('[movement] spell speed failed:', e.message); }
   if (['player', 'companion'].includes(kind)) {
     const { cursesOn } = await import('./magicItemDiscoveryService.js');
     if ((await cursesOn(kind, id).catch(() => null))?.clumsy) speed = Math.floor(speed / 2); // Ring of Clumsiness

@@ -236,7 +236,7 @@ group('8. Spell slots: ENEMY_SLOTS, casts spend, cantrips free, bestiary seed');
 
   // Bestiary caster seeds lazily from its statblock.
   const arch = await setup('Archmage');
-  const a1 = await markerResult('[ENEMY_CAST: Enemy="Archmage" Spell="Fireball" Level="1"]', arch.pc.id, arch.sessionId, 'ENEMY_CAST');
+  const a1 = await markerResult('[ENEMY_CAST: Enemy="Archmage" Spell="Magic Missile" Level="1"]', arch.pc.id, arch.sessionId, 'ENEMY_CAST');
   ok(a1 && a1.success === true && a1.slotsRemaining === 3, 'Archmage seeds 4 level-1 slots, 3 left after one cast');
   ok(a1 && a1.dc === 17, 'Archmage cast carries the statblock DC 17');
 }

@@ -118,6 +118,8 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   }
   delete cfg.pendingInitiative;
   await writeCfg(sessionId, cfg);
+  const roller = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
+  await (await import('./magicFeatService.js')).featsOnInitiative(roller?.character_id).catch(() => null);
   const state = await getTurnState(sessionId, p.encounterSeq);
   const npcs = (state?.turnOrder || []).filter((c) => c.type !== 'player');
   const total = die + extra + (p.modifier || 0);
@@ -215,6 +217,7 @@ export async function queueConcentrationSaves(sessionId, checks) {
   const first = checks[0];
   cfg.pendingConcentration = {
     characterId: first.characterId, spell: first.spell, conMod: first.conMod, penalty: first.penalty,
+    ...(first.featBonus ? { featBonus: first.featBonus } : {}), ...(first.disadvantage ? { mode: 'disadvantage' } : {}),
     dcs: [...prior, ...checks.map((c) => c.dc)], postedAt: Date.now(),
   };
   await writeCfg(sessionId, cfg);
@@ -233,12 +236,13 @@ async function askConcentrationBane(sessionId, characterId) {
 
 /** Settle the next queued save with the player's d20. Returns the check
  *  ({ roll, conMod, penalty, total, dc, success, broken, spell }) or null. */
-export async function resolvePendingConcentration(sessionId, d20) {
-  const die = Number(d20);
-  if (!Number.isInteger(die) || die < 1 || die > 20) return null;
+export async function resolvePendingConcentration(sessionId, d20, second = null) {
   const cfg = await readCfg(sessionId);
   const p = cfg.pendingConcentration;
   if (!p?.dcs?.length) return null;
+  if (p.mode === 'disadvantage' && second == null && Number(d20) !== 1) return { needsTwo: true, spell: p.spell };
+  const die = p.mode === 'disadvantage' && second != null ? Math.min(Number(d20), Number(second)) : Number(d20);
+  if (!Number.isInteger(die) || die < 1 || die > 20) return null;
   const { resolveConcentrationSave } = await import('./concentrationService.js');
   const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0], { forcedPass: !!p.forcedPass, extra: Number(p.extra) || 0 });
   const rest = p.dcs.slice(1);
@@ -251,7 +255,7 @@ export async function resolvePendingConcentration(sessionId, d20) {
   const pen = res.penalty ? ` ${sign(res.penalty)} (${res.penaltySource})` : '';
   // No DC: the engine hides a DC from the player (Zach, 2026-11-23). The
   // DM's fact block still carries it.
-  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen}${res.extra ? ` ${sign(res.extra)} (Bane)` : ''} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
+  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen}${res.featBonus ? ` ${sign(res.featBonus)} (Conjuration Adept)` : ''}${res.extra ? ` ${sign(res.extra)} (Bane)` : ''} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
   return res;
 }
 
@@ -365,7 +369,7 @@ export function npcTurnDirective(entry, state, playerName, cue = null) {
     `Write one to three sentences describing ${who}'s action and ${markerHint}. ` +
     `Describe the attempt only — do NOT say whether it hits or how much damage it does: the engine resolves it and states the result. ` +
     `Never emit HP_CHANGE for an attack, and never emit TURN_ADVANCE — the engine moves the turn. Act for ${who} only, then stop. Do not describe ${player}'s actions.` +
-    (entry.type === 'ally' ? turnNote(entry) : '') +
+    (entry.type === 'ally' ? turnNote(entry, cue?.ally) : '') +
     // Q14, Q8: a companion sees the fight for themselves, and is nobody's puppet.
     (entry.type === 'companion' ? ` Open with one sentence of the fight as ${who} sees it: who is closest, what is in reach, what there is to stand behind. If ${player} called something out to ${who}, ${who} decides as themselves whether to do it, and how; ${who} may also ask ${player} what to do, if that is like them, and still acts.` : '') +
     // healers-kit-stabilize (live probe): who is dying now, and the kit's uses — an offer, the DM chooses.
@@ -560,6 +564,7 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
             const sess = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
             const { dyingPartyCue } = await import('./healersKitService.js');
             cue = await dyingPartyCue(sess?.character_id);
+            if (entry.type === 'ally') cue = { ...(cue || {}), ally: await (await import('./entityService.js')).getFriendlyActor(Number(String(entry.key).split(':')[1])) };
           } catch { cue = null; }
         }
         directive = npcTurnDirective(entry, state, playerName, cue);

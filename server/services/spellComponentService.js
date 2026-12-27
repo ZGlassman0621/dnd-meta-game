@@ -98,10 +98,14 @@ export function voiceAndHandsGate(spellName, conditions, casterName = 'The caste
  * Can this party member supply the spell's components? casterKind 'player' or
  * 'companion' (with casterId). Returns { ok } or { ok: false, gate, reason, remedy }.
  */
-export async function checkSpellComponents(characterId, spellName, { casterKind = 'player', casterId = null } = {}) {
+export async function checkSpellComponents(characterId, spellName, { casterKind = 'player', casterId = null, level = null, free = false } = {}) {
   const info = lookupSpell(spellName);
   const parts = info?.components || [];
   if (!characterId || !parts.length) return { ok: true };
+  // A feat may lift them: a subtle school, rote casting, a familiar's own calling.
+  const { castExemption } = await import('./magicFeatService.js');
+  const lifted = level == null ? null : await castExemption(casterKind, casterKind === 'companion' ? casterId : characterId, spellName, level, { free });
+  if (lifted?.all || lifted?.ordinary) return { ok: true, lifted };
   const caster = await loadCaster(characterId, casterKind, casterId);
   const conditions = await getConditions(casterKind, casterKind === 'companion' ? casterId : characterId).catch(() => []);
   const voice = voiceAndHandsGate(spellName, conditions, caster.name);
@@ -124,7 +128,7 @@ export async function checkSpellComponents(characterId, spellName, { casterKind 
     }
   }
 
-  if (parts.includes('M') && !costly) {
+  if (parts.includes('M') && !costly && !lifted?.material) {
     const has = [...caster.carried, ...worn].some((i) => isFocusOrPouch(i, caster.className) || isTheMaterial(i, material?.text));
     if (!has) {
       return refuse('focus', `${caster.name} carries no component pouch, no spellcasting focus and not the material${material?.text ? ` (${material.text})` : ''} for ${spellName}`, 'Carry a Component Pouch or a spellcasting focus, or the material itself.');

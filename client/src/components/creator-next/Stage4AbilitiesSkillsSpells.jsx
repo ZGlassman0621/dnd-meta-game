@@ -10,6 +10,7 @@ import { deferredNoteFor, isDeferredSpecies, resolveSpeciesGrants } from './spec
 import { chosenGrants, choiceSlotsFor } from '../../data/speciesChoices.js'
 import { SectionTabs } from './CreatorChrome.jsx'
 import { isMagicInitiateOriginFeat } from './stage1Persistence.js'
+import { featCantrips } from '../../data/featMagic.js'
 import { energyAffinityCantrip } from './mixedAncestry.js'
 import { bundledSpellData, knownCountFor, loadCachedSpellData, preparedCountFor, preparedCountRuleText, saveCachedSpellData, spellbookSizeFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
 
@@ -522,7 +523,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       else if (s?.name) push(s.name, s.level ?? 1, 'dragonmark')
     }
     const miIsMagicInitiate = isMagicInitiateOriginFeat(state.originFeat)
-    const miSpell = miIsMagicInitiate ? (state.originFeatChoices || {}).spell : null
+    const miSpell = miIsMagicInitiate ? (state.originFeatChoices || {}).level1_spell || (state.originFeatChoices || {}).spell : null
     if (typeof miSpell === 'string' && miSpell.trim()) {
       push(miSpell.trim(), 1, 'origin feat (Magic Initiate)')
     }
@@ -546,8 +547,9 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
     if (state.versatileFeat === 'energy_affinity' && energyAffinityCantrip(state.versatileFeatChoices)) {
       push(energyAffinityCantrip(state.versatileFeatChoices), 0, 'versatile feat (Energy Affinity)')
     }
+    for (const c of featCantrips(state.versatileFeat, state.versatileFeatChoices)) push(c, 0, 'versatile feat')
     if (isMagicInitiateOriginFeat(state.versatileFeat)) {
-      const vSpell = (state.versatileFeatChoices || {}).spell
+      const vSpell = (state.versatileFeatChoices || {}).level1_spell || (state.versatileFeatChoices || {}).spell
       if (typeof vSpell === 'string' && vSpell.trim()) push(vSpell.trim(), 1, 'versatile feat (Magic Initiate)')
       for (const c of (Array.isArray((state.versatileFeatChoices || {}).cantrips) ? state.versatileFeatChoices.cantrips : [])) {
         if (typeof c === 'string' && c.trim()) push(c.trim(), 0, 'versatile feat (Magic Initiate)')

@@ -11,6 +11,7 @@ import { readFileSync } from 'fs';
 import { dbAll } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { WEAPON_DATA } from './combatStatsService.js';
+import { spellcastingAbilityFor } from '../config/levelProgression.js';
 import { lookupSpell } from '../data/spellCatalog.js';
 import { getCatalogFeat, checkCatalogFeatPick, saveProficienciesFor } from '../data/featCatalog.js';
 
@@ -54,8 +55,8 @@ function speciesWeaponTraining(race, subrace) {
     .filter(Boolean).flatMap((s) => s.split(/,\s*/));
 }
 
-/** { proficiencies, spellcasting, touchCantrip } for a characters row. */
-export async function characterTraining(row) {
+/** { proficiencies, spellcasting, touchCantrip, feats, originFeats } for a characters row. `feats` overrides the stored list. */
+export async function characterTraining(row, feats = null) {
   const levels = list(row?.class_levels).filter((e) => e?.class);
   const start = norm(row?.class);
   const entries = levels.length ? levels : [{ class: row?.class, subclass: row?.subclass }];
@@ -69,10 +70,12 @@ export async function characterTraining(row) {
     const subName = e.subclass || (key === start ? row?.subclass : null);
     const sub = (cls?.subclasses || []).find((s) => norm(s.name) === norm(subName));
     words.push(...(sub?.bonusProficiencies || []));
+    // A third-caster subclass has the feature too. Cantrips from a species or a feat are not it.
+    if (spellcastingAbilityFor(key, subName)) spellcasting = true;
   }
   let origin;
   try { origin = await dbAll('SELECT feat_key AS key, choices_json FROM character_origin_feats WHERE character_id = ?', [row?.id]); } catch { origin = []; }
-  const held = [...list(row?.feats), ...origin];
+  const held = [...(feats ?? list(row?.feats)), ...origin];
   for (const f of held) words.push(...(FEAT_GRANTS[norm(typeof f === 'string' ? f : (f?.key || f?.name))] || []));
   words.push(...speciesWeaponTraining(row?.race, row?.subrace));
 
@@ -87,12 +90,12 @@ export async function characterTraining(row) {
     const { speciesMagicFor } = await import('./speciesMagicService.js');
     if (speciesMagicFor) for (const s of speciesMagicFor(row)?.cantrips || []) cantrips.push(typeof s === 'string' ? s : s?.name);
   } catch { /* the recorded cantrips stand */ }
-  // Third-caster subclasses have no class entry for it; their known spells show it.
-  if (!spellcasting) spellcasting = list(row?.known_cantrips).length > 0 || list(row?.known_spells).length > 0;
   return {
     proficiencies: [...new Set(words.flatMap(expand))],
     spellcasting,
     touchCantrip: cantrips.some((n) => { const s = lookupSpell(n); return s?.level === 0 && /^touch/i.test(String(s.range || '')); }),
+    feats: [...new Set(held.map(keyOf))],
+    originFeats: [...new Set(origin.map(keyOf))],
   };
 }
 
@@ -106,7 +109,7 @@ export async function featPickContext(row, { level = row?.level, scores = null, 
     hasFightingStyle: !!String(row?.fighting_style || '').trim()
       || held.some((f) => f && typeof f === 'object' && (f.category === 'fighting_style' || getCatalogFeat(f.key)?.category === 'Fighting Style')),
     saveProficiencies: saveProficienciesFor(row?.class, held),
-    training: await characterTraining(row),
+    training: await characterTraining(row, held),
   };
 }
 

@@ -8,7 +8,7 @@
 import { SPELL_DATA_ENTRIES, SPELL_DATA_EFFECTS } from './spellCatalogData.js';
 
 // The catalog itself lives in spellCatalogData.js (v1.0.193): the full
-// 2024 PHB list plus official expansions — 542 spells, each with
+// 2024 PHB list plus official expansions — 610 spells, each with
 // classes, source, a fresh-worded description, save and condition
 // fields. This module is the LOGIC: lookups, saves, effect specs.
 export const SPELL_CATALOG = SPELL_DATA_ENTRIES;
@@ -137,6 +137,10 @@ export function spellEffectSpec(name, { slotLevel = null, casterLevel = 1, inclu
   const extras = {
     ...(fx.followUps ? { followUps: fx.followUps } : {}),
     ...(fx.condition ? { condition: fx.condition } : {}),
+    // auto: no save and no attack roll. lifesteal: the caster regains half of what was dealt.
+    ...(fx.auto ? { auto: true } : {}),
+    ...(fx.lifesteal ? { lifesteal: fx.lifesteal } : {}),
+    ...(fx.targetHpAbove ? { targetHpAbove: fx.targetHpAbove } : {}),
   };
   if (Array.isArray(fx.damageParts) && fx.damageParts.length && !fx.flat) {
     // Per-type split of one simultaneous pool (Meteor Swarm 20d6 fire +
@@ -283,6 +287,13 @@ export function materialIsEnforced(material) {
  * are NOT here — their triggers need their own hooks, deferred.
  */
 export const REPEAT_SAVE_SPELLS = new Set([
+  'entrancing mirrors',
+  'festering blast',
+  'fractured awareness',
+  'inflict doubt',
+  'power word pain',
+  'uncertain footing',
+  'vision of elapsing eons',
   'slow',
   'blindness/deafness',
   'cause fear',

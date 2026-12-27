@@ -750,7 +750,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     const enemy = await findActiveEnemy(context.sessionId, encounterSeq, enemyName);
     if (!enemy) return { type: 'enemy_cast', success: false, reason: `unknown enemy: ${enemyName}` };
     const key = combatFallbackId(context.sessionId, encounterSeq, enemy.id);
-    const level = parsed?.Level != null ? Number(parsed.Level) : 0;
+    const level = await (await import('./enemyEconomyService.js')).enemyCastLevel(enemy, spell, parsed?.Level);
     // A reaction-only spell (Shield, Counterspell, …) implies Reaction="true".
     const { isReactionOnlySpell } = await import('./enemySpellService.js');
     const reaction = actionTruthy(parsed?.Reaction) || isReactionOnlySpell(spell);
@@ -787,6 +787,11 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
         }
       }
     }
+    // arcana-spells-feats: the same reach and the same refusals as the party's casts.
+    const active = await import('./activeSpellService.js');
+    const set = reaction ? { targets } : await active.beforeSpell({ ...context, choice: parsed?.Choice || null }, { spell, level: Math.max(level, 0), targets, casterName: enemy.name });
+    if (set.refuse) return { type: 'enemy_cast', success: false, reason: set.refuse, remedy: set.remedy };
+    targets.splice(0, targets.length, ...set.targets);
     const ess = await import('./enemySpellService.js');
     // (a) Prereqs before any spend: reaction validity, save DC and
     // attack-bonus availability. A refused cast consumes nothing.
@@ -840,6 +845,14 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
         return { type: 'enemy_cast', success: true, held: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, reactionOffer: offer.prompt };
       }
     }
+    // Power Word Pain on the caster: the save comes before the spell.
+    if (!reaction) {
+      const pain = await active.painBeforeCasting(context, { kind: 'enemy', id: enemy.id, name: enemy.name }, spell);
+      if (pain && !pain.success) {
+        const refunded = await restoreEnemySlot(enemy.id, cast.level);
+        return { type: 'enemy_cast', success: true, countered: true, pain: true, house: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotRefunded: refunded.restored, line: `${enemy.name} starts on ${cast.spell}, and the pain breaks it off.` };
+      }
+    }
     if (!reaction) {
       const counter = ess.takePartyCounter(context, enemy.name);
       const fired = counter ? await ess.firePartyCounter(context, counter) : { fired: false };
@@ -864,7 +877,11 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     if (reaction && !armingCounter && resolved?.success !== false) {
       await ess.spendReaction(context.sessionId, encounterSeq, enemy.name);
     }
-    return { ...resolved, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, dc: cast.dc };
+    const out = { ...resolved, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, dc: cast.dc };
+    if (reaction || resolved?.success === false) return out;
+    const saveDc = dc ?? cast.dc ?? await ess.enemySpellDc(enemy, null);
+    const left = await active.afterSpell(context, { spell: cast.spell, level: cast.level, caster: { kind: 'enemy', id: enemy.id, key, name: enemy.name }, targets, plan: set.plan, choice: parsed?.Choice || null, res: resolved, dc: saveDc, mod: await ess.enemyCastingMod(enemy, saveDc, null) });
+    return left ? { ...out, house: true, line: left.line || null, fact: left.fact || left.line } : out;
   } catch (e) {
     console.error('[combatMarkerService] ENEMY_CAST handler failed:', e.message);
     return null;
@@ -1099,6 +1116,9 @@ registerMarkerHandler('MOVE', async (parsed, context) => {
     const allowance = speed * (budget.dashed ? 2 : 1);
     const remaining = allowance - budget.spent;
     if (crawling) cost *= 2;
+    // A stretched floor: every foot is hard going for the one it holds.
+    const { hardGround } = await import('./activeSpellService.js');
+    if (!sure && await hardGround(context.sessionId, mover)) cost *= 2;
     if (cost > remaining) return { type: 'move', success: false, reason: `${mover.name} has ${remaining} ft of movement left, but ${to} costs ${cost} ft` };
     const spent = await spendMove(context.sessionId, encounterSeq, mover.key, cost);
     if (!spent) return { type: 'move', success: false, reason: 'could not record the movement' };
@@ -1153,6 +1173,7 @@ registerMarkerHandler('DASH', async (parsed, context) => {
     if (!target) return { type: 'dash', success: false, reason: `unknown target: ${targetRaw}` };
     // Combat item 8: incapacitated creatures cannot take actions.
     if (await hasIncapacitatingCondition(target.kind, target.id)) return { type: 'dash', success: false, reason: `${target.name} is incapacitated and cannot take actions` };
+    if ((await getConditions(target.kind, target.id)).includes('hobbled')) return { type: 'dash', success: false, reason: `${target.name} cannot Dash: the footing is gone from under them` };
     // Turn-gated for the party (Q1); enemies are DM-governed (Q2).
     if (target.kind !== 'enemy') {
       const gateErr = await gateActionTarget(context, encounterSeq, target);
@@ -1263,6 +1284,10 @@ registerMarkerHandler('DODGE', async (parsed, context) => {
     if (bonusFlag && !readyFired && target.kind !== 'enemy') {
       const bc = await checkBonus(context.sessionId, encounterSeq, target.key);
       if (!bc.allowed) return { type: 'dodge', success: false, reason: `${bc.reason} ${bc.remedy}` };
+      // Arcane Infiltrator's bonus-action Dodge is a counted one.
+      const door = ['player', 'companion'].includes(target.kind) ? await (await import('./magicFeatService.js')).dodgePayment(target.kind, target.id) : null;
+      if (door?.reason) return { type: 'dodge', success: false, reason: door.reason };
+      await door?.pay();
     }
     await setField(context.sessionId, encounterSeq, target.key, 'dodge', { until: await untilFor(context.sessionId, encounterSeq, target.key) });
     if (bonusFlag && !readyFired && target.kind !== 'enemy') await spendBonus(context.sessionId, encounterSeq, target.key, 'Dodge');

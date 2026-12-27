@@ -517,6 +517,21 @@ export const MARKER_SCHEMAS = {
     }
   },
 
+  // arcana-spells-feats: what a running spell does after its cast (a drain, a
+  // wave, a gaze, a breath), and Effect="end".
+  SPELL_EFFECT: {
+    position: 'inline',
+    fields: {
+      Spell: { type: 'string', required: true },
+      Effect: { type: 'string', required: true },
+      Caster: { type: 'string', required: false },
+      Target: { type: 'string', required: false },
+      Targets: { type: 'string', required: false },
+      Choice: { type: 'string', required: false },
+      By: { type: 'string', required: false }
+    }
+  },
+
   // F5 surfacing — the Wild Magic report marker. Answers a Wild Magic
   // Surge offer the spell engine already made (a pending offer record
   // in session_config): the DM asks the player to roll, the player

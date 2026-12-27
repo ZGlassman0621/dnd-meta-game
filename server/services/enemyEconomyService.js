@@ -310,6 +310,40 @@ async function bestiarySpellDc(enemyName) {
   } catch { return null; }
 }
 
+/** An enemy's slots, taken from its bestiary entry the first time they are asked for (avoids COMBAT_START surgery). */
+async function seededSlots(enemyRowId, enemyName) {
+  const slots = await getEnemySlots(enemyRowId);
+  if (Object.keys(slots).length) return slots;
+  try {
+    const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');
+    const entry = await lookupBestiaryFull(enemyName);
+    if (entry?.spellcasting?.slots && typeof entry.spellcasting.slots === 'object') {
+      const seeded = {};
+      for (const [k, v] of Object.entries(entry.spellcasting.slots)) {
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= 0) seeded[String(k)] = n;
+      }
+      if (Object.keys(seeded).length > 0) {
+        await setEnemySlots(enemyRowId, seeded);
+        return seeded;
+      }
+    }
+  } catch { /* the caller's no-ledger refusal stands */ }
+  return slots;
+}
+
+/**
+ * The level an enemy casts at. Left out, it is the spell's own for an enemy that casts from
+ * slots, where it used to be 0 and cost nothing; an enemy with no slots casts by nature.
+ * Level="0" still says the spell is one it casts at will.
+ */
+export async function enemyCastLevel(enemy, spell, said) {
+  const { lookupSpell } = await import('../data/spellCatalog.js');
+  const own = Number(lookupSpell(spell)?.level) || 0;
+  if (said != null) { const n = Number(said) || 0; return n > 0 ? Math.max(n, own) : n; }
+  return own && Object.keys(await seededSlots(enemy.id, enemy.name)).length ? own : 0;
+}
+
 /**
  * Enemy spell casts (economy + slots only; resolution lives in
  * enemySpellService since item 6).
@@ -328,25 +362,7 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
     return { error: 'a reaction spell cannot also be legendary or a bonus action' };
   }
   const lvl = Math.max(0, Number(level) || 0);
-  let slots = await getEnemySlots(enemyRowId);
-  if (Object.keys(slots).length === 0) {
-    // Lazy bestiary seeding (avoids COMBAT_START surgery).
-    try {
-      const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');
-      const entry = await lookupBestiaryFull(enemyName);
-      if (entry?.spellcasting?.slots && typeof entry.spellcasting.slots === 'object') {
-        const seeded = {};
-        for (const [k, v] of Object.entries(entry.spellcasting.slots)) {
-          const n = Number(v);
-          if (Number.isInteger(n) && n >= 0) seeded[String(k)] = n;
-        }
-        if (Object.keys(seeded).length > 0) {
-          await setEnemySlots(enemyRowId, seeded);
-          slots = seeded;
-        }
-      }
-    } catch { /* fall through to the no-ledger refusal below */ }
-  }
+  let slots = await seededSlots(enemyRowId, enemyName);
   // Slot availability is checked BEFORE any economy spend, so a
   // refused cast consumes nothing (neither the slot nor the action).
   if (lvl > 0 && (slots[String(lvl)] ?? 0) <= 0) {

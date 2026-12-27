@@ -70,6 +70,11 @@ async function pointingAt(table) {
 /** Insert a row with every NOT NULL column filled. */
 async function insertRow(table, values) {
   const row = { ...values }
+  // A required link needs a row that is there: id 1 is long gone when other files ran first on this database.
+  for (const fk of await dbAll(`PRAGMA foreign_key_list("${table}")`)) {
+    const col = (await dbAll(`PRAGMA table_info("${table}")`)).find((c) => c.name === fk.from)
+    if (col?.notnull && !(fk.from in row)) row[fk.from] = (await dbGet(`SELECT MAX(id) AS id FROM "${fk.table}"`))?.id ?? 1
+  }
   for (const c of await dbAll(`PRAGMA table_info("${table}")`)) {
     if (c.pk && c.type === 'INTEGER') continue
     if (c.notnull && c.dflt_value == null && !(c.name in row)) row[c.name] = /INT|REAL/i.test(c.type) ? 1 : `x${++n}`

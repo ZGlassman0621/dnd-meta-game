@@ -21,7 +21,9 @@ const AREA = /(\d+)-foot(?:-(?:radius|wide|long|tall))*[ -](?:radius|cone|cube|s
 const PICKS = /creatures? of your choice|creatures? (?:that )?you (?:choose|select|designate)|you choose (?:which|any|up to)/i;
 // Read against the whole catalogue (2026-12-24): the text has a size in it, but it is one creature's burden, a gift, or spares friends.
 const NOT_BLASTS = new Set(["lightning lure", "phantasmal force", "investiture of flame", "investiture of ice", "investiture of wind", "investiture of stone", "dragon's breath",
-  "draconic transformation", "spirit guardians", "yolande's regal presence", "consumptive field", "wrath of nature", "cacophonic shield", "vortex dart", "slow", "bane"]);
+  "draconic transformation", "spirit guardians", "yolande's regal presence", "consumptive field", "wrath of nature", "cacophonic shield", "vortex dart", "slow", "bane",
+  // arcana-spells-feats: the caster picks who, or it spares the caster's own side.
+  "grave ground", "illusory dragon", "distorted distance", "wail of the banshee", "lightning ring", "spirit lantern", "waves of exhaustion", "transfix"]);
 // And these fall on everybody there, though the text says it another way.
 const BLASTS = new Set(["confusion", "faerie fire", "gust of wind", "doomtide", "freedom of the waves", "wall of ice", "wall of thorns", "melf's minute meteors", "reverse gravity"]);
 const TOUCHING = 5;
@@ -124,9 +126,9 @@ export async function catchFriends({ sessionId, encounterSeq, characterId, caste
         await writeCfg(sessionId, cfg);
       }
     } else if (harm) {
-      const { damageAfterSave } = await import('./combatHouseRules.js');
+      const { evadedDamage } = await import('./activeSpellService.js');
       const total = ess.rollSpecString(`${harm.count}d${harm.sides}`);
-      await ess.damageToCompanion(sessionId, encounterSeq, f.id, damageAfterSave(total, save, harm.damageOnSave), { type: harm.damageType, attacker: caster, spell });
+      await ess.damageToCompanion(sessionId, encounterSeq, f.id, await evadedDamage(f, ability, harm.damageOnSave, total, save, sessionId), { type: harm.damageType, attacker: caster, spell });
     }
     if (!save.success && info.appliesCondition && !/^sleep$/i.test(spell)) {
       await ess.applySpellCondition(sessionId, encounterSeq, target, spell, caster, { condition: info.appliesCondition, saveAbility: ability, saveDc: prof.saveDc });

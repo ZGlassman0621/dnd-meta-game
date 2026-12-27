@@ -12,10 +12,10 @@
  *   • WEATHER AND SURVIVAL — a block of the prompt, replaced in place every turn, the
  *     way the chapter block is. Shelter is hasShelter's answer: what cold and rest use.
  */
+import { companionSlotMax } from './spellSlotService.js';
 import { dbAll, dbGet } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { getTimeOfDay } from '../config/harptos.js';
-import { getSpellSlots } from '../config/levelProgression.js';
 import { getHpState } from './characterHpService.js';
 import { hasHeroicInspiration } from './rollRequestService.js';
 import { captivity } from './defeatOutcomeService.js';
@@ -45,7 +45,7 @@ async function companionLines(characterId, { conditions = false } = {}) {
      WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id`, [characterId]);
   return (await Promise.all(rows.map(async (c) => {
     const slots = c.progression_type === 'class_based'
-      ? formatCompanionSpellSlotsLine(getSpellSlots(c.companion_class, c.companion_level) || {}, safeParse(c.companion_spell_slots_used, {})) : '';
+      ? formatCompanionSpellSlotsLine(companionSlotMax(c), safeParse(c.companion_spell_slots_used, {})) : '';
     const inspired = (await hasHeroicInspiration('companion', c.id)).held ? 'holds Heroic Inspiration' : '';
     const hp = c.companion_current_hp == null ? '' : `hit points ${c.companion_current_hp}/${c.companion_max_hp}`;
     const parts = [hp, formatCompanionDeathSavesLine(c), slots, conditions ? formatCompanionActiveConditionsLine(c.active_conditions) : '', inspired]

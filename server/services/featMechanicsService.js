@@ -66,7 +66,11 @@ export async function originFeatRows(characterId) {
   if (!characterId) return [];
   try {
     const rows = await dbAll('SELECT feat_key, choices_json, slot FROM character_origin_feats WHERE character_id = ?', [characterId]);
-    return (rows || []).map((r) => ({ key: r.feat_key, choices: safeParse(r.choices_json, null), slot: r.slot || 'theme' }));
+    const held = (rows || []).map((r) => ({ key: r.feat_key, choices: safeParse(r.choices_json, null), slot: r.slot || 'theme' }));
+    // A mixed heritage that took Versatile keeps its feat in the heritage record.
+    const mixed = safeParse((await dbGet('SELECT mixed_ancestry_json FROM characters WHERE id = ?', [characterId]))?.mixed_ancestry_json, null);
+    if (mixed?.versatileFeat && !held.some((o) => o.slot === 'versatile')) held.push({ key: mixed.versatileFeat, choices: mixed.versatileFeatChoices || null, slot: 'mixed' });
+    return held;
   } catch { return []; }
 }
 
@@ -221,6 +225,8 @@ export const FEAT_CHECK_RIDERS = {
   // HOMEBREW weapon-mastery feats: `wielding` names what must be in hand.
   'dagger stealth': { feat: 'dagger_mastery', skills: ['stealth'], effect: 'advantage', wielding: 'only daggers', label: 'Dagger Mastery: Stealth with only daggers in hand' },
   'halberd dismount': { feat: 'halberd_mastery', skills: ['athletics'], effect: 'advantage', wielding: 'halberd', label: 'Halberd Mastery: Athletics to pull a rider down' },
+  // Familiar Friend: counted, and judged with the familiar's place (magicFeatService).
+  'helpful friend': { feat: 'familiar_friend', skills: null, effect: 'advantage', label: 'Helpful Friend: the familiar is within 5 feet' },
   'warhammer breach': { feat: 'warhammer_mastery', skills: null, effect: 'advantage', wielding: 'warhammer', label: 'Warhammer Mastery: breaking something open with the hammer' },
 };
 
@@ -229,6 +235,7 @@ export function parseFeatRider(raw) {
   const s = String(raw || '').toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return null;
   if (FEAT_CHECK_RIDERS[s]) return s;
+  if (/^familiar friend/.test(s)) return 'helpful friend';
   const words = s.split(' ');
   const feat = words[0];
   const rest = words.slice(1).join(' ');
@@ -244,7 +251,7 @@ export function parseFeatRider(raw) {
  * Judge a rider for one check. `isPcRoll`: the roller is the player.
  * Returns { applies, effect, bonus, reason } or { applies:false, reason }.
  */
-export async function judgeFeatRider(characterId, rawFeat, kind, name, isPcRoll) {
+export async function judgeFeatRider(characterId, rawFeat, kind, name, isPcRoll, sessionId = null) {
   const key = parseFeatRider(rawFeat);
   if (!key) return null;
   if (key.error) return { applies: false, reason: key.error };
@@ -253,6 +260,7 @@ export async function judgeFeatRider(characterId, rawFeat, kind, name, isPcRoll)
   if (r.onOthers ? isPcRoll : !isPcRoll) {
     return { applies: false, reason: r.onOthers ? `${r.label} applies to a creature tracking the player, not to the player's own roll` : `${r.label} applies to the player's own check` };
   }
+  if (key === 'helpful friend') return (await import('./magicFeatService.js')).helpfulFriend(sessionId, characterId, kind, name);
   let rider = r;
   let corrected = null;
   if (r.skills && !(kind === 'skill' && r.skills.includes(String(name).trim().toLowerCase()))) {
@@ -482,6 +490,10 @@ registerMarkerHandler('FEAT_USE', async (parsed, context) => {
       res = await useMartialFeat(context, reg, parsed);
       // A reason that is about the marker is for the DM alone.
       if (!res.success && !/=/.test(res.reason)) res.line = `⚙ ${reg.name}: ${res.reason}. Nothing was spent.`;
+    }
+    else if (reg.engine === 'magic_feat') {
+      const { useMagicFeat } = await import('./magicFeatService.js');
+      res = await useMagicFeat(context, reg, parsed);
     }
     else return { type: 'feat_use', success: false, reason: `${reg.name} is not used with FEAT_USE (its effect is automatic or rides another marker)` };
     if (!res.success && !res.systemNote) {

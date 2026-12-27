@@ -21,10 +21,10 @@
  * nobody is asked. `asked` lists the companions who made their choice about
  * Revivify after a death outside a fight; they make it once.
  */
+import { companionSlotMax } from './spellSlotService.js';
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { isPlayerRef } from '../utils/playerName.js';
-import { getSpellSlots } from '../config/levelProgression.js';
 import { lookupSpell } from '../data/spellCatalog.js';
 import { deadCharacter } from './characterDeathService.js';
 import { isDeadCompanion, momentNow } from './companionDeathService.js';
@@ -96,7 +96,7 @@ export function knowsSpell(companion, spellName) {
 
 /** The lowest slot of this level or higher the companion has left (`rested`: has at all), or null. */
 export function slotFor(companion, from, { rested = false } = {}) {
-  const max = getSpellSlots(companion.companion_class, companion.companion_level) || {};
+  const max = companionSlotMax(companion);
   const used = rested ? {} : safeParse(companion.companion_spell_slots_used, {}) || {};
   for (let level = from; level <= 9; level++) {
     if ((Number(max[level]) || 0) > (Number(used[level]) || 0)) return level;

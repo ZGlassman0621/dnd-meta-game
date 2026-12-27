@@ -222,12 +222,18 @@ function weaponProfileFromStats(stats, abilities, level, feats) {
   return unarmed;
 }
 
+/** The numbers of a spell attack with a spell a feat gave: its chosen ability, when that is the better one. */
+async function featCastAs(kind, row, spellName) {
+  const [scores, level, cls, sub] = kind === 'player' ? [row.ability_scores, row.level, row.class, row.subclass] : [row.companion_ability_scores, row.companion_level, row.companion_class, row.companion_subclass];
+  return (await import('./magicFeatService.js')).featSpellProfile(kind, row.id, spellName, spellProfileFor({ ability_scores: safeParse(scores, {}) || {}, level }, cls, sub));
+}
+
 /**
  * Build the attack profile for an attacker. Returns
  * { profile } or { error }.
  * kind: 'player' | 'companion'; row: the characters/companions row.
  */
-export function buildAttackProfile(kind, row, { spellName = null, damageOverride = null, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, improvised = null } = {}) {
+export function buildAttackProfile(kind, row, { spellName = null, damageOverride = null, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, improvised = null, castAs = null } = {}) {
   const rawAbilities = safeParse(kind === 'player' ? row.ability_scores : row.companion_ability_scores, {});
   // Frost Exhaustion: erode once here for unarmed/heavy checks. Weapon
   // and spell paths erode inside calculateCombatStats/spellProfileFor
@@ -258,7 +264,7 @@ export function buildAttackProfile(kind, row, { spellName = null, damageOverride
   if (spellName) {
     const actorShape = { ability_scores: abilities, level };
     // class-audit gap 1 (sibling): the casting subclass resolves the ability.
-    const sp = spellProfileFor(actorShape, className, kind === 'player' ? row.subclass : row.companion_subclass);
+    const sp = castAs || spellProfileFor(actorShape, className, kind === 'player' ? row.subclass : row.companion_subclass);
     if (!sp) return { error: `${className || 'that class'} has no spell attack` };
     if (damageOverride) {
       const spec = parseDamageSpec(damageOverride);
@@ -643,6 +649,9 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
     const { consumeTidesAdvantage } = await import('./subclassMarkerService.js');
     if (await consumeTidesAdvantage(attackerKind, attackerId)) { hasAdvantage = true; reasons.push('Tides of Chaos'); }
   } catch { /* best-effort */ }
+  // Divination Adept stepped into this roll.
+  const seen = await (await import('./magicFeatService.js')).consumePrescience(sessionId, attackerKind, attackerId);
+  if (seen) { if (seen.mode === 'advantage') hasAdvantage = true; else hasDisadvantage = true; reasons.push(seen.reason); }
   // Mechanics hooks, Family 4: subclass advantage/disadvantage
   // source, same presence algebra as every source above. Only
   // triggers the mode function can evaluate from live state are
@@ -739,7 +748,8 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
           const entry = await getEntry(sessionId, encounterSeq, attackerKey);
           if (entry.hidden) {
             attackerWasHidden = true;
-            await clearField(sessionId, encounterSeq, attackerKey, 'hidden');
+            // Sneaky Casting: a spell attack leaves them hidden, if the turn ends behind good cover.
+            if (!(profile?.spellAttack && await (await import('./magicFeatService.js')).staysHidden(sessionId, attackerKind, attackerId))) await clearField(sessionId, encounterSeq, attackerKey, 'hidden');
             hasAdvantage = true;
             reasons.push('Hidden');
           }
@@ -1388,7 +1398,7 @@ const hasMastery = (p, m) => (p?.masteries ? p.masteries.includes(m) : p?.master
  */
 async function buildWithFeats(sessionId, encounterSeq, kind, row, enemy, ledgerKey, opts) {
   if (opts.improvised) {
-    const built = buildAttackProfile(kind, row, opts);
+    const built = buildAttackProfile(kind, row, opts.spellName ? { ...opts, castAs: await featCastAs(kind, row, opts.spellName) } : opts);
     return built.error ? built : { row, profile: built.profile, plan: null, data: null, opts };
   }
   const mfs = await import('./martialFeatService.js');
@@ -1396,7 +1406,7 @@ async function buildWithFeats(sessionId, encounterSeq, kind, row, enemy, ledgerK
   if (prep?.error) return { error: prep.error };
   const plan = prep?.plan || null;
   const use = plan ? { ...opts, ...plan.opts } : opts;
-  const built = buildAttackProfile(kind, plan?.row || row, use);
+  const built = buildAttackProfile(kind, plan?.row || row, use.spellName ? { ...use, castAs: await featCastAs(kind, plan?.row || row, use.spellName) } : use);
   if (built.error) return { error: built.error };
   if (!plan) return { row, profile: built.profile, plan: null, data: null, opts: use };
   const shaped = await mfs.shapeAttack(plan, built.profile, { sessionId, seq: encounterSeq, enemy, opts: use });
@@ -2269,6 +2279,10 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
       }
     }
   }
+  if (pending.fells && outcome.hit && damage > 0) {
+    const felled = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
+    if (felled) { await (await import('./magicFeatService.js')).fellTheHurt([felled.id]); outcome.felled = true; }
+  }
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;
@@ -2531,7 +2545,7 @@ registerMarkerHandler('ATTACK', async (parsed, context) => {
       const { findActiveAlly, resolveAllyAttack } = await import('./allyCombatService.js');
       const ally = await findActiveAlly(context.sessionId, attackerRaw);
       if (ally) {
-        const outcome = await resolveAllyAttack(context.sessionId, encounterSeq, ally, enemy, context.characterId);
+        const outcome = await resolveAllyAttack(context.sessionId, encounterSeq, ally, enemy, context.characterId, { use: parsed?.Use || null });
         await stashOutcome(context.sessionId, outcome);
         return outcome;
       }

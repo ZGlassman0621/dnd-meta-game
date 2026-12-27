@@ -257,6 +257,16 @@ function mergeUsed(used, spent) {
   return out;
 }
 
+/** The Hit Dice somebody has not spent, largest first: ['d10', 'd8']. */
+export async function unspentHitDice(kind, id) {
+  if (kind === 'companion') {
+    const c = await dbGet('SELECT companion_class, companion_level, companion_hit_dice, companion_hit_dice_used FROM companions WHERE id = ?', [id]);
+    return c ? diceList(availableDice(companionPool(c), parseDicePool(c.companion_hit_dice_used))) : [];
+  }
+  const pc = await dbGet('SELECT class, level, class_levels, hit_dice, hit_dice_used FROM characters WHERE id = ?', [id]);
+  return pc ? diceList(availableDice(pcHitDicePool(pc), parseDicePool(pc.hit_dice_used))) : [];
+}
+
 /** Spend one of the player's Hit Dice (their largest), healing nothing. Returns the die ("d10"), or null when none is left. */
 export async function spendOneHitDie(characterId) {
   const pc = await dbGet('SELECT id, class, level, class_levels, hit_dice, hit_dice_used FROM characters WHERE id = ?', [characterId]);
@@ -318,7 +328,7 @@ function pactWarlockLevel(classLevelsRaw, primaryClass, totalLevel) {
  * clock) the world clock is NOT moved — only the elapsed total grows.
  * Returns { clock, flashback, elapsedHours }.
  */
-export async function advanceClockForSession({ sessionId = null, characterId = null, hours, reason = 'time_advance' }) {
+export async function advanceClockForSession({ sessionId = null, characterId = null, hours, reason = 'time_advance', spellMinutesSpent = 0 }) {
   const pc = characterId
     ? await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [characterId])
     : null;
@@ -359,12 +369,16 @@ export async function advanceClockForSession({ sessionId = null, characterId = n
     try { stableRecoveries = await processStableRecoveries(characterId, clock); }
     catch (e) { console.error('[restTimeService] stable recovery check failed:', e.message); }
   }
+  if (sessionId && hours > 0) {
+    try { await (await import('./activeSpellService.js')).passSpellTime(sessionId, characterId, hours * 60 - spellMinutesSpent); }
+    catch (e) { console.error('[restTimeService] running spells failed:', e.message); }
+  }
   return { clock, flashback, elapsedHours: sessionId ? cfg.elapsedHours : null, stableRecoveries };
 }
 
 /** [TIME_ADVANCE]: move the clock, stash the outcome for next turn. */
-export async function advanceTimeForSession({ sessionId = null, characterId, hours, reason = null }) {
-  const r = await advanceClockForSession({ sessionId, characterId, hours, reason: 'time_advance' });
+export async function advanceTimeForSession({ sessionId = null, characterId, hours, reason = null, spellMinutesSpent = 0 }) {
+  const r = await advanceClockForSession({ sessionId, characterId, hours, reason: 'time_advance', spellMinutesSpent });
   // Cold exposure (FF_COLD_EXPOSURE): runs only when a cold scene is set
   // for the session; otherwise a no-op. Flashback hours still count as
   // scene hours (the scene's time passes even when the world clock does
@@ -402,7 +416,12 @@ export async function advanceMinutesForSession({ sessionId = null, characterId, 
   if (campaignId != null) await dbRun('UPDATE world_clock SET current_minute = ? WHERE campaign_id = ?', [minute, campaignId]);
   else if (sessionId) await writeSessionConfig(sessionId, { ...await readSessionConfig(sessionId), clockMinute: minute });
   const hours = Math.floor(total / 60);
-  const evt = hours > 0 ? await advanceTimeForSession({ sessionId, characterId, hours, reason }) : null;
+  // A running spell loses the minutes that went by, once: the hour that turned over is part of them.
+  if (sessionId) {
+    try { await (await import('./activeSpellService.js')).passSpellTime(sessionId, characterId, minutes); }
+    catch (e) { console.error('[restTimeService] running spells failed:', e.message); }
+  }
+  const evt = hours > 0 ? await advanceTimeForSession({ sessionId, characterId, hours, reason, spellMinutesSpent: hours * 60 }) : null;
   return { minutes, minute, hours, clock: evt?.clock || clock };
 }
 

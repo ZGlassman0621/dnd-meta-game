@@ -34,7 +34,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---------------------------------------------------------------- (a)
 group('(a) presence, count, source tags');
-check(Object.keys(E).length === 584, `584 entries (got ${Object.keys(E).length})`);
+check(Object.keys(E).length === 610, `610 entries (got ${Object.keys(E).length})`);
 const phb = Object.entries(E).filter(([, e]) => e.source === 'PHB 2024').map(([k]) => k);
 check(phb.length === 391, `391 entries tagged PHB 2024 = the book's 391 spells (got ${phb.length})`);
 const t = E['tsunami'];
@@ -200,14 +200,14 @@ for (const [k, e] of Object.entries(E)) if (e.material) check(e.components.inclu
 // ---------------------------------------------------------------- (i)
 group('(i) generated mirror');
 const gen = JSON.parse(fs.readFileSync(path.join(ROOT, 'client/src/data/spellCatalog.generated.json'), 'utf8'));
-check(gen.spellCount === 584 && gen.spells.length === 584, `mirror holds 584 (got ${gen.spells.length})`);
+check(gen.spellCount === 610 && gen.spells.length === 610, `mirror holds 610 (got ${gen.spells.length})`);
 let mirrorOk = 0;
 const FIELDS_ALL = ['level', 'school', 'castTime', 'castModes', 'range', 'components', 'material', 'duration', 'concentration', 'ritual', 'save', 'saves', 'appliesCondition', 'classes', 'source', 'description'];
 for (const s of gen.spells) {
   const e = E[s.key];
   if (e && FIELDS_ALL.every(f => same(s[f], e[f]))) mirrorOk++;
 }
-check(mirrorOk === 584, `mirror matches the server entry for entry: ${mirrorOk}/584`);
+check(mirrorOk === 610, `mirror matches the server entry for entry: ${mirrorOk}/610`);
 
 // ---------------------------------------------------------------- (j)
 group('(j) legacy client files are synced from the live catalog');

@@ -1,7 +1,7 @@
 {
   "generator": "scripts/generate-spell-catalog.js",
   "source": "server/data/spellCatalogData.js + server/config/levelProgression.js (level 1)",
-  "spellCount": 584,
+  "spellCount": 610,
   "spells": [
     {
       "key": "abi-dalzim's horrid wilting",
@@ -170,7 +170,7 @@
         "Wizard"
       ],
       "source": "Spelljammer",
-      "description": "From Spelljammer: a spectral bubble of fresh air surrounds a willing creature's head for 24 hours, letting it breathe anywhere — even in the airless void between worlds or deep underwater. Each higher slot bubbles one more creature."
+      "description": "A spectral bubble of fresh air surrounds a willing creature's head for 24 hours, letting it breathe anywhere — even in the airless void between worlds or deep underwater. Each higher slot bubbles one more creature."
     },
     {
       "key": "alarm",
@@ -739,6 +739,28 @@
       "description": "You cast sticks, bones, or cards and receive an omen — weal, woe, weal-and-woe, or nothing — about a course of action planned within the next 30 minutes. Repeat castings within a day grow unreliable."
     },
     {
+      "key": "aura of evasion",
+      "name": "Aura Of Evasion",
+      "level": 7,
+      "school": "Abjuration",
+      "castTime": "1 action",
+      "range": "Self (30-foot emanation)",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A shimmer of borrowed quickness spreads 30 feet around you. You and your allies inside it have Advantage on Dexterity saves, and anyone there facing an effect that allows a Dexterity save for half damage takes none on a success and only half on a failure. An Incapacitated creature gains nothing from it."
+    },
+    {
       "key": "aura of life",
       "name": "Aura Of Life",
       "level": 4,
@@ -966,6 +988,37 @@
       ],
       "source": "PHB 2024",
       "description": "A bonus action with no concentration: the touched creature's skin becomes bark-like and its AC is 17 if it would otherwise be lower, lasting an hour."
+    },
+    {
+      "key": "battle familiar",
+      "name": "Battle Familiar",
+      "level": 2,
+      "school": "Conjuration",
+      "castTime": "1 action",
+      "range": "10 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a diamond worth 25+ GP",
+        "costGp": 25,
+        "consumed": false,
+        "match": [
+          "diamond"
+        ]
+      },
+      "duration": "1 hour",
+      "concentration": false,
+      "ritual": false,
+      "classes": [
+        "Druid",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You call a familiar made for war, in the shape of any animal you like and of Celestial, Fey or Fiend nature, as a Brute, a Flyer or a Stalker. It is your ally, rolls its own Initiative and acts on its own turn, and it vanishes when the spell ends, when it drops to 0 hit points or when you die. If you already have a familiar from Find Familiar, that one is empowered instead: it fights with the new statistics behind a cushion of temporary hit points, and returns to itself when they are gone. A higher slot makes it stronger."
     },
     {
       "key": "beacon of hope",
@@ -1429,7 +1482,7 @@
         "Wizard"
       ],
       "source": "Strixhaven",
-      "description": "From Strixhaven's libraries: you draw on the collected knowledge of the ages and gain proficiency in one skill of your choice for an hour."
+      "description": "You draw on the collected knowledge of the ages and gain proficiency in one skill of your choice for an hour."
     },
     {
       "key": "branding smite",
@@ -1573,20 +1626,23 @@
         "S",
         "M"
       ],
+      "material": {
+        "text": "a pinch of sand",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
       "duration": "10 minutes",
       "concentration": false,
       "ritual": false,
-      "save": "wis",
-      "appliesCondition": "unconscious",
       "classes": [
         "Artificer",
         "Bard",
         "Sorcerer",
-        "Warlock",
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "Up to three willing creatures drift off into a magical slumber for 10 minutes; an unwilling target resists with a Wisdom save. Any who sleep the whole span wake with the benefits of a short rest — though the trick works on a creature only once per long rest."
+      "source": "Arcana Unleashed (2026)",
+      "description": "Up to three willing creatures you can see fall Unconscious for 10 minutes. One wakes early if it takes damage or if someone uses an action to shake it awake; one that sleeps the whole time has the benefits of a Short Rest, and cannot be affected again until it finishes a Long Rest. Each slot level above 3 adds one more creature."
     },
     {
       "key": "cause fear",
@@ -3238,7 +3294,7 @@
         "Wizard"
       ],
       "source": "Heroes of Faerun",
-      "description": "New in Heroes of Faerun: a shroud of deathly energy clings to a creature you touch, lashing out at those who strike it — creatures that hit the warded creature with melee attacks suffer necrotic retaliation while the armor lasts."
+      "description": "A shroud of deathly energy clings to a creature you touch, lashing out at those who strike it — creatures that hit the warded creature with melee attacks suffer necrotic retaliation while the armor lasts."
     },
     {
       "key": "death shroud",
@@ -3373,7 +3429,7 @@
         "Wizard"
       ],
       "source": "Heroes of Faerun",
-      "description": "New in Heroes of Faerun, and castable as a ritual: you conjure a crew of tiny homunculi who set to work on a crafting project, assisting with the mundane labor of making an item for the next 8 hours."
+      "description": "You conjure a crew of tiny homunculi who set to work on a crafting project, assisting with the mundane labor of making an item for the next 8 hours."
     },
     {
       "key": "destructive wave",
@@ -3506,6 +3562,47 @@
       ],
       "source": "PHB 2024",
       "description": "You read the surface thoughts of creatures within 30 feet, and can focus on one mind as an action to probe deeper — risking detection if the target makes its Wisdom save. Lead and thick barriers block the reading."
+    },
+    {
+      "key": "detonate",
+      "name": "Detonate",
+      "level": 9,
+      "school": "Evocation",
+      "castTime": "1 action",
+      "range": "500 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a piece of tinder",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "save": "con",
+      "saves": [
+        {
+          "ability": "con",
+          "when": "the target"
+        },
+        {
+          "ability": "dex",
+          "when": "each other creature in the 60-foot emanation, after the target",
+          "conditional": true
+        }
+      ],
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You plant an explosive seed in one creature you can see, which makes a Constitution save and takes 10d10 fire damage, or half on a success. Then it bursts: each other creature in a 60-foot emanation from the target makes a Dexterity save, at Disadvantage if the seed dropped the target to 0 hit points, and takes 10d10 fire damage, or half on a success. Loose nonmagical objects there take the damage too, and catch fire if they can burn."
     },
     {
       "key": "dimension door",
@@ -3641,6 +3738,30 @@
       "description": "You unravel magic on one creature, object, or effect: every spell of 3rd level or lower on it ends at once, and for stronger spells you make a spellcasting ability check against each to tear it away. Cast with a higher slot, it automatically ends any spell of that slot's level or lower."
     },
     {
+      "key": "disruptive tune",
+      "name": "Disruptive Tune",
+      "level": 2,
+      "school": "Abjuration",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "con",
+      "appliesCondition": "disrupted",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A maddening melody fills a 20-foot-radius sphere. Each creature in it makes a Constitution save; on a failure it loses its Concentration and has Disadvantage on Constitution saves to keep Concentration while the spell lasts."
+    },
+    {
       "key": "dissonant whispers",
       "name": "Dissonant Whispers",
       "level": 1,
@@ -3677,7 +3798,31 @@
         "Bard"
       ],
       "source": "Acquisitions Incorporated",
-      "description": "An Acquisitions Incorporated grifter's trick: you touch an object no larger than a foot in any dimension and make it appear twice or half as valuable to anyone examining it, for up to 8 hours."
+      "description": "A grifter's trick: you touch an object no larger than a foot in any dimension and make it appear twice or half as valuable to anyone examining it, for up to 8 hours."
+    },
+    {
+      "key": "distorted distance",
+      "name": "Distorted Distance",
+      "level": 4,
+      "school": "Illusion",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 10 minutes",
+      "concentration": true,
+      "ritual": false,
+      "save": "int",
+      "classes": [
+        "Artificer",
+        "Bard",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Space seems to stretch and fold in a 60-foot-radius sphere. For each creature you can see there, you choose: dizzying elongation, an Intelligence save or 2d10 psychic damage and difficult terrain for it until the end of its turn; or shortened space, 20 more feet of Speed until the end of its next turn. While the spell lasts you can choose again for a creature that enters or ends its turn there, once per creature per turn."
     },
     {
       "key": "divination",
@@ -4069,6 +4214,43 @@
       "description": "Whispering to the spirits of nature, you predict the weather for the next day, make a flower bloom or a seed pod open, create a harmless nature effect, or light or snuff a small flame."
     },
     {
+      "key": "dueling ground",
+      "name": "Dueling Ground",
+      "level": 2,
+      "school": "Abjuration",
+      "castTime": "10 minutes",
+      "range": "Touch",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a silk flag worth 100+ GP",
+        "costGp": 100,
+        "consumed": false,
+        "match": [
+          "silk flag"
+        ]
+      },
+      "duration": "1 hour",
+      "concentration": false,
+      "ritual": true,
+      "classes": [
+        "Artificer",
+        "Bard",
+        "Cleric",
+        "Druid",
+        "Paladin",
+        "Ranger",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You mark a 15-foot-radius sphere around the ground you touch, for a duel between two willing creatures inside it. A duelist who drops to 0 hit points there is Stable and appears in the nearest free space outside, and a duelist whom something would kill outright without damage is left at 0 hit points, Unconscious and Stable, outside. The last one standing wears a crown of runes for a moment. The spell ends early if anyone else enters. Each slot level above 2 adds one more duelist."
+    },
+    {
       "key": "dust devil",
       "name": "Dust Devil",
       "level": 2,
@@ -4280,7 +4462,7 @@
         "Wizard"
       ],
       "source": "Heroes of Faerun",
-      "description": "New in Heroes of Faerun, named for the Sage of Shadowdale himself: a personal warding that shields you against spells and magical effects — the sort of protection a wizard needs when other wizards are the opposition."
+      "description": "Named for the Sage of Shadowdale himself: a personal warding that shields you against spells and magical effects — the sort of protection a wizard needs when other wizards are the opposition."
     },
     {
       "key": "encode thoughts",
@@ -4301,7 +4483,7 @@
         "Wizard"
       ],
       "source": "Guildmaster's Guide to Ravnica",
-      "description": "From Ravnica's Dimir: you draw one of your thoughts out as a silvery strand of mental energy that persists for 8 hours, readable by anyone who casts this spell or can read thoughts, and useless to everyone else."
+      "description": "You draw one of your thoughts out as a silvery strand of mental energy that persists for 8 hours, readable by anyone who casts this spell or can read thoughts, and useless to everyone else."
     },
     {
       "key": "enemies abound",
@@ -4349,8 +4531,8 @@
         "Warlock",
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "A tendril of inky darkness reaches out to drain a creature: on a failed Dexterity save it takes 4d8 necrotic damage and stays tethered, so you can use your action on later turns to deal 4d8 necrotic damage automatically; on a success it takes 2d8 damage and the spell ends. Whenever the spell deals damage, you regain hit points equal to half of it, and upcasting adds 1d8."
+      "source": "Arcana Unleashed (2026)",
+      "description": "A tendril of darkness reaches for a creature you can see, which makes a Dexterity save. On a failure it takes 6d8 necrotic damage, and on each of your later turns you can use a Bonus Action to deal 2d8 necrotic damage to it with no save, until it is out of range or has total cover from you. On a success it takes half the first damage and the spell ends. Whenever the spell deals damage, you regain hit points equal to half of it. Each slot level above 5 adds 1d8 to the first damage."
     },
     {
       "key": "enhance ability",
@@ -4482,6 +4664,38 @@
       ],
       "source": "PHB 2024",
       "description": "Your words weave a captivating patter: creatures of your choice that can hear you make Wisdom saves or are so enthralled that they have disadvantage on Perception checks to notice anything but you."
+    },
+    {
+      "key": "entrancing mirrors",
+      "name": "Entrancing Mirrors",
+      "level": 8,
+      "school": "Illusion",
+      "castTime": "1 action",
+      "range": "90 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a shard of a mirror",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "int",
+      "appliesCondition": "stunned",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Up to three creatures you can see are ringed by impossible reflections. Each makes an Intelligence save: on a failure it takes 7d6 psychic damage and is Stunned, with half its Speed left while it is; on a success it takes half the damage only. A Stunned creature repeats the save at the end of each of its turns, ending the spell on itself on a success."
     },
     {
       "key": "erupting earth",
@@ -4816,6 +5030,31 @@
       ],
       "source": "PHB 2024",
       "description": "A willing creature you touch falls into a cataleptic state indistinguishable from death — blinded, incapacitated, and resistant to nearly all damage, yet unharmed by the pretense. The spell ends early if you dismiss it or the target is disturbed by outside force."
+    },
+    {
+      "key": "festering blast",
+      "name": "Festering Blast",
+      "level": 4,
+      "school": "Necromancy",
+      "castTime": "1 action",
+      "range": "Self (60-foot line)",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "1 minute",
+      "concentration": false,
+      "ritual": false,
+      "save": "con",
+      "appliesCondition": "poisoned",
+      "classes": [
+        "Druid",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Rot pours from you in a 60-foot line, 10 feet wide. Each creature in it makes a Constitution save or takes 4d10 necrotic damage and is Poisoned for the duration. A creature Poisoned this way takes 2d10 poison damage at the start of each of its turns and repeats the save at the end of each, ending the spell on itself on a success. Each slot level above 4 adds 1d10 to the first damage."
     },
     {
       "key": "find familiar",
@@ -5449,6 +5688,31 @@
       "description": "Moonlight drenches you in silvery radiance: you resist radiant damage, your melee attacks deal an extra 2d6 radiant damage, and as a reaction when a creature within 60 feet damages you, you can force it to make a Constitution save or be blinded by the glare until the end of your next turn."
     },
     {
+      "key": "fractured awareness",
+      "name": "Fractured Awareness",
+      "level": 7,
+      "school": "Divination",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "int",
+      "appliesCondition": "doubting",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You show a creature you can see too many moments at once. It makes an Intelligence save: on a failure it takes 12d10 psychic damage and has Disadvantage on D20 Tests for the duration; on a success it takes half the damage and the spell ends. It repeats the save at the end of each of its turns, ending the spell on a success."
+    },
+    {
       "key": "freedom of movement",
       "name": "Freedom Of Movement",
       "level": 4,
@@ -5841,7 +6105,7 @@
         "Wizard"
       ],
       "source": "Explorer's Guide to Wildemount",
-      "description": "A dunamancy gift from Wildemount: a willing creature gains a 1d8 bonus to its initiative rolls for 8 hours, its reflexes sharpened by stolen moments of time."
+      "description": "A gift of dunamancy: a willing creature gains a 1d8 bonus to its initiative rolls for 8 hours, its reflexes sharpened by stolen moments of time."
     },
     {
       "key": "gift of gab",
@@ -5862,7 +6126,7 @@
         "Wizard"
       ],
       "source": "Acquisitions Incorporated",
-      "description": "From Acquisitions Incorporated, cast in reaction the moment you say something regrettable: everyone's memory of the last 6 seconds of conversation is magically replaced, letting you take back the sentence you just blew."
+      "description": "Cast in reaction the moment you say something regrettable: everyone's memory of the last 6 seconds of conversation is magically replaced, letting you take back the sentence you just blew."
     },
     {
       "key": "give life",
@@ -6017,6 +6281,37 @@
       ],
       "source": "PHB 2024",
       "description": "A vine erupts from the ground and lashes out with your spell attack: on a hit it deals 4d8 bludgeoning damage, drags the target up to 30 feet toward it, and grapples it if it is Huge or smaller. As a bonus action on later turns you can strike again."
+    },
+    {
+      "key": "grave ground",
+      "name": "Grave Ground",
+      "level": 5,
+      "school": "Necromancy",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a handful of grave dirt",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "str",
+      "appliesCondition": "withered",
+      "classes": [
+        "Cleric",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Dead hands claw up through as many as four joined 10-foot squares of ground, which are difficult terrain for your enemies. An enemy there when the hands appear, or who enters or ends a turn there, makes a Strength save, once a turn at most. On a failure it takes 6d6 necrotic damage and takes 1d6 off all its damage rolls until the end of its next turn. Each slot level above 5 adds 1d6 to the damage."
     },
     {
       "key": "gravity fissure",
@@ -6666,6 +6961,35 @@
       "description": "You curse a creature: your attacks deal an extra 1d6 necrotic damage to it, and it has disadvantage on ability checks with one ability you choose. If it dies, you can move the curse to a new creature; the duration stretches to 8 or 24 hours in higher slots."
     },
     {
+      "key": "hindsight",
+      "name": "Hindsight",
+      "level": 9,
+      "school": "Divination",
+      "castTime": "10 minutes",
+      "range": "500 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a tiny hourglass worth 500+ GP, which the spell consumes",
+        "costGp": 500,
+        "consumed": true,
+        "match": [
+          "hourglass"
+        ]
+      },
+      "duration": "Concentration, up to 1 hour",
+      "concentration": true,
+      "ritual": false,
+      "classes": [
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You see what has happened within 500 feet of you over the past 10 years, at about a day for each second, and you can slow, pause, rewind or hurry the visions as you please while the spell lasts."
+    },
+    {
       "key": "hold monster",
       "name": "Hold Monster",
       "level": 5,
@@ -6989,12 +7313,23 @@
       "concentration": true,
       "ritual": false,
       "save": "wis",
+      "saves": [
+        {
+          "ability": "wis",
+          "when": "each enemy that sees the dragon appear"
+        },
+        {
+          "ability": "int",
+          "when": "each creature in the cone the dragon exhales",
+          "conditional": true
+        }
+      ],
       "appliesCondition": "frightened",
       "classes": [
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "Shadowstuff coalesces into a dragon of your design, terrifying to behold: creatures who see it must save against Wisdom or be frightened, and as a bonus action you breathe its chosen elemental breath across the battlefield. It cannot be harmed, and even those who pierce the illusion still take half its breath damage."
+      "source": "Arcana Unleashed (2026)",
+      "description": "Shadowstuff takes the shape of a Huge dragon in a free space you can see; nothing can harm it. Each enemy that sees it appear makes a Wisdom save or drops what it holds and is Frightened, and repeats the save whenever it ends a turn out of the dragon's sight. As a Bonus Action you move the dragon up to 60 feet, and once along the way it exhales a 60-foot cone: an Intelligence save, 6d6 acid, cold, fire, lightning, necrotic or poison damage (chosen when you cast), or half on a success. A creature that takes the Study action and beats your spell save DC with Intelligence (Investigation) sees through it, and has Advantage on saves against its dread and its breath."
     },
     {
       "key": "illusory script",
@@ -7195,6 +7530,31 @@
       ],
       "source": "Xanathar",
       "description": "A cloud of biting mites and fleas swarms one creature, which makes a Constitution save or takes 1d6 poison damage and is driven 5 feet in a random direction. The damage scales at higher levels."
+    },
+    {
+      "key": "inflict doubt",
+      "name": "Inflict Doubt",
+      "level": 3,
+      "school": "Enchantment",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "wis",
+      "appliesCondition": "doubting",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You whisper the worst into the mind of a creature you can see. It makes a Wisdom save or has Disadvantage on D20 Tests for the duration, and it repeats the save at the end of each of its turns, ending the spell on a success."
     },
     {
       "key": "inflict wounds",
@@ -7413,15 +7773,54 @@
         "S",
         "M"
       ],
+      "material": {
+        "text": "a piece of adamantine worth 500+ GP, which the spell consumes",
+        "costGp": 500,
+        "consumed": true,
+        "match": [
+          "adamantine"
+        ]
+      },
       "duration": "Concentration, up to 10 minutes",
       "concentration": true,
       "ritual": false,
       "classes": [
-        "Sorcerer",
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "For as long as you hold the spell, you are simply immune to all damage. Blades, fire, and falling rubble alike break harmlessly against you until your concentration fails."
+      "source": "Arcana Unleashed (2026)",
+      "description": "You have Immunity to all damage until the spell ends."
+    },
+    {
+      "key": "iron body",
+      "name": "Iron Body",
+      "level": 8,
+      "school": "Transmutation",
+      "castTime": "1 action",
+      "range": "Touch",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "diamond dust worth 250+ GP, which the spell consumes",
+        "costGp": 250,
+        "consumed": true,
+        "match": [
+          "powdered diamond",
+          "diamond dust"
+        ]
+      },
+      "duration": "Concentration, up to 1 hour",
+      "concentration": true,
+      "ritual": false,
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A willing creature you touch becomes living metal. For the duration its Exhaustion cannot increase, it has Resistance to bludgeoning, fire, piercing and slashing damage, and it has Immunity to poison damage and to the Paralyzed, Petrified and Poisoned conditions, which end at once if it has them."
     },
     {
       "key": "jallarzi's storm of radiance",
@@ -7473,7 +7872,7 @@
         "Wizard"
       ],
       "source": "Acquisitions Incorporated",
-      "description": "From Acquisitions Incorporated: you toss a coin that glows with irresistible avarice. Creatures within 30 feet of where it lands that fail Wisdom saves are distracted and fascinated by it, and suffer disadvantage on initiative, until they take damage or shake it off."
+      "description": "You toss a coin that glows with irresistible avarice. Creatures within 30 feet of where it lands that fail Wisdom saves are distracted and fascinated by it, and suffer disadvantage on initiative, until they take damage or shake it off."
     },
     {
       "key": "jim's magic missile",
@@ -7547,7 +7946,7 @@
         "Wizard"
       ],
       "source": "Strixhaven",
-      "description": "From Strixhaven: kinetic magic quickens you — your speed rises by 10 feet and your movement doesn't provoke opportunity attacks while you concentrate, up to a minute."
+      "description": "Kinetic magic quickens you — your speed rises by 10 feet and your movement doesn't provoke opportunity attacks while you concentrate, up to a minute."
     },
     {
       "key": "knock",
@@ -7889,6 +8288,48 @@
       ],
       "source": "Tasha",
       "description": "A lash of lightning seizes one creature within 15 feet: Strength save or be pulled up to 10 feet toward you, taking 1d8 lightning damage if it ends within 5 feet of you. The damage scales at higher levels."
+    },
+    {
+      "key": "lightning ring",
+      "name": "Lightning Ring",
+      "level": 8,
+      "school": "Evocation",
+      "castTime": "1 bonus action",
+      "range": "Self (10-foot emanation)",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a ring of fur and glass",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Concentration, up to 10 minutes",
+      "concentration": true,
+      "ritual": false,
+      "saves": [
+        {
+          "ability": "con",
+          "when": "a creature the emanation reaches, or that enters it or ends a turn there",
+          "conditional": true
+        },
+        {
+          "ability": "dex",
+          "when": "each creature in the 60-foot line loosed with a Magic action",
+          "conditional": true
+        }
+      ],
+      "classes": [
+        "Druid",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Storm wheels around you in a 10-foot emanation. When it reaches a creature, or a creature enters it or ends a turn there, you can force a Constitution save: 3d6 lightning and 3d6 thunder damage and Deafened for 1 minute on a failure, half the damage only on a success. While it lasts you can take a Magic action to loose a 60-foot line, 5 feet wide: a Dexterity save, 6d6 lightning damage, or half on a success."
     },
     {
       "key": "locate animals or plants",
@@ -8966,6 +9407,26 @@
       "description": "You sculpt loose earth: excavate and move a 5-foot cube of dirt, stamp shapes or words into the ground, or turn a patch into difficult terrain (or flatten it) for an hour."
     },
     {
+      "key": "moment of prescience",
+      "name": "Moment Of Prescience",
+      "level": 8,
+      "school": "Divination",
+      "castTime": "1 reaction",
+      "range": "Self",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "classes": [
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You take this Reaction when you fail a D20 Test or when a creature hits you with an attack roll, having seen it a heartbeat early. The d20 of your failed test becomes a 20, or the d20 of the attack that hit you becomes a 1."
+    },
+    {
       "key": "moonbeam",
       "name": "Moonbeam",
       "level": 2,
@@ -9021,6 +9482,26 @@
       ],
       "source": "PHB 2024",
       "description": "An invisible, phantom watchdog takes up guard duty for eight hours, barking loudly at strangers who approach and biting intruders you have not welcomed — each must succeed on a Dexterity save or take 4d8 force damage — though only you can see it."
+    },
+    {
+      "key": "mordenkainen's lucubration",
+      "name": "Mordenkainen's Lucubration",
+      "level": 5,
+      "school": "Divination",
+      "castTime": "1 action",
+      "range": "Self",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "classes": [
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A flash of perfect study brings back up to two expended spell slots of level 2 or lower. Cast with a level 6 or 7 slot it can bring back slots of up to level 3, and with a level 8 or 9 slot, up to level 4."
     },
     {
       "key": "mordenkainen's magnificent mansion",
@@ -9193,6 +9674,12 @@
         "V",
         "M"
       ],
+      "material": {
+        "text": "a broken bone and a square of black silk",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
       "duration": "Instantaneous",
       "concentration": false,
       "ritual": false,
@@ -9202,8 +9689,8 @@
         "Warlock",
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "You send a burst of negative energy flooding into a creature: on a failed Constitution save it takes 5d12 necrotic damage (half on a success), and a Humanoid killed by it rises at the start of your next turn as a zombie under your control. An Undead target is instead empowered, gaining temporary hit points from the surge."
+      "source": "Arcana Unleashed (2026)",
+      "description": "You flood a creature you can see with negative energy. Unless it is Undead, it makes a Constitution save and takes 3d10 + 25 necrotic damage, or half on a success; a Humanoid killed by it rises at the start of your next turn as a zombie that follows your spoken orders for 24 hours and its own nature after that. An Undead target gains 3d10 temporary hit points instead. Each slot level above 5 adds 1d10 to the damage."
     },
     {
       "key": "nerve pinching kata",
@@ -9763,17 +10250,24 @@
       "components": [
         "V"
       ],
-      "duration": "Instantaneous",
+      "duration": "1 minute",
       "concentration": false,
       "ritual": false,
+      "saves": [
+        {
+          "ability": "con",
+          "when": "the end of each of its turns, and before it casts a spell",
+          "conditional": true
+        }
+      ],
       "classes": [
         "Bard",
         "Sorcerer",
         "Warlock",
         "Wizard"
       ],
-      "source": "Xanathar",
-      "description": "A word of power inflicts crippling pain on a creature with 100 hit points or fewer — no saving throw. While the pain lasts its speed drops, its attacks, checks, and saves suffer, and casting forces painful Constitution saves to keep concentration, until it shakes the effect off at the end of its turns."
+      "source": "Arcana Unleashed (2026)",
+      "description": "You speak a word of agony at a creature you can see. It takes 6d8 force damage, and if it has 100 hit points or fewer it is Charmed as well. While Charmed this way its Speed is 10 feet at most, it has Disadvantage on D20 Tests other than Constitution saves, and to cast a spell it must first make a Constitution save or the spell is lost, though not its slot. It makes a Constitution save at the end of each of its turns, ending the spell on a success."
     },
     {
       "key": "power word stun",
@@ -10586,6 +11080,28 @@
       "description": "You touch a creature that died within the last minute and, at the cost of diamonds the spell consumes, return it to life with 1 hit point. It cannot restore the dead of old age or replace missing body parts."
     },
     {
+      "key": "reweave fate",
+      "name": "Reweave Fate",
+      "level": 7,
+      "school": "Divination",
+      "castTime": "1 reaction",
+      "range": "60 feet",
+      "components": [
+        "S"
+      ],
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You take this Reaction when a creature you can see within 60 feet of you fails a D20 Test. It rolls again with Advantage and must use the new roll, and if the test now succeeds it gains 6d10 temporary hit points."
+    },
+    {
       "key": "rime strike",
       "name": "Rime Strike",
       "level": 0,
@@ -11276,7 +11792,7 @@
         "Wizard"
       ],
       "source": "Strixhaven",
-      "description": "From Strixhaven, cast in reaction when a creature succeeds on an attack roll, ability check, or saving throw: you magically distract it, forcing a reroll and taking the lower result — then grant advantage to another creature of your choice within range."
+      "description": "Cast in reaction when a creature succeeds on an attack roll, ability check, or saving throw: you magically distract it, forcing a reroll and taking the lower result — then grant advantage to another creature of your choice within range."
     },
     {
       "key": "simulacrum",
@@ -11673,7 +12189,7 @@
         "Wizard"
       ],
       "source": "Heroes of Faerun",
-      "description": "New in Heroes of Faerun: you loose a flare of raw spellfire — silver-blue flame drawn straight from the Weave — with a ranged spell attack for 2d10 radiant damage, ignoring half and three-quarters cover. Each higher slot adds another flare."
+      "description": "You loose a flare of raw spellfire — silver-blue flame drawn straight from the Weave — with a ranged spell attack for 2d10 radiant damage, ignoring half and three-quarters cover. Each higher slot adds another flare."
     },
     {
       "key": "spellfire storm",
@@ -11782,6 +12298,43 @@
       ],
       "source": "PHB 2024",
       "description": "Protective spirits — angelic, fey, or fiendish as suits your faith — flit around you in a 15-foot emanation. Enemies within move at half speed, and each makes a Wisdom save when caught in the aura, taking 3d8 radiant or necrotic damage (chosen when you cast) on a failure or half on a success."
+    },
+    {
+      "key": "spirit lantern",
+      "name": "Spirit Lantern",
+      "level": 5,
+      "school": "Necromancy",
+      "castTime": "1 action",
+      "range": "Self",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a black lantern",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "10 minutes",
+      "concentration": false,
+      "ritual": false,
+      "saves": [
+        {
+          "ability": "con",
+          "when": "the creature a fragment drains",
+          "conditional": true
+        }
+      ],
+      "classes": [
+        "Artificer",
+        "Cleric",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A ghostly lantern floats above you and sheds dim light for 60 feet. When an enemy dies in that light, a fragment of its soul enters the lantern, which holds as many as your spellcasting ability modifier. As a Bonus Action you spend one: to drain a creature you can see within 60 feet, a Constitution save, 4d8 plus your spellcasting ability modifier necrotic damage, or half on a success; to give an Undead that many hit points back; or to ward a creature, so that others have Disadvantage on attack rolls against it until the start of your next turn. What is left fades when the spell ends."
     },
     {
       "key": "spirit of death",
@@ -11893,7 +12446,7 @@
         "Wizard"
       ],
       "source": "Book of Many Things",
-      "description": "From the Book of Many Things: a fan of razor-edged cards sprays from your hand. Each creature in the 15-foot cone makes a Constitution save, taking 2d10 force damage on a failure (half on a success) and, on a failure, blinded until the start of your next turn. Each higher slot adds 1d10."
+      "description": "A fan of razor-edged cards sprays from your hand. Each creature in the 15-foot cone makes a Constitution save, taking 2d10 force damage on a failure (half on a success) and, on a failure, blinded until the start of your next turn. Each higher slot adds 1d10."
     },
     {
       "key": "staggering smite",
@@ -12273,6 +12826,35 @@
       "description": "You summon a Construct Spirit of clay, metal, or stone that fights beside you, sharing your initiative and obeying your commands. Metal bodies sear attackers, stone ones shrug off blows, and all of them can mend themselves between strikes."
     },
     {
+      "key": "summon dinosaur",
+      "name": "Summon Dinosaur",
+      "level": 6,
+      "school": "Conjuration",
+      "castTime": "1 action",
+      "range": "90 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a polished scale worth 600+ GP",
+        "costGp": 600,
+        "consumed": false,
+        "match": [
+          "polished scale"
+        ]
+      },
+      "duration": "Concentration, up to 1 hour",
+      "concentration": true,
+      "ritual": false,
+      "classes": [
+        "Druid"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You call up a Dinosaur Spirit in a free space you can see, as an Ankylosaurus, a Triceratops or a Tyrannosaurus. It is your ally, takes its turn right after yours and obeys your spoken commands; without one it Dodges and keeps out of danger. It vanishes at 0 hit points or when the spell ends, and a higher slot makes it stronger."
+    },
+    {
       "key": "summon draconic spirit",
       "name": "Summon Draconic Spirit",
       "level": 5,
@@ -12463,6 +13045,36 @@
       ],
       "source": "Xanathar",
       "description": "You tear open the Abyss and a pack of demons pours through — a roll decides whether two, four, or eight lesser fiends answer. They attack the nearest creatures indiscriminately, and if your concentration breaks they do not vanish: they turn on you."
+    },
+    {
+      "key": "summon plant",
+      "name": "Summon Plant",
+      "level": 5,
+      "school": "Conjuration",
+      "castTime": "1 action",
+      "range": "90 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "herbs worth 500+ GP",
+        "costGp": 500,
+        "consumed": false,
+        "match": [
+          "herbs"
+        ]
+      },
+      "duration": "Concentration, up to 1 hour",
+      "concentration": true,
+      "ritual": false,
+      "classes": [
+        "Druid",
+        "Ranger"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You call up a Plant Spirit in a free space you can see, as a Fungus, a Tree or a Vine. It is your ally, takes its turn right after yours and obeys your spoken commands; without one it Dodges and keeps out of danger. It vanishes at 0 hit points or when the spell ends, and a higher slot makes it stronger."
     },
     {
       "key": "summon shadowspawn",
@@ -13377,6 +13989,30 @@
       "description": "A creature you touch gains the gift of tongues: it speaks and understands any language it hears for the duration, and its words are understood by any creature that knows a language."
     },
     {
+      "key": "transfix",
+      "name": "Transfix",
+      "level": 7,
+      "school": "Enchantment",
+      "castTime": "1 action",
+      "range": "Self",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "cha",
+      "appliesCondition": "charmed",
+      "classes": [
+        "Bard",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You take on an unearthly, terrible beauty. One creature you can see within 60 feet makes a Charisma save or is Charmed. While Charmed it is Incapacitated, spends its turns walking straight to within 5 feet of you without minding who strikes at it, and takes 4d8 psychic damage when it ends a turn that close; it repeats the save before stepping into ground that would hurt it. On later turns you can take a Magic action to turn your gaze on another creature, though never on one that has already resisted. Each slot level above 7 adds 1d8 to the damage."
+    },
+    {
       "key": "transmute rock",
       "name": "Transmute Rock",
       "level": 5,
@@ -13621,6 +14257,38 @@
       "description": "You create four swirling bolts of toxin and hurl them at targets in range, one target or several. Each bolt needs a ranged spell attack; on a hit the target takes 2d8 poison damage and must make a Constitution save or be poisoned until the end of your next turn. A creature poisoned by this spell deals only half damage with attacks and spells. Higher slots add one bolt per slot level above 4th."
     },
     {
+      "key": "uncertain footing",
+      "name": "Uncertain Footing",
+      "level": 2,
+      "school": "Illusion",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a distorted lens",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "save": "int",
+      "appliesCondition": "hobbled",
+      "classes": [
+        "Artificer",
+        "Bard",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "The ground seems to lurch under up to three creatures you can see. Each makes an Intelligence save or has its Speed halved and cannot take the Dash action, and repeats the save at the end of each of its turns, ending the spell on itself on a success."
+    },
+    {
       "key": "unholy crusade",
       "name": "Unholy Crusade",
       "level": 3,
@@ -13776,6 +14444,31 @@
       "description": "A string of magically laced insults: the target makes a Wisdom save or takes psychic damage (1d6) and has disadvantage on the next attack roll it makes before the end of its next turn."
     },
     {
+      "key": "vision of elapsing eons",
+      "name": "Vision Of Elapsing Eons",
+      "level": 9,
+      "school": "Illusion",
+      "castTime": "1 action",
+      "range": "120 feet",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "1 minute",
+      "concentration": false,
+      "ritual": false,
+      "save": "int",
+      "appliesCondition": "paralyzed",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "A creature you can see lives through ages in an instant. It makes an Intelligence save or takes 10d12 psychic damage and is Paralyzed for the duration. While Paralyzed it repeats the save at the end of each of its turns: a failure gives it 1 Exhaustion level, a success ends the spell. The spell also ends if someone within 5 feet of it uses an action to shake it free."
+    },
+    {
       "key": "vitriolic sphere",
       "name": "Vitriolic Sphere",
       "level": 4,
@@ -13847,7 +14540,30 @@
         "Wizard"
       ],
       "source": "Strixhaven",
-      "description": "From Strixhaven: space twists around one creature you can see — willing, or failing a Constitution save — and deposits it in an unoccupied space you choose within range, on the ground or a surface that can hold it."
+      "description": "Space twists around one creature you can see — willing, or failing a Constitution save — and deposits it in an unoccupied space you choose within range, on the ground or a surface that can hold it."
+    },
+    {
+      "key": "wail of the banshee",
+      "name": "Wail Of The Banshee",
+      "level": 9,
+      "school": "Necromancy",
+      "castTime": "1 action",
+      "range": "60 feet",
+      "components": [
+        "V"
+      ],
+      "duration": "Instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "save": "con",
+      "appliesCondition": "deafened",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "You loose a scream from beyond the grave at up to ten creatures in range. Each one with 50 hit points or fewer dies. Any other makes a Constitution save, taking 12d10 psychic damage and being Deafened for 1 hour on a failure, or half the damage only on a success. A creature that cannot hear you is unharmed."
     },
     {
       "key": "wall of fire",
@@ -14112,7 +14828,7 @@
         "Wizard"
       ],
       "source": "Heroes of Faerun",
-      "description": "New in Heroes of Faerun: a shimmering knot of force strikes one creature, which makes a Constitution save or takes 2d4 force damage and is hampered until the end of its next turn — its speed is halved, and it can take either an action or a bonus action, not both."
+      "description": "A shimmering knot of force strikes one creature, which makes a Constitution save or takes 2d4 force damage and is hampered until the end of its next turn — its speed is halved, and it can take either an action or a bonus action, not both."
     },
     {
       "key": "warden's rebuke",
@@ -14273,6 +14989,42 @@
       ],
       "source": "Xanathar",
       "description": "A 10-foot sphere of water rolls where you direct it, engulfing creatures in its path: those caught make a Strength save or are restrained inside it, carried along as the sphere moves, until they struggle free."
+    },
+    {
+      "key": "waves of exhaustion",
+      "name": "Waves Of Exhaustion",
+      "level": 5,
+      "school": "Necromancy",
+      "castTime": "1 bonus action",
+      "range": "Self",
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material": {
+        "text": "a strip of dried meat",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
+      "duration": "Concentration, up to 1 minute",
+      "concentration": true,
+      "ritual": false,
+      "saves": [
+        {
+          "ability": "con",
+          "when": "each creature in the cone sent out with a Magic action",
+          "conditional": true
+        }
+      ],
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Weariness gathers in your hands. While the spell lasts you can take a Magic action to send out a 60-foot cone of gray light: each creature in it makes a Constitution save or gains 1 Exhaustion level. This cannot raise a creature above 4 levels, and the levels it gave are gone when the spell ends."
     },
     {
       "key": "weakening aura",
@@ -14485,22 +15237,29 @@
       "level": 2,
       "school": "Necromancy",
       "castTime": "1 action",
-      "range": "10 feet",
+      "range": "60 feet",
       "components": [
         "V",
         "S",
         "M"
       ],
+      "material": {
+        "text": "a withered vine twisted into a loop",
+        "costGp": null,
+        "consumed": false,
+        "match": []
+      },
       "duration": "Instantaneous",
       "concentration": false,
       "ritual": false,
       "save": "con",
       "classes": [
         "Druid",
+        "Sorcerer",
         "Wizard"
       ],
-      "source": "Strixhaven",
-      "description": "From Strixhaven, life and death in one breath: each creature of your choice in a 10-foot sphere makes a Constitution save, taking 2d6 necrotic damage on a failure (half on a success), while one ally in the area may spend and roll a Hit Die to heal. Each higher slot adds 1d6 damage and another available Hit Die."
+      "source": "Arcana Unleashed (2026)",
+      "description": "Death and life in one breath, in a 10-foot-radius sphere. Each creature of your choice there makes a Constitution save, taking 3d6 necrotic damage on a failure or half on a success, and ordinary plants wither. One creature of your choice there can roll one of its unspent Hit Point Dice and regain that many hit points plus your spellcasting ability modifier. Each slot level above 2 adds 1d6 to the damage and one more Hit Point Die that can be rolled."
     },
     {
       "key": "wither limb",
@@ -14684,6 +15443,27 @@
       ],
       "source": "Xanathar",
       "description": "Wind wraps you like a cloak: your movement provokes no opportunity attacks, and once before the spell ends you can give one weapon attack advantage — on a hit it deals an extra 1d8 force damage and your speed rises by 30 feet that turn."
+    },
+    {
+      "key": "zone of amicability",
+      "name": "Zone Of Amicability",
+      "level": 4,
+      "school": "Enchantment",
+      "castTime": "1 action",
+      "range": "Self (60-foot emanation)",
+      "components": [
+        "V",
+        "S"
+      ],
+      "duration": "10 minutes",
+      "concentration": false,
+      "ritual": false,
+      "classes": [
+        "Bard",
+        "Warlock"
+      ],
+      "source": "Arcana Unleashed (2026)",
+      "description": "Good feeling spreads 60 feet around you. When you make an ability check to influence a creature there, a d20 roll of 9 or lower counts as a 10."
     },
     {
       "key": "zone of truth",

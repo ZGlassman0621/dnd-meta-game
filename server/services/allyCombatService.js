@@ -112,8 +112,36 @@ export async function allyCanAct(entry) {
   return row.status === 'active' && Number(row.current_hp) > 0;
 }
 
+/** What a spirit's hit adds: dice now, and the condition that follows. `use` "charge" is a run of 20 feet or more. */
+async function riderDice(ally, enemy, use, crit, reason) {
+  const on = ally.flags?.onHit;
+  if (!on) return { extra: 0 };
+  const { sizeIndex } = await import('./featMechanicsService.js');
+  const size = sizeIndex(safeParse(enemy.stats_json, null)?.size) ?? 2;
+  if (on.most && size > sizeIndex(on.most)) return { extra: 0 };
+  const dice = (text) => { const [n, d] = text.split('d').map(Number); return (crit ? rollCritical([{ count: n * 2, sides: d }], reason) : roll(d, n, { reason })).total; };
+  if (on.charge) return /charge/i.test(String(use || '')) ? { extra: dice(on.charge), condition: on.condition } : { extra: 0 };
+  if (on.again && (safeParse(enemy.active_conditions, []) || []).includes(on.condition)) return { extra: dice(on.again) };
+  return { extra: 0, condition: on.condition, restrains: !!on.restrains };
+}
+async function riderLands(sessionId, seq, ally, enemy, rider) {
+  if (!rider.condition) return null;
+  const by = { kind: 'ally', id: ally.id, key: allyKey(ally), name: ally.name };
+  if (rider.condition === 'poisoned') {
+    const { applySpellCondition, roundsToNextTurnEnd } = await import('./enemySpellService.js');
+    const who = { kind: 'enemy', id: enemy.id, name: enemy.name };
+    await applySpellCondition(sessionId, seq, who, `${ally.name}'s spores`, by, { condition: 'poisoned', rounds: await roundsToNextTurnEnd(sessionId, seq, who) });
+    return (await (await import('./conditionService.js')).getConditions('enemy', enemy.id)).includes('poisoned') ? 'poisoned' : null;
+  }
+  const { addCondition } = await import('./conditionService.js');
+  const r = await addCondition('enemy', enemy.id, rider.condition, rider.condition === 'grappled' ? { grappler: by, ...(rider.restrains ? { restrains: true } : {}) } : null);
+  if (!r.success) return null;
+  if (rider.restrains) await addCondition('enemy', enemy.id, 'restrained');
+  return rider.restrains ? 'grappled and restrained' : rider.condition;
+}
+
 /** A summon's attack: the engine rolls (an NPC's dice). Returns a party_attack outcome. */
-export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, characterId) {
+export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, characterId, { use = null } = {}) {
   const { attackGate } = await import('./summonService.js');
   const barred = await attackGate(sessionId, encounterSeq, ally);
   if (barred) return { type: 'party_attack', success: false, attackerKind: 'ally', attacker: ally.name, target: enemy.name, reason: barred };
@@ -135,10 +163,12 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   if (!spec) return { ...out, damage: 0, note: `${ally.name} has no damage dice on record — the DM narrates the hit` };
   const reason = `damage: ${ally.name}`;
   const r = critical === 'hit' ? rollCritical([{ count: spec.count * 2, sides: spec.sides }], reason) : roll(spec.sides, spec.count, { reason });
-  const damage = Math.max(0, r.total + (spec.modifier || 0));
+  const rider = await riderDice(ally, enemy, use, critical === 'hit', reason);
+  const damage = Math.max(0, r.total + (spec.modifier || 0) + rider.extra);
   const applied = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, damage, characterId,
-    { attacker: { kind: 'ally', id: ally.id, name: ally.name } });
-  return { ...out, damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
+    { attacker: { kind: 'ally', id: ally.id, name: ally.name }, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType, magical: true } : {}) });
+  const does = applied?.killed ? null : await riderLands(sessionId, encounterSeq, ally, enemy, rider);
+  return { ...out, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType } : {}), ...(does ? { rider: does, note: `${enemy.name} is ${does}` } : {}), damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
 }
 
 /**

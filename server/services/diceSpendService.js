@@ -4,6 +4,7 @@
  *
  *   "4, inspiration 15"   Heroic Inspiration (2024 book): any die, after seeing it; the
  *                         new one stands even if worse; one die of a pair. (Q42)
+ *   "4, omens 3" and its kin   what a feat or a reaction spell does to the roll: magicFeatService.
  *   "4, exhaustion 15"    HOMEBREW HB-EXHAUSTION-COIN: a level for a new roll, when
  *                         the first one fails. (Q44)
  *   "1, exhaustion"       the same: a natural 1 on a d20 test becomes a pass.
@@ -39,13 +40,14 @@ async function testWaiting(cfg, dice) {
   if (cfg.pendingRoll && cfg.pendingRoll.bank !== 'perception') {
     const p = cfg.pendingRoll;
     const die = pick(p.advantage);
-    const total = die + ['modifier', 'penalty', 'subclassBonus', 'featBonus', 'bendLuck'].reduce((n, k) => n + (Number(p[k]) || 0), 0);
-    return { slot: 'pendingRoll', die, fails: die === 1 || (die !== 20 && !(p.dc != null && total >= p.dc)) };
+    const total = Math.max(die, Number(p.dieFloor) || 0) + ['modifier', 'penalty', 'subclassBonus', 'featBonus', 'bendLuck'].reduce((n, k) => n + (Number(p[k]) || 0), 0);
+    return { slot: 'pendingRoll', die, fails: (die === 1 && !(p.dieFloor > 1)) || (die !== 20 && !(p.dc != null && total >= p.dc)) };
   }
   if (cfg.pendingConcentration?.dcs?.length) {
     const p = cfg.pendingConcentration;
-    const total = dice[0] + (Number(p.conMod) || 0) + (Number(p.penalty) || 0) + (Number(p.extra) || 0);
-    return { slot: 'pendingConcentration', die: dice[0], fails: dice[0] !== 20 && (dice[0] === 1 || total < p.dcs[0]) };
+    const die = pick(p.mode);
+    const total = die + (Number(p.conMod) || 0) + (Number(p.penalty) || 0) + (Number(p.extra) || 0) + (Number(p.featBonus) || 0);
+    return { slot: 'pendingConcentration', die, fails: die !== 20 && (die === 1 || total < p.dcs[0]) };
   }
   if (cfg.pendingDeathSave) return { slot: 'pendingDeathSave', die: dice[0], fails: dice[0] < 10 };
   if (cfg.pendingAttack?.attackerKind === 'player') {
@@ -63,6 +65,9 @@ async function testWaiting(cfg, dice) {
  *   { stable: true, line }  the bleeding stopped
  */
 export async function spendOnDice(sessionId, characterId, action) {
+  const { declareOnDice } = await import('./magicFeatService.js');
+  const declared = await declareOnDice(sessionId, characterId, action, testWaiting);
+  if (declared) return declared;
   const ask = parseSpend(action);
   if (!ask) return null;
   const cfg = await readCfg(sessionId);
@@ -111,7 +116,8 @@ export async function spendOnDice(sessionId, characterId, action) {
 export async function spendHint(sessionId) {
   const s = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
   const held = s?.character_id ? await hasHeroicInspiration('player', s.character_id) : null;
-  return held?.held ? ' You hold Heroic Inspiration: to reroll a die, send your roll, the word inspiration, then the new roll.' : '';
+  const { declareHints } = await import('./magicFeatService.js');
+  return `${held?.held ? ' You hold Heroic Inspiration: to reroll a die, send your roll, the word inspiration, then the new roll.' : ''}${s?.character_id ? await declareHints(sessionId, s.character_id).catch(() => '') : ''}`;
 }
 
 export default { parseSpend, spendOnDice, spendHint };

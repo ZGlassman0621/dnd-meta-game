@@ -94,9 +94,9 @@ const optsOf = (f) => pick.featAbilityOptions(f);
 const allText = (f) => [f.description, ...(f.benefits || []), f.prerequisites || ''].join(' ');
 
 // ===========================================================================
-group('1. Catalog: all 75 book feats, 3 staying 2014 feats, 13 homebrew = 91');
+group('1. Catalog: all 75 book feats, 3 staying 2014 feats, 13 homebrew, 29 Arcana Unleashed = 120');
 {
-  ok(Object.keys(feats).length === 91, `91 entries (got ${Object.keys(feats).length})`);
+  ok(Object.keys(feats).length === 120, `120 entries (got ${Object.keys(feats).length})`);
   const missing = BOOK_NAMES.filter((n) => !byName[n]);
   ok(BOOK_NAMES.length === 75 && missing.length === 0, `all 75 book feats present (missing: ${missing.join(', ') || 'none'})`);
   for (const [c, names] of Object.entries(BOOK)) {
@@ -121,7 +121,7 @@ group('2. Prerequisites, levels, repeatable — book wording');
   ok(BOOK['Fighting Style'].every((n) => byName[n].prerequisites === 'Fighting Style Feature' && byName[n].prerequisiteFeature === 'fighting_style'), 'Fighting Style feats: "Fighting Style Feature"');
   ok(BOOK['Epic Boon'].every((n) => byName[n].minLevel === 19 && byName[n].prerequisites === (n === 'Boon of Spell Recall' ? 'Level 19+, Spellcasting Feature' : 'Level 19+')), 'Epic Boons: Level 19+ (Spell Recall + Spellcasting Feature)');
   const rep = Object.values(feats).filter((f) => f.repeatable === true).map((f) => f.name).sort();
-  ok(J(rep) === J(['Ability Score Improvement', 'Elemental Adept', 'Magic Initiate', 'Skilled']), `repeatable exactly on ASI, Elemental Adept, Magic Initiate, Skilled (got ${rep.join(', ')})`);
+  ok(J(rep) === J(['Ability Score Improvement', 'Boon of Magic School Mastery', 'Elemental Adept', 'Magic Initiate', 'Skilled']), `repeatable exactly on ASI, Boon of Magic School Mastery, Elemental Adept, Magic Initiate, Skilled (got ${rep.join(', ')})`);
   ok(Object.values(feats).every((f) => typeof f.repeatable === 'boolean'), 'every entry carries a boolean repeatable');
   ok(byName.Skilled.benefits.includes('Repeatable. You can take this feat more than once.'), 'Skilled gains the Repeatable note');
   ok(byName['Heavily Armored'].prerequisites === 'Level 4+, Medium Armor Training', 'Heavily Armored: the 2014 "Proficiency with medium armor" is replaced');

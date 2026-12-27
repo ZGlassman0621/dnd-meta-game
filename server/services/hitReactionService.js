@@ -60,8 +60,12 @@ async function countUse(characterId, key) {
 // ready(x): null, or { say, ...what it does }:
 //   ac: +N armor class to this attack   halve   reduce: N   again: the attacker's second die
 //   miss   dice: 'XdY' the player rolls, `then` reads the total into one of the above
+const price = (s) => (s.free ? 'no slot' : `a level ${s.level} slot`);
 const HIT = [
-  { key: 'shield', name: 'Shield', async ready(x) { const s = await x.spell('Shield', 1); return s.ok ? { slot: s.level, say: `Shield, for a level ${s.level} slot`, shield: true, ac: 5 } : null; } },
+  { key: 'shield', name: 'Shield', async ready(x) { const s = await x.spell('Shield', 1); return s.ok ? { slot: s.level, spell: 'Shield', free: s.free, say: `Shield, for ${price(s)}`, shield: true, ac: 5 } : null; } },
+  // arcana-spells-feats: the d20 that hit becomes a 1; and a familiar in the way, for its own reaction.
+  { key: 'moment_of_prescience', name: 'Moment of Prescience', async ready(x) { const s = await x.spell('Moment of Prescience', 8); return s.ok ? { slot: s.level, spell: 'Moment of Prescience', free: s.free, miss: true, say: `Moment of Prescience, for ${price(s)}, and the blow never lands` } : null; } },
+  { key: 'intercept_attack', name: 'Intercept Attack', async ready(x) { const { interceptReady } = await import('./magicFeatService.js'); const i = await interceptReady(x.sessionId, x.encounterSeq, x.characterId, { kind: 'player', id: x.characterId }); return i ? { ac: i.ac, reactor: i.familiar, say: `Intercept Attack: ${i.familiar} throws itself in the way with its own reaction, not yours` } : null; } },
   { key: 'defensive_duelist', name: 'Defensive Duelist', ready: (x) => (x.feat('Defensive Duelist') && !x.ranged && /finesse/i.test(JSON.stringify(x.hand || '')) ? { ac: x.pb, say: 'Defensive Duelist, to turn it with your blade' } : null) },
   { key: 'uncanny_dodge', name: 'Uncanny Dodge', ready: (x) => (levelIn(x.row, 'rogue') >= 5 || x.sub('uncanny_dodge') ? { halve: true, say: 'Uncanny Dodge, to take half' } : null) },
   { key: 'deflect_attacks', name: 'Deflect Attacks', ready: (x) => { const l = levelIn(x.row, 'monk'); return l >= 3 && (l >= 13 || !x.type || PHYSICAL.test(x.type)) ? { dice: '1d10', reduceBy: mod(x.row, 'dex') + l, say: 'Deflect Attacks, to take the force out of it' } : null; } },
@@ -82,11 +86,11 @@ const HIT = [
 
 const ravenite = (x) => /ravenite/i.test(`${x.row.race} ${x.row.subrace}`);
 const back = (x) => `[OPPORTUNITY_ATTACK: Attacker="Player" Target="${x.held.enemyName}"]`;
-const cast = (name, level, x) => `[SPELL_CAST: Spell="${name}" Level=${level} Target="${x.held.enemyName}" Reaction="true"]`;
+const cast = (name, level, x) => `[SPELL_CAST: Spell="${name}" Level=${level.level} Target="${x.held.enemyName}"${level.free ? ' Free="true"' : ''} Reaction="true"]`;
 const HARM = [
-  { key: 'hellish_rebuke', name: 'Hellish Rebuke', async ready(x) { const s = await x.spell('Hellish Rebuke', 1); return s.ok ? { marker: cast('Hellish Rebuke', s.level, x), say: `Hellish Rebuke, for a level ${s.level} slot` } : null; } },
-  { key: 'absorb_elements', name: 'Absorb Elements', async ready(x) { if (!ELEMENTAL.test(x.type)) return null; const s = await x.spell('Absorb Elements', 1); return s.ok ? { marker: cast('Absorb Elements', s.level, x), say: `Absorb Elements, for a level ${s.level} slot` } : null; } },
-  { key: 'backlash', name: 'Backlash', async ready(x) { const s = await x.spell('Backlash', 4); return s.ok ? { marker: cast('Backlash', s.level, x), say: `Backlash, for a level ${s.level} slot` } : null; } },
+  { key: 'hellish_rebuke', name: 'Hellish Rebuke', async ready(x) { const s = await x.spell('Hellish Rebuke', 1); return s.ok ? { marker: cast('Hellish Rebuke', s, x), say: `Hellish Rebuke, for ${price(s)}` } : null; } },
+  { key: 'absorb_elements', name: 'Absorb Elements', async ready(x) { if (!ELEMENTAL.test(x.type)) return null; const s = await x.spell('Absorb Elements', 1); return s.ok ? { marker: cast('Absorb Elements', s, x), say: `Absorb Elements, for ${price(s)}` } : null; } },
+  { key: 'backlash', name: 'Backlash', async ready(x) { const s = await x.spell('Backlash', 4); return s.ok ? { marker: cast('Backlash', s, x), say: `Backlash, for ${price(s)}` } : null; } },
   { key: 'retaliation', name: 'Retaliation', ready: (x) => (x.sub('retaliation') && !x.ranged ? { marker: back(x), say: 'Retaliation, a blow of your own' } : null) },
   { key: 'vengeful_assault', name: 'Vengeful Assault', ready: (x) => (ravenite(x) && x.left('sr_vengeful_assault', 1) && (!x.ranged || x.hand?.range) ? { marker: back(x), use: 'sr_vengeful_assault', say: 'Vengeful Assault, a blow of your own' } : null) },
 ];
@@ -121,8 +125,8 @@ export async function answersToHarm(sessionId, encounterSeq, characterId, held) 
 }
 
 async function spendSlot(characterId, o) {
-  const { spendSpellSlot } = await import('./spellCastService.js');
-  return spendSpellSlot(characterId, null, true, null, o.slot);
+  const { payReady } = await import('./magicFeatService.js');
+  return { ok: await payReady(characterId, o.spell, { level: o.slot, free: o.free }) };
 }
 
 /** Pay for a chosen answer. { ok, reason? } */

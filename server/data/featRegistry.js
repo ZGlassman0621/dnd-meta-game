@@ -14,6 +14,7 @@
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { ARCANA_FEATS } from './arcanaFeats.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HOMEBREW_DIR = __dirname;
@@ -159,7 +160,7 @@ export const ADDED_FEAT_KEYS = ADDED_FEATS.map(f => f.key);
 /** Every Origin feat the registry knows (core + homebrew), for pickers
  *  that grant one (Warlock Lessons of the First Ones). */
 export function listOriginFeats() {
-  return [...CORE_FEATS, ...ADDED_FEATS].filter(f => f.category === 'origin').map(f => ({ key: f.key, name: f.name }));
+  return [...CORE_FEATS, ...ARCANA_FEATS, ...ADDED_FEATS].filter(f => f.category === 'origin').map(f => ({ key: f.key, name: f.name }));
 }
 
 /** Does an ability-score set meet a feat's structured prerequisite?
@@ -174,7 +175,7 @@ export function featPrerequisiteMet(entry, abilityScores) {
 }
 
 export function listFightingStyleFeats() {
-  return FIGHTING_STYLE_FEATS.map(f => ({ ...f, source: 'core' }));
+  return [...FIGHTING_STYLE_FEATS, ...ARCANA_FEATS.filter(f => f.category === 'fighting_style')].map(f => ({ ...f, source: 'core' }));
 }
 
 export function normalizeFeatName(name) {
@@ -259,6 +260,12 @@ for (const f of ADDED_FEATS) {
 for (const f of [...CORE_FEATS, ...FIGHTING_STYLE_FEATS]) {
   const norm = normalizeFeatName(f.name);
   if (!lookup.has(norm)) lookup.set(norm, { ...f, source: 'core', rulesetId: null, rulesetName: 'D&D 5e' });
+}
+
+// arcana-spells-feats: book feats of their own source. Not homebrew, so they join the plain list.
+for (const f of ARCANA_FEATS) {
+  const norm = normalizeFeatName(f.name);
+  if (!lookup.has(norm)) lookup.set(norm, { ...f, source: 'core' });
 }
 
 export function getFeatEffect(feat) {

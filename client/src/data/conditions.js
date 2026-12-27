@@ -60,6 +60,48 @@ export const CONDITIONS = {
     autoClear: ['combat_end'],
     category: 'mental'
   },
+  disrupted: {
+    name: 'Disrupted',
+    description: 'Disadvantage on Constitution saves to keep Concentration.',
+    color: '#a855f7',
+    autoClear: ['combat_end'],
+    category: 'mental'
+  },
+  doubting: {
+    name: 'Doubting',
+    description: 'Disadvantage on attack rolls, ability checks and saving throws.',
+    color: '#a855f7',
+    autoClear: ['combat_end'],
+    category: 'mental'
+  },
+  hobbled: {
+    name: 'Hobbled',
+    description: 'Speed halved, and cannot Dash.',
+    color: '#3b82f6',
+    autoClear: ['combat_end'],
+    category: 'movement'
+  },
+  withered: {
+    name: 'Withered',
+    description: 'Takes 1d6 off damage rolls.',
+    color: '#ef4444',
+    autoClear: ['combat_end'],
+    category: 'physical'
+  },
+  wracked: {
+    name: 'Wracked',
+    description: 'Speed 10 feet at most, Disadvantage except on Constitution saves, and must make a Constitution save to cast a spell.',
+    color: '#ef4444',
+    autoClear: ['combat_end'],
+    category: 'physical'
+  },
+  warded: {
+    name: 'Warded',
+    description: 'Others have Disadvantage on attack rolls against them.',
+    color: '#3b82f6',
+    autoClear: ['combat_end'],
+    category: 'sensory'
+  },
   commanded: {
     name: 'Commanded',
     description: 'Spends the turn obeying the word spoken to them.',

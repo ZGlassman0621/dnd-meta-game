@@ -139,8 +139,12 @@ check(/50 force damage/.test(D('Meld into Stone')), 'Meld into Stone: total dest
 // ---------------------------------------------------------------- (d)
 group('(d) non-PHB spells unchanged');
 const nonPhbM = Object.entries(E).filter(([, e]) => e.source !== 'PHB 2024' && (e.components || []).includes('M'));
-check(nonPhbM.length === 96, `96 non-PHB M spells (${nonPhbM.length})`);
-check(nonPhbM.every(([, e]) => !e.material), 'none of them carries material data');
+// arcana-spells-feats: 17 of the 33 Arcana Unleashed spells have an M, and carry it.
+const arcanaM = nonPhbM.filter(([, e]) => e.source === 'Arcana Unleashed (2026)');
+const olderM = nonPhbM.filter(([, e]) => e.source !== 'Arcana Unleashed (2026)');
+check(olderM.length === 92, `92 older non-PHB M spells, 96 less the 4 replaced (${olderM.length})`);
+check(olderM.every(([, e]) => !e.material), 'none of them carries material data');
+check(arcanaM.length === 17 && arcanaM.every(([, e]) => e.material?.text), `17 Arcana Unleashed M spells, each with its material (${arcanaM.length})`);
 
 // ---------------------------------------------------------------- (e)
 group('(e) mutation');

@@ -41,6 +41,10 @@ export const CONDITION_KEYS = [
   'silenced', 'hands_bound',
   // What a failed save against Slow, Faerie Fire, Bane or Command leaves behind.
   'slowed', 'outlined', 'baned', 'commanded',
+  // What newer spells leave behind: disrupted (Disruptive Tune), doubting (Inflict Doubt,
+  // Fractured Awareness), hobbled (Uncertain Footing, Entrancing Mirrors), withered (Grave
+  // Ground), wracked (Power Word Pain), warded (Spirit Lantern).
+  'disrupted', 'doubting', 'hobbled', 'withered', 'wracked', 'warded',
   'exhaustion_1', 'exhaustion_2', 'exhaustion_3',
   'exhaustion_4', 'exhaustion_5', 'exhaustion_6'
 ];
@@ -236,6 +240,12 @@ export async function addCondition(kind, id, rawKey, meta = null) {
       }
     } catch { /* the condition proceeds as before */ }
   }
+  // Iron Body: living metal is never paralyzed, petrified or poisoned, and tires no further.
+  try {
+    const { spellImmunity } = await import('./activeSpellService.js');
+    const imm = await spellImmunity(kind, id, key, await getConditions(kind, id));
+    if (imm) return { success: false, immune: true, reason: `${imm.name} cannot be given ${key.replace(/_/g, ' ')} (${imm.source})` };
+  } catch (e) { console.error('[conditions] spell immunity read failed:', e.message); }
   let conditions = await getConditions(kind, id);
   if (EXHAUSTION_KEYS.has(key)) {
     conditions = conditions.filter(c => !EXHAUSTION_KEYS.has(c));
@@ -273,7 +283,9 @@ export async function removeCondition(kind, id, rawKey) {
   // Removal is lenient (no vocabulary check): clearing a key that was
   // never applied is a no-op success, not an error the DM must retry.
   const key = rawKey.trim().toLowerCase().replace(/\s+/g, '_');
-  const conditions = (await getConditions(kind, id)).filter(c => c !== key);
+  // A hold that also restrains (Summon Dinosaur's bite) lets go of both.
+  const held = key === 'grappled' ? await getConditionMeta(kind, id, key).catch(() => null) : null;
+  const conditions = (await getConditions(kind, id)).filter(c => c !== key && !(held?.restrains && c === 'restrained'));
   await writeConditions(kind, id, conditions);
   // Combat item 8: removing the condition clears its source metadata.
   await clearConditionMeta(kind, id, key);
@@ -398,6 +410,9 @@ export function conditionRollEffects(conditions, kind, name) {
     if (set.has('restrained') && ability === 'dex') { disadvantage = true; reasons.push('restrained'); }
   }
   // 2024 exhaustion: -2 per level to every d20 test (no disadvantage).
+  // Disadvantage on every D20 Test; Power Word Pain spares Constitution saves.
+  if (set.has('doubting')) { disadvantage = true; reasons.push('doubting'); }
+  if (set.has('wracked') && !(kind === 'save' && ability === 'con')) { disadvantage = true; reasons.push('wracked'); }
   const slow = kind === 'save' && ability === 'dex' && set.has('slowed') ? -2 : 0;
   const penalty = d20Penalty(conditions) + slow;
   if (slow) reasons.push('slowed');
@@ -427,6 +442,7 @@ export function conditionDefenseEffects(conditions, { ranged = false } = {}) {
     if (set.has(k)) { attackerAdvantage = true; reasons.push(k); }
   }
   if (set.has('invisible')) { attackerDisadvantage = true; reasons.push('invisible'); }
+  if (set.has('warded')) { attackerDisadvantage = true; reasons.push('warded'); }
   return { attackerAdvantage, attackerDisadvantage, reasons: [...new Set(reasons)] };
 }
 
@@ -439,7 +455,7 @@ export function conditionDefenseEffects(conditions, { ranged = false } = {}) {
  * unconscious/paralyzed/petrified cannot attack at all — that is the
  * fiction's call, not modeled here.
  */
-const ATTACK_DISADVANTAGE = ['poisoned', 'frightened', 'prone', 'restrained', 'blinded'];
+const ATTACK_DISADVANTAGE = ['poisoned', 'frightened', 'prone', 'restrained', 'blinded', 'doubting', 'wracked'];
 
 export function conditionAttackEffects(conditions) {
   const set = new Set(conditions || []);
@@ -792,7 +808,7 @@ export async function resolveActorId(kind, key) {
 
 /** Release every grapple held by one actor (grappler incapacitated).
  *  Returns the released victims' display names. */
-async function releaseGrapplesHeldBy(kind, id) {
+export async function releaseGrapplesHeldBy(kind, id) {
   const released = [];
   let rows = [];
   try {
@@ -904,7 +920,9 @@ async function applyConditionMarker(parsed, context, action) {
   if (action === 'add' && INCAPACITATING_CONDITIONS.includes(key)) {
     try {
       const { breakConcentration, breakCompanionConcentration, breakEnemyConcentration } = await import('./concentrationService.js');
-      if (kind === 'player') concentrationBroken = !!(await breakConcentration(id, 'incapacitated'));
+      const { keepsConcentration } = await import('./magicFeatService.js');
+      if (await keepsConcentration(kind, id, key)) concentrationBroken = false;
+      else if (kind === 'player') concentrationBroken = !!(await breakConcentration(id, 'incapacitated'));
       else if (kind === 'companion') concentrationBroken = !!(await breakCompanionConcentration(id, 'incapacitated'));
       else if (kind === 'enemy' && context.sessionId) {
         const { getCurrentEncounterSeq } = await import('./enemyCombatService.js');
@@ -1021,6 +1039,10 @@ export async function computeEscapeDc(grappler) {
       const row = await dbGet('SELECT ability_scores, companion_level FROM companions WHERE id = ?', [grappler.id]);
       if (!row) return null;
       return 8 + abilityMod(abilityOf(abilityScoresOf(row), 'str')) + pbForLevel(row.companion_level || 1);
+    }
+    if (grappler.kind === 'ally') {
+      const row = await dbGet('SELECT flags_json FROM combat_allies WHERE id = ?', [grappler.id]);
+      return Number(safeParse(row?.flags_json, {})?.onHit?.dc) || null;
     }
     if (grappler.kind === 'enemy') {
       const row = await dbGet('SELECT stats_json FROM combat_enemies WHERE id = ?', [grappler.id]);

@@ -10,13 +10,15 @@
  *   horde     2014 Conjure Animals,  one roll for the group
  *             Animate Dead
  *
- * Summon Beast, Fey and Undead arrive with the cast itself. The rest come by [SUMMON].
+ * Summon Beast, Fey, Undead, Plant and Dinosaur, and Battle Familiar, arrive with the cast
+ * itself. The rest come by [SUMMON]. A Battle Familiar empowers a familiar already here: it
+ * keeps its own hit points and fights with the block behind temporary ones until they are gone.
  * The numbers are the 2024 spirit blocks and the bestiary's; what neither holds is refused.
  */
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
-import { createFriendlyActor, createPrimalCompanion, createSteelDefender, bestiaryNumbers, listActiveFriendlyActors, dismissFriendlyActor } from './entityService.js';
+import { getFriendlyActor, createFriendlyActor, createPrimalCompanion, createSteelDefender, bestiaryNumbers, listActiveFriendlyActors, dismissFriendlyActor } from './entityService.js';
 import { joinAlliesToFight, PET_KINDS } from './allyCombatService.js';
 import { spellProfileFor } from './combatStatsService.js';
 import { pbForLevel } from './conditionService.js';
@@ -40,8 +42,25 @@ const SPIRITS = {
     ghostly: (L) => ({ ac: 11 + L, hp: 30 + 10 * (L - 3), dice: `1d8+${3 + L}`, fly: true }),
     putrid: (L) => ({ ac: 11 + L, hp: 30 + 10 * (L - 3), dice: `1d6+${3 + L}` }),
     skeletal: (L) => ({ ac: 11 + L, hp: 20 + 10 * (L - 3), dice: `2d4+${3 + L}`, ranged: true }) }, usual: 'putrid' },
+  // Arcana Unleashed (2026).
+  'summon plant': { base: 5, name: 'Plant Spirit', type: 'Plant', size: 'Large', dex: 1, abilities: { str: 17, dex: 13, con: 14, int: 10, wis: 13, cha: 10 }, forms: {
+    fungus: (L) => ({ ac: 11 + L, hp: 50 + 10 * (L - 5), dice: `1d4+${L}`, hits: 'poison', weak: ['slashing'], onHit: { condition: 'poisoned', again: '3d4' }, note: 'Spore Spray reaches 5 feet or flies 30' }),
+    tree: (L) => ({ ac: 13 + L, hp: 50 + 10 * (L - 5), dice: `1d10+${3 + L}`, hits: 'bludgeoning', weak: ['fire'], note: 'Slam reaches 5 feet and does double damage to objects and structures' }),
+    vine: (L) => ({ ac: 11 + L, hp: 50 + 10 * (L - 5), dice: `1d10+${3 + L}`, hits: 'bludgeoning', weak: ['slashing'], note: 'it climbs as fast as it walks, and may Dash or Disengage as a Bonus Action' }) }, usual: 'tree' },
+  'summon dinosaur': { base: 6, name: 'Dinosaur Spirit', type: 'Beast (Dinosaur)', size: 'Huge', dex: 0, abilities: { str: 21, dex: 11, con: 15, int: 4, wis: 12, cha: 9 }, tough: ['str', 'con'], forms: {
+    ankylosaurus: (L) => ({ ac: 13 + L, hp: 60 + 10 * (L - 6), dice: `1d10+${5 + L}`, hits: 'bludgeoning', note: 'Slam reaches 10 feet and does double damage to objects and structures' }),
+    triceratops: (L) => ({ ac: 11 + L, hp: 60 + 10 * (L - 6), dice: `1d10+${5 + L}`, hits: 'piercing', onHit: { charge: '1d10', condition: 'prone', most: 'huge' }, note: 'after moving 20 feet or more straight at its target, add Use="charge" to the ATTACK' }),
+    tyrannosaurus: (L) => ({ ac: 11 + L, hp: 60 + 10 * (L - 6), dice: `2d10+${5 + L}`, hits: 'piercing', onHit: { condition: 'grappled', restrains: true, most: 'large' }, note: 'Bite reaches 10 feet' }) }, usual: 'triceratops' },
 };
 export const isSpiritSpell = (spell) => !!SPIRITS[String(spell || '').trim().toLowerCase()];
+
+/** Battle Familiar, by the slot's level and its form. */
+const BATTLE = {
+  brute: (L) => ({ ac: 13 + L, hp: 30 + 5 * (L - 2) }),
+  flyer: (L) => ({ ac: 11 + L, hp: 20 + 5 * (L - 2), fly: true, note: 'it flies 30 feet, hovering, and draws no opportunity attack by flying out of reach' }),
+  stalker: (L) => ({ ac: 11 + L, hp: 20 + 5 * (L - 2), note: 'Prowl, in place of one attack: it moves up to half its Speed drawing no opportunity attack and may Hide' }),
+};
+const BATTLE_ABILITIES = { str: 16, dex: 16, con: 12, int: 8, wis: 13, cha: 10 };
 
 async function ownerOf(context, name) {
   const { isPlayerRef } = await import('../utils/playerName.js');
@@ -56,6 +75,11 @@ async function seqOf(context) {
   return (await getCurrentEncounterSeq(context.sessionId)) || 1;
 }
 const spellAttack = (o) => spellProfileFor({ ability_scores: o.abilities, level: o.level }, o.className, o.subclass)?.attackBonus ?? null;
+/** The caster's numbers for one spell: a feat that gave it may have named the ability. */
+async function numbersFor(o, spell) {
+  const { featSpellProfile } = await import('./magicFeatService.js');
+  return featSpellProfile(o.kind, o.id, spell, spellProfileFor({ ability_scores: o.abilities, level: o.level }, o.className, o.subclass));
+}
 
 async function arrive(context, seq, allies, fact) {
   const { joined } = await joinAlliesToFight(context.sessionId, seq, allies);
@@ -63,7 +87,7 @@ async function arrive(context, seq, allies, fact) {
   return { type: 'summon', success: true, house: true, allies: allies.map((a) => ({ id: a.id, name: a.name, kind: a.kind })), joined: joined.length, line: `${who} ${allies.length === 1 ? 'is' : 'are'} here.`, fact: `${who}: ${fact}` };
 }
 
-/** Summon Beast, Fey or Undead was just cast. `choice` names the form. */
+/** A Summon spell was just cast. `choice` names the form. */
 export async function summonSpirit(context, { spell, caster, level, choice }) {
   const spec = SPIRITS[String(spell || '').trim().toLowerCase()];
   const owner = spec ? await ownerOf(context, caster) : null;
@@ -71,16 +95,73 @@ export async function summonSpirit(context, { spell, caster, level, choice }) {
   const L = Math.max(spec.base, Number(level) || 0);
   const form = Object.keys(spec.forms).find((f) => String(choice || '').toLowerCase().includes(f)) || spec.usual;
   const n = spec.forms[form](L);
-  const attackBonus = spellAttack(owner);
+  const own = await numbersFor(owner, spell);
+  const attackBonus = own?.attackBonus ?? null;
   if (attackBonus == null) return no(`${owner.name} has no spell attack`);
   const seq = await seqOf(context);
+  const half = Math.floor(L / 2);
   const made = await createFriendlyActor(context.sessionId, seq, {
     kind: 'summoned', name: spec.name, ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name,
-    maxHp: n.hp, ac: n.ac, attackBonus, damageDice: n.dice, dexMod: spec.dex, statsJson: { type: spec.type, form },
-    flags: { spell: String(spell), concentration: true, attacks: Math.max(1, Math.floor(L / 2)), ranged: !!n.ranged, fly: !!n.fly }, expiresKind: 'hour', expiresValue: 1,
+    maxHp: n.hp, ac: n.ac, attackBonus, damageDice: n.dice, dexMod: spec.dex, statsJson: { type: spec.type, form, ...(spec.size ? { size: spec.size, abilities: spec.abilities } : {}) },
+    flags: { spell: String(spell), concentration: true, attacks: Math.max(1, half), ranged: !!n.ranged, fly: !!n.fly, ...(n.hits ? { damageType: n.hits } : {}), ...(n.weak ? { vulnerable: n.weak } : {}),
+      ...(n.onHit ? { onHit: { ...n.onHit, dc: own.saveDc } } : {}), ...(spec.tough ? { saveBonus: Object.fromEntries(spec.tough.map((a) => [a, half])) } : {}), ...(n.note ? { note: n.note } : {}) }, expiresKind: 'hour', expiresValue: 1,
   });
   if (!made.success) return no(made.reason);
-  return arrive(context, seq, [made.ally], `acts right after ${owner.name}, obeys ${owner.name}'s spoken orders for no action, and with none given Dodges and keeps out of danger. It lasts as long as ${owner.name} concentrates.`);
+  return arrive(context, seq, [made.ally], `${n.note ? `${n.note}. It ` : ''}acts right after ${owner.name}, obeys ${owner.name}'s spoken orders for no action, and with none given Dodges and keeps out of danger. It lasts as long as ${owner.name} concentrates.`);
+}
+
+/** Battle Familiar was just cast: a new one, or the familiar already here made fit for war. */
+export async function callBattleFamiliar(context, { caster, level, choice }) {
+  const owner = await ownerOf(context, caster);
+  if (!owner) return null;
+  const L = Math.max(2, Number(level) || 0);
+  const words = String(choice || '').toLowerCase();
+  const form = Object.keys(BATTLE).find((f) => words.includes(f)) || 'brute';
+  const nature = ['celestial', 'fey', 'fiend'].find((t) => words.includes(t)) || 'fey';
+  const animal = words.replace(new RegExp(`\\b(?:${[...Object.keys(BATTLE), 'celestial', 'fey', 'fiend', 'form', 'an?', 'the', 'as', 'like'].join('|')})\\b`, 'g'), ' ').replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
+  const own = await numbersFor(owner, 'Battle Familiar');
+  if (own?.attackBonus == null) return no(`${owner.name} has no spell attack`);
+  const n = BATTLE[form](L);
+  const half = Math.floor(L / 2);
+  const seq = await seqOf(context);
+  const block = { spell: 'Battle Familiar', attacks: Math.max(1, half), fly: !!n.fly, damageType: 'force', saveBonus: { all: half }, note: n.note || null };
+  const fights = { attackBonus: own.attackBonus, damageDice: `1d8+${3 + L}`, dexMod: 3 };
+  const mine = (await listActiveFriendlyActors(context.sessionId)).filter((a) => a.kind === 'familiar' && a.ownerKind === owner.kind && Number(a.ownerId) === Number(owner.id));
+  for (const a of mine.filter((x) => x.flags?.battle?.own)) await dismissFriendlyActor(a.id, 'cast again');
+  const old = mine.find((a) => !a.flags?.battle?.own);
+  const order = `It rolls its own initiative, acts on its own turn and makes ${block.attacks} attack${block.attacks === 1 ? '' : 's'} a turn${n.note ? `; ${n.note}` : ''}. It adds ${half} to every ability check and save, and is never Charmed or Frightened`;
+  if (old) {
+    const was = old.flags?.battle?.was || { ac: old.armorClass, attackBonus: old.attackBonus, damageDice: old.damageDice, dexMod: old.dexMod, statsJson: safeParse(old.statsJson, null), flags: old.flags };
+    const stats = { ...(was.statsJson || {}), size: 'Medium', abilities: BATTLE_ABILITIES };
+    await dbRun('UPDATE combat_allies SET armor_class = ?, attack_bonus = ?, damage_dice = ?, dex_mod = ?, temp_hp = MAX(COALESCE(temp_hp, 0), ?), stats_json = ?, flags_json = ? WHERE id = ?',
+      [n.ac, fights.attackBonus, fights.damageDice, fights.dexMod, n.hp, JSON.stringify(stats), JSON.stringify({ ...was.flags, ...block, battle: { form, level: L, minutes: 60, was } }), old.id]);
+    const now = await getFriendlyActor(old.id);
+    return arrive(context, seq, [now], `already ${owner.name}'s familiar, now empowered as a ${form}: its own hit points stand behind ${n.hp} temporary ones, and when those are gone, or after an hour, it is itself again. ${order}`);
+  }
+  const made = await createFriendlyActor(context.sessionId, seq, { ...fights, kind: 'familiar', name: 'Battle Familiar', ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name, maxHp: n.hp, ac: n.ac,
+    statsJson: { type: nature[0].toUpperCase() + nature.slice(1), size: 'Medium', form, ...(animal ? { looks: animal } : {}), abilities: BATTLE_ABILITIES }, flags: { ...block, battle: { own: true, form, level: L } }, expiresKind: 'hour', expiresValue: 1 });
+  return made.success ? arrive(context, seq, [made.ally], `a ${form}${animal ? ` in the shape of ${animal}` : ''}, here for an hour. ${order}`) : no(made.reason);
+}
+
+/** The empowering is over: the familiar as it was, with the hit points it has. */
+export async function endBattleForm(ally) {
+  const was = ally?.flags?.battle?.was;
+  if (!was) return false;
+  await dbRun('UPDATE combat_allies SET armor_class = ?, attack_bonus = ?, damage_dice = ?, dex_mod = ?, temp_hp = 0, stats_json = ?, flags_json = ? WHERE id = ?',
+    [was.ac, was.attackBonus, was.damageDice, was.dexMod, was.statsJson ? JSON.stringify(was.statsJson) : null, JSON.stringify({ ...was.flags, ...(ally.flags.bonds ? { bonds: ally.flags.bonds } : {}) }), ally.id]);
+  return true;
+}
+
+/** Minutes pass: what was called for an hour goes when the hour is up. */
+export async function passSummonTime(sessionId, minutes) {
+  for (const a of await listActiveFriendlyActors(sessionId)) {
+    const lasts = a.flags?.battle?.was ? a.flags.battle.minutes : a.expiresKind === 'hour' ? a.flags?.minutesLeft ?? (Number(a.expiresValue) || 1) * 60 : null;
+    if (lasts == null) continue;
+    const left = lasts - minutes;
+    if (left <= 0) { if (!(await endBattleForm(a))) await dismissFriendlyActor(a.id, 'its hour is up'); continue; }
+    const flags = a.flags?.battle?.was ? { ...a.flags, battle: { ...a.flags.battle, minutes: left } } : { ...a.flags, minutesLeft: left };
+    await dbRun('UPDATE combat_allies SET flags_json = ? WHERE id = ?', [JSON.stringify(flags), a.id]);
+  }
 }
 
 registerHandler('SUMMON', async (parsed, context) => {
@@ -112,9 +193,11 @@ registerHandler('SUMMON', async (parsed, context) => {
   if (!n) return no(`there is no creature on record called ${parsed.Creature}`);
   const base = { ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name, maxHp: n.hp, ac: n.ac, dexMod: n.dexMod, statsJson: n.statsJson };
   if (kind === 'familiar') {
-    if (!/find familiar/i.test(owner.spells)) return no(`${owner.name} does not know Find Familiar`);
+    const { featKnowsSpell, familiarGifts } = await import('./magicFeatService.js');
+    if (!/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar'))) return no(`${owner.name} does not know Find Familiar`);
     if (here.some((a) => a.kind === 'familiar')) return no(`${owner.name} already has a familiar`);
-    const made = await createFriendlyActor(context.sessionId, seq, { ...base, kind: 'familiar', name: parsed?.Name || entry.name, attackBonus: 0, damageDice: null, expiresKind: 'never' });
+    const gifts = await familiarGifts(owner.kind, owner.id);
+    const made = await createFriendlyActor(context.sessionId, seq, { ...base, maxHp: base.maxHp + gifts.extraHp, kind: 'familiar', name: parsed?.Name || entry.name, attackBonus: 0, damageDice: null, flags: Object.keys(gifts.bonds).length ? { bonds: gifts.bonds } : {}, expiresKind: 'never' });
     return made.success ? arrive(context, seq, [made.ally], 'a familiar. It rolls its own initiative and acts on its own turn; it cannot attack, but may Help, scout, distract or carry.') : no(made.reason);
   }
   const spell = ['Conjure Animals', 'Animate Dead'].find((s) => new RegExp(s, 'i').test(owner.spells));
@@ -136,7 +219,7 @@ export async function endWithConcentration(ownerKind, ownerId) {
 
 /** Why this friend may not attack now, or null. A pet spends its owner's bonus action here. */
 export async function attackGate(sessionId, seq, ally) {
-  if (ally.kind === 'familiar') return 'a familiar cannot attack';
+  if (ally.kind === 'familiar') return ally.flags?.battle ? null : 'a familiar cannot attack';
   if (!PET_KINDS.has(ally.kind)) return null;
   const { checkTurnIdentity, checkBonus, spendBonus, ledgerKeyForTarget } = await import('./turnLedgerService.js');
   const key = await ledgerKeyForTarget(ally.ownerKind, ally.ownerId);
@@ -149,11 +232,13 @@ export async function attackGate(sessionId, seq, ally) {
 }
 
 /** What the DM is told on this friend's own turn. */
-export function turnNote(entry) {
-  if (entry.kind === 'summoned') return ` ${entry.name} obeys ${entry.owner}: if ${entry.owner} called out an order, it does that, with up to ${entry.attacks || 1} attack${entry.attacks > 1 ? 's' : ''}; with no order it Dodges ([DODGE: Target="${entry.name}"] is not needed) and keeps out of danger.`;
+export function turnNote(entry, ally = null) {
+  const note = ally?.flags?.note ? ` ${entry.name}: ${ally.flags.note}.` : '';
+  if (entry.kind === 'familiar' && ally?.flags?.battle) return ` ${entry.name} is ${entry.owner}'s familiar made for war: up to ${ally.flags.attacks || 1} attack${ally.flags.attacks > 1 ? 's' : ''} this turn.${note}`;
+  if (entry.kind === 'summoned') return ` ${entry.name} obeys ${entry.owner}: if ${entry.owner} called out an order, it does that, with up to ${entry.attacks || 1} attack${entry.attacks > 1 ? 's' : ''}; with no order it Dodges ([DODGE: Target="${entry.name}"] is not needed) and keeps out of danger.${note}`;
   if (entry.kind === 'familiar') return ` ${entry.name} is a familiar: it NEVER attacks. It may help, scout, distract, fetch or hide.`;
   if (entry.kind === 'horde') return ` ${entry.name} obeys ${entry.owner}.`;
   return '';
 }
 
-export default { isSpiritSpell, summonSpirit, endWithConcentration, attackGate, turnNote };
+export default { isSpiritSpell, summonSpirit, callBattleFamiliar, endBattleForm, passSummonTime, endWithConcentration, attackGate, turnNote };
