@@ -26,7 +26,7 @@
 import { dbGet, dbRun, dbAll } from '../database.js';
 import { startSession as llmStartSession, continueSession as llmContinueSession } from './llm.js';
 import { modelFor } from './localModels.js';
-import { wrapLlmCallWithId, logAiCall, annotateAiCallLog } from './aiCallLogger.js';
+import { wrapLlmCallWithId, logAiCall, annotateAiCallLog, loggedChat } from './aiCallLogger.js';
 import { getPreludeCharacter } from './preludeService.js';
 import { getArcPlan, generateArcPlan } from './preludeArcService.js';
 import {

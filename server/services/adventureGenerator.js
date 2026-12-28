@@ -61,9 +61,11 @@ Please provide EXACTLY 3 adventure options in the following JSON format:
 
 Make the adventures interesting, varied, and thematically appropriate. Return ONLY valid JSON, no other text.`;
 
+  // Outside the try: the catch below logs it, and it must exist even when the call itself fails.
+  let responseText;
   try {
     console.log('Generating adventure options...');
-    const responseText = await callLLM(prompt);
+    responseText = await callLLM(prompt);
     console.log('LLM call successful!');
     console.log('Response text:', responseText.substring(0, 200) + '...');
 

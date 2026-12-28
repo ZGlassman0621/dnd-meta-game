@@ -9,7 +9,12 @@ node_modules/
 dist/
 client/dist/
 uploads/
-.claude/
+# The builder safety hooks and their wiring are backed up; anything else
+# under .claude/ (local settings included) stays out.
+.claude/*
+!.claude/hooks/
+!.claude/settings.json
+!.claude/opened-folder.settings.json
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm

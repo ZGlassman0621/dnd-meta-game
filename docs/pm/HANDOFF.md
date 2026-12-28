@@ -5,7 +5,7 @@
 **Roles:** Muse is the project manager. Claude Code builds. Zach decides and gates. The PM guide (`pm-guide.md`, in Muse's workspace) states the overarching goals, systems, and MVP — this document states how a single job moves between PM and builder.
 
 **Where things live:**
-- Repo: the PC copy is the only working copy (`E:\DnD Meta Game\dnd-meta-game`), live branch `phase-4-hybrid-combat` (main is stale since June 2026 — never use it). The Mac copy is not a working copy and is not used (Zach, 2026-11-13).
+- Repo: the PC copy is the only working copy (`D:\DnD Meta Game\dnd-meta-game`), live branch `phase-4-hybrid-combat` (main is stale since June 2026 — never use it). The Mac copy is not a working copy and is not used (Zach, 2026-11-13).
 - Briefs: `docs/pm/<job-slug>/BRIEF.md` (PM writes). Reports: all in one folder, `docs/pm/reports/<job-slug>-REPORT.md` (Claude Code writes), so Zach knows exactly which file to carry back (Zach, 2026-11-12).
 - This handoff doc: `docs/pm/HANDOFF.md` in the repo (copy in Muse's workspace as `claude-code-handoff.md`).
 - The PM's live state note stays in Muse's workspace (`current-build-state.md`). Each brief carries the settled decisions its job needs — do not go hunting for them elsewhere.
