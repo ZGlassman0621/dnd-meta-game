@@ -241,7 +241,7 @@ function classesJsonFailures(data, raw) {
   fail(wow?.pcCreatable === false, 'classes.json: monk Warrior of Waves carries pcCreatable: false');
   fail(wow?.pcCreatableNote === SUBCLASS_NOTE, 'classes.json: monk Warrior of Waves carries the Q7 subclass note');
   fail(data.fighter?.subclasses?.length === 10, `fighter still lists 10 subclasses (got ${data.fighter?.subclasses?.length})`);
-  fail(data.monk?.subclasses?.length === 11, `monk still lists 11 subclasses (got ${data.monk?.subclasses?.length})`);
+  fail(data.monk?.subclasses?.length === 10, `monk lists 10 subclasses, the outdated Mystic Arts gone (got ${data.monk?.subclasses?.length})`);
   fail(data.magus?.subclasses?.some((s) => s.name === 'The Arcane Order'), 'magus still lists its societies (The Arcane Order present)');
   fail(data.scholar?.subclasses?.some((s) => s.name === 'Ritualist') && data.scholar?.subclasses?.some((s) => s.name === 'Theologian'),
     'scholar still lists its Fields (Ritualist + Theologian present)');
@@ -447,8 +447,8 @@ group('(c) LevelUpPage subclass picker (true render)');
     const monkTree = renderComponent(LevelUpPage,
       { character: levelUpCharacter('Monk'), onLevelUp: () => {}, onBack: () => {} },
       levelUpOverrides('Monk'));
-    reportFailures("LevelUpPage render (Monk): 'Warrior of Waves' disabled, 11 subclasses listed, note visible",
-      levelUpFailures(monkTree, 'Monk', 'Warrior of Waves', 12));
+    reportFailures("LevelUpPage render (Monk): 'Warrior of Waves' disabled, 10 subclasses listed, note visible",
+      levelUpFailures(monkTree, 'Monk', 'Warrior of Waves', 11));
   }
 }
 
@@ -479,7 +479,7 @@ group('(d) CompanionEditor subclass picker stays open (true render)');
       { companion: companionFor('Monk'), onSave: () => {}, onCancel: () => {} },
       companionOverrides());
     reportFailures("CompanionEditor render (Monk): 'Warrior of Waves' stays enabled",
-      companionFailures(monkTree, 'Monk', 'Warrior of Waves', 12));
+      companionFailures(monkTree, 'Monk', 'Warrior of Waves', 11));
   }
 }
 
@@ -556,6 +556,7 @@ group('(e) Mutation checks (exact failing counts)');
   fs.copyFileSync(path.join(repoRoot, 'client/src/components/LevelUpPage.jsx'), path.join(mut3Root, 'components/LevelUpPage.jsx'));
   fs.copyFileSync(path.join(repoRoot, 'client/src/components/spellbookHelpers.js'), path.join(mut3Root, 'components/spellbookHelpers.js'));
   fs.copyFileSync(path.join(repoRoot, 'client/src/components/featPickHelpers.js'), path.join(mut3Root, 'components/featPickHelpers.js')); // feat-addition-14: LevelUpPage's new sibling import
+  fs.copyFileSync(path.join(repoRoot, 'client/src/components/SubclassLevelChoices.jsx'), path.join(mut3Root, 'components/SubclassLevelChoices.jsx')); // arcana-subclasses
   // arcana-spells-feats: the feat's picks, and what they read.
   fs.mkdirSync(path.join(mut3Root, 'components/creator-next'), { recursive: true });
   for (const f of ['FeatChoicePicker.jsx', 'creator-next/spellBlurb.js']) fs.copyFileSync(path.join(repoRoot, 'client/src/components', f), path.join(mut3Root, 'components', f));
@@ -572,7 +573,7 @@ group('(e) Mutation checks (exact failing counts)');
     const mut3Tree = renderComponent(Mut3LevelUp,
       { character: levelUpCharacter('Monk'), onLevelUp: () => {}, onBack: () => {} },
       levelUpOverrides('Monk'));
-    mut3RenderFailures = levelUpFailures(mut3Tree, 'Monk', 'Warrior of Waves', 12);
+    mut3RenderFailures = levelUpFailures(mut3Tree, 'Monk', 'Warrior of Waves', 11);
   } catch (e) {
     check(false, `M3 mutated bundle failed: ${e.message}`);
   }

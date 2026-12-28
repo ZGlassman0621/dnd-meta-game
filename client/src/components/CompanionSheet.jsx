@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import classesData from '../data/classes.json'
+import { useSubclassList } from '../data/subclassRegistry.js'
 import CompanionEditor from './CompanionEditor'
 import { CONDITIONS, lingering } from '../data/conditions.js'
 import { normalizeGender } from '../data/genders.js'
@@ -1044,6 +1044,7 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
   }
 
   // Phase 10: target class picker (default = primary / first entry in classLevels)
+  const subclassOptions = useSubclassList(companion.companion_class)
   const classLevelsFromInfo = Array.isArray(levelUpInfo?.classLevels) ? levelUpInfo.classLevels : []
   const primaryClassName = classLevelsFromInfo[0]?.class || companion.companion_class
   const [selectedTargetClass, setSelectedTargetClass] = useState(primaryClassName)
@@ -1116,11 +1117,6 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  const getSubclassOptions = () => {
-    const classKey = companion.companion_class.toLowerCase()
-    return classesData[classKey]?.subclasses || []
   }
 
   return (
@@ -1303,7 +1299,7 @@ function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
               }}
             >
               <option value="">Select a subclass...</option>
-              {getSubclassOptions().map(sub => (
+              {subclassOptions.map(sub => (
                 <option key={sub.name} value={sub.name}>{sub.name}</option>
               ))}
             </select>

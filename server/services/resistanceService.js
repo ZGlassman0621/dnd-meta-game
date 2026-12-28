@@ -526,7 +526,8 @@ export async function applyResistanceForActor(actor, amount, damageType, context
     const { featResists } = await import('./magicFeatService.js');
     const turned = await spellTurnsDamage(actor.kind, actor.id, damageType, actor.sessionId || null);
     if (turned) return { ...out, amount: 0, result: 'immune', source: turned };
-    const by = out.result ? null : await spellResists(actor.kind, actor.id, damageType, actor.sessionId || null) || await featResists(actor.kind, actor.id, damageType);
+    const by = out.result ? null : await spellResists(actor.kind, actor.id, damageType, actor.sessionId || null) || await featResists(actor.kind, actor.id, damageType)
+      || await (await import('./arcanaSubclassService.js')).subclassResists(actor.sessionId || null, actor.kind, actor.id, damageType);
     if (by) out = { ...out, amount: Math.floor(out.amount / 2), result: 'resistant', source: by };
   }
   // loot-systems-review LQ4: Armor of Vulnerability. Doubled after any resistance, as the book orders it.

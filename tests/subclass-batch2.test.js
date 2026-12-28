@@ -81,9 +81,9 @@ async function addCompanion(name, pcId, over = {}) {
 }
 
 group('1. Registry counts and lookup');
-ok(ss.listSubclasses('cleric').length === 11, 'Cleric file exports exactly 11 (4 PHB + 2 S1 + 1 S3 + 1 S4 + 1 S5) + 2 Additional');
-ok(ss.listSubclasses('wizard').length === 10, 'Wizard file exports exactly 10 (4 PHB + 1 S2 + 2 S3 + 1 S4 + 1 S5) + 1 Additional');
-ok(ss.listSubclasses('warlock').length === 9, 'Warlock file exports exactly 9 (4 PHB + 1 S2 + 2 S4) + 2 Additional');
+ok(ss.listSubclasses('cleric').length === 12, 'Cleric file exports exactly 12 (4 PHB + 2 S1 + 1 S3 + 1 S4 + 1 S5 + Arcana) + 2 Additional');
+ok(ss.listSubclasses('wizard').length === 14, 'Wizard file exports exactly 14 (4 PHB + 1 S2 + 2 S3 + 1 S4 + 1 S5 + 4 Arcana Unleashed) + 1 Additional');
+ok(ss.listSubclasses('warlock').length === 10, 'Warlock file exports exactly 10 (4 PHB + 1 S2 + 2 S4 + Vestige) + 2 Additional');
 ok(ss.getSubclass('cleric', 'Life Domain')?.key === 'life_domain', 'Life Domain still in the Cleric file, unchanged by Batch 2');
 ok(ss.getSubclass('cleric', 'Light Domain')?.key === 'light_domain', 'Light Domain found');
 ok(ss.getSubclass('cleric', 'Trickery Domain')?.key === 'trickery_domain', 'Trickery Domain found');

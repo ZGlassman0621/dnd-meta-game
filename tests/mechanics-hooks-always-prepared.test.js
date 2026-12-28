@@ -525,8 +525,8 @@ group('(i) wizard Savants reclassified F -> D (static pin)');
   }
   const { WIZARD_SUBCLASSES } = await import(fromRepo('server/data/subclasses/wizard.js'));
   const savants = WIZARD_SUBCLASSES.flatMap((s) => s.features || []).filter((f) => String(f.name || '').endsWith('Savant'));
-  check(savants.length === 4, `exactly four Savant features in the wizard registry (got ${savants.length})`);
-  check(savants.every((f) => f.kind === 'D'), 'all four Savants are kind D in the live registry data');
+  check(savants.length === 8, `exactly eight Savant features in the wizard registry, four of them Arcana Unleashed's (got ${savants.length})`);
+  check(savants.every((f) => f.kind === 'D'), 'all eight Savants are kind D in the live registry data');
   check(savants.every((f) => f.kind !== 'F'), 'no Savant remains kind F in the live registry data');
 }
 

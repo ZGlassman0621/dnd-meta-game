@@ -142,6 +142,7 @@ export async function sensesFor(characterId, kind, id) {
     out.from.push('Nightgaunt Darkvision');
   }
   if (parseInvocations(raw?.invocations).some((i) => i.key === 'devils_sight')) { out.darkNormal = 120; out.magicNormal = Math.max(out.magicNormal, 120); out.from.push("Devil's Sight"); }
+  if (await (await import('./arcanaSubclassService.js')).stoneDarkvision(kind, id)) { out.darkvision = out.darkvision ? out.darkvision + 60 : 60; out.from.push("Transmuter's Stone"); }
   const state = await readState(characterId);
   if (state.darkvision[String(out.name || '').toLowerCase()]) { out.darkvision = Math.max(out.darkvision, DARKVISION_SPELL_FEET); out.from.push('Darkvision (spell)'); }
   return out;

@@ -3927,53 +3927,6 @@
         }
       },
       {
-        "name": "Warrior of the Mystic Arts",
-        "description": "A monk who blends martial prowess with arcane magic, wielding spells alongside their fists",
-        "source": "Unearthed Arcana",
-        "spellcasting": {
-          "ability": "wis",
-          "schools": [
-            "Abjuration",
-            "Divination",
-            "Transmutation"
-          ]
-        },
-        "featuresByLevel": {
-          "3": [
-            {
-              "name": "Mystic Spellcasting",
-              "description": "You augment your martial arts with the ability to cast spells. You learn two cantrips of your choice from the wizard spell list. You learn two 1st-level wizard spells of your choice from the abjuration, divination, or transmutation schools. Wisdom is your spellcasting ability for these spells. You can cast your known spells using ki points instead of spell slots, spending ki points equal to 1 + the spell's level."
-            },
-            {
-              "name": "Arcane Deflection",
-              "description": "When you are hit by an attack or fail a saving throw, you can use your reaction to gain a +2 bonus to AC against that attack or a +4 bonus to that saving throw. When you use this feature, you can't cast spells other than cantrips until the end of your next turn."
-            }
-          ],
-          "6": [
-            {
-              "name": "Mystic Strike",
-              "description": "You learn to infuse your unarmed strikes with magical energy. Once per turn when you hit a creature with an unarmed strike, you can expend 1 ki point to deal an extra 1d6 force damage. This damage increases to 2d6 at 11th level and 3d6 at 17th level."
-            },
-            {
-              "name": "Ki-Fueled Casting",
-              "description": "When you cast a spell using ki points, you can make one unarmed strike as a bonus action."
-            }
-          ],
-          "11": [
-            {
-              "name": "Spell Reflection",
-              "description": "When you use your Arcane Deflection feature and the triggering effect was a spell, you can spend 2 ki points to reflect the spell back at the caster. The caster must make a saving throw against your ki save DC, taking force damage equal to your Martial Arts die + your Wisdom modifier on a failed save."
-            }
-          ],
-          "17": [
-            {
-              "name": "Perfect Harmony",
-              "description": "You have achieved perfect balance between martial and magical arts. When you use your action to cast a spell, you can make two unarmed strikes as a bonus action. Additionally, your Mystic Strike damage increases to 4d6."
-            }
-          ]
-        }
-      },
-      {
         "name": "Warrior of Waves",
         "pcCreatable": false,
         "pcCreatableNote": "Not yet open to players",
@@ -6986,63 +6939,6 @@
         }
       },
       {
-        "name": "The Vestige",
-        "description": "Your patron is a vestige—a powerful entity that once existed but has been forgotten, destroyed, or erased from reality. These beings persist in the spaces between planes, granting power to those who remember them",
-        "source": "Unearthed Arcana",
-        "expandedSpells": {
-          "1": [
-            "Unseen Servant",
-            "Dissonant Whispers"
-          ],
-          "2": [
-            "Invisibility",
-            "Phantasmal Force"
-          ],
-          "3": [
-            "Speak with Dead",
-            "Spirit Guardians"
-          ],
-          "4": [
-            "Greater Invisibility",
-            "Phantasmal Killer"
-          ],
-          "5": [
-            "Contact Other Plane",
-            "Legend Lore"
-          ]
-        },
-        "featuresByLevel": {
-          "1": [
-            {
-              "name": "Vestige's Memory",
-              "description": "You can tap into the fading memories of your vestige patron. When you make an Intelligence check to recall information, you can add your Charisma modifier to the roll. Additionally, you learn the Message cantrip, which doesn't count against your number of cantrips known."
-            },
-            {
-              "name": "Fading Form",
-              "description": "As a bonus action, you can become partially incorporeal for 1 minute. While incorporeal, you have resistance to bludgeoning, piercing, and slashing damage from nonmagical attacks, and you can move through other creatures and objects as if they were difficult terrain. You take 1d10 force damage if you end your turn inside an object. You can use this feature a number of times equal to your proficiency bonus, and you regain all expended uses when you finish a long rest."
-            }
-          ],
-          "6": [
-            {
-              "name": "Forgotten Presence",
-              "description": "You can make yourself forgettable. As an action, you can force one creature you can see within 30 feet to make a Wisdom saving throw against your warlock spell save DC. On a failed save, the creature forgets you exist for 1 minute. The creature can't target you with attacks or harmful spells, and it doesn't remember any interactions with you from before you used this feature. The effect ends if you attack the creature or force it to make a saving throw. Once you use this feature, you can't use it again until you finish a short or long rest."
-            }
-          ],
-          "10": [
-            {
-              "name": "Echo of Power",
-              "description": "When you cast a warlock spell of 1st level or higher, you can create an echo of the spell. At the start of your next turn, the echo recreates the spell's effect at the same location or targeting the same creature (if applicable), using the same spell level. The echo doesn't require concentration even if the original spell did. Once you use this feature, you can't use it again until you finish a long rest."
-            }
-          ],
-          "14": [
-            {
-              "name": "Become the Vestige",
-              "description": "You can temporarily become one with your vestige patron. As an action, you transform for 1 minute. While transformed: you become invisible, you can move through solid objects and creatures, you have immunity to all damage except force and psychic, you can't cast spells or make attacks, but you can end the transformation early as a bonus action. When the transformation ends, each creature within 30 feet of you must make a Wisdom saving throw or be frightened of you for 1 minute. Once you use this feature, you can't use it again until you finish a long rest."
-            }
-          ]
-        }
-      },
-      {
         "name": "The Ancient Dragon",
         "description": "Your patron is an ancient dragon of immense power, one whose hoard of knowledge rivals its hoard of gold. These primordial wyrms grant their warlocks a fraction of their draconic might",
         "source": "Hoard of Heroes",
@@ -7841,40 +7737,6 @@
         }
       },
       {
-        "name": "School of Conjuration",
-        "description": "Master of summoning and teleportation magic",
-        "featuresByLevel": {
-          "2": [
-            {
-              "name": "Conjuration Savant",
-              "description": "Gold and time to copy conjuration spells into your spellbook is halved."
-            },
-            {
-              "name": "Minor Conjuration",
-              "description": "As an action, you conjure an inanimate object in your hand or on the ground. The object is no larger than 3 feet on a side and weighs no more than 10 pounds. It is visibly magical and lasts for 1 hour or until it deals or takes damage."
-            }
-          ],
-          "6": [
-            {
-              "name": "Benign Transposition",
-              "description": "As an action, you teleport up to 30 feet to an unoccupied space, or swap places with a willing Small or Medium creature within 30 feet. Once used, you can't use this again until you finish a long rest or cast a conjuration spell of 1st level or higher."
-            }
-          ],
-          "10": [
-            {
-              "name": "Focused Conjuration",
-              "description": "While concentrating on a conjuration spell, your concentration can't be broken by taking damage."
-            }
-          ],
-          "14": [
-            {
-              "name": "Durable Summons",
-              "description": "Creatures you summon or create with a conjuration spell have 30 temporary hit points."
-            }
-          ]
-        }
-      },
-      {
         "name": "School of Divination",
         "description": "Seer who peers into the past, present, and future",
         "featuresByLevel": {
@@ -7904,40 +7766,6 @@
             {
               "name": "Greater Portent",
               "description": "You roll three d20s for your Portent feature instead of two."
-            }
-          ]
-        }
-      },
-      {
-        "name": "School of Enchantment",
-        "description": "Master of charms and mind-affecting magic",
-        "featuresByLevel": {
-          "2": [
-            {
-              "name": "Enchantment Savant",
-              "description": "Gold and time to copy enchantment spells into your spellbook is halved."
-            },
-            {
-              "name": "Hypnotic Gaze",
-              "description": "As an action, choose one creature within 5 feet. If it can see or hear you, it must make a Wisdom save or be charmed until the end of your next turn. The charmed creature is incapacitated and visibly dazed. You can use your action to maintain this effect, extending the duration. The effect ends if you move more than 5 feet away or if the creature takes damage."
-            }
-          ],
-          "6": [
-            {
-              "name": "Instinctive Charm",
-              "description": "When a creature within 30 feet attacks you, you can use your reaction to divert the attack if another creature is within the attack's range. The attacker must make a Wisdom save; on a failure, they attack the closest creature other than you. Creatures immune to charm are immune to this. Once used, you can't use it again until you finish a short or long rest."
-            }
-          ],
-          "10": [
-            {
-              "name": "Split Enchantment",
-              "description": "When you cast an enchantment spell of 1st level or higher that targets only one creature, you can have it target a second creature."
-            }
-          ],
-          "14": [
-            {
-              "name": "Alter Memories",
-              "description": "When you cast an enchantment spell to charm a creature, you can make one creature fail its save automatically. Additionally, when the charm ends, the charmed creature has no memory of being charmed if you spend 1 minute talking to it. You can also make it forget up to 1 + Charisma modifier hours of time (minimum 1)."
             }
           ]
         }
@@ -8006,74 +7834,6 @@
             {
               "name": "Illusory Reality",
               "description": "When you cast an illusion spell of 1st level or higher, you can choose one inanimate, nonmagical object that is part of the illusion and make it real for 1 minute. The object can't deal damage or directly harm anyone."
-            }
-          ]
-        }
-      },
-      {
-        "name": "School of Necromancy",
-        "description": "Master of death magic and undead servants",
-        "featuresByLevel": {
-          "2": [
-            {
-              "name": "Necromancy Savant",
-              "description": "Gold and time to copy necromancy spells into your spellbook is halved."
-            },
-            {
-              "name": "Grim Harvest",
-              "description": "Once per turn when you kill a creature with a spell of 1st level or higher, you regain HP equal to twice the spell's level, or three times if it's a necromancy spell. You don't gain this benefit for killing constructs or undead."
-            }
-          ],
-          "6": [
-            {
-              "name": "Undead Thralls",
-              "description": "You add the animate dead spell to your spellbook. When you cast animate dead, you can target one additional corpse or pile of bones. Undead you create with necromancy spells have additional benefits: their HP maximum increases by your wizard level, and they add your proficiency bonus to weapon damage rolls."
-            }
-          ],
-          "10": [
-            {
-              "name": "Inured to Undeath",
-              "description": "You have resistance to necrotic damage, and your HP maximum can't be reduced."
-            }
-          ],
-          "14": [
-            {
-              "name": "Command Undead",
-              "description": "As an action, you can attempt to command an undead you can see within 60 feet. It makes a Charisma save. On failure, it becomes friendly to you and obeys your commands until you use this feature again. Intelligent undead (Int 8+) get advantage, and undead with Int 12+ can repeat the save every hour."
-            }
-          ]
-        }
-      },
-      {
-        "name": "School of Transmutation",
-        "description": "Master of transformative and alchemical magic",
-        "featuresByLevel": {
-          "2": [
-            {
-              "name": "Transmutation Savant",
-              "description": "Gold and time to copy transmutation spells into your spellbook is halved."
-            },
-            {
-              "name": "Minor Alchemy",
-              "description": "You can transform one nonmagical object of wood, stone (not gem), iron, copper, or silver into a different one of those materials. For each 10 minutes, you transform up to 1 cubic foot. The transformation lasts 1 hour or until you lose concentration."
-            }
-          ],
-          "6": [
-            {
-              "name": "Transmuter's Stone",
-              "description": "You create a transmuter's stone that grants one benefit to the bearer: darkvision 60 feet, +10 speed, proficiency in Constitution saves, or resistance to acid/cold/fire/lightning/thunder damage. You can change the benefit when you cast a transmutation spell of 1st level or higher."
-            }
-          ],
-          "10": [
-            {
-              "name": "Shapechanger",
-              "description": "You add polymorph to your spellbook. You can cast it without expending a spell slot to transform yourself into a beast with CR 1 or lower. Once used, you can't do this again until you finish a short or long rest."
-            }
-          ],
-          "14": [
-            {
-              "name": "Master Transmuter",
-              "description": "As an action, you can consume your transmuter's stone to cause one effect: transmute a 5-foot-cube nonmagical object into another nonmagical object of similar size and mass, remove all curses/diseases/poisons from a creature and restore all HP, cast raise dead without a spell slot, or reduce a willing creature's apparent age by 3d10 years (minimum 13)."
             }
           ]
         }

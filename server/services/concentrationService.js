@@ -64,7 +64,7 @@ export async function getConcentration(characterId) {
  */
 export async function checkConcentration(characterId, damageTaken, reportedD20 = null, { forcedPass = false, extra = 0 } = {}) {
   if (!characterId || damageTaken <= 0) return null;
-  const c = await dbGet('SELECT concentrating_on, ability_scores FROM characters WHERE id = ?', [characterId]);
+  const c = await dbGet('SELECT concentrating_on, ability_scores, class, level FROM characters WHERE id = ?', [characterId]);
   if (!c?.concentrating_on) return null;
   const abilities = safeParse(c.ability_scores, {});
   const conMod = Math.floor(((abilities.constitution || abilities.con || 10) - 10) / 2);
@@ -74,14 +74,19 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
   const penalty = d20Penalty(conditions);
   const { concentrationFeats } = await import('./magicFeatService.js');
   const feats = await concentrationFeats('player', characterId, c.concentrating_on);
-  if (feats.unbreakable) return null;
+  const { subclassConcentration, stoneSave } = await import('./arcanaSubclassService.js');
+  const sub = await subclassConcentration('player', characterId, c.concentrating_on);
+  if (feats.unbreakable || sub.unbreakable) return null;
+  const proficiency = classSaveProficiencies(c.class).includes('con') || (await stoneSave('player', characterId, 'con')).proficient ? proficiencyBonusForLevel(c.level || 1) : 0;
+  const disrupted = conditions.includes('disrupted');
+  const mode = disrupted === sub.advantage ? null : disrupted ? 'disadvantage' : 'advantage';
   const die = Number(reportedD20);
   if (!Number.isInteger(die) || die < 1 || die > 20) {
     return { type: 'concentration_check', pending: true, characterId, spell: c.concentrating_on, damageTaken, dc, conMod, penalty,
-      ...(feats.bonus ? { featBonus: feats.bonus } : {}), ...(conditions.includes('disrupted') ? { disadvantage: true } : {}) };
+      ...(feats.bonus ? { featBonus: feats.bonus } : {}), ...(proficiency ? { proficiency } : {}), ...(mode ? { mode } : {}) };
   }
   const roll = die;
-  const total = roll + conMod + penalty + extra + feats.bonus; // extra: Bane's d4, the player's own
+  const total = roll + conMod + proficiency + penalty + extra + feats.bonus; // extra: Bane's d4, the player's own
   const success = forcedPass || saveMade(roll, total, dc);
   if (!success) {
     await breakConcentration(characterId, 'failed_save');
@@ -96,6 +101,7 @@ export async function checkConcentration(characterId, damageTaken, reportedD20 =
     conMod,
     penalty,
     extra,
+    ...(proficiency ? { proficiency } : {}),
     ...(feats.bonus ? { featBonus: feats.bonus } : {}),
     penaltySource: d20PenaltySource(conditions),
     total,
@@ -145,14 +151,18 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   const abilities = safeParse(c.companion_ability_scores, {});
   const conScore = abilities.con ?? abilities.constitution ?? 10;
   const conMod = Math.floor(((Number(conScore) || 10) - 10) / 2);
-  const proficient = classSaveProficiencies(c.companion_class).includes('con');
+  const { subclassConcentration, stoneSave } = await import('./arcanaSubclassService.js');
+  const sub = await subclassConcentration('companion', companionId, c.concentrating_on);
+  if (sub.unbreakable) return null;
+  const proficient = classSaveProficiencies(c.companion_class).includes('con') || (await stoneSave('companion', companionId, 'con')).proficient;
   const saveBonus = conMod + (proficient ? proficiencyBonusForLevel(c.companion_level || 1) : 0);
   const { concentrationFeats } = await import('./magicFeatService.js');
   const feats = await concentrationFeats('companion', companionId, c.concentrating_on);
   if (feats.unbreakable) return null;
   const dc = Math.max(10, Math.floor(damageTaken / 2));
   const conditions = await getConditions('companion', companionId);
-  const throwDie = () => (conditions.includes('disrupted') ? Math.min(rollD20('companion concentration save'), rollD20('companion concentration save')) : rollD20('companion concentration save'));
+  const disrupted = conditions.includes('disrupted');
+  const throwDie = () => (disrupted === sub.advantage ? rollD20('companion concentration save') : Math[disrupted ? 'min' : 'max'](rollD20('companion concentration save'), rollD20('companion concentration save')));
   const roll = throwDie();
   // 2024 exhaustion (ruled 2026-10-26): the penalty applies to this CON save.
   const penalty = d20Penalty(conditions) + feats.bonus;

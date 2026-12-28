@@ -153,6 +153,8 @@ import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
+import { subclassDirective, subclassLines } from '../services/arcanaSubclassService.js'; // arcana-subclasses: registers SUBCLASS_USE
+import { vestigePrompt } from '../services/vestigeService.js'; // and VESTIGE_MIND
 import { ancestryFeatNames } from '../services/speciesMagicService.js';
 import { gatePlayerLuck, speciesActionDirective, offerBreathRecharge, resolveBreathRecharge } from '../services/speciesTraitService.js'; // registers SPECIES_TRAIT; Halfling Luck
 // light-and-components: registers ROOM_LIGHT / LIGHT_SOURCE.
@@ -1166,8 +1168,11 @@ router.post('/start', async (req, res) => {
       characterYear: character.game_year
     });
 
+    const vestige = await vestigePrompt(character.id).catch((e) => { console.error('[vestige] its prompt block failed:', e.message); return ''; });
+
     // Build session config with the custom Forgotten Realms context
     const sessionConfig = {
+      vestige,
       sessionYear: faithYear,
       startingLocation,
       era,
@@ -1595,7 +1600,7 @@ function combatResultLines(handlerResults, playerName = null, fullName = null) {
     } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.autoSuccess) {
       // The note rides the ROLL_REQUEST surfacing below; the player reads the line.
       lines.push(hr.result.line);
-    } else if (hr.schemaKey === 'FEAT_USE') {
+    } else if (hr.schemaKey === 'FEAT_USE' || hr.schemaKey === 'SUBCLASS_USE') {
       // Its DM note is pushed with the other feat markers.
       if (hr.result.line) lines.push(hr.result.line);
     } else if (hr.schemaKey === 'MOVE' && hr.result.braced) {
@@ -2268,9 +2273,10 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           } else if (initiativeRes) {
             rollMath.push(initiativeRes.math);
             engineFacts.push(formatInitiativeFact(initiativeRes));
+            if (initiativeRes.readied) engineLines.push(initiativeRes.readied);
             if (initiativeRes.swap?.error) engineLines.push(`⚙ Initiative swap refused: ${initiativeRes.swap.error}.`);
           } else if ((concentrationRes = await resolvePendingConcentration(sidN, d[0], d[1]))?.needsTwo) {
-            engineLines.push('Your hold on the spell is shaken: send two d20s, like "14 8". The lower counts.');
+            engineLines.push('This one takes two d20s: send both, like "14 8".');
             concentrationRes = null;
           } else if (concentrationRes) {
             rollMath.push(concentrationRes.math);
@@ -2705,7 +2711,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // arcana-spells-feats: the spells still running, and what can be done with them.
     try {
       const held = await magicFeatLines(session.character_id);
-      const running = [await runningSpellsBlock(sidN), await castingNotes(session.character_id), held.length ? `FEATS OF MAGIC (engine-enforced):\n  ${held.join('\n  ')}` : ''].filter(Boolean).join('\n');
+      const ofSubclass = await subclassLines(session.character_id);
+      const running = [await runningSpellsBlock(sidN), await castingNotes(session.character_id), held.length ? `FEATS OF MAGIC (engine-enforced):\n  ${held.join('\n  ')}` : '', ofSubclass.length ? `SUBCLASS FEATURES IN PLAY (engine-enforced):\n  ${ofSubclass.join('\n  ')}` : ''].filter(Boolean).join('\n');
       if (running && engineSpeaks == null && augmentedMessages[0]?.role === 'system' && augmentedMessages[0]?.content) {
         augmentedMessages = [{ ...augmentedMessages[0], content: `${augmentedMessages[0].content}\n${running}` }, ...augmentedMessages.slice(1)];
       }
@@ -2899,6 +2906,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         const fr = await dbGet('SELECT feats FROM characters WHERE id = ?', [session.character_id]);
         actionForLlm += featActionDirective(fr?.feats, told);
         actionForLlm += await magicFeatDirective(session.character_id, told);
+        actionForLlm += await subclassDirective(session.character_id, told);
       } catch { /* the directive is best-effort */ }
       try {
         const speciesRow = await dbGet('SELECT * FROM characters WHERE id = ?', [session.character_id]);
@@ -4226,7 +4234,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       // feat-addition-14: feat markers always tell the DM what happened
       // (used, refused, or a Feat= rider that did not apply).
-      if ((hr.schemaKey === 'FEAT_USE' || hr.schemaKey === 'WINNING_WORDS') && hr.result.systemNote) {
+      if (['FEAT_USE', 'SUBCLASS_USE', 'WINNING_WORDS'].includes(hr.schemaKey) && hr.result.systemNote) {
         result.messages.push({ role: 'user', content: hr.result.systemNote });
       }
       if (hr.schemaKey === 'ROLL_REQUEST' && !hr.result.refusedBankedPerception && hr.result.systemNote) {

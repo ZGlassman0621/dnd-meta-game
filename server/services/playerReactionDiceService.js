@@ -22,6 +22,8 @@
  *                 asked before the d20 it belongs to and joins that total.
  *   spell_followup — a running spell's later dice (activeSpellService)
  *   feat_die    — a feat's dice: Hit Point Dice, temporary hit points (magicFeatService)
+ *   subclass_die — an Arcana Unleashed subclass's dice (arcanaSubclassService); `first` puts
+ *                 one that changes a waiting roll ahead of it
  *   improvised  — the damage of an improvised action that came off
  *   display     — what goes wrong (or gloriously right) with a display
  */
@@ -67,7 +69,7 @@ export async function postDieWithRoll(sessionId, { characterId, slot, label, dic
 /** Queue one ask. `dice` is plain notation ("2d10"). */
 export async function postReactionDie(sessionId, ask) {
   const queue = await readQueue(sessionId);
-  queue.push({ ...ask, postedAt: Date.now() });
+  queue[ask.first ? 'unshift' : 'push']({ ...ask, postedAt: Date.now() });
   await writeQueue(sessionId, queue);
 }
 
@@ -80,7 +82,7 @@ export async function clearReactionDice(sessionId, encounterSeq = null) {
 
 /** Is the creature this ask would damage still in the fight? */
 async function stillWanted(sessionId, ask) {
-  if (ask.kind === 'bend_luck' || ask.kind === 'feat_die') return true;
+  if (['bend_luck', 'feat_die', 'subclass_die'].includes(ask.kind)) return true;
   if (ask.kind === 'with_roll') return ask.slot === 'last' || stampOf((await readCfg(sessionId))[ask.slot]) === ask.stamp;
   const { getCurrentEncounterSeq, findActiveEnemy } = await import('./enemyCombatService.js');
   if (ask.encounterSeq && (await getCurrentEncounterSeq(sessionId)) !== ask.encounterSeq) return false;
@@ -139,6 +141,11 @@ async function applyAsk(sessionId, a, total) {
   if (a.kind === 'feat_die') {
     const { settleFeatDie } = await import('./magicFeatService.js');
     const r = await settleFeatDie(sessionId, a, total);
+    return { ...r, fact: r.fact || `[SYSTEM FACT, binding: ${r.line.replace(/^⚙ /, '')}]`, result: r };
+  }
+  if (a.kind === 'subclass_die') {
+    const { settleSubclassDie } = await import('./arcanaSubclassService.js');
+    const r = await settleSubclassDie(sessionId, a, total);
     return { ...r, fact: r.fact || `[SYSTEM FACT, binding: ${r.line.replace(/^⚙ /, '')}]`, result: r };
   }
   if (a.kind === 'with_roll') {

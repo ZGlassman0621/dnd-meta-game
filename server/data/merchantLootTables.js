@@ -517,7 +517,20 @@ const MAGIC_WEAPONS_ARMOR = MAGIC_ITEMS.filter(i =>
   ['weapon', 'armor', 'shield'].includes(i.category) && !i.cursed
 );
 
+/** What four Arcana Unleashed spells need, by the shop whose trade it is. Priced at the least the spell asks (priceBasis). */
+const SPELL_COMPONENTS = {
+  jeweler: [
+    { name: 'Tiny Hourglass', price_gp: 500, price_sp: 0, price_cp: 0, category: 'gear', description: 'A gold-mounted hourglass no longer than a finger, its sand ground from pearl', rarity: 'rare' },
+    { name: 'Polished Scale', price_gp: 600, price_sp: 0, price_cp: 0, category: 'gear', description: 'A great reptile\'s scale, polished until it holds a reflection', rarity: 'rare' },
+  ].map(priced),
+  tailor: [{ name: 'Silk Flag', price_gp: 100, price_sp: 0, price_cp: 0, category: 'gear', description: 'A small duelling flag of heavy silk, hemmed in gold thread', rarity: 'uncommon' }].map(priced),
+  blacksmith: [{ name: 'Piece of Adamantine', price_gp: 500, price_sp: 0, price_cp: 0, category: 'gear', description: 'A thumb-long piece of the black metal, too small to forge', rarity: 'rare' }].map(priced),
+};
+/** The names a shop of this kind always has one of, where the place is big enough to sell it. The magic shop has them all. */
+export const componentsOf = (type) => (type === 'magic' ? Object.values(SPELL_COMPONENTS).flat() : SPELL_COMPONENTS[type] || []).map((i) => i.name);
+
 const POOL_MAP = {
+  spell_components: Object.values(SPELL_COMPONENTS).flat(),
   adventuring_gear: ADVENTURING_GEAR,
   weapons: ALL_WEAPONS,
   armor: ALL_ARMOR,
@@ -625,7 +638,7 @@ function getQuantityByRarity(rarity) {
  * @param {{ maxCp?: number, magicUpTo?: string|null }} limits - what a place of this size has for sale (serviceRules.stockLimits)
  * @returns {Array} Items with { name, price_gp, price_sp, price_cp, category, description, quantity, rarity, basis, source }
  */
-export function generateInventory(merchantType, prosperity, characterLevel = 1, { maxCp = Infinity, magicUpTo = 'legendary', also = [] } = {}) {
+export function generateInventory(merchantType, prosperity, characterLevel = 1, { maxCp = Infinity, magicUpTo = 'legendary', also = [], keeps = [] } = {}) {
   const config = PROSPERITY_CONFIG[prosperity] || PROSPERITY_CONFIG.comfortable;
   const poolKeys = MERCHANT_TYPE_POOLS[merchantType] || MERCHANT_TYPE_POOLS.general;
 
@@ -687,6 +700,9 @@ export function generateInventory(merchantType, prosperity, characterLevel = 1, 
     }
   }
 
+  // One of each spell component its trade keeps, where a place this size sells such a thing.
+  for (const i of POOL_MAP.spell_components) if (keeps.includes(i.name) && i.price_gp * 100 <= maxCp) selected.push(i);
+
   // Randomize quantities
   return selected.map(item => ({
     name: item.cursed ? item.appears_as : item.name,
@@ -716,7 +732,7 @@ export function generateInventory(merchantType, prosperity, characterLevel = 1, 
 const ALL_KNOWN_ITEMS = [
   ...ALL_WEAPONS, ...ALL_ARMOR, ...ADVENTURING_GEAR, ...AMMUNITION,
   ...TOOLS, ...POTIONS_CONSUMABLES, ...MAGIC_ITEMS, ...GEMS_JEWELRY,
-  ...LEATHER_GOODS, ...CLOTHING
+  ...LEATHER_GOODS, ...CLOTHING, ...POOL_MAP.spell_components
 ];
 
 const ITEM_PRICE_LOOKUP = {};

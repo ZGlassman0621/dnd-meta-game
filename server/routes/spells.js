@@ -69,6 +69,7 @@ import {
   profaneSoulArcanaSpellsAtLevel,
   clericDomainSpellsAtLevel,
   druidCircleSpellsAtLevel,
+  featureSpellsAtLevel,
 } from '../services/subclassService.js';
 import { rangerAlwaysPreparedSpells } from '../services/rangerService.js';
 import { warlockAlwaysPreparedSpells } from '../services/warlockService.js';
@@ -97,7 +98,12 @@ function titleCaseSpellKey(key) {
 // Always-prepared spells for the queried class/subclass/level — see
 // the header. One dispatch over the same helpers the validators
 // use; a class with no always-prepared list returns [].
-function alwaysPreparedFor({ classId, level, subclass, landType, patron }) {
+function alwaysPreparedFor(query) {
+  const own = query.subclass ? featureSpellsAtLevel(query.classId, query.subclass, Number(query.level) || 0, query.choices) : [];
+  return [...new Set([...tablePreparedFor(query), ...own])];
+}
+
+function tablePreparedFor({ classId, level, subclass, landType, patron }) {
   const lvl = Number(level) || 0;
   // Warlock Contact Other Plane is a class-level grant (L9+), not a
   // subclass list — it applies with or without a subclass, and the
@@ -155,6 +161,9 @@ router.get('/', (req, res) => {
   const patron = patronRaw != null && String(patronRaw).trim() !== ''
     ? String(patronRaw).trim()
     : null;
+  // The vestige's domain (Vestige Patron), the four of Magical Mastery (Arcana Domain).
+  const choices = { vestige_domain: req.query.vestigeDomain || null };
+  [6, 7, 8, 9].forEach((l, i) => { choices[`magical_mastery_${l}`] = String(req.query.mastery || '').split('|')[i] || null; });
   const abilityModRaw = req.query.abilityMod ?? req.query.ability_mod ?? null;
   const abilityMod = abilityModRaw == null || abilityModRaw === ''
     ? 0
@@ -203,7 +212,7 @@ router.get('/', (req, res) => {
     spellcastingAbility: spellcastingAbilityFor(classId, subclass),
     // Always-prepared spells for this class/subclass/level (Family
     // 3) — same helpers as the validators; [] when none apply.
-    alwaysPrepared: alwaysPreparedFor({ classId, level: countLevel, subclass, landType, patron }),
+    alwaysPrepared: alwaysPreparedFor({ classId, level: countLevel, subclass, landType, patron, choices }),
     spells,
   });
 });

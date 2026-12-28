@@ -85,6 +85,11 @@ const GEMS_GP = {
   topaz: 500, 'star ruby': 1000, sapphire: 1000, 'star sapphire': 1000, 'black opal': 1000, jacinth: 5000, 'black star sapphire': 5000, 'flawless diamond': 5000,
 };
 
+const SPELL_NEEDS = {
+  'silk flag': { gp: 100, spell: 'Dueling Ground' }, 'tiny hourglass': { gp: 500, spell: 'Hindsight' },
+  'piece of adamantine': { gp: 500, spell: 'Invulnerability' }, 'polished scale': { gp: 600, spell: 'Summon Dinosaur' },
+};
+
 const scrollLevel = (key) => { const m = key.match(/^spell scroll \((?:(cantrip)|(?:level )?(\d)(?:st|nd|rd|th)?(?: level)?)\)$/); return m && (m[1] ? 'Cantrip' : Number(m[2])); };
 
 function find(item) {
@@ -95,6 +100,8 @@ function find(item) {
   if (level) return { cp: CRAFTING.scrollScribing.find((r) => r.level === level).costCp * 2, basis: 'book', source: '2024 rules: a scroll is worth twice its scribing' };
   // The Resurrection spell names a diamond worth this much; the gem table's own is the flawless one.
   if (key === 'diamond') return { cp: 100000, basis: 'book', source: "2024 Player's Handbook: the diamond Resurrection asks for" };
+  // Arcana Unleashed names four things a spell needs and the least each is worth.
+  if (SPELL_NEEDS[key]) return { cp: SPELL_NEEDS[key].gp * 100, basis: 'book', source: `Arcana Unleashed (2026): the ${key} ${SPELL_NEEDS[key].spell} asks for` };
   if (GEMS_GP[key]) return { cp: GEMS_GP[key] * 100, basis: 'book', source: "2024 Dungeon Master's Guide gemstones" };
   if (key === 'gem-studded bracelet') return { cp: 25000, basis: 'book', source: "2024 Dungeon Master's Guide art objects: a bejeweled gold bracelet" };
   if (PACKS.has(key)) return { basis: 'book', source: "2024 Player's Handbook ch. 6" };

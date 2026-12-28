@@ -198,7 +198,7 @@ export async function restockMerchant(merchantId, characterLevel = 1) {
   let merged = [...persisted];
   for (const item of freshStock) {
     const exists = merged.find(m => m.name.toLowerCase() === item.name.toLowerCase());
-    if (exists && (exists.spell || oneOfAKind(exists))) continue;
+    if (exists && (exists.spell || oneOfAKind(exists) || limits.keeps?.includes(exists.name))) continue;
     if (exists) {
       // Add fresh quantity to existing
       exists.quantity = (exists.quantity || 1) + (item.quantity || 1);

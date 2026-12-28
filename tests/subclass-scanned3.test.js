@@ -108,8 +108,8 @@ const S3 = [
 
 group('1. Registry counts/lookup');
 ok(ss.listSubclasses('fighter').length === 11, 'Fighter file exports exactly 11 (9 prior + Banneret) + 1 Additional');
-ok(ss.listSubclasses('wizard').length === 10, 'Wizard file exports exactly 10 (8 prior + Bladesinger) + 1 Additional');
-ok(ss.listSubclasses('cleric').length === 11, 'Cleric file exports exactly 11 (8 prior + Knowledge Domain) + 2 Additional');
+ok(ss.listSubclasses('wizard').length === 14, 'Wizard file exports exactly 14 (8 prior + Bladesinger, + Arcana Unleashed) + 1 Additional');
+ok(ss.listSubclasses('cleric').length === 12, 'Cleric file exports exactly 12 (8 prior + Knowledge Domain, + Arcana Unleashed) + 2 Additional');
 ok(ss.listSubclasses('druid').length === 9, 'Druid file exports exactly 9 (7 prior + Circle of Sand) + 1 Additional');
 ok(ss.listSubclasses('bard').length === 11, 'Bard file exports exactly 11 (8 prior + College of the Moon) + 2 Additional');
 for (const [cls, name] of S3) {

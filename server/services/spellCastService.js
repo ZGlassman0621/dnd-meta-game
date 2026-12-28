@@ -149,6 +149,8 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
         subclassMarks = [...subclassMarks, 'Hound of Ill Omen'];
       }
     } catch { /* the hound never breaks a save */ }
+    // Focused Strike: open to this caster's magic until their next turn.
+    if (casterRow?.id && await (await import('./arcanaSubclassService.js')).focusedStrikeOn(sessionId, enemy.id, casterKind, casterRow.id)) subclassDisadvantage = true;
 
   // Combat item 3, Tier 3: a dodging enemy rolls DEX saves with
   // advantage (advantage + disadvantage cancel to a straight roll,
@@ -1024,7 +1026,7 @@ export async function resolveReportedSpellEffect(sessionId, characterId, reporte
       let damageAdjustment = null;
       if (applied > 0 && pending.encounterSeq) {
         const res = await applyPartyDamageToEnemy(sessionId, pending.encounterSeq, t.name, applied, characterId,
-          { damageType: pending.damageType, magical: pending.magical !== false });
+          { damageType: pending.damageType, magical: pending.magical !== false, byPlayer: true, ignoreResistance: await (await import('./arcanaSubclassService.js')).overwhelms('player', characterId, pending.damageType) });
         killed = !!res?.killed;
         wound = res?.woundFact || null;
         if (res?.damageAdjustment) { damageAdjustment = res.damageAdjustment; applied = res.damageDealt; }
@@ -1092,7 +1094,7 @@ function dedupeNames(names) {
  * two-stage text contradicts its catalog condition, so the DM applies
  * it by hand. Returns the condition record or null.
  */
-async function maybeApplyPartyCondition(sessionId, characterId, casterKind, casterKey, casterName, spellName, targetName, save, choice) {
+export async function maybeApplyPartyCondition(sessionId, characterId, casterKind, casterKey, casterName, spellName, targetName, save, choice) {
   const info = lookupSpell(spellName);
   const cond = info?.appliesCondition || null;
   if (!cond || !save || save.success) return null;
@@ -1252,6 +1254,7 @@ export async function peekSpellSlot(characterId, casterRaw, isPc, compId, level,
 /** Companion cast path (B4). Slots + concentration on the companion's
  *  own columns; npc_stats companions are not casters. */
 export async function castCompanionSpell(characterId, casterName, spellName, lvl, opts) {
+  const counts = Math.max(lvl, Number(opts.effectiveLevel) || 0);
   const compId = await findCompanionIdByName(characterId, casterName);
   if (!compId) return { type: 'spell_cast', success: false, reason: `unknown caster: ${casterName}` };
   const row = await dbGet('SELECT * FROM companions WHERE id = ?', [compId]);
@@ -1319,8 +1322,8 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   // no availability check, no increment. The release handler
   // corrects the display fields below.
   // Species, lineage and legacy spells have free casts, for companions too.
-  let freeCast = null;
-  if (!opts.skipSlotSpend) {
+  let freeCast = opts.paidBy ? { source: opts.paidBy.source, left: 0, max: 1 } : null;
+  if (!opts.skipSlotSpend && !freeCast) {
     const { speciesFreeCast } = await import('./speciesMagicService.js');
     const fc = await speciesFreeCast(compId, spellName, lvl, { free: !!opts.free, slotsLeft: max - used, kind: 'companion' });
     if (fc?.refused) return { type: 'spell_cast', caster: casterName, spell: spellName, level: lvl, slotConsumed: false, success: false, reason: fc.reason };
@@ -1355,7 +1358,7 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   for (const t of targetNames) {
     const sv = await maybeSpellSave({ ...opts, characterId, target: t }, 'companion', row, spellName);
     saves.push(sv);
-    const ef = await applyCompanionSpellEffect(opts.sessionId || null, characterId, row, casterName, spellName, lvl, sv, t).catch(() => null);
+    const ef = await applyCompanionSpellEffect(opts.sessionId || null, characterId, row, casterName, spellName, counts, sv, t).catch(() => null);
     effects.push(ef);
     const cond = await maybeApplyPartyCondition(opts.sessionId || null, characterId, 'companion', casterKey, casterName, spellName, t, sv, opts.choice).catch(() => null);
     if (cond) conditions.push(cond);
@@ -1373,7 +1376,7 @@ export async function castCompanionSpell(characterId, casterName, spellName, lvl
   await stashPostCastHookOutcomes(opts.sessionId || null, spellName, casterName, postCast);
   const materialSpent = await spendSpellMaterial(characterId, materialCheck).catch(() => null);
   return {
-    type: 'spell_cast', caster: casterName, spell: spellName, level: lvl,
+    type: 'spell_cast', caster: casterName, spell: spellName, level: counts, ...(counts !== lvl ? { slotLevel: lvl } : {}),
     ...(materialSpent ? { materialSpent } : {}),
     slotConsumed: !freeCast && beyond == null, success: true, slotsMax: max, slotsUsed: used + (freeCast || beyond != null ? 0 : 1),
     slotsRemaining: Math.max(0, max - used - (freeCast || beyond != null ? 0 : 1)), ...(beyond != null ? { beyondSlots: beyond } : {}), concentration: concentrationStarted, ...(freeCast ? { freeCast } : {}),
@@ -1484,10 +1487,14 @@ export function spellIsHarmful(spellName) {
   return false;
 }
 
-/** A feat's own casting of a spell it gives (magicFeatService). A failure there leaves the slot path standing. */
+/** A feat's or a subclass's own casting of a spell it gives (magicFeatService, arcanaSubclassService). A failure there leaves the slot path standing. */
 async function featFreeCast(kind, id, spellName, level, opts) {
-  try { return await (await import('./magicFeatService.js')).featFreeCast(kind, id, spellName, level, opts); }
-  catch (e) { console.error('[spellCastService] feat free cast failed:', e.message); return null; }
+  try {
+    const feat = await (await import('./magicFeatService.js')).featFreeCast(kind, id, spellName, level, opts);
+    if (feat?.free || feat?.refused) return feat;
+    const own = await (await import('./arcanaSubclassService.js')).subclassFreeCast(kind, id, spellName, level, opts);
+    return own.free || own.refused ? own : feat;
+  } catch (e) { console.error('[spellCastService] feat free cast failed:', e.message); return null; }
 }
 
 /** After a cast that happened: what a running spell leaves, what the caster's feats add, and who was caught in it. */
@@ -1505,6 +1512,10 @@ export async function leaveBehind(context, { casterKind, casterId, casterKey = n
     const { afterFeatCast } = await import('./magicFeatService.js');
     for (const r of await afterFeatCast(context, { spell, level, caster, casterRow, targets, res, choice })) add(r);
   } catch (e) { console.error('[spellCast] feats after a cast failed:', e.message); }
+  try {
+    const { afterSubclassCast } = await import('./arcanaSubclassService.js');
+    for (const r of await afterSubclassCast(context, { spell, level, slotLevel: res.slotLevel ?? level, caster, targets, res, choice })) add(r);
+  } catch (e) { console.error('[spellCast] subclass after a cast failed:', e.message); }
   if (!said.length && !facts.length) return res;
   return { ...res, house: true, line: [res.line, ...said].filter(Boolean).join(' ') || null, fact: [res.fact, `${casterName}'s ${spell}: ${facts.join('. ')}`].filter(Boolean).join(' ') };
 }
@@ -1512,6 +1523,8 @@ export async function leaveBehind(context, { casterKind, casterId, casterKey = n
 export async function castSpell(characterId, spellName, level, opts = {}) {
   if (!characterId) return null;
   const lvl = Math.trunc(level) || 0;
+  // What the spell counts as, when a subclass lifts it above the slot that pays.
+  const counts = Math.max(lvl, Number(opts.effectiveLevel) || 0);
   const casterName = opts.caster ? String(opts.caster).trim() : null;
   // Combat item 8: an incapacitated PC caster cannot cast (covers
   // marker casts via castPartySpell and direct releases). Companion
@@ -1572,8 +1585,8 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
   // two free casts per long rest — asked for with Free="true", or used
   // automatically when no 1st-level slot is left. A free cast spends no
   // slot; beyond the two, slots pay as usual.
-  let freeCast = null;
-  if (!opts.skipSlotSpend) {
+  let freeCast = opts.paidBy ? { source: opts.paidBy.source, left: 0, max: 1 } : null;
+  if (!opts.skipSlotSpend && !freeCast) {
     try {
       const { trapperFreeCast } = await import('./featMechanicsService.js');
       const fc = await trapperFreeCast(characterId, spellName, lvl, { free: !!opts.free, slotsLeft: max - used });
@@ -1645,7 +1658,7 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
     for (const t of targetNames) {
       const sv = await maybeSpellSave({ ...opts, characterId, target: t }, 'player', charRow, spellName);
       saves.push(sv);
-      const pe = await notePcSpellEffect(opts.sessionId || null, characterId, charRow, spellName, lvl, sv, t).catch(() => null);
+      const pe = await notePcSpellEffect(opts.sessionId || null, characterId, charRow, spellName, counts, sv, t).catch(() => null);
       pendings.push(pe);
       const cond = await maybeApplyPartyCondition(opts.sessionId || null, characterId, 'player', casterKey, charRow?.name || 'Player', spellName, t, sv, opts.choice).catch(() => null);
       if (cond) conditions.push(cond);
@@ -1668,7 +1681,8 @@ export async function castSpell(characterId, spellName, level, opts = {}) {
   return {
     type: 'spell_cast',
     spell: spellName,
-    level: lvl,
+    level: counts,
+    ...(counts !== lvl ? { slotLevel: lvl } : {}),
     ...(materialSpent ? { materialSpent } : {}),
     slotConsumed: !freeCast && beyond == null,
     success: true,
@@ -1997,18 +2011,24 @@ async function castAnySpell(context, parsed, spell, level) {
     }
   }
   const spellKey = String(spell).toLowerCase();
+  // arcana-subclasses: what the caster's subclass does to the spell as it is cast. The slot stays the one named.
+  const own = await import('./arcanaSubclassService.js');
+  const boost = await own.castBoost(casterKind, casterId, spell, level, parsed?.Boost);
+  if (boost?.reason) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: boost.reason };
+  if (boost?.needsSlot && freely) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: `${boost.name} answers a spell cast with a slot, not a free one` };
+  const counts = boost?.level ?? level;
   if (spellKey === 'magic missile' && deduped.length > 1) {
     return { type: 'spell_cast', success: false, reason: 'party Magic Missile cannot split across distinct targets through the single reported total', remedy: 'Cast separately at each target, or name one target (repeat it for extra darts).' };
   }
   if (spellKey === 'hold person' && deduped.length > 1) {
-    const allowed = 1 + Math.max(0, level - 2);
+    const allowed = 1 + Math.max(0, counts - 2);
     if (deduped.length > allowed) {
-      return { type: 'spell_cast', success: false, reason: `Hold Person at level ${level} targets at most ${allowed} target${allowed === 1 ? '' : 's'}, not ${deduped.length} targets`, remedy: `Upcast to level ${level + (deduped.length - allowed)} or drop targets.` };
+      return { type: 'spell_cast', success: false, reason: `Hold Person at level ${counts} targets at most ${allowed} target${allowed === 1 ? '' : 's'}, not ${deduped.length} targets`, remedy: `Upcast to level ${level + (deduped.length - allowed)} or drop targets.` };
     }
   }
   // arcana-spells-feats: how many a spell reaches, who it cannot be laid on, and whom its save does not touch.
   const active = await import('./activeSpellService.js');
-  const set = await active.beforeSpell({ ...context, choice: parsed?.Choice || null }, { spell, level, targets: deduped, casterName });
+  const set = await active.beforeSpell({ ...context, choice: parsed?.Choice || null }, { spell, level: counts, targets: deduped, casterName });
   if (set.refuse) return { type: 'spell_cast', spell, level, slotConsumed: false, success: false, reason: set.refuse, ...(set.remedy ? { remedy: set.remedy } : {}) };
   deduped.splice(0, deduped.length, ...set.targets);
   const tls = await import('./turnLedgerService.js');
@@ -2016,7 +2036,11 @@ async function castAnySpell(context, parsed, spell, level) {
   const gate = await tls.checkSpellIdentity(sessionId, encounterSeq, casterKey);
   if (!gate.allowed) return { type: 'spell_cast', success: false, reason: gate.reason, remedy: gate.remedy };
   // (6) Economy (catalog castTime is the authority).
-  const quick = await (await import('./magicFeatService.js')).castTimeFor(casterKind, casterId, spell, /^(true|yes|1)$/i.test(String(parsed?.Bonus || '')));
+  const asBonus = /^(true|yes|1)$/i.test(String(parsed?.Bonus || ''));
+  let quick = await (await import('./magicFeatService.js')).castTimeFor(casterKind, casterId, spell, asBonus);
+  const part = await own.castPartOf(sessionId, encounterSeq, casterKind, casterId, casterKey, spell, level, { bonus: asBonus });
+  if (part?.castTime || part?.reason) quick = part;
+  const folded = part?.part && !part.blocked ? part : null;
   if (quick?.reason) return { type: 'spell_cast', success: false, reason: quick.reason };
   const castTime = quick?.castTime || info?.castTime || 'action';
   // HOMEBREW Spellrazor Style: a touch cantrip beside a dagger attack is part
@@ -2024,7 +2048,7 @@ async function castAnySpell(context, parsed, spell, level) {
   const mfs = await import('./martialFeatService.js');
   const casterRow = isPc ? charRow : compRow;
   const inAttack = /^(1 )?action$/i.test(castTime) && await mfs.cantripInAttackAction(sessionId, encounterSeq, casterKind, casterRow, casterKey, spell, deduped);
-  const econ = inAttack ? { allowed: true } : await tls.checkSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level });
+  const econ = inAttack || folded ? { allowed: true } : await tls.checkSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level });
   if (!econ.allowed) return { type: 'spell_cast', success: false, reason: econ.reason, remedy: econ.remedy };
   // (6b) repo-check-fixes-spells item 9: a missing costly/consumed
   // material refuses here, before a counter or slot is touched. The
@@ -2054,7 +2078,7 @@ async function castAnySpell(context, parsed, spell, level) {
     if (pain.player) {
       const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
       await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
-      await ess.postPendingSave(sessionId, context.characterId, 'Constitution', pain.dc, 'pendingCounteredCast', { spell, level, casterKind: 'player', casterId: context.characterId, casterKey, casterName, targets: deduped, skipTargets: !!set.skipTargets, plan: set.plan, castTime, choice: parsed?.Choice || null, pain: true, ...(spent.beyond != null ? { beyond: true } : {}) });
+      await ess.postPendingSave(sessionId, context.characterId, 'Constitution', pain.dc, 'pendingCounteredCast', { spell, level, effectiveLevel: counts, casterKind: 'player', casterId: context.characterId, casterKey, casterName, targets: deduped, skipTargets: !!set.skipTargets, plan: set.plan, castTime, choice: parsed?.Choice || null, pain: true, ...(spent.beyond != null ? { beyond: true } : {}) });
       return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, success: true, countered: 'pending', pain: true, house: true, line: `The pain claws at you as you start on ${spell}.`, fact: `${casterName} must make a Constitution save before ${spell} can be cast; the engine has asked. Do not narrate the spell yet`, ...slotOk(spent) };
     }
     if (!pain.success) {
@@ -2090,7 +2114,8 @@ async function castAnySpell(context, parsed, spell, level) {
           // the cast without a second spend, a failed save refunds it.
           const spent = await spendSpellSlot(context.characterId, casterRaw, isPc, compId, level, { exhaustion });
           await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
-          const effect = { spell, level, casterKind: 'player', casterId: context.characterId, casterKey, casterName, targets: deduped, skipTargets: !!set.skipTargets, plan: set.plan, castTime, choice: parsed?.Choice || null, ...(spent.beyond != null ? { beyond: true } : {}) };
+          await boost?.commit({ slotConsumed: true });
+          const effect = { spell, level, effectiveLevel: counts, casterKind: 'player', casterId: context.characterId, casterKey, casterName, targets: deduped, skipTargets: !!set.skipTargets, plan: set.plan, castTime, choice: parsed?.Choice || null, ...(spent.beyond != null ? { beyond: true } : {}) };
           await ess.postPendingSave(sessionId, context.characterId, 'Constitution', counter.dc, 'pendingCounteredCast', effect);
           await ess.pushDmNotice(sessionId, `Ask ${casterName} for a Constitution save vs counterspell DC ${counter.dc} — ${spell} completes on a success; on a failure it has no effect and its slot is not expended.`);
           return { type: 'spell_cast', spell, level, slotConsumed: spent.consumed, success: true, countered: 'pending', counterspeller: counter.enemyName, ...slotOk(spent) };
@@ -2112,12 +2137,15 @@ async function castAnySpell(context, parsed, spell, level) {
   let res = await castSpell(context.characterId, spell, level, {
     caster: casterRaw, target: deduped[0] || null,
     targets: deduped.length ? deduped : null, skipTargets: !!set.skipTargets,
-    choice: parsed?.Choice || null, sessionId: sessionId || null, exhaustion,
+    choice: parsed?.Choice || null, sessionId: sessionId || null, exhaustion, effectiveLevel: counts, paidBy: folded?.paid || null,
     free: parsed?.Free === true || /^(true|yes|1)$/i.test(String(parsed?.Free || '')),
     pact: parsed?.Pact === true || /^(true|yes|1)$/i.test(String(parsed?.Pact || '')),
   });
   if (res && res.success) {
-    if (!inAttack) await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
+    if (folded) await folded.pay();
+    await boost?.commit(res);
+    if (boost) { res.boost = boost.name; if (boost.two) res.two = true; }
+    if (!inAttack && !folded) await tls.spendSpellEconomy(sessionId, encounterSeq, casterKey, { castTime, level, spellName: spell });
     if (sessionId) await quick?.pay();
     if (lifted?.unseen) res.unseen = true;
     try { await mfs.noteSpell(sessionId, encounterSeq, casterKind, casterRow, casterKey, spell, deduped, inAttack); }
@@ -2125,7 +2153,7 @@ async function castAnySpell(context, parsed, spell, level) {
     res = await leaveBehind(context, { casterKind, casterId: isPc ? context.characterId : compId, casterKey, casterName, spell, level: res.level ?? level, targets: deduped, plan: set.plan, choice: parsed?.Choice || null, res });
     try {
       const { catchFriends } = await import('./blastService.js');
-      const said = await catchFriends({ sessionId, encounterSeq, characterId: context.characterId, casterKind, casterKey, casterName, casterRow, spell, level, targets: deduped });
+      const said = await catchFriends({ sessionId, encounterSeq, characterId: context.characterId, casterKind, casterKey, casterName, casterRow, spell, level: counts, targets: deduped });
       if (said.length) return { ...res, house: true, line: [res.line, ...said].filter(Boolean).join(' '), fact: [res.fact, `${casterName}'s ${spell}: ${said.join(' ')}`].filter(Boolean).join(' ') };
     } catch (e) { console.error('[spellCast] friends in the area failed:', e.message); }
   }
@@ -2191,8 +2219,8 @@ registerMarkerHandler('SPELL_CAST', async (parsed, context) => {
     // Q41: the Summon spells bring their spirit with them, and Battle Familiar its familiar.
     if (res?.success && !res.countered && !res.counterArmed && !(parsed?.Reaction) && context.sessionId) {
       const { isSpiritSpell, summonSpirit, callBattleFamiliar } = await import('./summonService.js');
-      if (/^battle familiar$/i.test(String(spell).trim())) res.summoned = await callBattleFamiliar(context, { caster: parsed?.Caster, level: res.level ?? level, choice: parsed?.Choice || parsed?.Target });
-      if (isSpiritSpell(spell)) res.summoned = await summonSpirit(context, { spell, caster: parsed?.Caster, level: res.level ?? level, choice: parsed?.Choice || parsed?.Target });
+      if (/^battle familiar$/i.test(String(spell).trim())) res.summoned = await callBattleFamiliar(context, { caster: parsed?.Caster, level: res.level ?? level, choice: parsed?.Choice || parsed?.Target, slot: !!res.slotConsumed });
+      if (isSpiritSpell(spell)) res.summoned = await summonSpirit(context, { spell, caster: parsed?.Caster, level: res.level ?? level, choice: parsed?.Choice || parsed?.Target, slot: !!res.slotConsumed, two: !!res.two });
     }
     // light-and-components: Light, Daylight, Continual Flame and Darkvision
     // change what the party sees.

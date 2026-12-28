@@ -3,7 +3,7 @@
 //
 // What this pins (sources: creator-test-notes-1/server/notes.md §12 and the
 // live registry under server/data/subclasses/ — NOT memory):
-//   - every one of the 181 subclass entries carries a non-empty player-facing
+//   - every one of the 188 subclass entries carries a non-empty player-facing
 //     `description`, authored from that entry's own feature text;
 //   - the INVARIANT: no description shown to the player contains
 //     origin-metadata boilerplate ("(setting-neutral)", "an origin
@@ -16,7 +16,7 @@
 // Honest integration tests: the registry arrays and the real
 // subclassService are imported — no logic is re-implemented in this
 // file. If the service or any registry file were deleted, the imports
-// fail and the suite fails with them. The 181 total is pinned (registry
+// fail and the suite fails with them. The 188 total is pinned (registry
 // size at authoring time); if the registry grows, update the pin.
 // Mutation checks (group (d)): reintroducing boilerplate into a copy,
 // or blanking a description, must trip the invariant checker.
@@ -97,9 +97,9 @@ const REGISTRY = {
 };
 const ALL = Object.values(REGISTRY).flat();
 
-// (a) Every registry entry has a non-empty description; total pinned at 181.
+// (a) Every registry entry has a non-empty description; total pinned at 188.
 group('(a) registry coverage');
-check(ALL.length === 181, `registry total is 181 (got ${ALL.length})`);
+check(ALL.length === 188, `registry total is 188 (got ${ALL.length})`);
 const undescribed = findUndescribed(ALL);
 check(undescribed.length === 0, `every entry described (undescribed: ${undescribed.join(', ') || 'none'})`);
 for (const [cls, arr] of Object.entries(REGISTRY)) {
@@ -123,7 +123,7 @@ for (const cls of Object.keys(REGISTRY)) {
   check(findBoilerplate(listed).length === 0, `listSubclasses(${cls}): no boilerplate`);
   served += listed.length;
 }
-check(served === 181, `listSubclasses serves 181 total (got ${served})`);
+check(served === 188, `listSubclasses serves 188 total (got ${served})`);
 const inquisitive = getSubclass('rogue', 'Inquisitive');
 check(inquisitive && typeof inquisitive.description === 'string' && inquisitive.description.length > 0,
   'getSubclass(rogue, Inquisitive) carries a description');

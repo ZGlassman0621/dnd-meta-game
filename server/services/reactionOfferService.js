@@ -28,6 +28,7 @@
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { isPlayerRef } from '../utils/playerName.js';
+import { subclassSpellsForActor } from './subclassService.js';
 import { answersToHit, answersToHarm, chosen, effectOf, harmQuestion, hitQuestion, payFor } from './hitReactionService.js';
 
 async function readCfg(sessionId) {
@@ -116,9 +117,9 @@ export async function playerReactionState(sessionId, encounterSeq, characterId) 
 
 /** The spell is known/prepared and a slot of at least minLevel is left. */
 export async function playerSpellReady(characterId, spell, minLevel = 1) {
-  const row = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [characterId]);
+  const row = await dbGet('SELECT known_spells, prepared_spells, class, subclass, level, class_levels, subclass_choices_json FROM characters WHERE id = ?', [characterId]);
   const { featKnowsSpell, featFreeCast } = await import('./magicFeatService.js');
-  if (!row || !(listHas(row.known_spells, spell) || listHas(row.prepared_spells, spell) || await featKnowsSpell('player', characterId, spell))) return { ok: false, reason: `${spell} is not known` };
+  if (!row || !(listHas(row.known_spells, spell) || listHas(row.prepared_spells, spell) || listHas(JSON.stringify(row ? subclassSpellsForActor(row, row.subclass_choices_json) : []), spell) || await featKnowsSpell('player', characterId, spell))) return { ok: false, reason: `${spell} is not known` };
   // Never offer a reaction spell the player cannot supply the components of.
   const { checkSpellComponents } = await import('./spellComponentService.js');
   const base = Math.max(1, minLevel);
@@ -332,8 +333,8 @@ export async function resolveOffer(sessionId, answer) {
     const { d20Penalty } = await import('./conditionService.js');
     const row = await dbGet('SELECT active_conditions FROM characters WHERE id = ?', [offer.characterId]);
     const worn = d20Penalty(safeParse(row?.active_conditions, []) || []);
-    const known = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [offer.characterId]);
-    const mine = [known?.known_spells, known?.prepared_spells].some((l) => listHas(l, offer.spell));
+    const known = await dbGet('SELECT known_spells, prepared_spells, class, subclass, level, class_levels, subclass_choices_json FROM characters WHERE id = ?', [offer.characterId]);
+    const mine = [known?.known_spells, known?.prepared_spells, JSON.stringify(known ? subclassSpellsForActor(known, known.subclass_choices_json) : [])].some((l) => listHas(l, offer.spell));
     const die = mine ? Math.max(answer.d20, answer.second || 0) : answer.d20;
     const placed = die + m - Math.abs(Number(worn) || 0) >= 15 + (Number(lookupSpell(offer.spell)?.level) || 0);
     const cfg = await readCfg(sessionId);
@@ -375,8 +376,11 @@ export async function resolveOffer(sessionId, answer) {
         effect = effectOf(option, answer?.rolled ?? null);
         if (option.shield) await (await import('./enemySpellService.js')).setShield(sessionId, seq, rx.key);
         if (effect.tempHp > 0) await (await import('./characterHpService.js')).gainTempHp(characterId, effect.tempHp);
-        lines.push(option.shield ? 'A shimmer of force snaps up in front of you: Shield, until your next turn.' : `${option.name}!`);
-        facts.push(`[REACTION — system fact: the player answered the blow with ${option.name}${option.shield ? ', which lasts until the start of their next turn' : ''}. The engine has already counted it in the result that follows; tell it as part of that blow.]`);
+        const S = option.charm || option.harvest ? await import('./arcanaSubclassService.js') : null;
+        const own = option.charm ? await S.turnTheBlow(sessionId, seq, characterId, offer.held, { ...option.charm, said: option.said }) : option.harvest ? await S.harvest(sessionId, characterId, option.harvest) : null;
+        if (own) { effect = own.effect || effect; lines.push(own.line); if (own.fact) facts.push(own.fact); }
+        else lines.push(option.shield ? 'A shimmer of force snaps up in front of you: Shield, until your next turn.' : `${option.name}!`);
+        if (!own) facts.push(`[REACTION — system fact: the player answered the blow with ${option.name}${option.shield ? ', which lasts until the start of their next turn' : ''}. The engine has already counted it in the result that follows; tell it as part of that blow.]`);
       }
     }
     if (offer.kind === 'hit') {
@@ -396,7 +400,7 @@ export async function resolveOffer(sessionId, answer) {
       if (rx.ok && spent.ok) {
         const { useReaction } = await import('./reactionService.js');
         await useReaction(sessionId, seq, rx.name);
-        const row = await dbGet('SELECT ability_scores, level, class FROM characters WHERE id = ?', [characterId]);
+        const row = await dbGet('SELECT ability_scores, level, class, subclass FROM characters WHERE id = ?', [characterId]);
         const dc = ess.partySpellProfile('player', row)?.saveDc ?? null;
         const save = dc == null ? { success: true } : await ess.rollEnemySave(sessionId, seq, enemy, 'con', dc, offer.spell);
         if (!save.success) {

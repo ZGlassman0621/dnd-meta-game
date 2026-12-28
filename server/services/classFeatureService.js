@@ -340,7 +340,7 @@ export function resetResourcesForRest(resources, { className, level, type, subcl
   if (used.rage != null) used.rage = Math.max(0, used.rage - 1);
   if (used.secondWind != null) used.secondWind = Math.max(0, used.secondWind - 1);
   if (used.actionSurge != null) used.actionSurge = 0;
-  if (used.channelDivinity != null) used.channelDivinity = 0;
+  if (used.channelDivinity != null) used.channelDivinity = Math.max(0, used.channelDivinity - 1); // 2024: one use, not all
   if (used.focus != null) used.focus = 0;
   if (cls === 'bard' && l >= 5 && used.bardic != null) used.bardic = 0;
   // Reactions counted once per short rest (hitReactionService).

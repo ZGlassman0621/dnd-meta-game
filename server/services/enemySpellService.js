@@ -29,6 +29,7 @@ import { roll, rollD20 } from '../utils/rng.js';
 import { lookupSpell, isConcentrationSpell, spellSaveAbility, spellEffectSpec, REPEAT_SAVE_SPELLS, COUNTING_SAVE_SPELLS } from '../data/spellCatalog.js';
 import { getConditions, addCondition, removeCondition, conditionRollEffects, findCompanionIdByName, normalizeConditionKey, resolveActorId, saveDisadvantageFromMarks, targetSaveMarksActive, banePenalty, slowAcPenalty, exhaustionLevel } from './conditionService.js';
 import { applyResistanceForActor } from './resistanceService.js';
+import { deadCharacter } from './characterDeathService.js';
 import { combatFallbackId } from './worldIdService.js';
 import { findActiveEnemy, applyPartyDamageToEnemy } from './enemyCombatService.js';
 import { lookupBestiaryFull } from './bestiaryLookupService.js';
@@ -540,6 +541,7 @@ export async function damageToTarget(sessionId, encounterSeq, target, amount, { 
   const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, target.name, amount, sessionCharacterId, {
     damageType: type, magical: true,
     attacker: attacker || null,
+    ignoreResistance: attacker ? await (await import('./arcanaSubclassService.js')).overwhelms(attacker.kind, attacker.id, type) : false,
   });
   return { applied: res?.damageDealt ?? 0, killed: !!res?.killed, damageAdjustment: res?.damageAdjustment || null, concentrationCheck: res?.concentrationCheck || null };
 }
@@ -582,6 +584,9 @@ export async function createSpellEffect(sessionId, encounterSeq, target, spell, 
 /** The conditions a spell lays beside its first one. */
 export function alsoApplied(spell, condition) {
   if (/^power word pain$/i.test(String(spell || '').trim())) return condition === 'charmed' ? ['wracked'] : [];
+  // arcana-subclasses: features that lay a condition the way a spell does.
+  if (/^hypnotic presence$/i.test(spell || '')) return condition === 'charmed' ? ['incapacitated', 'stilled'] : [];
+  if (/^banishing shot$/i.test(spell || '')) return condition === 'banished' ? ['incapacitated', 'stilled'] : [];
   const info = lookupSpell(spell);
   return info?.appliesCondition === condition ? info.alsoApplies || [] : [];
 }
@@ -1051,12 +1056,12 @@ export async function resolveTrioReaction(sessionId, encounterSeq, reactor, spel
   let dc = null;
   let mod = 0;
   if (reactor.kind === 'player') {
-    const row = await dbGet('SELECT ability_scores, level, class FROM characters WHERE id = ?', [reactor.id]);
+    const row = await dbGet('SELECT ability_scores, level, class, subclass FROM characters WHERE id = ?', [reactor.id]);
     const prof = partySpellProfile('player', row);
     dc = prof?.saveDc ?? null;
     mod = prof?.modifier ?? 0;
   } else if (reactor.kind === 'companion') {
-    const row = await dbGet('SELECT companion_ability_scores, companion_level, companion_class FROM companions WHERE id = ?', [reactor.id]);
+    const row = await dbGet('SELECT companion_ability_scores, companion_level, companion_class, companion_subclass FROM companions WHERE id = ?', [reactor.id]);
     const prof = partySpellProfile('companion', row);
     dc = prof?.saveDc ?? null;
     mod = prof?.modifier ?? 0;
@@ -1489,12 +1494,17 @@ export async function processTurnBoundary(sessionId, encounterSeq, outgoing, inc
     const from = outgoing ? await keyToTarget(outgoing, sessionId, encounterSeq) : null;
     const to = incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null;
     await speciesTurnBoundary(sessionId, encounterSeq, from, to);
+    await (await import('./arcaneShotService.js')).shotTurnBoundary(sessionId, from, to);
   } catch (e) { console.error('[enemySpell] species turn boundary failed:', e.message); }
   // The start of a turn waits until the end of the last one is done (below).
   const startOf = async () => {
     try {
       const { spellTurnBoundary } = await import('./activeSpellService.js');
-      await spellTurnBoundary(sessionId, encounterSeq, null, incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null, await getSessionCharacter(sessionId));
+      const next = incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null;
+      const pc = await getSessionCharacter(sessionId);
+      await spellTurnBoundary(sessionId, encounterSeq, null, next, pc);
+      if (await deadCharacter(pc)) await (await import('./vestigeService.js')).vestigeUnbound(sessionId, pc);
+      if (next?.kind === 'player') await (await import('./arcanaSubclassService.js')).subclassTurnStart(sessionId, next.id);
     } catch (e) { console.error('[enemySpell] running spells at the start of a turn failed:', e.message); }
   };
   if (!outgoing) { await startOf(); return out; }
@@ -1647,7 +1657,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   if (effect.casterKind === 'companion') {
     completed = await castCompanionSpell(effect.casterId, effect.casterName, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true });
   } else {
-    completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true, paidSlot: true });
+    completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, effectiveLevel: effect.effectiveLevel || null, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true, paidSlot: true });
     const { finishCounteredRevival, leaveBehind } = await import('./spellCastService.js');
     if (completed?.success) completed = await leaveBehind({ sessionId, characterId: effect.casterId }, { ...effect, res: completed });
     if (completed?.success) completed = { ...completed, caster: effect.casterName, ...await finishCounteredRevival(sessionId, effect) };

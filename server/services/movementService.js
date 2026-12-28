@@ -328,11 +328,11 @@ export async function isSpeedZero(sessionId, kind, id) {
     if (kind === 'enemy') {
       const row = await dbGet('SELECT active_conditions FROM combat_enemies WHERE id = ?', [id]);
       const names = conditionNames(safeParse(row?.active_conditions, []));
-      return names.includes('grappled') || names.includes('restrained');
+      return names.includes('grappled') || names.includes('restrained') || names.includes('stilled');
     }
     const { getConditions } = await import('./conditionService.js');
     const names = conditionNames(await getConditions(kind, id));
-    return names.includes('grappled') || names.includes('restrained');
+    return names.includes('grappled') || names.includes('restrained') || names.includes('stilled');
   } catch { return false; }
 }
 

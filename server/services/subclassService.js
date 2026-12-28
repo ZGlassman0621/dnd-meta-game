@@ -560,6 +560,44 @@ export function warlockPatronSpellsAtLevel(className, subclassName, level) {
   return spellsByLevelCumulative(getSubclass(className, subclassName), level, 'spellsByLevel');
 }
 
+/** Vestige Spells: the chosen Cleric domain's own table, read at the Warlock's level. */
+export function vestigeSpellsAtLevel(domain, warlockLevel) {
+  const name = String(domain || '').trim();
+  return name ? clericDomainSpellsAtLevel('cleric', `${name} Domain`, warlockLevel) : [];
+}
+
+/**
+ * Spells a subclass keeps always prepared beside its fixed table: a feature's own
+ * `alwaysPrepared` (Animate Dead, Alter Self, Polymorph), the four of Magical
+ * Mastery, and the vestige's domain. `choices` is the row's subclass_choices_json.
+ */
+export function featureSpellsAtLevel(className, subclassName, level, choices = null) {
+  const picked = parseSubclassChoices(choices);
+  const out = [];
+  for (const f of featuresAtLevel(className, subclassName, level)) {
+    out.push(...(f.mechanics?.alwaysPrepared || []));
+    if (f.key === 'vestige_spells') out.push(...vestigeSpellsAtLevel(picked.vestige_domain, level));
+    if (f.key === 'magical_mastery') out.push(...[6, 7, 8, 9].map((l) => picked[`magical_mastery_${l}`]).filter(Boolean));
+  }
+  return out;
+}
+
+const ALWAYS_BY_LEVEL = new Set(['cleric', 'paladin', 'sorcerer', 'bard', 'blackguard', 'artificer', 'ranger', 'fighter', 'rogue']);
+/** Every spell an actor's subclasses keep always prepared, several classes included. */
+export function subclassSpellsForActor(actor = {}, choices = null) {
+  const picked = parseSubclassChoices(choices);
+  const out = [];
+  for (const e of actorClassList(actorInput(actor))) {
+    if (!e.subclassName) continue;
+    const cls = normalizeClassName(e.className);
+    if (ALWAYS_BY_LEVEL.has(cls)) out.push(...spellsByLevelCumulative(getSubclass(cls, e.subclassName), e.level, 'alwaysPreparedByLevel'));
+    if (cls === 'druid') out.push(...druidCircleSpellsAtLevel('druid', e.subclassName, e.level, picked.land_type ?? null));
+    if (cls === 'blood_hunter') out.push(...profaneSoulArcanaSpellsAtLevel('blood_hunter', e.subclassName, e.level, picked.patron ?? null));
+    out.push(...featureSpellsAtLevel(cls, e.subclassName, e.level, picked));
+  }
+  return [...new Set(out)];
+}
+
 // ---------------------------------------------------------------------------
 // Batch 3 pure math (kinds A/B/C/E/T/D). All formulas are gateCheck in
 // the data files. Channel Divinity, Bardic Inspiration, and Sorcery
@@ -882,20 +920,27 @@ export function arcaneShotSaveDc(proficiencyBonus, intMod) {
   return 8 + (Number(proficiencyBonus) || 0) + (Number(intMod) || 0);
 }
 
-export function arcaneShotExtraDamage(option, fighterLevel) {
+/** The Arcane Shot Die (Arcana Unleashed, 2026): 6, 8, 10 or 12 sides. */
+export function arcaneShotDie(fighterLevel) {
   const l = Number(fighterLevel) || 0;
-  const at18 = l >= 18;
-  switch (String(option || '').toLowerCase()) {
-    case 'banishing arrow': return at18 ? '2d6 force' : null;
-    case 'beguiling arrow': return at18 ? '4d6 psychic' : '2d6 psychic';
-    case 'bursting arrow': return at18 ? '4d6 force' : '2d6 force';
-    case 'enfeebling arrow': return at18 ? '4d6 necrotic' : '2d6 necrotic';
-    case 'grasping arrow': return at18 ? '4d6 poison + 4d6 slashing' : '2d6 poison + 2d6 slashing';
-    case 'piercing arrow': return at18 ? '2d6 piercing' : '1d6 piercing';
-    case 'seeking arrow': return at18 ? '2d6 force' : '1d6 force';
-    case 'shadow arrow': return at18 ? '4d6 psychic' : '2d6 psychic';
-    default: return null;
-  }
+  return l >= 18 ? 12 : l >= 15 ? 10 : l >= 10 ? 8 : 6;
+}
+
+/** Each shot: its dice, its damage type, and what its save is against. Bursting has no save. */
+export const ARCANE_SHOT_EFFECTS = Object.freeze({
+  'banishing shot': { count: 1, type: 'psychic', save: 'cha' },
+  'beguiling shot': { count: 2, type: 'psychic', save: 'wis' },
+  'bursting shot': { count: 2, type: 'force', save: null, burst: true },
+  'enfeebling shot': { count: 2, type: 'necrotic', save: 'con' },
+  'grasping shot': { count: 1, type: 'slashing', save: 'str' },
+  'piercing shot': { count: 2, type: 'piercing', save: 'dex', noRoll: true },
+  'seeking shot': { count: 2, type: 'force', save: 'dex', noRoll: true },
+  'shadow shot': { count: 1, type: 'psychic', save: 'wis' },
+});
+
+export function arcaneShotExtraDamage(option, fighterLevel) {
+  const e = ARCANE_SHOT_EFFECTS[String(option || '').trim().toLowerCase()];
+  return e ? `${e.count}d${arcaneShotDie(fighterLevel)} ${e.type}` : null;
 }
 
 export function cavalierMarkExtraDamage(fighterLevel) {
@@ -1256,6 +1301,12 @@ export const SUBCLASS_POOL_DEFS = Object.freeze([
   { key: 'unleash_incarnation', className: 'fighter', pool: 'unleashIncarnation', rest: 'long', compute: ({ mods }) => echoUses(mods.con) },
   { key: 'reclaim_potential', className: 'fighter', pool: 'reclaimPotential', rest: 'long', compute: ({ mods }) => echoUses(mods.con) },
   { key: 'more_the_merrier', className: 'cleric', pool: 'moreTheMerrier', rest: 'long', compute: ({ mods }) => revelryFeatureUses(mods.wis) },
+  // Arcana Unleashed (2026). Split Enchantment's text gives no minimum, so it may be none.
+  { key: 'arcane_shot', className: 'fighter', pool: 'arcaneShot', rest: 'short or long', compute: ({ mods }) => Math.max(1, mods.int) },
+  { key: 'benign_transposition', className: 'wizard', pool: 'benignTransposition', rest: 'long', compute: ({ mods }) => Math.max(1, mods.int) },
+  { key: 'hypnotic_presence', className: 'wizard', pool: 'hypnoticPresence', rest: 'long', compute: ({ mods }) => Math.max(1, mods.int) },
+  { key: 'split_enchantment', className: 'wizard', pool: 'splitEnchantment', rest: 'long', compute: ({ mods }) => Math.max(0, mods.int) },
+  { key: 'empowered_transmutation', className: 'wizard', pool: 'empoweredTransmutation', rest: 'long', compute: ({ mods }) => Math.max(1, mods.int) },
 ]);
 
 export const SUBCLASS_POOL_REST_RULES = Object.freeze(
@@ -1599,6 +1650,10 @@ export default {
   arcaneShotOptionsAtLevel,
   arcaneShotSaveDc,
   arcaneShotExtraDamage,
+  arcaneShotDie,
+  vestigeSpellsAtLevel,
+  featureSpellsAtLevel,
+  subclassSpellsForActor,
   cavalierMarkExtraDamage,
   wardingManeuverDie,
   ferociousChargerDc,

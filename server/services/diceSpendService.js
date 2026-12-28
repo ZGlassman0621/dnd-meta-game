@@ -5,6 +5,7 @@
  *   "4, inspiration 15"   Heroic Inspiration (2024 book): any die, after seeing it; the
  *                         new one stands even if worse; one die of a pair. (Q42)
  *   "4, omens 3" and its kin   what a feat or a reaction spell does to the roll: magicFeatService.
+ *   "28, tenacious 4", "9, grasping 5"  what a subclass does to it: arcanaSubclassService, arcaneShotService.
  *   "4, exhaustion 15"    HOMEBREW HB-EXHAUSTION-COIN: a level for a new roll, when
  *                         the first one fails. (Q44)
  *   "1, exhaustion"       the same: a natural 1 on a d20 test becomes a pass.
@@ -46,7 +47,7 @@ async function testWaiting(cfg, dice) {
   if (cfg.pendingConcentration?.dcs?.length) {
     const p = cfg.pendingConcentration;
     const die = pick(p.mode);
-    const total = die + (Number(p.conMod) || 0) + (Number(p.penalty) || 0) + (Number(p.extra) || 0) + (Number(p.featBonus) || 0);
+    const total = die + (Number(p.conMod) || 0) + (Number(p.penalty) || 0) + (Number(p.extra) || 0) + (Number(p.featBonus) || 0) + (Number(p.proficiency) || 0);
     return { slot: 'pendingConcentration', die, fails: die !== 20 && (die === 1 || total < p.dcs[0]) };
   }
   if (cfg.pendingDeathSave) return { slot: 'pendingDeathSave', die: dice[0], fails: dice[0] < 10 };
@@ -68,6 +69,9 @@ export async function spendOnDice(sessionId, characterId, action) {
   const { declareOnDice } = await import('./magicFeatService.js');
   const declared = await declareOnDice(sessionId, characterId, action, testWaiting);
   if (declared) return declared;
+  const { declareSubclassDice } = await import('./arcanaSubclassService.js');
+  const pressed = await declareSubclassDice(sessionId, characterId, action);
+  if (pressed) return pressed;
   const ask = parseSpend(action);
   if (!ask) return null;
   const cfg = await readCfg(sessionId);

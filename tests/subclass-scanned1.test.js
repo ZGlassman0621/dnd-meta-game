@@ -99,7 +99,6 @@ const S1 = [
   ['cleric', 'Grave Domain'],
   ['druid', 'Circle of Dreams'],
   ['druid', 'Circle of the Shepherd'],
-  ['fighter', 'Arcane Archer'],
   ['fighter', 'Cavalier'],
   ['fighter', 'Samurai'],
 ];
@@ -107,13 +106,13 @@ const S1 = [
 group('1. Registry counts and lookup (59 -> 75)');
 ok(ss.listSubclasses('barbarian').length === 9, 'Barbarian file exports exactly 9 (4 PHB + 2 S1 + 1 S4) + 2 Additional');
 ok(ss.listSubclasses('bard').length === 11, 'Bard file exports exactly 11 (4 PHB + 2 S1 + 1 S3 + 1 S4 + 1 S5) + 2 Additional');
-ok(ss.listSubclasses('cleric').length === 11, 'Cleric file exports exactly 11 (4 PHB + 2 S1 + 1 S3 + 1 S4 + 1 S5) + 2 Additional');
+ok(ss.listSubclasses('cleric').length === 12, 'Cleric file exports exactly 12 (4 PHB + 2 S1 + 1 S3 + 1 S4 + 1 S5 + Arcana) + 2 Additional');
 ok(ss.listSubclasses('druid').length === 9, 'Druid file exports exactly 9 (4 PHB + 2 S1 + 1 S3 + 1 S4) + 1 Additional');
 ok(ss.listSubclasses('fighter').length === 11, 'Fighter file exports exactly 11 (4 PHB + 3 S1 + 1 S3 + 1 S4 + 1 S5) + 1 Additional');
 {
   const total = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'rogue', 'wizard', 'warlock', 'sorcerer', 'paladin', 'ranger']
     .reduce((a, c) => a + ss.listSubclasses(c).length, 0);
-  ok(total === 118, 'Registry total is 118 (102 + 16 Additional across the 12 classes; artificer + new classes counted separately)');
+  ok(total === 125, 'Registry total is 125 (102 + 16 Additional + 7 new of Arcana Unleashed across the 12 classes; artificer + new classes counted separately)');
 }
 for (const [cls, name] of S1) {
   ok(ss.getSubclass(cls, name) !== null, `${name} is in the registry`);
@@ -170,7 +169,7 @@ ok(ss.featuresAtLevel('druid', 'Circle of Dreams', 14).length === 4, 'Dreams L14
 ok(ss.featuresAtLevel('druid', 'Circle of the Shepherd', 3).length === 2, 'Shepherd L3 has Speech of the Woods + Spirit Totem');
 ok(ss.featuresAtLevel('druid', 'Circle of the Shepherd', 14).length === 5, 'Shepherd L14 has all 5 features');
 ok(ss.featuresAtLevel('fighter', 'Arcane Archer', 3).length === 2, 'Arcane Archer L3 has Lore + Arcane Shot');
-ok(ss.featuresAtLevel('fighter', 'Arcane Archer', 18).length === 5, 'Arcane Archer L18 has 5 named features (10th/18th add options and damage, not named features)');
+ok(ss.featuresAtLevel('fighter', 'Arcane Archer', 18).length === 7, 'Arcane Archer L18 has the 7 features of the 2026 printing');
 ok(ss.featuresAtLevel('fighter', 'Cavalier', 18).length === 7, 'Cavalier L18 has all 7 features');
 ok(ss.featuresAtLevel('fighter', 'Samurai', 18).length === 6, 'Samurai L18 has all 6 features');
 
@@ -192,9 +191,9 @@ ok(ss.spiritTotemTempHp(6) === 11, 'Bear Spirit temp HP is 5 + druid level');
 ok(ss.guardianSpiritHeal(10) === 5, 'Guardian Spirit heal is half druid level');
 ok(ss.arcaneShotOptionsAtLevel(3) === 2 && ss.arcaneShotOptionsAtLevel(7) === 3 && ss.arcaneShotOptionsAtLevel(10) === 4 && ss.arcaneShotOptionsAtLevel(15) === 5 && ss.arcaneShotOptionsAtLevel(18) === 6, 'Arcane Shot options grow 2 -> 6');
 ok(ss.arcaneShotSaveDc(4, 3) === 15, 'Arcane Shot DC is 8 + proficiency + Intelligence');
-ok(ss.arcaneShotExtraDamage('Grasping Arrow', 3) === '2d6 poison + 2d6 slashing' && ss.arcaneShotExtraDamage('Grasping Arrow', 18) === '4d6 poison + 4d6 slashing', 'Grasping Arrow damage rises at 18th');
-ok(ss.arcaneShotExtraDamage('Piercing Arrow', 3) === '1d6 piercing' && ss.arcaneShotExtraDamage('Piercing Arrow', 18) === '2d6 piercing', 'Piercing Arrow damage rises at 18th');
-ok(ss.arcaneShotExtraDamage('Banishing Arrow', 3) === null && ss.arcaneShotExtraDamage('Banishing Arrow', 18) === '2d6 force', 'Banishing Arrow gains force damage only at 18th');
+ok(ss.arcaneShotExtraDamage('Grasping Shot', 3) === '1d6 slashing' && ss.arcaneShotExtraDamage('Grasping Shot', 18) === '1d12 slashing', 'Grasping Shot grows with the shot die');
+ok(ss.arcaneShotExtraDamage('Piercing Shot', 3) === '2d6 piercing' && ss.arcaneShotExtraDamage('Piercing Shot', 18) === '2d12 piercing', 'Piercing Shot too');
+ok(ss.arcaneShotExtraDamage('Banishing Shot', 3) === '1d6 psychic' && ss.arcaneShotExtraDamage('Banishing Arrow', 18) === null, 'Banishing Shot is psychic from the start, and the old arrow is gone');
 ok(ss.arcaneShotExtraDamage('Not An Option', 10) === null, 'Unknown Arcane Shot option returns null, never invented');
 ok(ss.cavalierMarkExtraDamage(15) === 7, 'Unwavering Mark retaliation bonus is half fighter level');
 ok(ss.wardingManeuverDie() === 'd8', 'Warding Maneuver rolls 1d8');
@@ -223,20 +222,20 @@ ok(ss.validateChoice('bard', 'College of Swords', 'swords_fighting_style', 'Duel
 ok(!ss.validateChoice('bard', 'College of Swords', 'swords_fighting_style', 'Archery').valid, 'Archery is not a Swords fighting style');
 ok(ss.validateChoice('druid', 'Circle of the Shepherd', 'spirit_totem', 'Unicorn Spirit').valid, 'Unicorn Spirit is a valid Spirit Totem');
 ok(!ss.validateChoice('druid', 'Circle of the Shepherd', 'spirit_totem', 'Wolf Spirit').valid, 'Wolf Spirit is not a Spirit Totem option');
-ok(ss.validateChoice('fighter', 'Arcane Archer', 'arcane_archer_lore_skill', 'Nature').valid, 'Nature is a valid Arcane Archer lore skill');
+ok(ss.validateChoice('fighter', 'Arcane Archer', 'arcane_archer_lore_skills', 'Nature').valid, 'Nature is a valid Arcane Archer lore skill');
 ok(ss.validateChoice('fighter', 'Arcane Archer', 'arcane_archer_lore_cantrip', 'Druidcraft').valid, 'Druidcraft is a valid Arcane Archer lore cantrip');
 ok(ss.validateChoice('fighter', 'Cavalier', 'cavalier_bonus_proficiency', 'Animal Handling').valid, 'Animal Handling is a valid Cavalier proficiency');
 ok(ss.validateChoice('fighter', 'Samurai', 'samurai_bonus_proficiency', 'Persuasion').valid, 'Persuasion is a valid Samurai proficiency');
 {
-  const list = ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Arrow', 'Seeking Arrow']);
+  const list = ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Shot', 'Seeking Shot']);
   ok(list.valid && list.values.length === 2, 'Two Arcane Shot options validate as a stored list');
-  ok(!ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Arrow', 'Banishing Arrow']).valid, 'Duplicate Arcane Shot options are refused');
-  ok(!ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Arrow', 'Beguiling Arrow', 'Bursting Arrow', 'Enfeebling Arrow', 'Grasping Arrow', 'Piercing Arrow', 'Seeking Arrow']).valid, 'Seven Arcane Shot options exceed maxCount 6');
+  ok(!ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Shot', 'Banishing Shot']).valid, 'Duplicate Arcane Shot options are refused');
+  ok(!ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Banishing Shot', 'Beguiling Shot', 'Bursting Shot', 'Enfeebling Shot', 'Grasping Shot', 'Piercing Shot', 'Seeking Shot']).valid, 'Seven Arcane Shot options exceed maxCount 6');
   ok(!ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', ['Fireball Arrow']).valid, 'An undeclared Arcane Shot option is refused');
 }
 {
   // Stored choices round-trip through the migration 103 column shape.
-  const stored = JSON.stringify({ storm_environment: 'Tundra', arcane_shot_options: ['Shadow Arrow', 'Piercing Arrow'] });
+  const stored = JSON.stringify({ storm_environment: 'Tundra', arcane_shot_options: ['Shadow Shot', 'Piercing Shot'] });
   const parsed = ss.parseSubclassChoices(stored);
   ok(parsed.storm_environment === 'Tundra', 'Stored Storm Herald choice parses back');
   ok(ss.validateChoiceList('fighter', 'Arcane Archer', 'arcane_shot_options', parsed.arcane_shot_options).valid, 'Stored Arcane Shot list re-validates');

@@ -88,7 +88,7 @@ ok(ss.getSubclass('cleric', 'Life Domain')?.key === 'life_domain', 'Life Domain 
 ok(ss.getSubclass('fighter', 'Unknown Subclass') === null, 'unbuilt subclass returns null, never invented');
 ok(ss.getSubclass('fighter', '') === null, 'blank subclass returns null');
 ok(ss.listSubclasses('fighter').length === 11, 'fighter file exports Champion + Batch 1 three + S1 three + S3 one + S4 one + S5 one + Additional Islander (Tier 0 count was 1 before Batch 1)');
-ok(ss.listSubclasses('cleric').length === 11, 'cleric file exports Life Domain + Batch 2 three + S1 two + S3 one + S4 one + S5 one + Additional Fate Domain, Sea Domain (Tier 0 count was 1 before Batch 2)');
+ok(ss.listSubclasses('cleric').length === 12, 'cleric file exports Life Domain + Batch 2 three + S1 two + S3 one + S4 one + S5 one + Additional Fate Domain, Sea Domain + Arcana (Tier 0 count was 1 before Batch 2)');
 ok(ss.getSubclass('fighter', 'Champion')?.selectionLevel === 3, 'Champion selection level is 3');
 ok(ss.getSubclass('cleric', 'Life Domain')?.selectionLevel === 3, 'Life Domain selection level is 3');
 ok(ss.getSubclass('fighter', 'Champion')?.origin_setting === 'Forgotten Realms', 'Champion origin is Forgotten Realms');

@@ -82,7 +82,7 @@ async function addCompanion(name, pcId, over = {}) {
 group('1. Registry counts and lookup');
 ok(ss.listSubclasses('barbarian').length === 9, 'Barbarian file exports exactly 9 (4 PHB + 2 S1 + 1 S4) + 2 Additional');
 ok(ss.listSubclasses('fighter').length === 11, 'Fighter file exports exactly 11 (4 PHB + 3 S1 + 1 S3 + 1 S4 + 1 S5) + 1 Additional');
-ok(ss.listSubclasses('monk').length === 9, 'Monk file exports exactly 9 (4 PHB + 3 S2 + 1 S4) + 1 Additional');
+ok(ss.listSubclasses('monk').length === 10, 'Monk file exports exactly 10 (4 PHB + 3 S2 + 1 S4 + Mystic Arts) + 1 Additional');
 ok(ss.listSubclasses('rogue').length === 11, 'Rogue file exports exactly 11 (4 PHB + 4 S2 + 1 S4 + 1 S5) + 1 Additional');
 ok(ss.getSubclass('fighter', 'Champion')?.key === 'champion', 'Champion still in the Fighter file, unchanged by Batch 1');
 ok(ss.getSubclass('barbarian', 'Path of the Berserker')?.key === 'path_of_the_berserker', 'Berserker found');

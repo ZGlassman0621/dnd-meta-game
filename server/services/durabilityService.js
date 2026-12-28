@@ -102,6 +102,19 @@ export function choiceIn(action, pending) {
 // ── Draw, wear, stow, mend ─────────────────────────────────────────────────
 const KIT = /whetstone|maintenance kit|smith['’]s tools|leatherworker['’]s tools|tinker['’]s tools|woodcarver['’]s tools/i;
 const WILD = new Set(['dungeon', 'ruins', 'cave', 'fortress', 'wilderness', 'road', 'forest']);
+/** A wizard's spellbook in the off hand (a Necromancer's features need it there). It weighs on no attack and stops no blow. */
+async function holdBook(context, who, { worn, pack, table, back, save }) {
+  const row = await dbGet(`SELECT * FROM ${table} WHERE id = ?`, [who.id]);
+  const book = (safeParse(row?.spellbook_json, {}) || {}).status || 'intact';
+  if (!/wizard/i.test(`${row?.class || ''} ${row?.companion_class || ''} ${row?.class_levels || ''}`)) return no(`${who.name} has no spellbook of their own`);
+  if (book !== 'intact') return no(`${who.name}'s spellbook is ${book}`);
+  const { lookupWeaponData } = await import('./combatStatsService.js');
+  if (worn.mainHand?.name && (lookupWeaponData(worn.mainHand.name)?.properties || []).includes('two-handed')) return no(`the ${worn.mainHand.name} takes both hands`);
+  const was = worn.offHand; back(was);
+  worn.offHand = { name: 'Spellbook' };
+  await save(); await savePack(context.characterId, pack);
+  return { type: 'loot', success: true, house: true, item: 'Spellbook', was: was?.name || null, fact: `${who.name} has their spellbook in hand now${was?.name && !/spell ?book/i.test(was.name) ? `, and the ${was.name} put away` : ''}.` };
+}
 async function changeWorn(context, who, item, does) {
   const table = who.player ? 'characters' : 'companions';
   const eq = safeParse((await dbGet(`SELECT equipment FROM ${table} WHERE id = ?`, [who.id]))?.equipment, {}) || {};
@@ -117,6 +130,7 @@ async function changeWorn(context, who, item, does) {
     await save(); await savePack(context.characterId, pack);
     return { type: 'loot', success: true, house: true, item: it.name, fact: `${who.name} puts the ${it.name} away.` };
   }
+  if (/\bspell ?book\b/i.test(item)) return holdBook(context, who, { worn, pack, table, back, save });
   const it = meant(pack, item);
   if (!it) return no(`the party is not carrying ${item}`);
   if (it.owner && norm(it.owner) !== norm(who.name) && !(who.player && norm(it.owner) === 'player')) return no(`the ${it.name} is ${it.owner}'s, and has to be given or lent first (LOOT_GIVE)`);

@@ -36,6 +36,8 @@
  * and the prompt section says which of the two applies.
  */
 
+import { ARCANA_DOMAIN } from './arcanaUnleashed.js';
+
 export const CLERIC_SUBCLASSES = [
   {
     key: 'life_domain',
@@ -957,6 +959,8 @@ export const CLERIC_SUBCLASSES = [
     ],
     choices: [],
   },
+  // Arcana Unleashed (2026).
+  ARCANA_DOMAIN,
 ];
 
 export default CLERIC_SUBCLASSES;

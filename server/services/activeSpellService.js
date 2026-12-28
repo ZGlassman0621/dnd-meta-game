@@ -152,7 +152,7 @@ export async function spellSpeed(sessionId, kind, id, speed) {
   if (!(speed > 0)) return speed;
   const conds = await getConditions(kind, id).catch(() => []);
   const { featSpeed } = await import('./magicFeatService.js');
-  let out = speed + await featSpeed(sessionId, kind, id);
+  let out = speed + await featSpeed(sessionId, kind, id) + await (await import('./arcanaSubclassService.js')).stoneSpeed(kind, id);
   for (const a of await runningSpells(sessionId)) if (a.spell === 'distorted distance' && (a.data.fast || []).some((t) => same(t, { kind, id }))) out += 20;
   if (conds.includes('hobbled')) out = Math.floor(out / 2);
   return conds.includes('wracked') ? Math.min(10, out) : out;
@@ -584,6 +584,10 @@ async function rise(sessionId, characterId, a, seq) {
   await changeSpells(sessionId, (l) => l.filter((x) => x.id !== a.id));
   if (!n || a.caster.kind === 'enemy') return tell(sessionId, `${name} rises as a zombie and obeys ${a.caster.name}.`);
   const made = await createFriendlyActor(sessionId, seq || 1, { kind: 'horde', name: `Zombie (${name})`, ownerKind: a.caster.kind, ownerId: a.caster.id, ownerName: a.caster.name, maxHp: n.hp, ac: n.ac, dexMod: n.dexMod, statsJson: n.statsJson, attackBonus: n.attackBonus, damageDice: n.damageDice, flags: { spell: a.name }, expiresKind: 'hour', expiresValue: 24 });
+  if (made.success) {
+    const { extraHp } = await (await import('./arcanaSubclassService.js')).summonGifts(a.caster.kind, a.caster.id, 'Negative Energy Flood', { undead: true });
+    if (extraHp) await dbRun('UPDATE combat_allies SET max_hp = max_hp + ?, current_hp = current_hp + ? WHERE id = ?', [extraHp, extraHp, made.ally.id]);
+  }
   if (made.success && seq) await (await import('./allyCombatService.js')).joinAlliesToFight(sessionId, seq, [made.ally]);
   return tell(sessionId, `${name} rises as a zombie. It follows ${a.caster.name}'s spoken orders for 24 hours, and its own nature after that.`);
 }

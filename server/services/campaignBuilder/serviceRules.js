@@ -12,7 +12,7 @@
 import { catalogueEntry, catalogueSource, nameWords } from '../../data/aurorasCatalogue.js';
 import { chapterEntry, olderBookName, poisonPrice, tradeGood } from '../../data/priceBasis.js';
 import { DRAWN_VEHICLES, FOCUSES, MOUNTS, SERVICES, SHIPS, TACK } from '../../data/equipment2024.js';
-import { lookupItemByName } from '../../data/merchantLootTables.js';
+import { componentsOf, lookupItemByName } from '../../data/merchantLootTables.js';
 import { lookupSpell } from '../../data/spellCatalog.js';
 import { roll } from '../../utils/rng.js';
 
@@ -130,8 +130,8 @@ const settlementOf = (size) => SETTLEMENT[size === 'city' ? 'city' : ['town', 's
 export const maxItemCp = (size) => settlementOf(size).maxCp;
 /** Over its limit, a village's apothecary still sells this one thing (Zach, 2026-12-22). */
 export const HERBALIST_SELLS = 'Potion of Healing';
-/** What a shop of this kind may stock there: `also` is let past the two limits. */
-export const stockLimits = (size, shopType) => { const { maxCp, magicUpTo } = settlementOf(size); return { maxCp, magicUpTo, also: shopType === 'alchemist' ? [HERBALIST_SELLS] : [] }; };
+/** What a shop of this kind may stock there: `also` is let past the two limits, and one of each of `keeps` is always on the shelf where the limit allows it. */
+export const stockLimits = (size, shopType) => { const { maxCp, magicUpTo } = settlementOf(size); return { maxCp, magicUpTo, also: shopType === 'alchemist' ? [HERBALIST_SELLS] : [], keeps: componentsOf(shopType) }; };
 
 /** The highest spell anybody casts for pay in a place of this size. */
 export const highestSpell = (rank) => settlementOf(rank).spell;

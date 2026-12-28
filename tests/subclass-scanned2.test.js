@@ -120,17 +120,17 @@ const S2 = [
 ];
 
 group('1. Registry counts and lookup (59 -> 75)');
-ok(ss.listSubclasses('monk').length === 9, 'Monk file exports exactly 9 (4 PHB + 3 S2 + 1 S4) + 1 Additional');
+ok(ss.listSubclasses('monk').length === 10, 'Monk file exports exactly 10 (4 PHB + 3 S2 + 1 S4, + Arcana Unleashed) + 1 Additional');
 ok(ss.listSubclasses('paladin').length === 9, 'Paladin file exports exactly 9 (4 PHB + 2 S2 + 1 S4 + 1 S5) + 1 Additional');
 ok(ss.listSubclasses('ranger').length === 9, 'Ranger file exports exactly 9 (4 PHB + 2 S2 + 1 S4 + 1 S5) + 1 Additional');
 ok(ss.listSubclasses('rogue').length === 11, 'Rogue file exports exactly 11 (4 PHB + 4 S2 + 1 S4 + 1 S5) + 1 Additional');
 ok(ss.listSubclasses('sorcerer').length === 10, 'Sorcerer file exports exactly 10 (4 PHB + 3 S2 + 1 S4 + 1 S5) + 1 Additional');
-ok(ss.listSubclasses('warlock').length === 9, 'Warlock file exports exactly 9 (4 PHB + 1 S2 + 2 S4) + 2 Additional');
-ok(ss.listSubclasses('wizard').length === 10, 'Wizard file exports exactly 10 (4 PHB + 1 S2 + 2 S3 + 1 S4 + 1 S5) + 1 Additional');
+ok(ss.listSubclasses('warlock').length === 10, 'Warlock file exports exactly 10 (4 PHB + 1 S2 + 2 S4, + Arcana Unleashed) + 2 Additional');
+ok(ss.listSubclasses('wizard').length === 14, 'Wizard file exports exactly 14 (4 PHB + 1 S2 + 2 S3 + 1 S4 + 1 S5, + Arcana Unleashed) + 1 Additional');
 {
   const total = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'rogue', 'wizard', 'warlock', 'sorcerer', 'paladin', 'ranger']
     .reduce((a, c) => a + ss.listSubclasses(c).length, 0);
-  ok(total === 118, 'Registry total is 118 (102 + 16 Additional across the 12 classes; artificer + new classes counted separately)');
+  ok(total === 125, 'Registry total is 125 (102 + 16 Additional + 7 new of Arcana Unleashed across the 12 classes; artificer + new classes counted separately)');
 }
 for (const [cls, name] of S2) {
   ok(ss.getSubclass(cls, name) !== null, `${name} is in the registry`);

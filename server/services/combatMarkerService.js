@@ -405,6 +405,8 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     // Accursed Specter, Faithful Summons beasts) join the new fight with
     // their own engine-rolled initiative.
     try {
+      // A Vestige Patron's vestige has a body in every fight; it acts in the warlock's turn.
+      await (await import('./vestigeService.js')).embody(context.sessionId, encounterSeq, context.characterId);
       const { allyTurnEntries } = await import('./allyCombatService.js');
       const { listActiveFriendlyActors } = await import('./entityService.js');
       for (const e of allyTurnEntries(await listActiveFriendlyActors(context.sessionId))) turnOrder.push(e);
@@ -538,7 +540,7 @@ registerMarkerHandler('ENEMY_DAMAGE', async (parsed, context) => {
  * SET_COVER state recorded for them this encounter. Shared by
  * ENEMY_ATTACK and OPPORTUNITY_ATTACK.
  */
-async function resolvePartyTarget(context, encounterSeq, targetName) {
+export async function resolvePartyTarget(context, encounterSeq, targetName) {
   let target = null;
   const wanted = String(targetName || '').toLowerCase();
   const c = await dbGet('SELECT id, name, nickname FROM characters WHERE id = ?', [context.characterId]);

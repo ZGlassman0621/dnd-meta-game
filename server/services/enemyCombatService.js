@@ -119,6 +119,7 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
   const knockedOut = newHp === 0 && (!!opts.knockout || !!caught);
   const killed = newHp === 0 && !knockedOut;
   await dbRun('UPDATE combat_enemies SET current_hp = ?, status = ?, out_reason = ? WHERE id = ?', [newHp, killed ? 'dead' : knockedOut ? 'settled' : 'active', knockedOut ? 'unconscious' : null, enemy.id]);
+  if (newHp > 0) await (await import('./arcanaSubclassService.js')).subclassHurt(sessionId, encounterSeq, enemy.id, { byPlayer: !!opts.byPlayer || opts.attacker?.kind === 'player' });
   // Combat Pipeline #8: Death is an event, not just a flag
   let deathEvent = null;
   if (killed) {
@@ -370,6 +371,8 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   const seen = await (await import('./magicFeatService.js')).consumePrescience(sessionId, 'enemy', enemy.id);
   if (seen?.mode === 'advantage') hasAdvantage = true;
   if (seen?.mode === 'disadvantage') hasDisadvantage = true;
+  // A vestige's Cursed Invocation, on whoever strikes at it or its warlock.
+  if (await (await import('./vestigeService.js')).cursedAgainst(sessionId, enemy.id, target)) hasDisadvantage = true;
   attackMode = hasAdvantage && hasDisadvantage ? null : hasAdvantage ? 'advantage' : hasDisadvantage ? 'disadvantage' : null;
   let attackRoll;
   if (attackMode) {
@@ -454,6 +457,8 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
     if (judged.soften?.reduce) damage = Math.max(0, damage - judged.soften.reduce);
     // Grave Ground's withering: its hits are 1d6 weaker.
     if ((safeParse(enemy.active_conditions, []) || []).map((c) => String(c).toLowerCase()).includes('withered')) damage = Math.max(0, damage - roll(6, 1, { reason: 'withered' }).total);
+    // Enfeebling Shot: one shot die weaker.
+    damage = Math.max(0, damage - await (await import('./arcaneShotService.js')).enfeebledBy(sessionId, encounterSeq, enemy.id));
   }
   // The target's resistances (species, subclass, feat) against a typed attack.
   let resisted = null;
@@ -531,10 +536,11 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
   if (damage > 0 && target.type === 'player' && hpResult && !hpResult.droppedToZero && !hpResult.died) {
     try {
       const { maybeOfferHarm } = await import('./reactionOfferService.js');
-      await maybeOfferHarm(sessionId, encounterSeq, { enemyName: enemy.name, target, type: damageType || '', judged: { ranged: !!judged.ranged, damageType } });
+      await maybeOfferHarm(sessionId, encounterSeq, { enemyName: enemy.name, target, type: damageType || '', damage: Math.max(0, (hpResult.previousHp ?? 0) - (hpResult.currentHp ?? 0)), judged: { ranged: !!judged.ranged, damageType } });
     } catch (e) { console.warn('[enemyCombat] reaction offer failed (non-fatal):', e.message); }
   }
-  return { type: 'enemy_attack', enemyName: enemy.name, targetName: target.name || 'target', targetType: target.type,
+  const missed = !hit && target.type === 'player' ? await (await import('./arcaneShotService.js')).noteMissedMe(sessionId, target.id, enemy.name) : null;
+  return { type: 'enemy_attack', enemyName: enemy.name, targetName: target.name || 'target', targetType: target.type, ...(missed ? { opening: missed.line } : {}),
     attackRoll, ...(attackRolls ? { attackRolls, attackMode } : {}), ...(sapped ? { sapped: true } : {}), attackBonus: usedAttackBonus, penalty: atkPenalty, totalToHit, targetAc, hit, isCrit, isFumble,
     damage, damageRolls, damageDice: usedDamageDice, hpResult,
     ...(damageType ? { damageType } : {}), ...(resisted ? { resisted } : {}),
@@ -542,6 +548,29 @@ async function landEnemyAttack(sessionId, encounterSeq, enemy, target, judged) {
     ...(economy.multiattackRemaining != null ? { multiattackRemaining: economy.multiattackRemaining } : {}),
     ...(economy.legendaryRemaining != null ? { legendaryRemaining: economy.legendaryRemaining } : {}),
     ...(economy.bonusSpent ? { bonusSpent: true } : {}) };
+}
+
+/** Instinctive Charm: the blow meant for the player falls on somebody else, with the same roll. { hit, damage, killed } */
+export async function strikeInstead(sessionId, encounterSeq, enemy, to, held) {
+  const j = held.judged;
+  if (to.kind !== 'enemy') {
+    const { resolvePartyTarget } = await import('./combatMarkerService.js');
+    const target = await resolvePartyTarget({ sessionId, characterId: held.target.id }, encounterSeq, to.name);
+    if (!target) return null;
+    const targetAc = Number(target.armorClass) || 10;
+    const crit = j.attackRoll >= enemyCritThreshold(enemy);
+    const r = await landEnemyAttack(sessionId, encounterSeq, enemy, target, { ...j, targetAc, isCrit: crit, hit: crit || (!j.isFumble && j.totalToHit >= targetAc) });
+    return { hit: r.hit, damage: r.damage, killed: !!(r.hpResult?.killed || r.hpResult?.droppedToZero) };
+  }
+  const foe = await findActiveEnemy(sessionId, encounterSeq, to.name);
+  if (!foe) return null;
+  const crit = j.attackRoll >= enemyCritThreshold(enemy);
+  if (!crit && (j.isFumble || j.totalToHit < (Number(foe.armor_class) || 10) + getCoverAcBonus(foe.cover))) return { hit: false, damage: 0 };
+  const dice = parseDamageDice(j.usedDamageDice) || { count: 1, sides: 6, modifier: 0 };
+  const reason = `enemy damage: ${enemy.name}`;
+  const r = crit ? rollCritical([{ count: dice.count * 2, sides: dice.sides }], reason) : roll(dice.sides, dice.count, { reason });
+  const got = await applyDamageToEnemy(sessionId, encounterSeq, foe.name, Math.max(0, r.total + dice.modifier + (j.gearAdds || 0)), { damageType: j.damageType || null });
+  return { hit: true, damage: got?.damageDealt ?? 0, killed: !!got?.killed };
 }
 
 /**

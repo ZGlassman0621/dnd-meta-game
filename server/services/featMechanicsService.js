@@ -307,6 +307,7 @@ export async function notePlayerAction(sessionId) {
   try {
     const cfg = await readCfg(sessionId);
     cfg.playerActionSeq = (Number(cfg.playerActionSeq) || 0) + 1;
+    (await import('./arcanaSubclassService.js')).markHour(cfg);
     await writeCfg(sessionId, cfg);
     return cfg.playerActionSeq;
   } catch { return null; }

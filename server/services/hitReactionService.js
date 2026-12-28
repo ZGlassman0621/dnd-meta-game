@@ -66,6 +66,8 @@ const HIT = [
   // arcana-spells-feats: the d20 that hit becomes a 1; and a familiar in the way, for its own reaction.
   { key: 'moment_of_prescience', name: 'Moment of Prescience', async ready(x) { const s = await x.spell('Moment of Prescience', 8); return s.ok ? { slot: s.level, spell: 'Moment of Prescience', free: s.free, miss: true, say: `Moment of Prescience, for ${price(s)}, and the blow never lands` } : null; } },
   { key: 'intercept_attack', name: 'Intercept Attack', async ready(x) { const { interceptReady } = await import('./magicFeatService.js'); const i = await interceptReady(x.sessionId, x.encounterSeq, x.characterId, { kind: 'player', id: x.characterId }); return i ? { ac: i.ac, reactor: i.familiar, say: `Intercept Attack: ${i.familiar} throws itself in the way with its own reaction, not yours` } : null; } },
+  // arcana-subclasses: the attacker saves; if it fails, the blow is somebody else's.
+  { key: 'instinctive_charm', name: 'Instinctive Charm', async ready(x) { if (!x.sub('instinctive_charm')) return null; const { charmReady } = await import('./arcanaSubclassService.js'); const c = await charmReady(x.sessionId, x.encounterSeq, x.characterId, x.held); return c ? { charm: c, say: `Instinctive Charm, to turn the blow${c.others.length ? ` on somebody else (${c.others.slice(0, 4).map((o) => o.name).join(', ')}): "instinctive charm" and the name` : ' aside'}` } : null; } },
   { key: 'defensive_duelist', name: 'Defensive Duelist', ready: (x) => (x.feat('Defensive Duelist') && !x.ranged && /finesse/i.test(JSON.stringify(x.hand || '')) ? { ac: x.pb, say: 'Defensive Duelist, to turn it with your blade' } : null) },
   { key: 'uncanny_dodge', name: 'Uncanny Dodge', ready: (x) => (levelIn(x.row, 'rogue') >= 5 || x.sub('uncanny_dodge') ? { halve: true, say: 'Uncanny Dodge, to take half' } : null) },
   { key: 'deflect_attacks', name: 'Deflect Attacks', ready: (x) => { const l = levelIn(x.row, 'monk'); return l >= 3 && (l >= 13 || !x.type || PHYSICAL.test(x.type)) ? { dice: '1d10', reduceBy: mod(x.row, 'dex') + l, say: 'Deflect Attacks, to take the force out of it' } : null; } },
@@ -91,6 +93,7 @@ const HARM = [
   { key: 'hellish_rebuke', name: 'Hellish Rebuke', async ready(x) { const s = await x.spell('Hellish Rebuke', 1); return s.ok ? { marker: cast('Hellish Rebuke', s, x), say: `Hellish Rebuke, for ${price(s)}` } : null; } },
   { key: 'absorb_elements', name: 'Absorb Elements', async ready(x) { if (!ELEMENTAL.test(x.type)) return null; const s = await x.spell('Absorb Elements', 1); return s.ok ? { marker: cast('Absorb Elements', s, x), say: `Absorb Elements, for ${price(s)}` } : null; } },
   { key: 'backlash', name: 'Backlash', async ready(x) { const s = await x.spell('Backlash', 4); return s.ok ? { marker: cast('Backlash', s, x), say: `Backlash, for ${price(s)}` } : null; } },
+  { key: 'harvest_undead', name: 'Harvest Undead', async ready(x) { if (!x.sub('harvest_undead')) return null; const { harvestReady, holder } = await import('./arcanaSubclassService.js'); const h = await harvestReady(x.sessionId, await holder('player', x.characterId), x.held); return h ? { harvest: h, say: `Harvest Undead: ${h.name} falls and you regain ${h.hp} hit points` } : null; } },
   { key: 'retaliation', name: 'Retaliation', ready: (x) => (x.sub('retaliation') && !x.ranged ? { marker: back(x), say: 'Retaliation, a blow of your own' } : null) },
   { key: 'vengeful_assault', name: 'Vengeful Assault', ready: (x) => (ravenite(x) && x.left('sr_vengeful_assault', 1) && (!x.ranged || x.hand?.range) ? { marker: back(x), use: 'sr_vengeful_assault', say: 'Vengeful Assault, a blow of your own' } : null) },
 ];
@@ -159,11 +162,11 @@ export function harmQuestion(held, options) {
 
 /** Which answer the words name: an option, 'pass', or null. */
 export function chosen(text, options) {
-  const t = plain(text).replace(/\s+/g, ' ');
+  const t = String(text || '').toLowerCase().replace(/[^a-z0-9' ]/g, '').replace(/'/g, '').replace(/\s+/g, ' ').trim();
   if (!t || t.split(' ').length > 8) return null;
   if (/\b(pass|no|nope|skip|decline|dont|hold off|let it)\b/.test(t)) return 'pass';
   const named = options.find((o) => t.includes(o.word) || o.word.split(' ').some((w) => w.length > 4 && t.split(' ').includes(w)));
-  if (named) return named;
+  if (named) return named.charm ? { ...named, said: t } : named;
   return options.length === 1 && /\b(yes|yeah|yep|y|use it|do it|cast|take it|go)\b/.test(t) ? options[0] : null;
 }
 

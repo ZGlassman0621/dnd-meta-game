@@ -30,6 +30,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { rollD20, roll } from '../utils/rng.js';
 import { companionPush } from './lifeHouseRules.js';
+import { alteredFace, conversationalistBonus, stoneSave } from './arcanaSubclassService.js';
 import { partySaveCover } from './battlefieldService.js';
 import { lookupBestiary } from './bestiaryService.js';
 import { ensureCompanionSheet, isFlatSheet } from './companionSheetService.js';
@@ -111,7 +112,7 @@ export function computePcModifier(character, kind, name) {
     const skills = safeParse(character.skills, []);
     const proficient = Array.isArray(skills) &&
       skills.some(s => String(s).toLowerCase() === skill.toLowerCase());
-    return { modifier: abilityModifier(abilities[ability]) + (proficient ? pb : 0), ability, proficient };
+    return { modifier: abilityModifier(abilities[ability]) + (proficient ? pb : 0) + conversationalistBonus(character, skill), ability, proficient };
   }
 
   const key = abilityKeyFromName(name);
@@ -126,11 +127,18 @@ export function computePcModifier(character, kind, name) {
 
 export async function getPcCheckModifier(characterId, kind, name) {
   const character = await dbGet(
-    'SELECT ability_scores, skills, level, class, frost_exhaustion FROM characters WHERE id = ?', [characterId]
+    'SELECT ability_scores, skills, level, class, subclass, class_levels, subclass_choices_json, frost_exhaustion FROM characters WHERE id = ?', [characterId]
   );
   if (!character) return null;
-  return computePcModifier(character, kind, name);
+  return steadied(computePcModifier(character, kind, name), 'player', characterId, kind, character.level);
 }
+/** A Transmuter's Stone in hand makes its carrier proficient in Constitution saves. */
+async function steadied(mod, who, id, kind, level) {
+  if (!mod || kind !== 'save' || mod.ability !== 'con' || mod.proficient || !(await stoneSave(who, id, 'con')).proficient) return mod;
+  return { ...mod, modifier: mod.modifier + proficiencyBonus(level || 1), proficient: true };
+}
+/** What an Arcana Unleashed subclass gives Advantage on: Mighty Build's Strength saves, a changed face's Deception. Its name, or null. */
+const subclassLift = async (who, id, kind, name) => (kind === 'save' ? (/^str/i.test(String(name)) ? (await stoneSave(who, id, 'str')).advantage : null) : alteredFace(who, id, name));
 
 /** Passive score for a check (10 + modifier) — the silent floor. */
 export async function getPcPassive(characterId, skillName) {
@@ -194,10 +202,10 @@ export async function getNpcCheckModifier(actorName, kind, name, characterId = n
               skillsJson = JSON.stringify(ensured.skills);
             }
           }
-          const mod = computePcModifier(
+          const mod = await steadied(computePcModifier(
             { ability_scores: scoresJson, skills: skillsJson, level: comp.companion_level || 1, class: comp.companion_class, frost_exhaustion: comp.frost_exhaustion }, 
             kind, name
-          );
+          ), 'companion', comp.id, kind, comp.companion_level);
           if (mod) return { modifier: mod.modifier, actorType: 'companion', proficient: mod.proficient };
         }
         // npc_stats companions keep their stat block: CR-scaled competence.
@@ -653,6 +661,8 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     const mf = await featRollEffects(sessionId, 'player', characterId, { kind, name, against });
     for (const m of mf.modes) effAdvantage = mergeAdvantageState(effAdvantage, m.mode);
     if (mf.modes.length) effReason = [effReason, ...mf.modes.map((m) => m.reason)].filter(Boolean).join('; ');
+    const lifted = await subclassLift('player', characterId, kind, name);
+    if (lifted) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); effReason = [effReason, lifted].filter(Boolean).join('; '); }
   } catch (e) { console.error('[rolls] running spells and feats failed:', e.message); }
   let subclassBonus = 0;
   let subclassBonusDice = null;
@@ -995,6 +1005,8 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
       const { featRollEffects, featCheckDie } = await import('./magicFeatService.js');
       const mf = await featRollEffects(sessionId, who.kind, who.id, { kind, name, against });
       for (const m of mf.modes) { effAdvantage = mergeAdvantageState(effAdvantage, m.mode); context = [context, m.reason].filter(Boolean).join('; '); }
+      const lifted = who.kind === 'companion' ? await subclassLift('companion', who.id, kind, name) : null;
+      if (lifted) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); context = [context, lifted].filter(Boolean).join('; '); }
       const extra = who.kind === 'companion' ? await featCheckDie('companion', who.id, { kind, name }) : null;
       if (extra) { const n = roll(4, 1, { reason: extra.label }).total; subBonus += n; subReasons = [...subReasons, `${extra.label} +${n}`]; }
     }

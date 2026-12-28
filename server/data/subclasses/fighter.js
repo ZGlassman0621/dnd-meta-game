@@ -25,6 +25,8 @@
  * subclass needs an origin explanation ("a class is a class", Zach 2026-11-12).
  */
 
+import { ARCANE_ARCHER } from './arcanaUnleashed.js';
+
 export const FIGHTER_SUBCLASSES = [
   {
     key: 'champion',
@@ -246,6 +248,8 @@ export const FIGHTER_SUBCLASSES = [
     choices: [
       {
         key: 'battle_master_maneuvers',
+        countAt: { 3: 3, 7: 5, 10: 7, 15: 9 },
+        swap: 'new',
         level: 3,
         maxCount: 9,
         options: [
@@ -417,75 +421,8 @@ export const FIGHTER_SUBCLASSES = [
     ],
     choices: [],
   },
-  {
-    key: 'arcane_archer',
-    name: 'Arcane Archer',
-    description: 'An archer whose arrows carry magic — each shot a different spell. You learn arcane shots that banish, bind, or burst, your arrows turn magical, your misses curve to new targets, and at your peak you always have one shot ready.',
-    class: 'fighter',
-    source: "Xanathar's Guide to Everything (2014) — 2024 conversion",
-    sourceTier: 'scanned',
-    origin_setting: 'Forgotten Realms',
-    origin_region: 'Forgotten Realms',
-    gateCheckRequired: true,
-    conversionCheck: '2014 grant points 3/7/15 plus option gains at 7/10/15/18 map onto the built 2024 Fighter cadence 3/7/10/15/18 with no re-pointing: the 10th-level point adds an Arcane Shot option only (no new named feature), and the 18th-level point improves every option (modeled in arcane_shot mechanics, no separate feature). No 2024 reprint of this subclass exists: every number is gateCheck for Zach. OCR note: the lore feature heading is cut off by a page break in the extract, but its mechanic text (skill + cantrip choice) is legible, so it is modeled with its name flagged for Zach\'s check rather than omitted.',
-    features: [
-      {
-        key: 'arcane_archer_lore',
-        name: 'Arcane Archer Lore',
-        level: 3,
-        kind: 'G',
-        mechanics: { choices: ['one skill: Arcana or Nature', 'one cantrip: Prestidigitation or Druidcraft'], headingNote: 'feature heading garbled by a page break in the OCR extract; the skill + cantrip mechanic is legible and is what is modeled here' },
-        prompt: 'Arcane Archer Lore: you gain proficiency in either the Arcana or the Nature skill (stored choice), and you learn either the Prestidigitation or the Druidcraft cantrip (stored choice).',
-        engine: 'Stored choices via subclassService.validateChoice (arcane_archer_lore_skill, arcane_archer_lore_cantrip), migration 103; feature name is a gate-check item (OCR heading cut).',
-        gateCheck: true,
-      },
-      {
-        key: 'arcane_shot',
-        name: 'Arcane Shot',
-        level: 3,
-        kind: 'G',
-        mechanics: { choiceKey: 'arcane_shot_options', options: ['Banishing Arrow', 'Beguiling Arrow', 'Bursting Arrow', 'Enfeebling Arrow', 'Grasping Arrow', 'Piercing Arrow', 'Seeking Arrow', 'Shadow Arrow'], optionsAtLevel: { 3: 2, 7: 3, 10: 4, 15: 5, 18: 6 }, trigger: 'once per turn when you fire a magic arrow from a shortbow or longbow as part of the Attack action, you can apply one Arcane Shot option to that arrow; you decide when the arrow hits a creature, unless the option does not involve an attack roll', uses: 2, rest: 'short or long', saveDc: '8 + proficiency bonus + Intelligence modifier', optionEffects: { 'Banishing Arrow': 'Charisma save or banished to a harmless Feywild location: speed 0, incapacitated, reappears at the end of its next turn in the space it vacated or the nearest unoccupied space; at 18th level the target also takes 2d6 force damage on a hit', 'Beguiling Arrow': 'extra 2d6 psychic damage (4d6 at 18th); choose one ally within 30 feet of the target; Wisdom save or charmed by that ally until the start of your next turn, ending early if the ally attacks, damages, or forces a save on it', 'Bursting Arrow': 'immediately after the arrow hits, the target and all creatures within 10 feet of it take 2d6 force damage each (4d6 at 18th)', 'Enfeebling Arrow': 'extra 2d6 necrotic damage (4d6 at 18th); Constitution save or the damage dealt by its weapon attacks is halved until the start of your next turn', 'Grasping Arrow': 'extra 2d6 poison damage, speed reduced by 10 feet, and 2d6 slashing damage the first time on each turn it moves 1 foot or more without teleporting; the target or a creature that can reach it can use an action to remove the brambles with a Strength (Athletics) check against your Arcane Shot save DC; otherwise the brambles last 1 minute or until you use this option again; both damages rise to 4d6 at 18th', 'Piercing Arrow': 'no attack roll: the arrow shoots in a 1-foot-wide, 30-foot-long line, passing harmlessly through objects and ignoring cover; each creature in the line makes a Dexterity save or takes damage as if hit by the arrow plus 1d6 piercing damage (2d6 at 18th), half on success', 'Seeking Arrow': 'no attack roll: choose one creature you have seen in the past minute; the arrow flies to it around corners, ignoring three-quarters and half cover; if within range with a path large enough, Dexterity save or damage as if hit plus 1d6 force damage (2d6 at 18th) and you learn its current location, half damage and no location on success', 'Shadow Arrow': 'extra 2d6 psychic damage (4d6 at 18th); Wisdom save or unable to see anything farther than 5 feet away until the start of your next turn' } },
-        prompt: 'Arcane Shot: you learn two Arcane Shot options of your choice (stored choice list; one more at 7th, 10th, 15th, and 18th level, to a maximum of six). Once per turn when you fire a magic arrow from a shortbow or longbow as part of the Attack action, you can apply one option to that arrow (decided when the arrow hits, unless the option needs no attack roll). You have two uses, regained when you finish a short or long rest. An option save DC equals 8 + your proficiency bonus + your Intelligence modifier. Options: Banishing (Charisma save or banished, speed 0 and incapacitated, returning at the end of its next turn; +2d6 force at 18th), Beguiling (extra psychic damage + Wisdom save or charmed by an ally of your choice within 30 feet until the start of your next turn), Bursting (target and creatures within 10 feet take force damage), Enfeebling (extra necrotic damage + Constitution save or its weapon damage halved until the start of your next turn), Grasping (extra poison damage, speed −10 feet, slashing damage on moving, removable by a Strength (Athletics) action against your save DC), Piercing (no attack roll: 30-foot line, Dexterity save, arrow damage plus piercing damage, cover ignored), Seeking (no attack roll: arrow seeks a creature seen in the past minute, Dexterity save, arrow damage plus force damage, and you learn its location on a failure), Shadow (extra psychic damage + Wisdom save or it cannot see beyond 5 feet until the start of your next turn). Option damage dice rise at 18th level as given by the feature.',
-        engine: 'Stored choice list via subclassService.validateChoiceList (arcane_shot_options, maxCount 6), migration 103; subclassService.arcaneShotOptionsAtLevel / arcaneShotSaveDc / arcaneShotExtraDamage (pure math). No-attack-roll options are DM-adjudicated in S1.',
-        gateCheck: true,
-      },
-      {
-        key: 'magic_arrow',
-        name: 'Magic Arrow',
-        level: 7,
-        kind: 'A',
-        mechanics: { effect: 'whenever you fire a nonmagical arrow from a shortbow or longbow, you can make it magical for overcoming resistance and immunity to nonmagical attacks and damage; the magic fades immediately after it hits or misses' },
-        prompt: 'Magic Arrow: whenever you fire a nonmagical arrow from a shortbow or longbow, you can make it magical for overcoming resistance and immunity to nonmagical attacks and damage. The magic fades from the arrow immediately after it hits or misses.',
-        engine: 'DM-prompt in S1.',
-        gateCheck: true,
-      },
-      {
-        key: 'curving_shot',
-        name: 'Curving Shot',
-        level: 7,
-        kind: 'C',
-        mechanics: { action: 'bonus action', trigger: 'when you make an attack roll with a magic arrow and miss', effect: 'reroll the attack roll against a different target within 60 feet of the original target' },
-        prompt: 'Curving Shot (bonus action): when you make an attack roll with a magic arrow and miss, you can reroll the attack roll against a different target within 60 feet of the original target.',
-        engine: 'DM-prompt in S1; reroll adjudication is a named follow-up.',
-        gateCheck: true,
-      },
-      {
-        key: 'ever_ready_shot',
-        name: 'Ever-Ready Shot',
-        level: 15,
-        kind: 'B',
-        mechanics: { trigger: 'you roll initiative and have no uses of Arcane Shot remaining', effect: 'you regain one use of Arcane Shot' },
-        prompt: 'Ever-Ready Shot: if you roll initiative and have no uses of Arcane Shot remaining, you regain one use of it.',
-        engine: 'DM-prompt in S1; initiative-time regain is DM-adjudicated.',
-        gateCheck: true,
-      },
-    ],
-    choices: [
-      { key: 'arcane_archer_lore_skill', level: 3, options: ['Arcana', 'Nature'] },
-      { key: 'arcane_archer_lore_cantrip', level: 3, options: ['Prestidigitation', 'Druidcraft'] },
-      { key: 'arcane_shot_options', level: 3, maxCount: 6, options: ['Banishing Arrow', 'Beguiling Arrow', 'Bursting Arrow', 'Enfeebling Arrow', 'Grasping Arrow', 'Piercing Arrow', 'Seeking Arrow', 'Shadow Arrow'] },
-    ],
-  },
+  // Arcana Unleashed (2026) replaces the converted Xanathar's entry that stood here.
+  ARCANE_ARCHER,
   {
     key: 'cavalier',
     name: 'Cavalier',
@@ -977,7 +914,7 @@ export const FIGHTER_SUBCLASSES = [
     ],
     choices: [
       { key: 'island_dweller_tool', level: 3, options: ["carpenter's tools", "cook's utensils", "woodcarver's tools"] },
-      { key: 'elemental_strength_type', level: 10, maxCount: 3, options: ['acid', 'cold', 'fire', 'lightning', 'thunder'] },
+      { key: 'elemental_strength_type', level: 10, maxCount: 3, countAt: { 10: 1, 15: 2, 18: 3 }, options: ['acid', 'cold', 'fire', 'lightning', 'thunder'] },
     ],
   },
 ];

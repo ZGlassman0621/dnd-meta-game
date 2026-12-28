@@ -4604,3 +4604,16 @@ input:focus, select:focus, textarea:focus {
     text-align: center;
   }
 }
+
+/* What a subclass asks on a level (SubclassLevelChoices.jsx) */
+.subclass-choice { margin-bottom: 1.25rem; }
+.subclass-choice h4 { margin: 0 0 0.35rem; font-size: 0.95rem; }
+.subclass-choice .quiet { color: var(--t-muted, var(--muted)); font-weight: normal; font-size: 0.85rem; }
+.subclass-options { display: grid; gap: 0.3rem; }
+.subclass-options.long { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; }
+.subclass-option { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; }
+.subclass-option input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 0.25rem 0 0; }
+.subclass-option .note { display: block; font-size: 0.82rem; color: var(--t-muted, var(--muted)); }
+.subclass-search { width: 100%; margin-bottom: 0.4rem; padding: 0.4rem 0.6rem; box-sizing: border-box; }
+.vestige-naming label { display: block; margin-top: 0.6rem; }
+.vestige-naming input, .vestige-naming textarea { display: block; width: 100%; margin-top: 0.25rem; padding: 0.5rem; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); }

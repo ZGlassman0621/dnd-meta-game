@@ -29,7 +29,7 @@ import { rollCritical } from './combatHouseRules.js';
 
 export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast', 'helper', 'summoned', 'familiar', 'horde']);
 /** These act in their owner's turn and never hold a place of their own (Q41). */
-export const PET_KINDS = new Set(['steel_defender', 'primal_companion']);
+export const PET_KINDS = new Set(['steel_defender', 'primal_companion', 'vestige']);
 
 async function activeAllies(sessionId) {
   const { listActiveFriendlyActors } = await import('./entityService.js');
@@ -143,7 +143,8 @@ async function riderLands(sessionId, seq, ally, enemy, rider) {
 /** A summon's attack: the engine rolls (an NPC's dice). Returns a party_attack outcome. */
 export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, characterId, { use = null } = {}) {
   const { attackGate } = await import('./summonService.js');
-  const barred = await attackGate(sessionId, encounterSeq, ally);
+  const { isElsewhere } = await import('./partyAttackService.js');
+  const barred = await isElsewhere(enemy) ? `${enemy.name} is gone from here for the moment` : await attackGate(sessionId, encounterSeq, ally, { use });
   if (barred) return { type: 'party_attack', success: false, attackerKind: 'ally', attacker: ally.name, target: enemy.name, reason: barred };
   const { getCoverAcBonus, applyPartyDamageToEnemy, parseDamageDice } = await import('./enemyCombatService.js');
   const die = rollD20(`attack: ${ally.name}`);
@@ -167,7 +168,10 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   const damage = Math.max(0, r.total + (spec.modifier || 0) + rider.extra);
   const applied = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, damage, characterId,
     { attacker: { kind: 'ally', id: ally.id, name: ally.name }, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType, magical: true } : {}) });
-  const does = applied?.killed ? null : await riderLands(sessionId, encounterSeq, ally, enemy, rider);
+  // Withering Strike: a Necromancer's undead leaves rot in the wound.
+  const rot = applied && !applied.killed ? await (await import('./arcanaSubclassService.js')).witheringStrike(sessionId, ally) : 0;
+  const rotted = rot ? await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, rot, characterId, { attacker: { kind: 'ally', id: ally.id, name: ally.name }, damageType: 'necrotic', magical: true }) : null;
+  const does = applied?.killed || rotted?.killed ? null : await riderLands(sessionId, encounterSeq, ally, enemy, rider);
   return { ...out, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType } : {}), ...(does ? { rider: does, note: `${enemy.name} is ${does}` } : {}), damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
 }
 

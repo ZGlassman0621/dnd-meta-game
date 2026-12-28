@@ -15,6 +15,7 @@
 import { dbGet } from '../database.js';
 import { societyKeyForName, SOCIETY_SPELLCASTING_ABILITY } from './magusService.js';
 import { CASTING_SUBCLASS_ABILITY } from './wardenService.js';
+import { spellcastingAbilityFor } from '../config/levelProgression.js';
 import { safeParse } from '../utils/safeParse.js';
 import { resolveWeaponAlias, resolveArmorVariant, shieldBonusForOffHand } from '../data/armsArmorVariants.js';
 import { gearEffect, kindUnder, wearOf, withMarks } from '../data/gearMarks.js';
@@ -448,6 +449,9 @@ export function spellProfileFor(actor, className, subclassName = null) {
     } else if (cls === 'scholar') {
       const norm = String(subclassName).toLowerCase().trim();
       ability = (norm === 'ritualist' || norm === 'theologian') ? 'int' : null;
+    } else {
+      // Eldritch Knight, Arcane Trickster, Warrior of the Mystic Arts, Profane Soul.
+      ability = spellcastingAbilityFor(cls, subclassName);
     }
   }
   if (!ability) return null;

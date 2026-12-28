@@ -6,6 +6,7 @@ import FeatChoicePicker, { useFeatChoices } from './FeatChoicePicker.jsx'
 import { picksMade } from '../data/featMagic.js'
 import { featAbilityOptions, featPickBlockReason, characterSaveProficiencies } from './featPickHelpers.js'
 import { SPELLBOOK_START_SIZE } from './spellbookHelpers.js'
+import SubclassLevelChoices, { asksForVestige, picksOf, subclassAnswered, subclassBody } from './SubclassLevelChoices.jsx'
 
 // Multiclass list (2026-11-08, prerequisites removed — all classes
 // multiclass freely): every class key in classes.json, alphabetical
@@ -252,6 +253,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const [invocationReplacement, setInvocationReplacement] = useState(null)
   const [invocationCatalog, setInvocationCatalog] = useState(null)
   const [selectedSubclass, setSelectedSubclass] = useState('')
+  // What the subclass asks on this level: answers by question, the vestige's
+  // name and look, and a wizard's free Savant spells.
+  const [subclassAnswers, setSubclassAnswers] = useState({})
+  const [vestige, setVestige] = useState({ name: '', appearance: '' })
+  const [savantPicks, setSavantPicks] = useState([])
 
   // Spell selection state (for spells step)
   const [selectedNewCantrips, setSelectedNewCantrips] = useState([])
@@ -303,6 +309,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       setHpRoll(kept.hpRoll)
       setHpTyped(kept.hpRoll == null ? '' : String(kept.hpRoll))
       setSelectedSubclass(kept.selectedSubclass)
+      setSubclassAnswers(kept.subclassAnswers || {})
+      setVestige(kept.vestige || { name: '', appearance: '' })
+      setSavantPicks(kept.savantPicks || [])
       setAsiPoints(kept.asiPoints)
       setAsiDistribution(kept.asiDistribution)
       setAsiOrFeat(kept.asiOrFeat)
@@ -326,6 +335,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       setHpChoice('average')
       setHpRoll(null)
       setSelectedSubclass('')
+      setSubclassAnswers({})
+      setVestige({ name: '', appearance: '' })
+      setSavantPicks([])
       setAsiPoints(2)
       setAsiDistribution({ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 })
       setSelectedNewCantrips([])
@@ -351,12 +363,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
         type: selectedClassOption.type, class: selectedClassOption.class, step,
         hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey, selectedFeatAbility,
         featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells, startEmptyBook, swapSpell,
-        selectedAncestryFeatId,
+        selectedAncestryFeatId, subclassAnswers, vestige, savantPicks,
       }))
     } catch { /* storage blocked: the choices last this visit */ }
   }, [selectedClassOption, step, hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey,
     selectedFeatAbility, featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells,
-    startEmptyBook, swapSpell, selectedAncestryFeatId])
+    startEmptyBook, swapSpell, selectedAncestryFeatId, subclassAnswers, vestige, savantPicks])
 
   useEffect(() => {
     if (!levelUpInfo || selectedClassOption) return
@@ -497,7 +509,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     setAsiPoints(2 - newTotalUsed)
   }
 
+  // The registry's own subclasses, as the server sends them for this level; the
+  // older classes.json list only where it sent none (a class taken fresh at level 1).
+  const viewOf = (option, name) => (option?.subclassOptions || []).find(s => s.name === name) || (option?.subclassView?.name === name ? option.subclassView : null)
+  const subclassView = selectedClassOption ? viewOf(selectedClassOption, selectedClassOption.subclass || selectedSubclass) : null
+
   const getSubclassOptions = (className = null) => {
+    if (selectedClassOption?.subclassOptions) return selectedClassOption.subclassOptions
     const classKey = (className || selectedClassOption?.class || character.class).toLowerCase()
     const classInfo = classesData[classKey]
     return classInfo?.subclasses || []
@@ -506,6 +524,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Get subclass features for a specific level
   const getSubclassFeatures = (className, subclassName, level) => {
     if (!subclassName) return []
+    const view = viewOf(selectedClassOption || levelUpInfo?.classOptions?.find(o => o.class === className), subclassName)
+    if (view) return view.features
     const classKey = className.toLowerCase()
     const classInfo = classesData[classKey]
     const subclass = classInfo?.subclasses?.find(s => s.name === subclassName)
@@ -515,6 +535,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Get domain/subclass spells for a specific level
   const getSubclassSpells = (className, subclassName, level) => {
     if (!subclassName) return []
+    const view = viewOf(selectedClassOption || levelUpInfo?.classOptions?.find(o => o.class === className), subclassName)
+    if (view) return view.spells
     const classKey = className.toLowerCase()
     const classInfo = classesData[classKey]
     const subclass = classInfo?.subclasses?.find(s => s.name === subclassName)
@@ -526,7 +548,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Determine if this class needs the spells step
   const needsSpellsStep = () => {
     if (!selectedClassOption) return false
-    const choices = selectedClassOption.choices || {}
+    const choices = activeChoices
     return choices.newCantrips > 0 || choices.newSpellsKnown > 0
   }
 
@@ -542,7 +564,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Get available cantrips for a class
   const getAvailableCantrips = (className) => {
     const key = className?.toLowerCase()
-    const classCantrips = spellsData.cantrips[key] || []
+    // A subclass that casts from another class's list (Eldritch Knight, Arcane Trickster, Mystic Arts).
+    const classCantrips = spellsData.cantrips[{ fighter: 'wizard', rogue: 'wizard', monk: 'sorcerer' }[key] || key] || []
     const existingCantrips = JSON.parse(character.known_cantrips || '[]')
     return classCantrips.filter(c => !existingCantrips.includes(c.name) && !selectedNewCantrips.includes(c.name))
   }
@@ -558,7 +581,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     if (serverSpellList) {
       for (const spell of serverSpellList) {
         const isKnown = existingSpells.includes(spell.name) && spell.name !== swappedOut
-        if (!isKnown && !selectedNewSpells.includes(spell.name)) {
+        if (!isKnown && !selectedNewSpells.includes(spell.name) && !savantPicks.some(s => s.toLowerCase() === spell.name.toLowerCase())) {
           available.push({ ...spell, level: ordinals[spell.level - 1] || `${spell.level}th` })
         }
       }
@@ -613,6 +636,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const getCurrentKnownSpells = () => {
     return JSON.parse(character.known_spells || '[]')
   }
+
+  // A subclass taken on this level can bring cantrips the class alone does not.
+  const activeChoices = selectedClassOption
+    ? { ...selectedClassOption.choices, ...(selectedClassOption.choices?.needsSubclass && subclassView ? { newCantrips: subclassView.newCantrips } : {}) }
+    : {}
 
   const handleClassSelect = (classOption) => {
     setSelectedClassOption(classOption)
@@ -691,8 +719,6 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
         rollValue: hpChoice === 'roll' ? hpRoll : undefined
       }
 
-      const activeChoices = selectedClassOption.choices || {}
-
       if (activeChoices.needsASI) {
         if (asiOrFeat === 'feat' && selectedFeatKey) {
           const feat = featsData[selectedFeatKey]
@@ -720,6 +746,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       if (activeChoices.needsSubclass && selectedSubclass) {
         body.subclass = selectedSubclass
       }
+      const answers = subclassBody(subclassView, subclassAnswers)
+      if (Object.keys(answers).length) body.subclass_choices = answers
+      if (asksForVestige(subclassView)) {
+        body.vestigeName = vestige.name.trim()
+        body.vestigeAppearance = vestige.appearance.trim()
+      }
+      if (savantPicks.length) body.savantSpells = savantPicks
 
       // class-audit gap 5: the new infusion plans.
       if (activeChoices.newPlans > 0 && planPicks.length > 0) {
@@ -831,7 +864,6 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // deferred subclasses below. A disabled card has no hover title
   // in most browsers, so the note rides the line under the grid.
   const deferredMulticlassOptions = allMulticlassOptions.filter(o => o.pcCreatable === false)
-  const activeChoices = selectedClassOption?.choices || {}
   // Gray-out (2026-11-08, MVP scope): subclasses flagged pcCreatable: false
   // in classes.json stay listed but disabled on this PC surface only.
   // CompanionEditor reads the same list and ignores the flag, so the
@@ -848,6 +880,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const decisions = selectedClassOption ? [
     ['Hit points', hpChoice === 'average' || hpRoll !== null],
     activeChoices.needsSubclass && ['Subclass', !!selectedSubclass],
+    subclassView?.choices?.length > 0 && [subclassView.name, subclassAnswered(subclassView, subclassAnswers, vestige) && subclassView.choices.every(q => picksOf(q, subclassAnswers).length >= q.count)],
+    subclassView?.savant && [`${subclassView.savant.school} Savant`, savantPicks.length >= subclassView.savant.count],
     activeChoices.needsASI && ['Ability scores or a feat', asiOrFeat === 'asi' ? asiPoints === 0 : !!feat && (!feat.abilityIncrease || !!selectedFeatAbility) && featPicksReady],
     levelUpInfo?.progression?.ancestry_feat_tier && ['Ancestry feat', !!selectedAncestryFeatId],
     activeChoices.newInvocations > 0 && ['Invocations', invocationPicks.length >= activeChoices.newInvocations],
@@ -1117,7 +1151,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 </p>
                 <select
                   value={selectedSubclass}
-                  onChange={(e) => setSelectedSubclass(e.target.value)}
+                  onChange={(e) => { setSelectedSubclass(e.target.value); setSubclassAnswers({}); setSavantPicks([]); setSelectedNewCantrips([]) }}
                   className="subclass-select"
                 >
                   <option value="">Select a subclass...</option>
@@ -1139,6 +1173,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 )}
               </section>
             )}
+
+            <SubclassLevelChoices key={subclassView?.name || 'none'} view={subclassView} answers={subclassAnswers} setAnswers={setSubclassAnswers}
+              vestige={vestige} setVestige={setVestige} savantPicks={savantPicks} setSavantPicks={setSavantPicks} alsoTaking={selectedNewSpells} />
 
             {/* HP Gain */}
             <section className="choice-section hp-section">
@@ -1543,6 +1580,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   // A feat's spell let go needs the one taken in its place.
                   Object.values(featSwaps).some(s => s?.from && !s?.to) ||
                   (activeChoices.needsSubclass && !selectedSubclass) ||
+                  !subclassAnswered(subclassView, subclassAnswers, vestige) ||
                   (hpChoice === 'roll' && hpRoll === null) ||
                   // Progression: ancestry feat pick required when tier crossed
                   (levelUpInfo?.progression?.ancestry_feat_tier && !selectedAncestryFeatId)
@@ -1992,6 +2030,23 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         <span className="review-label">Chosen</span>
                         <span className="review-value">{selectedSubclass}</span>
                       </div>
+                    </div>
+                  )}
+                  {(Object.keys(subclassBody(subclassView, subclassAnswers)).length > 0 || savantPicks.length > 0) && (
+                    <div className="review-card">
+                      <h3>{subclassView.name}</h3>
+                      {(subclassView.choices || []).filter(q => q.key in subclassBody(subclassView, subclassAnswers)).map(q => (
+                        <div className="review-row" key={q.key}>
+                          <span className="review-label">{q.label}</span>
+                          <span className="review-value">{picksOf(q, subclassAnswers).join(', ')}</span>
+                        </div>
+                      ))}
+                      {asksForVestige(subclassView) && (
+                        <div className="review-row"><span className="review-label">Your vestige</span><span className="review-value">{vestige.name}</span></div>
+                      )}
+                      {savantPicks.length > 0 && (
+                        <div className="review-row"><span className="review-label">Free in your spellbook</span><span className="review-value">{savantPicks.join(', ')}</span></div>
+                      )}
                     </div>
                   )}
 

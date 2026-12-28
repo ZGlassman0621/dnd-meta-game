@@ -136,13 +136,13 @@ group('(a) registry — 4 Orders with PDF-verified feature levels');
   // landed 8 Presences mid-flight (169 -> 177), so any literal total
   // would rot on the next sibling landing. What this pins is that
   // blood_hunter contributes exactly its 4 Orders on top of whatever
-  // else the registry holds — and that the merged floor is 181
-  // (169 + 8 warlord + 4 Orders) as of this push.
+  // else the registry holds — and that the merged floor is 188
+  // (169 + 8 warlord + 4 Orders + 7 new of Arcana Unleashed) as of this push.
   const ALL = ['artificer', 'barbarian', 'bard', 'blackguard', 'blood_hunter', 'cleric', 'druid', 'duelist', 'fighter', 'keeper', 'magus', 'monk', 'paladin', 'pugilist', 'ranger', 'rogue', 'scholar', 'sorcerer', 'spellshot', 'warden', 'warlock', 'warlord', 'wizard'];
   const total = ALL.reduce((n, c) => n + listSubclasses(c).length, 0);
   const nonBh = total - listSubclasses('blood_hunter').length;
   check(total === nonBh + BLOOD_HUNTER_SUBCLASSES.length, `registry total (${total}) is non-BH total (${nonBh}) + 4 Orders`);
-  check(total === 181, `registry total is 181 (169 + 8 warlord + 4 Orders, got ${total})`);
+  check(total === 188, `registry total is 188 (169 + 8 warlord + 4 Orders + 7 new of Arcana Unleashed, got ${total})`);
   for (const [name, features] of Object.entries(EXPECTED_FEATURES)) {
     const entry = getSubclass('blood_hunter', name);
     check(entry !== null, `${name} is in the registry`);

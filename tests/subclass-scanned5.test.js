@@ -115,20 +115,20 @@ const S5 = [
 group('1. Registry counts/lookup (94 -> 102, authorized set complete)');
 ok(ss.listSubclasses('barbarian').length === 9, 'Barbarian file exports exactly 9 (unchanged by S5) + 2 Additional');
 ok(ss.listSubclasses('bard').length === 11, 'Bard file exports exactly 11 (8 prior + College of the Moon) + 2 Additional');
-ok(ss.listSubclasses('cleric').length === 11, 'Cleric file exports exactly 11 (8 prior + Knowledge Domain) + 2 Additional');
+ok(ss.listSubclasses('cleric').length === 12, 'Cleric file exports exactly 12 (8 prior + Knowledge Domain, + Arcana Unleashed) + 2 Additional');
 ok(ss.listSubclasses('druid').length === 9, 'Druid file exports exactly 9 (unchanged by S5 — no Heroes druid exists) + 1 Additional');
 ok(ss.listSubclasses('fighter').length === 11, 'Fighter file exports exactly 11 (9 prior + Banneret) + 1 Additional');
-ok(ss.listSubclasses('monk').length === 9, 'Monk file exports exactly 9 (unchanged by S5) + 1 Additional');
+ok(ss.listSubclasses('monk').length === 10, 'Monk file exports exactly 10 (unchanged by S5, + Arcana Unleashed) + 1 Additional');
 ok(ss.listSubclasses('paladin').length === 9, 'Paladin file exports exactly 9 (7 prior + Oath of the Noble Genies) + 1 Additional');
 ok(ss.listSubclasses('ranger').length === 9, 'Ranger file exports exactly 9 (7 prior + Winter Walker) + 1 Additional');
 ok(ss.listSubclasses('rogue').length === 11, 'Rogue file exports exactly 11 (9 prior + Scion of the Three) + 1 Additional');
 ok(ss.listSubclasses('sorcerer').length === 10, 'Sorcerer file exports exactly 10 (8 prior + Spellfire Sorcery) + 1 Additional');
-ok(ss.listSubclasses('warlock').length === 9, 'Warlock file exports exactly 9 (unchanged by S5) + 2 Additional');
-ok(ss.listSubclasses('wizard').length === 10, 'Wizard file exports exactly 10 (8 prior + Bladesinger) + 1 Additional');
+ok(ss.listSubclasses('warlock').length === 10, 'Warlock file exports exactly 10 (unchanged by S5, + Arcana Unleashed) + 2 Additional');
+ok(ss.listSubclasses('wizard').length === 14, 'Wizard file exports exactly 14 (8 prior + Bladesinger, + Arcana Unleashed) + 1 Additional');
 {
   const total = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'rogue', 'wizard', 'warlock', 'sorcerer', 'paladin', 'ranger']
     .reduce((a, c) => a + ss.listSubclasses(c).length, 0);
-  ok(total === 118, 'Registry total is 118 (102 + 16 Additional across the 12 classes; artificer + new classes counted separately)');
+  ok(total === 125, 'Registry total is 125 (102 + 16 Additional + 7 new of Arcana Unleashed across the 12 classes; artificer + new classes counted separately)');
 }
 for (const [cls, name] of S5) {
   ok(ss.getSubclass(cls, name)?.name === name, `${name} found by class + name`);

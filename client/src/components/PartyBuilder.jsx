@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import classesData from '../data/classes.json'
+import { useSubclassList } from '../data/subclassRegistry.js'
 import racesData from '../data/races.json'
 import deitiesData from '../data/deities.json'
 import spellsData from '../data/spells/index.js'
@@ -498,7 +499,7 @@ function PartyBuilder({ characterId, joiningLevel = 1, onComplete, onCancel, pre
   const selectedClassData = companionData.companionClass
     ? classesData[companionData.companionClass.toLowerCase()]
     : null
-  const subclassOptions = selectedClassData?.subclasses || []
+  const subclassOptions = useSubclassList(companionData.companionClass)
   const needsSubclass = companionData.companionClass &&
     companionData.level >= (SUBCLASS_LEVELS[companionData.companionClass.toLowerCase()] || 3)
 

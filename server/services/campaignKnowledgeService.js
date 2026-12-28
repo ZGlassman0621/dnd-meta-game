@@ -169,6 +169,9 @@ export async function presence(campaignId) {
   const company = (await dbAll(`SELECT c.npc_id, c.status, n.name, n.nickname, COALESCE(n.lifecycle_status, 'alive') AS life FROM companions c JOIN npcs n ON n.id = c.npc_id
     WHERE c.recruited_by_character_id = ? AND c.status = 'active'`, [chapter.character_id]))
     .filter((c) => c.life !== 'deceased').map((c) => ({ npcId: Number(c.npc_id), name: c.name, nickname: c.nickname }));
+  // The Vestige Patron's vestige is company while it wears a body: it hears, knows and is spoken to.
+  const vestige = chapter.character_id ? await (await import('./vestigeService.js')).vestigeInCompany(chapter.character_id) : null;
+  if (vestige) company.push(vestige);
   const people = (await dbAll(`SELECT p.*, n.occupation, COALESCE(n.lifecycle_status, 'alive') AS life FROM chapter_people p LEFT JOIN npcs n ON n.id = p.npc_id
     WHERE p.chapter_id = ? AND p.place_id = ? ORDER BY p.id`, [chapter.id, chapter.current_place_id]))
     .filter((p) => p.life !== 'deceased' && !p.fled && !company.some((c) => c.npcId === Number(p.npc_id)))

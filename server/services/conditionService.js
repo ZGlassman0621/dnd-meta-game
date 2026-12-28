@@ -45,6 +45,8 @@ export const CONDITION_KEYS = [
   // Fractured Awareness), hobbled (Uncertain Footing, Entrancing Mirrors), withered (Grave
   // Ground), wracked (Power Word Pain), warded (Spirit Lantern).
   'disrupted', 'doubting', 'hobbled', 'withered', 'wracked', 'warded',
+  // stilled: Speed 0 and nothing else (Hypnotic Presence). banished: nowhere to be reached (Banishing Shot).
+  'stilled', 'banished',
   'exhaustion_1', 'exhaustion_2', 'exhaustion_3',
   'exhaustion_4', 'exhaustion_5', 'exhaustion_6'
 ];

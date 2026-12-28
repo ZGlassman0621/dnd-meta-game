@@ -21,6 +21,8 @@
  * remain 2014 conversions, gateCheck.
  */
 
+import { WARRIOR_OF_THE_MYSTIC_ARTS } from './arcanaUnleashed.js';
+
 export const MONK_SUBCLASSES = [
   {
     key: 'warrior_of_mercy',
@@ -586,6 +588,8 @@ export const MONK_SUBCLASSES = [
     ],
     choices: [],
   },
+  // Arcana Unleashed (2026).
+  WARRIOR_OF_THE_MYSTIC_ARTS,
 ];
 
 export default MONK_SUBCLASSES;

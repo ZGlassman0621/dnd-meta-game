@@ -4,9 +4,10 @@
  *
  *   summoned  2024 summon spells     its summoner's count, straight after them; obeys a
  *                                    spoken order for no action; with none it Dodges
- *   familiar  Find Familiar          its own initiative; never attacks
+ *   familiar  Find Familiar          its own initiative; never attacks, but for a
+ *                                    Necromancer's, in place of one blow of theirs
  *   pet       Beast Master, Steel    acts in its owner's turn; its attack costs the
- *             Defender               owner's bonus action
+ *             Defender, a vestige    owner's bonus action
  *   horde     2014 Conjure Animals,  one roll for the group
  *             Animate Dead
  *
@@ -81,6 +82,19 @@ async function numbersFor(o, spell) {
   return featSpellProfile(o.kind, o.id, spell, spellProfileFor({ ability_scores: o.abilities, level: o.level }, o.className, o.subclass));
 }
 
+/**
+ * What the caster's subclass gives what a spell brought (arcanaSubclassService.summonGifts), once it is here.
+ * `slot`: a spell slot paid. A creature that came by [SUMMON] is paid for by the cast just before it.
+ */
+async function gifted(context, owner, spell, actor, { slot = null } = {}) {
+  const S = await import('./arcanaSubclassService.js');
+  if (slot === null) { const c = (await S.readCfg(context.sessionId)).lastSubCast; slot = owner.kind === 'player' && !!c?.slot && String(c.spell).toLowerCase() === String(spell).toLowerCase(); }
+  const g = await S.summonGifts(owner.kind, owner.id, spell, { slot, undead: /undead/i.test(String(safeParse(actor.statsJson, null)?.type?.type || safeParse(actor.statsJson, null)?.type || '')) });
+  if (!g.extraHp && !g.tempHp) return actor;
+  await dbRun('UPDATE combat_allies SET max_hp = max_hp + ?, current_hp = current_hp + ?, temp_hp = MAX(COALESCE(temp_hp, 0), ?), flags_json = ? WHERE id = ?', [g.extraHp, g.extraHp, g.tempHp, JSON.stringify({ ...actor.flags, ...g.flags }), actor.id]);
+  return getFriendlyActor(actor.id);
+}
+
 async function arrive(context, seq, allies, fact) {
   const { joined } = await joinAlliesToFight(context.sessionId, seq, allies);
   const who = allies.map((a) => a.name).join(', ');
@@ -88,7 +102,14 @@ async function arrive(context, seq, allies, fact) {
 }
 
 /** A Summon spell was just cast. `choice` names the form. */
-export async function summonSpirit(context, { spell, caster, level, choice }) {
+/** One spirit's block at a slot level: Semblance of Life wears it (vestigeService). null when the engine has none. */
+export function spiritBlock(spell, level) {
+  const spec = SPIRITS[String(spell || '').trim().toLowerCase()];
+  return spec ? { ...spec.forms[spec.usual](Math.max(spec.base, level)), name: spec.name } : null;
+}
+
+/** `two`: Splintered Summons, a pair at half the hit points. */
+export async function summonSpirit(context, { spell, caster, level, choice, slot = false, two = false }) {
   const spec = SPIRITS[String(spell || '').trim().toLowerCase()];
   const owner = spec ? await ownerOf(context, caster) : null;
   if (!owner) return null;
@@ -100,18 +121,23 @@ export async function summonSpirit(context, { spell, caster, level, choice }) {
   if (attackBonus == null) return no(`${owner.name} has no spell attack`);
   const seq = await seqOf(context);
   const half = Math.floor(L / 2);
-  const made = await createFriendlyActor(context.sessionId, seq, {
-    kind: 'summoned', name: spec.name, ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name,
-    maxHp: n.hp, ac: n.ac, attackBonus, damageDice: n.dice, dexMod: spec.dex, statsJson: { type: spec.type, form, ...(spec.size ? { size: spec.size, abilities: spec.abilities } : {}) },
+  const hp = two ? Math.max(1, Math.floor(n.hp / 2)) : n.hp;
+  const brought = [];
+  for (const name of two ? [`${spec.name} 1`, `${spec.name} 2`] : [spec.name]) {
+    const made = await createFriendlyActor(context.sessionId, seq, {
+    kind: 'summoned', name, ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name,
+    maxHp: hp, ac: n.ac, attackBonus, damageDice: n.dice, dexMod: spec.dex, statsJson: { type: spec.type, form, ...(spec.size ? { size: spec.size, abilities: spec.abilities } : {}) },
     flags: { spell: String(spell), concentration: true, attacks: Math.max(1, half), ranged: !!n.ranged, fly: !!n.fly, ...(n.hits ? { damageType: n.hits } : {}), ...(n.weak ? { vulnerable: n.weak } : {}),
       ...(n.onHit ? { onHit: { ...n.onHit, dc: own.saveDc } } : {}), ...(spec.tough ? { saveBonus: Object.fromEntries(spec.tough.map((a) => [a, half])) } : {}), ...(n.note ? { note: n.note } : {}) }, expiresKind: 'hour', expiresValue: 1,
   });
-  if (!made.success) return no(made.reason);
-  return arrive(context, seq, [made.ally], `${n.note ? `${n.note}. It ` : ''}acts right after ${owner.name}, obeys ${owner.name}'s spoken orders for no action, and with none given Dodges and keeps out of danger. It lasts as long as ${owner.name} concentrates.`);
+    if (!made.success) return no(made.reason);
+    brought.push(await gifted(context, owner, spell, made.ally, { slot }));
+  }
+  return arrive(context, seq, brought, `${two ? 'two of the same kind, each at half the hit points; both go when the concentration does. ' : ''}${n.note ? `${n.note}. It ` : ''}acts right after ${owner.name}, obeys ${owner.name}'s spoken orders for no action, and with none given Dodges and keeps out of danger. It lasts as long as ${owner.name} concentrates.`);
 }
 
 /** Battle Familiar was just cast: a new one, or the familiar already here made fit for war. */
-export async function callBattleFamiliar(context, { caster, level, choice }) {
+export async function callBattleFamiliar(context, { caster, level, choice, slot = false }) {
   const owner = await ownerOf(context, caster);
   if (!owner) return null;
   const L = Math.max(2, Number(level) || 0);
@@ -140,7 +166,7 @@ export async function callBattleFamiliar(context, { caster, level, choice }) {
   }
   const made = await createFriendlyActor(context.sessionId, seq, { ...fights, kind: 'familiar', name: 'Battle Familiar', ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name, maxHp: n.hp, ac: n.ac,
     statsJson: { type: nature[0].toUpperCase() + nature.slice(1), size: 'Medium', form, ...(animal ? { looks: animal } : {}), abilities: BATTLE_ABILITIES }, flags: { ...block, battle: { own: true, form, level: L } }, expiresKind: 'hour', expiresValue: 1 });
-  return made.success ? arrive(context, seq, [made.ally], `a ${form}${animal ? ` in the shape of ${animal}` : ''}, here for an hour. ${order}`) : no(made.reason);
+  return made.success ? arrive(context, seq, [await gifted(context, owner, 'Battle Familiar', made.ally, { slot })], `a ${form}${animal ? ` in the shape of ${animal}` : ''}, here for an hour. ${order}`) : no(made.reason);
 }
 
 /** The empowering is over: the familiar as it was, with the hit points it has. */
@@ -155,6 +181,7 @@ export async function endBattleForm(ally) {
 /** Minutes pass: what was called for an hour goes when the hour is up. */
 export async function passSummonTime(sessionId, minutes) {
   for (const a of await listActiveFriendlyActors(sessionId)) {
+    if (a.kind === 'vestige') { await (await import('./vestigeService.js')).semblancePasses(a, minutes); continue; }
     const lasts = a.flags?.battle?.was ? a.flags.battle.minutes : a.expiresKind === 'hour' ? a.flags?.minutesLeft ?? (Number(a.expiresValue) || 1) * 60 : null;
     if (lasts == null) continue;
     const left = lasts - minutes;
@@ -188,17 +215,26 @@ registerHandler('SUMMON', async (parsed, context) => {
   }
 
   const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');
-  const entry = await lookupBestiaryFull(parsed.Creature);
+  // A Necromancer's familiar may be a Skeleton, a Zombie, or an animal that is Undead ("undead owl").
+  const { holds } = await import('./arcanaSubclassService.js');
+  const necromancer = kind === 'familiar' && await holds(owner.kind, owner.id, 'necromancy_spellbook');
+  const undeadBeast = kind === 'familiar' && /^undead\s+/i.test(String(parsed.Creature));
+  if (undeadBeast && !necromancer) return no('only a Necromancer\'s familiar can be Undead');
+  const entry = await lookupBestiaryFull(undeadBeast ? String(parsed.Creature).replace(/^undead\s+/i, '') : parsed.Creature);
   const n = bestiaryNumbers(entry);
   if (!n) return no(`there is no creature on record called ${parsed.Creature}`);
+  if (undeadBeast) n.statsJson = { ...(typeof n.statsJson === 'string' ? safeParse(n.statsJson, {}) : n.statsJson || {}), type: 'Undead' };
   const base = { ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name, maxHp: n.hp, ac: n.ac, dexMod: n.dexMod, statsJson: n.statsJson };
   if (kind === 'familiar') {
     const { featKnowsSpell, familiarGifts } = await import('./magicFeatService.js');
-    if (!/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar'))) return no(`${owner.name} does not know Find Familiar`);
+    if (/^(skeleton|zombie)$/i.test(entry.name) && !necromancer) return no('a Skeleton or a Zombie answers only a Necromancer as a familiar');
+    if (!necromancer && !/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar'))) return no(`${owner.name} does not know Find Familiar`);
     if (here.some((a) => a.kind === 'familiar')) return no(`${owner.name} already has a familiar`);
     const gifts = await familiarGifts(owner.kind, owner.id);
-    const made = await createFriendlyActor(context.sessionId, seq, { ...base, maxHp: base.maxHp + gifts.extraHp, kind: 'familiar', name: parsed?.Name || entry.name, attackBonus: 0, damageDice: null, flags: Object.keys(gifts.bonds).length ? { bonds: gifts.bonds } : {}, expiresKind: 'never' });
-    return made.success ? arrive(context, seq, [made.ally], 'a familiar. It rolls its own initiative and acts on its own turn; it cannot attack, but may Help, scout, distract or carry.') : no(made.reason);
+    const made = await createFriendlyActor(context.sessionId, seq, { ...base, maxHp: base.maxHp + gifts.extraHp, kind: 'familiar', name: parsed?.Name || (undeadBeast ? `Undead ${entry.name}` : entry.name), attackBonus: necromancer ? n.attackBonus : 0, damageDice: necromancer ? n.damageDice : null,
+      flags: { ...(Object.keys(gifts.bonds).length ? { bonds: gifts.bonds } : {}), ...(necromancer ? { strikesFor: true } : {}) }, expiresKind: 'never' });
+    if (made.success) made.ally = await gifted(context, owner, 'Find Familiar', made.ally);
+    return made.success ? arrive(context, seq, [made.ally], `a familiar. It rolls its own initiative and acts on its own turn; ${necromancer ? `it attacks only when ${owner.name} gives up one attack of their own for it: [ATTACK: Attacker="${made.ally.name}" Target="…"]` : 'it cannot attack'}, but may Help, scout, distract or carry.`) : no(made.reason);
   }
   const spell = ['Conjure Animals', 'Animate Dead'].find((s) => new RegExp(s, 'i').test(owner.spells));
   if (!spell) return no(`${owner.name} knows no spell that raises a group`);
@@ -206,7 +242,7 @@ registerHandler('SUMMON', async (parsed, context) => {
   const made = [];
   for (let i = 1; i <= want; i++) {
     const r = await createFriendlyActor(context.sessionId, seq, { ...base, kind: 'horde', name: want === 1 ? entry.name : `${entry.name} ${i} (${owner.name}'s)`, attackBonus: n.attackBonus, damageDice: n.damageDice, flags: { spell, concentration: spell === 'Conjure Animals' }, expiresKind: 'hour', expiresValue: 1 });
-    if (r.success) made.push(r.ally);
+    if (r.success) made.push(await gifted(context, owner, spell, r.ally));
   }
   return made.length ? arrive(context, seq, made, `one initiative for the whole group; each still acts for itself. They obey ${owner.name}.`) : no('they could not be brought here');
 });
@@ -218,8 +254,10 @@ export async function endWithConcentration(ownerKind, ownerId) {
 }
 
 /** Why this friend may not attack now, or null. A pet spends its owner's bonus action here. */
-export async function attackGate(sessionId, seq, ally) {
-  if (ally.kind === 'familiar') return ally.flags?.battle ? null : 'a familiar cannot attack';
+export async function attackGate(sessionId, seq, ally, { use = null } = {}) {
+  if (ally.kind === 'familiar' && !ally.flags?.battle) return (await import('./arcanaSubclassService.js')).orderFamiliar(sessionId, seq, ally);
+  if (ally.kind === 'familiar') return null;
+  if (ally.kind === 'vestige') return (await import('./vestigeService.js')).orderVestige(sessionId, seq, ally, { use });
   if (!PET_KINDS.has(ally.kind)) return null;
   const { checkTurnIdentity, checkBonus, spendBonus, ledgerKeyForTarget } = await import('./turnLedgerService.js');
   const key = await ledgerKeyForTarget(ally.ownerKind, ally.ownerId);
@@ -236,7 +274,7 @@ export function turnNote(entry, ally = null) {
   const note = ally?.flags?.note ? ` ${entry.name}: ${ally.flags.note}.` : '';
   if (entry.kind === 'familiar' && ally?.flags?.battle) return ` ${entry.name} is ${entry.owner}'s familiar made for war: up to ${ally.flags.attacks || 1} attack${ally.flags.attacks > 1 ? 's' : ''} this turn.${note}`;
   if (entry.kind === 'summoned') return ` ${entry.name} obeys ${entry.owner}: if ${entry.owner} called out an order, it does that, with up to ${entry.attacks || 1} attack${entry.attacks > 1 ? 's' : ''}; with no order it Dodges ([DODGE: Target="${entry.name}"] is not needed) and keeps out of danger.${note}`;
-  if (entry.kind === 'familiar') return ` ${entry.name} is a familiar: it NEVER attacks. It may help, scout, distract, fetch or hide.`;
+  if (entry.kind === 'familiar') return ` ${entry.name} is a familiar: it ${ally?.flags?.strikesFor ? 'never attacks on its own turn, only in place of one of its master\'s attacks' : 'NEVER attacks'}. It may help, scout, distract, fetch or hide.`;
   if (entry.kind === 'horde') return ` ${entry.name} obeys ${entry.owner}.`;
   return '';
 }

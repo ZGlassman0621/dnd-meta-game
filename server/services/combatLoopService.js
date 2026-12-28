@@ -120,6 +120,7 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   await writeCfg(sessionId, cfg);
   const roller = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
   await (await import('./magicFeatService.js')).featsOnInitiative(roller?.character_id).catch(() => null);
+  const readied = await (await import('./arcanaSubclassService.js')).subclassInitiative(sessionId, roller?.character_id).catch((e) => { console.error('[combatLoop] subclass at initiative failed:', e.message); return null; });
   const state = await getTurnState(sessionId, p.encounterSeq);
   const npcs = (state?.turnOrder || []).filter((c) => c.type !== 'player');
   const total = die + extra + (p.modifier || 0);
@@ -155,7 +156,7 @@ export async function resolvePlayerInitiative(sessionId, d20, { extraRoll = null
   const penPart = p.penalty ? ` ${signed(p.penalty)} (${p.penaltySource})` : '';
   const math = `Initiative: d20 ${die}${pair ? ` (lower of ${pair.join(' and ')}, surprised)` : ''}${p.extraDie ? ` + ${p.extraDie} ${extra} (Tactician)` : ''} ${signed(dex)} (Dex)${featPart}${penPart} = ${total}` +
     (swap && !swap.error ? `; swapped with ${swap.with} (${swap.source}) → ${swap.playerNow}` : '');
-  return { entry, state: fresh, encounterSeq: p.encounterSeq, math, swap };
+  return { entry, state: fresh, encounterSeq: p.encounterSeq, math, swap, ...(readied ? { readied: readied.line } : {}) };
 }
 
 export function formatInitiativeFact(res) {
@@ -217,7 +218,7 @@ export async function queueConcentrationSaves(sessionId, checks) {
   const first = checks[0];
   cfg.pendingConcentration = {
     characterId: first.characterId, spell: first.spell, conMod: first.conMod, penalty: first.penalty,
-    ...(first.featBonus ? { featBonus: first.featBonus } : {}), ...(first.disadvantage ? { mode: 'disadvantage' } : {}),
+    ...(first.featBonus ? { featBonus: first.featBonus } : {}), ...(first.proficiency ? { proficiency: first.proficiency } : {}), ...(first.mode ? { mode: first.mode } : {}),
     dcs: [...prior, ...checks.map((c) => c.dc)], postedAt: Date.now(),
   };
   await writeCfg(sessionId, cfg);
@@ -240,8 +241,8 @@ export async function resolvePendingConcentration(sessionId, d20, second = null)
   const cfg = await readCfg(sessionId);
   const p = cfg.pendingConcentration;
   if (!p?.dcs?.length) return null;
-  if (p.mode === 'disadvantage' && second == null && Number(d20) !== 1) return { needsTwo: true, spell: p.spell };
-  const die = p.mode === 'disadvantage' && second != null ? Math.min(Number(d20), Number(second)) : Number(d20);
+  if (p.mode && second == null && Number(d20) !== (p.mode === 'advantage' ? 20 : 1)) return { needsTwo: true, spell: p.spell };
+  const die = p.mode && second != null ? Math[p.mode === 'advantage' ? 'max' : 'min'](Number(d20), Number(second)) : Number(d20);
   if (!Number.isInteger(die) || die < 1 || die > 20) return null;
   const { resolveConcentrationSave } = await import('./concentrationService.js');
   const res = await resolveConcentrationSave(p.characterId, die, p.dcs[0], { forcedPass: !!p.forcedPass, extra: Number(p.extra) || 0 });
@@ -255,7 +256,7 @@ export async function resolvePendingConcentration(sessionId, d20, second = null)
   const pen = res.penalty ? ` ${sign(res.penalty)} (${res.penaltySource})` : '';
   // No DC: the engine hides a DC from the player (Zach, 2026-11-23). The
   // DM's fact block still carries it.
-  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${pen}${res.featBonus ? ` ${sign(res.featBonus)} (Conjuration Adept)` : ''}${res.extra ? ` ${sign(res.extra)} (Bane)` : ''} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
+  res.math = `Concentration (${res.spell}): d20 ${res.roll} ${sign(res.conMod)} (CON)${res.proficiency ? ` ${sign(res.proficiency)} (proficiency)` : ''}${pen}${res.featBonus ? ` ${sign(res.featBonus)} (Conjuration Adept)` : ''}${res.extra ? ` ${sign(res.extra)} (Bane)` : ''} = ${res.total} — ${res.success ? 'kept' : 'broken'}`;
   return res;
 }
 
@@ -440,7 +441,7 @@ export function enemyAttackResultText(r, playerName = null) {
   const math = `${r.enemyName} → ${target}: ${dice} ${signed(bonus)} = ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? (r.isCrit ? 'CRIT' : 'HIT') : 'MISS'}` +
     (r.hit ? `; damage ${r.damageDice || ''}${Array.isArray(r.damageRolls) && r.damageRolls.length ? ` [${r.damageRolls.join(', ')}]` : ''} = ${r.damage}` : '');
   return {
-    line: enemyAttackSaid(r, playerName),
+    line: [enemyAttackSaid(r, playerName), r.opening].filter(Boolean).join(' ') || null,
     note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${r.hpResult?.knockedOut ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`,
     math,
   };

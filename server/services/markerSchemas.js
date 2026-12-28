@@ -505,6 +505,8 @@ export const MARKER_SCHEMAS = {
       Targets: { type: 'string', required: false },
       Reaction: { type: 'bool', required: false },
       Choice: { type: 'string', required: false },
+      // arcana-subclasses: what the caster's subclass does to the spell: empowered, split, splinter, thrall.
+      Boost: { type: 'string', required: false },
       // feat-addition-14 (Trapper): cast Hunter's Mark with one of the
       // feat's free casts instead of a slot.
       Free: { type: 'bool', required: false },
@@ -673,6 +675,26 @@ export const MARKER_SCHEMAS = {
   // declaration order) so an Elegant Maneuver used in the same reply as
   // its Acrobatics/Athletics ROLL_REQUEST is in place when the roll is
   // asked for.
+  // arcana-subclasses: what the player chooses to do with a subclass feature (arcanaSubclassService).
+  SUBCLASS_USE: {
+    position: 'inline',
+    fields: {
+      Feature: { type: 'string', required: true },
+      Option: { type: 'string', required: false },
+      Target: { type: 'string', required: false },
+      Targets: { type: 'string', required: false },
+      Item: { type: 'string', required: false },
+      Level: { type: 'number', required: false }
+    }
+  },
+  // The Vestige Patron's vestige has made up its mind about something (vestigeService).
+  VESTIGE_MIND: {
+    position: 'inline',
+    fields: {
+      About: { type: 'string', required: true },
+      Thinks: { type: 'string', required: true }
+    }
+  },
   FEAT_USE: {
     position: 'inline',
     fields: {

@@ -340,7 +340,7 @@ group('(f) server/sheet agreement: sheet tables = server table = PHB table');
   check(Array.isArray(cantrips.fighter) && cantrips.fighter.length === 0, 'cantrips.json fighter stays [] (base class does not cast)');
   check(Array.isArray(cantrips.rogue) && cantrips.rogue.length === 0, 'cantrips.json rogue stays [] (base class does not cast)');
   check(Array.isArray(cantrips.wizard) && cantrips.wizard.length > 0, 'cantrips.json wizard list is non-empty (the EK/AT picker source)');
-  check(sheetSrc.includes('spellsData.cantrips.wizard'), 'sheet cantrip picker reads the Wizard list for EK/AT');
+  check(sheetSrc.includes("spellsData.cantrips[isMysticMonk ? 'sorcerer' : 'wizard']"), 'sheet cantrip picker reads the Wizard list for EK/AT');
 }
 
 // ===========================================================================

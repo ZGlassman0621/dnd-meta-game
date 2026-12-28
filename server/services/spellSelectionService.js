@@ -39,7 +39,7 @@ import {
   WARDEN_CASTING_SUBCLASSES,
   SCHOLAR_CASTING_SUBCLASSES,
 } from '../data/newClassSpellLists.js';
-import { getSpellSlots } from '../config/levelProgression.js';
+import { getSpellSlots, isCastingSubclass } from '../config/levelProgression.js';
 
 // ---- Canonical spell-name spellings (item 13, 2026-11-06) --------
 // The catalog holds exactly one entry per spell under its canonical
@@ -242,7 +242,8 @@ export function canLearnSpell({
   // the third-caster arm below.
   if ((KNOWN_NONCASTERS.has(key)
     && !((key === 'fighter' && isEldritchKnight(subclass))
-      || (key === 'rogue' && isArcaneTrickster(subclass))))
+      || (key === 'rogue' && isArcaneTrickster(subclass))
+      || (key === 'monk' && isCastingSubclass('monk', subclass))))
     || (key === 'scholar' && !findScholarCasting(subclass))
     || (key === 'warden' && !findWardenCasting(subclass))) {
     if (key === 'scholar' || key === 'warden') {
@@ -296,6 +297,16 @@ export function canLearnSpell({
         `"${display}" is ${entry.school}, but Eldritch Knight leveled spells must be Abjuration or Evocation`
         + ` (spells learned at fighter levels ${ELDRITCH_KNIGHT_ANY_SCHOOL_LEVELS.join(', ')} may be any school, but those picks require learning history this service does not take)`);
     }
+    return { ok: true, reason: null, spell: display };
+  }
+
+  // ---- Warrior of the Mystic Arts (Arcana Unleashed, 2026): the Sorcerer
+  // list on the third-caster table, any school, from monk level 3.
+  if (key === 'monk') {
+    if (level < 3) return fail(display, `Warrior of the Mystic Arts spellcasting begins at monk level 3; level ${level} has no spell slots`);
+    if (!entry.classes?.includes('Sorcerer')) return fail(display, `"${display}" is not on the Sorcerer spell list (Warrior of the Mystic Arts casts from the Sorcerer list)`);
+    const max = maxFromSlotTable(getSpellSlots(key, level, subclass));
+    if (spellLevel > max) return fail(display, `"${display}" is a ${spellLevel}-level spell, above the Warrior of the Mystic Arts max of ${max} at level ${level}`);
     return { ok: true, reason: null, spell: display };
   }
 

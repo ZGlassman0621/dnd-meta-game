@@ -56,6 +56,8 @@ import {
 // ---------------------------------------------------------------------------
 
 export const FRIENDLY_ACTOR_KINDS = [
+  // arcana-subclasses: the Vestige Patron's vestige (vestigeService keeps who it is).
+  'vestige',
   'hound', 'specter', 'faithful_beast', 'surge_creature',
   'echo', 'steel_defender', 'eldritch_cannon', 'primal_companion',
   'ox', 'desert_spirit', 'stilled_spirit', 'ego_clone',
@@ -232,7 +234,8 @@ export async function applyDamageToAlly(id, amount, { damageType = null } = {}) 
   // What its own block or its owner's feats make of a typed blow.
   if (rawDamage > 0 && damageType) {
     const { familiarResists } = await import('./magicFeatService.js');
-    if (familiarResists(ally, damageType)) rawDamage = Math.floor(rawDamage / 2);
+    const { durableResists } = await import('./arcanaSubclassService.js');
+    if (familiarResists(ally, damageType) || durableResists(ally, damageType) || (ally.flags.resist || []).includes(String(damageType).toLowerCase())) rawDamage = Math.floor(rawDamage / 2);
     if ((ally.flags.vulnerable || []).includes(String(damageType).toLowerCase())) rawDamage *= 2;
   }
   if (rawDamage === 0) {
@@ -252,6 +255,7 @@ export async function applyDamageToAlly(id, amount, { damageType = null } = {}) 
   await dbRun('UPDATE combat_allies SET current_hp = ?, temp_hp = ?, status = ? WHERE id = ?',
     [newHp, newTemp, killed ? 'dead' : 'active', id]);
   if (killed) await letGo(id);
+  if (ally.kind === 'vestige') await (await import('./vestigeService.js')).bodyChanged({ ...ally, currentHp: newHp, tempHp: newTemp });
   // An empowered familiar is itself again once the temporary hit points are gone.
   else if (ally.flags.battle?.was && newTemp === 0) await (await import('./summonService.js')).endBattleForm(await getFriendlyActor(id));
   return { type: 'ally_damage', allyId: ally.id, name: ally.name, damageDealt: rawDamage, tempAbsorbed, currentHp: newHp, maxHp: ally.maxHp, status: killed ? 'dead' : 'active', killed };
@@ -266,6 +270,7 @@ export async function healFriendlyActor(id, amount) {
   }
   const newHp = Math.min(ally.maxHp, ally.currentHp + healed);
   await dbRun('UPDATE combat_allies SET current_hp = ? WHERE id = ?', [newHp, id]);
+  if (ally.kind === 'vestige') await (await import('./vestigeService.js')).bodyChanged({ ...ally, currentHp: newHp });
   return { type: 'ally_heal', allyId: ally.id, name: ally.name, healed: newHp - ally.currentHp, currentHp: newHp, maxHp: ally.maxHp, status: ally.status };
 }
 

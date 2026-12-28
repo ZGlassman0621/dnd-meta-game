@@ -35,6 +35,8 @@
  * ("a class is a class", Zach 2026-11-12).
  */
 
+import { CONJURER, ENCHANTER, NECROMANCER, TRANSMUTER } from './arcanaUnleashed.js';
+
 export const WIZARD_SUBCLASSES = [
   {
     key: 'abjurer',
@@ -755,9 +757,14 @@ export const WIZARD_SUBCLASSES = [
       },
     ],
     choices: [
-      { key: 'runic_empowerment_runes', level: 3, maxCount: 5, options: ['Alerune', 'Biargrune', 'Brimrune', 'Gamanrune', 'Hugrune', 'Limrune', 'Malrune', 'Tyrune'] },
+      { key: 'runic_empowerment_runes', level: 3, maxCount: 5, countAt: { 3: 2, 6: 3, 10: 4, 14: 5 }, swap: true, options: ['Alerune', 'Biargrune', 'Brimrune', 'Gamanrune', 'Hugrune', 'Limrune', 'Malrune', 'Tyrune'] },
     ],
   },
+  // Arcana Unleashed (2026).
+  CONJURER,
+  ENCHANTER,
+  NECROMANCER,
+  TRANSMUTER,
 ];
 
 export default WIZARD_SUBCLASSES;

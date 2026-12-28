@@ -42,6 +42,8 @@
  * ("a class is a class", Zach 2026-11-12).
  */
 
+import { VESTIGE_PATRON } from './arcanaUnleashed.js';
+
 export const WARLOCK_SUBCLASSES = [
   {
     key: 'archfey_patron',
@@ -816,6 +818,8 @@ export const WARLOCK_SUBCLASSES = [
     ],
     choices: [],
   },
+  // Arcana Unleashed (2026).
+  VESTIGE_PATRON,
 ];
 
 export default WARLOCK_SUBCLASSES;

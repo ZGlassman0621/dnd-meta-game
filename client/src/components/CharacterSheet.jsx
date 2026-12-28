@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import EstatePanel from './EstatePanel'
 import { coinText, gearWords } from '../utils/gearWords'
 import classesData from '../data/classes.json'
+import { useSubclass } from '../data/subclassRegistry.js'
 import racesData from '../data/races.json'
 import { speciesChoiceSlots } from '../data/speciesChoices.js'
 import { dragonTraitText } from '../data/traitDetails.js'
@@ -57,6 +58,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const [pendingPrepared, setPendingPrepared] = useState([])
   const [spellLevelFilter, setSpellLevelFilter] = useState('all')
   const [spellSearch, setSpellSearch] = useState('')
+  // The subclass as the rules engine holds it, with what was chosen for it.
+  const subclassData = useSubclass(character.class, character.subclass, character.subclass_choices_json)
   const [showLearnSpell, setShowLearnSpell] = useState(false)
   const [pendingKnown, setPendingKnown] = useState([])
 
@@ -711,7 +714,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
     // Eldritch Knight / Arcane Trickster cast from the Wizard list —
     // cantrips.json holds no fighter/rogue cantrips (the base classes
     // do not cast), so the picker reads the Wizard list for them.
-    if (isThirdCaster) return spellsData.cantrips.wizard || []
+    if (isThirdCaster) return spellsData.cantrips[isMysticMonk ? 'sorcerer' : 'wizard'] || []
     return spellsData.cantrips[classKey] || []
   }
 
@@ -901,8 +904,8 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
       const filtered = isWizard
         ? spellsForLevel.filter(s => s.classes?.includes('wizard') && knownSpells.includes(s.name))
         : isThirdCaster
-          ? spellsForLevel.filter(s => s.classes?.includes('wizard')
-            && (isArcaneTrickster || ['Abjuration', 'Evocation'].includes(s.school)))
+          ? spellsForLevel.filter(s => s.classes?.includes(isMysticMonk ? 'sorcerer' : 'wizard')
+            && (!isEldritchKnight || ['Abjuration', 'Evocation'].includes(s.school)))
           : spellsForLevel.filter(s => s.classes?.includes(className))
       filtered.forEach(s => results.push({ ...s, spellLevel: levelKey }))
     }
@@ -1403,9 +1406,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   const raceData = racesData[raceKey]
   const backgroundData = backgroundsData[character.background?.toLowerCase()]
 
-  // Get subclass data
-  const subclassData = classData?.subclasses?.find(sc => sc.name === character.subclass)
-
   // Eldritch Knight / Arcane Trickster (2024 PHB, 2026-11-07):
   // third-caster subclasses — the fighter/rogue base classes carry
   // spellcasting: null in classes.json, but these subclasses cast
@@ -1416,7 +1416,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   // the sheet still shows the non-caster branch.
   const isEldritchKnight = classKey === 'fighter' && character.subclass === 'Eldritch Knight'
   const isArcaneTrickster = classKey === 'rogue' && character.subclass === 'Arcane Trickster'
-  const isThirdCaster = (isEldritchKnight || isArcaneTrickster) && character.level >= 3
+  // Warrior of the Mystic Arts (Arcana Unleashed): the same table from the Sorcerer list, with Wisdom.
+  const isMysticMonk = classKey === 'monk' && character.subclass === 'Warrior of the Mystic Arts'
+  const isThirdCaster = (isEldritchKnight || isArcaneTrickster || isMysticMonk) && character.level >= 3
   // Order of the Profane Soul (Blood Hunter, 2024 Rules): the only
   // blood hunter Order that casts — from 3rd level (Int, warlock-like
   // pact casting). Other Orders never cast. Mirrors the isThirdCaster
@@ -1429,7 +1431,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
   // names the casting ability for that subclass; with it, the spells tab
   // renders for them too (Known Spells / Prepared Spells).
   const effectiveSpellcasting = classData?.spellcasting
-    || (isThirdCaster ? subclassData?.spellcasting : null)
     || (knownSpellInfo?.spellcastingAbility ? { ability: knownSpellInfo.spellcastingAbility } : null)
   // class-audit gap 6: the Theologian scholar prepares cleric spells from 3rd.
   const isTheologian = classKey === 'scholar' && /^(the\s+)?theologian$/i.test(String(character.subclass || '').trim()) && character.level >= 3
@@ -2326,6 +2327,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     <strong>Bonus Proficiencies:</strong> {subclassData.bonusProficiencies.join(', ')}
                   </div>
                 )}
+                {(subclassData.picks || []).map(p => (
+                  <p key={p.label} className="subclass-pick"><strong>{p.label}:</strong> {p.values.join(', ')}</p>
+                ))}
                 <div className="features-list">
                   {subclassFeatures.map((feature, idx) => (
                     <div key={idx} className="feature-item">
@@ -4238,7 +4242,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       if (e.target.value) {
                         const shield = ALL_SHIELDS.find(s => s.name === e.target.value)
                         const weapon = ALL_WEAPONS.find(w => w.name === e.target.value)
-                        equipItem('offHand', shield || { ...weapon, quality: 'common' })
+                        equipItem('offHand', e.target.value === 'Spellbook' ? { name: 'Spellbook' } : shield || { ...weapon, quality: 'common' })
                       } else {
                         unequipItem('offHand')
                       }
@@ -4263,8 +4267,13 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                         <option key={w.name} value={w.name}>{w.name} ({w.damage})</option>
                       ))}
                     </optgroup>
+                    {(wizardLevel > 0 || equipment.offHand?.name === 'Spellbook') && spellbookState.status === 'intact' && (
+                      <optgroup label="Held">
+                        <option value="Spellbook">Spellbook</option>
+                      </optgroup>
+                    )}
                   </select>
-                  {equipment.offHand && (
+                  {equipment.offHand && equipment.offHand.name !== 'Spellbook' && (
                     <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: 'var(--ink)' }}>
                       {equipment.offHand.acBonus
                         ? <span style={{ color: 'var(--good)' }}>+{equipment.offHand.acBonus} AC</span>

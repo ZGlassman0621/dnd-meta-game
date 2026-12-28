@@ -148,7 +148,7 @@ export const WARDEN_SUBCLASSES = [
       'wardenService.battleDieForLevel for the d12 step; extra reaction is DM-prompt in this batch.'),
   ], {
     description: 'A warden of the wall — a tactician who holds the line with maneuvers and battle dice. Your allies fight better behind you, your fortifications are unbreakable, and at your peak you are the sentinel nothing passes.',
-    choices: [{ key: 'battle_maneuvers', level: 3, maxCount: 7, options: ['Avenging Strike', "Bull's Charge", 'Bulwark', 'Cleave', 'Disarming Strike', 'Heelcutter', 'Reckless Assault', 'Skull Bash', 'Staggering Blow'] }],
+    choices: [{ key: 'battle_maneuvers', level: 3, maxCount: 7, countAt: { 3: 3, 6: 5, 13: 7 }, swap: true, options: ['Avenging Strike', "Bull's Charge", 'Bulwark', 'Cleave', 'Disarming Strike', 'Heelcutter', 'Reckless Assault', 'Skull Bash', 'Staggering Blow'] }],
   }),
   base('hellkeeper', 'Hellkeeper', [
     F('tormenter', 'Tormenter', 3, 'E',

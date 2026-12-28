@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import npcPersonalities from '../data/npcPersonalities.json'
 import equipmentData from '../data/equipment.json'
-import classesData from '../data/classes.json'
+import { useSubclassList } from '../data/subclassRegistry.js'
 
 // Subclass selection levels by class
 const SUBCLASS_LEVELS = {
@@ -136,6 +136,7 @@ function CompanionEditor({ companion, onSave, onCancel }) {
   const [activeTab, setActiveTab] = useState('personality')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
+  const subclassOptions = useSubclassList(companion.companion_class)
 
   const isClassBased = companion.progression_type === 'class_based'
 
@@ -1312,7 +1313,6 @@ function CompanionEditor({ companion, onSave, onCancel }) {
                 {(() => {
                   const classKey = companion.companion_class.toLowerCase()
                   const subclassLevel = SUBCLASS_LEVELS[classKey] || 3
-                  const subclassOptions = classesData[classKey]?.subclasses || []
 
                   if (companion.companion_level < subclassLevel) {
                     return (

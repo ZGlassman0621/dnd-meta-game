@@ -517,6 +517,17 @@ async function applyResourceRest(table, id, raw, className, level, type, opts = 
 }
 
 async function restPc(pc, type, diceCount) {
+  const detail = await restBody(pc, type, diceCount);
+  if (!detail.rested) return detail;
+  // arcana-subclasses: what a rest opens or gives back (arcanaSubclassService), the vestige with it.
+  try {
+    const { subclassRest } = await import('./arcanaSubclassService.js');
+    const said = await subclassRest(pc.id, type, { arcaneRecovery: !!detail.arcaneRecovery?.applied });
+    if (said.length) detail.subclass = said;
+  } catch (e) { console.error('[restTimeService] subclass rest failed:', e.message); }
+  return detail;
+}
+async function restBody(pc, type, diceCount) {
   const name = pc.name || 'Player';
   if ((pc.current_hp ?? 0) <= 0) {
     return { kind: 'pc', name, rested: false, note: 'down — a rest grants no benefit at 0 HP' };
@@ -1261,6 +1272,7 @@ export function formatTimeEventBlock(evt) {
         if (r.arcaneRecovery?.applied) s += ` Arcane Recovery: restored slots of levels ${r.arcaneRecovery.recovered.join(', ')}.`;
         else if (r.arcaneRecovery) s += ` Arcane Recovery: banked recovery refused — ${r.arcaneRecovery.reason}.`;
       }
+      if (r.subclass?.length) s += ` ${r.subclass.join(' ')}`;
       return s;
     });
     let coldText = '';

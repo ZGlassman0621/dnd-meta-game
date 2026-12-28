@@ -98,6 +98,8 @@ const MOOD_RP_GUIDANCE = {
 
 // A line of the player's own writing: left out when blank, otherwise sent
 // whole. These fields are never capped, cut short or summarized.
+/** Restore Youth: the years they carry, and the years they show. */
+const looksAge = (character) => { const n = safeParse(character.class_resources_json, {})?.looksAge?.age; return n ? `, and looks ${n}` : ''; };
 function playerTextLine(label, value) {
   const text = String(value ?? '').trim();
   return text ? `- ${label}: ${text}` : null;
@@ -346,7 +348,7 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null,
     character.faith ? `- Faith: ${character.faith}` : null,
     ...deityPromptLines(character.faith, year),
     character.lifestyle ? `- Lifestyle: ${character.lifestyle}` : null,
-    character.age ? `- Age: ${character.age}` : null,
+    character.age ? `- Age: ${character.age}${looksAge(character)}` : null,
     character.height ? `- Height: ${character.height}` : null,
     character.weight ? `- Weight: ${character.weight}` : null,
     playerTextLine('Build', character.physical_build),
@@ -2973,7 +2975,7 @@ ${char1.dynamicText}
 ${sessionContext.usedNames?.length > 0 ? `\nNAMES ALREADY USED IN THIS CAMPAIGN (never reuse): ${sessionContext.usedNames.join(', ')}\n` : ''}
 ${formatAvailableNames(sessionContext.availableNames)}CAMPAIGN STRUCTURE:
 ${pacingGuidance}
-${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions, sessionContext.sessionYear)}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState, { engineHoldsSecrets: !!sessionContext.chapterBlock })}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
+${formatCustomConcepts(customConcepts)}${formatCustomNpcs(customNpcs, nicknameResolutions)}${formatCompanions(sessionContext.companions, sessionContext.awayCompanions, sessionContext.sessionYear)}${sessionContext.vestige || ''}${formatPendingNarratives(sessionContext.pendingDowntimeNarratives)}${formatPreviousSessionSummaries(sessionContext.previousSessionSummaries, sessionContext.continueCampaign, sessionContext.chronicleSummaries, sessionContext.campaignRollup)}${formatCharacterMemories(sessionContext.characterMemories)}${formatCampaignNotes(sessionContext.campaignNotes)}${formatCampaignPlan(sessionContext.campaignPlanSummary)}${sessionContext.chapterBlock ? `\n\n${sessionContext.chapterBlock}` : ''}${formatWorldStateSnapshot(sessionContext.worldState, { engineHoldsSecrets: !!sessionContext.chapterBlock })}${sessionContext.storyThreadsContext ? '\n\n' + sessionContext.storyThreadsContext : ''}${sessionContext.narrativeQueueContext ? '\n\n' + sessionContext.narrativeQueueContext : ''}${sessionContext.chronicleContext ? '\n\n' + sessionContext.chronicleContext : ''}${sessionContext.weatherContext ? '\n\n' + sessionContext.weatherContext : ''}${sessionContext.survivalContext ? '\n\n' + sessionContext.survivalContext : ''}${sessionContext.craftingContext ? '\n\n' + sessionContext.craftingContext : ''}${sessionContext.mythicContext ? '\n\n' + sessionContext.mythicContext : ''}${sessionContext.pietyContext ? '\n\n' + sessionContext.pietyContext : ''}${sessionContext.partyBaseContext ? '\n\n' + sessionContext.partyBaseContext : ''}${sessionContext.notorietyContext ? '\n\n' + sessionContext.notorietyContext : ''}${sessionContext.projectsContext ? '\n\n' + sessionContext.projectsContext : ''}
 
 ═══════════════════════════════════════════════════════════════
 BEFORE YOU SEND — SELF-CHECK

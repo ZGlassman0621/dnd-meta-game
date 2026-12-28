@@ -95,6 +95,20 @@ export const CONDITIONS = {
     autoClear: ['combat_end'],
     category: 'physical'
   },
+  stilled: {
+    name: 'Stilled',
+    description: 'Speed 0.',
+    color: '#ef4444',
+    autoClear: ['combat_end'],
+    category: 'physical'
+  },
+  banished: {
+    name: 'Banished',
+    description: 'Gone to a harmless elsewhere: nothing can reach it, and it can reach nothing.',
+    color: '#ef4444',
+    autoClear: ['combat_end'],
+    category: 'physical'
+  },
   warded: {
     name: 'Warded',
     description: 'Others have Disadvantage on attack rolls against them.',

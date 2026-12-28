@@ -1460,7 +1460,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
     // magical — outcome.formMagicalAttacks carries it from the
     // profile, for both companions and PCs.
     const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, outcome.damage, characterId,
-      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance, knockout: !!opts.knockout && !opts.ranged });
+      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance || (!!outcome.spellAttack && !!opts.attacker && await (await import('./arcanaSubclassService.js')).overwhelms(opts.attacker.kind, opts.attacker.id, outcome.damageType)), knockout: !!opts.knockout && !opts.ranged });
     outcome.damageResult = res;
     if (res) {
       outcome.damageDealt = res.damageDealt;
@@ -1530,6 +1530,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   const ledgerKey = await ledgerKeyForCompanion(companionRow);
   const built = await buildWithFeats(sessionId, encounterSeq, 'companion', companionRow, enemy, ledgerKey, { spellName, damageOverride, marker, hand, thrown, cleave, allyAdjacent, smiteSlot, smiteFiend, reaction, bonusAttack, martial });
   if (built.error) return { type: 'party_attack', success: false, reason: built.error };
+  if (await isElsewhere(enemy)) return { type: 'party_attack', success: false, reason: `${enemy.name} is gone from here for the moment: nothing can reach it` };
   const { profile, plan, data, mfs } = built;
   marker = built.opts.marker;
   bonusAttack = !!built.opts.bonusAttack;
@@ -1766,7 +1767,11 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
 // PC pending attack (the player rolls real dice — the 185 model)
 // ---------------------------------------------------------------------------
 
-export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, action = '', martial = null } = {}) {
+/** Banishing Shot: it is nowhere anybody can strike it. */
+export async function isElsewhere(enemy) { return !!enemy?.id && (await getConditions('enemy', enemy.id).catch(() => [])).includes('banished'); }
+
+export async function createPcPendingAttack(sessionId, characterId, characterRow, enemy, { spellName = null, damageOverride = null, marker = {}, hand = null, thrown = false, cleave = false, allyAdjacent = false, smiteSlot = null, smiteFiend = false, reaction = false, bonusAttack = false, readyFired = false, action = '', martial = null, ricochet = false } = {}) {
+  if (await isElsewhere(enemy)) return { error: `${enemy.name} is gone from here for the moment: nothing can reach it` };
   if (!spellName && hand !== 'off') characterRow = withDrawnWeapon(characterRow, action);
   const encounterSeq = await getCurrentEncounterSeq(sessionId);
   const attackerKey = `player:${characterId}`;
@@ -1776,7 +1781,7 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   const { profile, plan, data, mfs } = built;
   marker = built.opts.marker;
   bonusAttack = !!built.opts.bonusAttack;
-  const freeAttack = !!plan?.free;
+  const freeAttack = !!plan?.free || ricochet;
   // Combat item 4: reach, thrown, and ranged bands — same rule as
   // the companion path (see above): before any gate spends
   // anything, spell attacks skip, opportunity attacks skip.
@@ -1857,7 +1862,8 @@ export async function createPcPendingAttack(sessionId, characterId, characterRow
   if (hand === 'off' && !freeAttack && await offHandUsedThisTurn(sessionId, encounterSeq, attackerKey, ledgerKey)) {
     return { error: 'the off-hand attack has already been used this turn' };
   }
-  const spent = await spendAmmo('player', characterId, profile, marker.Ammo);
+  // Curving Shot: the same arrow flies on, and its Bonus Action is paid by the caller.
+  const spent = ricochet ? { ok: true, ammo: null } : await spendAmmo('player', characterId, profile, marker.Ammo);
   if (!spent.ok) return { error: spent.reason };
   if (spent.ammo) await recordAmmoSpent(sessionId, encounterSeq, spent.ammo.type, spent.ammo.by);
   if (cleave) {
@@ -2283,6 +2289,13 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
     const felled = await findActiveEnemy(sessionId, pending.encounterSeq, pending.target);
     if (felled) { await (await import('./magicFeatService.js')).fellTheHurt([felled.id]); outcome.felled = true; }
   }
+  // Arcane Archer: the shot named with the damage goes off; a miss may still bend.
+  try {
+    const { landShot, noteMiss } = await import('./arcaneShotService.js');
+    const said = outcome.hit && pending.arcaneShot ? await landShot(sessionId, pending.encounterSeq, characterId, pending.arcaneShot, { id: pending.targetEnemyId, name: pending.target })
+      : !outcome.hit ? [(await noteMiss(sessionId, characterId, pending, pending.target))?.line].filter(Boolean) : [];
+    if (said.length) outcome.martialNotes = [...(outcome.martialNotes || []), ...said.map((l) => l.replace(/^⚙ /, ''))];
+  } catch (e) { console.error('[partyAttack] the Arcane Archer part failed:', e.message); }
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;

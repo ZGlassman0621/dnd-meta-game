@@ -1387,7 +1387,7 @@ const CASTER_TYPE = {
   fighter: 'third', // Eldritch Knight (when subclass selected)
   rogue: 'third', // Arcane Trickster (when subclass selected)
   barbarian: 'none',
-  monk: 'none',
+  monk: 'third', // Warrior of the Mystic Arts (when subclass selected)
   keeper: 'third',
   spellshot: "none",
   warden: "third",
@@ -1407,6 +1407,8 @@ const CASTER_TYPE = {
 const SPELLCASTING_SUBCLASSES = {
   fighter: ['Eldritch Knight'],
   rogue: ['Arcane Trickster'],
+  // Arcana Unleashed (2026): Sorcerer spells, Wisdom, the same table.
+  monk: ['Warrior of the Mystic Arts'],
   keeper: ['Lorewarden', 'Mythslinger', 'Rhetorician', 'Versebinder', 'Polymath'],
   warden: [
     "Loreseeker",
@@ -1494,6 +1496,10 @@ const SPELLCASTING_ABILITY_BY_SUBCLASS = {
   },
   rogue: {
     arcane_trickster: 'int',
+  },
+  // Arcana Unleashed (2026): Sorcerer spells with Wisdom.
+  monk: {
+    warrior_of_the_mystic_arts: 'wis',
   },
 };
 
@@ -1821,7 +1827,8 @@ function getSpellSlots(className, level, subclass = null) {
     // no subclass at all — the base class has no slots ({}), as
     // before.
     return (classKey === 'warden' ? WARDEN_SPELL_SLOTS : SCHOLAR_SPELL_SLOTS)[level] || {}
-  } else if ((classKey === 'fighter' || classKey === 'rogue') && isCastingSubclass(classKey, subclass)) {
+  } else if (['fighter', 'rogue', 'monk'].includes(classKey) && isCastingSubclass(classKey, subclass)) {
+    // Warrior of the Mystic Arts prints the same table (Arcana Unleashed, 2026).
     // Eldritch Knight / Arcane Trickster (2024 PHB, 2026-11-07):
     // the same third-caster slot table as warden/scholar, now wired
     // with the matching cantrips / prepared-spell arms below — the
@@ -1840,11 +1847,12 @@ function getSpellSlots(className, level, subclass = null) {
 
 function getCantripsKnown(className, level, subclass = null) {
   const classKey = className.toLowerCase()
-  if ((classKey === 'fighter' || classKey === 'rogue') && isCastingSubclass(classKey, subclass)) {
+  if (['fighter', 'rogue', 'monk'].includes(classKey) && isCastingSubclass(classKey, subclass)) {
+    // Mystic Arts: 2 at 3rd, 3rd at 10th, as the Eldritch Knight.
     // Eldritch Knight: 2 at 3rd, 3rd at 10th. Arcane Trickster:
     // Mage Hand + 2 at 3rd (= 3 total), 4th at 10th — Mage Hand
     // counts toward the total. Per-subclass, not shared.
-    const row = classKey === 'fighter' ? ELDRITCH_KNIGHT_CANTRIPS_KNOWN : ARCANE_TRICKSTER_CANTRIPS_KNOWN
+    const row = classKey === 'rogue' ? ARCANE_TRICKSTER_CANTRIPS_KNOWN : ELDRITCH_KNIGHT_CANTRIPS_KNOWN
     return row[level - 1] || 0
   }
   if ((classKey === 'warden' || classKey === 'scholar') && isCastingSubclass(classKey, subclass)) {
@@ -2089,7 +2097,7 @@ function getSpellsPrepared(classId, level, abilityMod = 0, subclass = null) {
   // Paladin / Ranger arms. Before 3rd there is no casting: null,
   // like any non-caster at level 1-2. A fighter/rogue without the
   // casting subclass falls through to the gate below (null).
-  if ((key === 'fighter' || key === 'rogue') && isCastingSubclass(key, subclass)) {
+  if (['fighter', 'rogue', 'monk'].includes(key) && isCastingSubclass(key, subclass)) {
     const lvl = Number(level);
     if (!Number.isInteger(lvl) || lvl < 3 || lvl > 20) return null;
     return ELDRITCH_KNIGHT_ARCANE_TRICKSTER_SPELLS_PREPARED[lvl - 1];
@@ -2174,8 +2182,7 @@ function getMulticlassSpellSlots(classLevels, subclasses = {}) {
       totalCasterLevel += Math.ceil(level / 2)
     } else if (casterType === 'third') {
       // Only counts if they have the spellcasting subclass
-      const spellcastingSubclasses = SPELLCASTING_SUBCLASSES[className] || []
-      if (spellcastingSubclasses.some(s => s.toLowerCase() === subclass?.toLowerCase())) {
+      if (isCastingSubclass(className, subclass)) {
         totalCasterLevel += Math.floor(level / 3)
       }
     // 'magus' deliberately contributes 0: the source states no multiclass slot rule.

@@ -11,6 +11,7 @@
 // with no index line is not yet in the registry and correctly 404s here.
 import express from 'express';
 import { listSubclasses } from '../services/subclassService.js';
+import { subclassSheetView } from '../services/subclassChoiceService.js';
 
 const router = express.Router();
 
@@ -59,6 +60,13 @@ router.get('/:class', (req, res) => {
     return res.status(404).json({ error: `Unknown subclass class: ${req.params.class}` });
   }
   res.json({ class: className, subclasses: listSubclasses(className) });
+});
+
+// One subclass as a sheet shows it; ?choices= is the row's subclass_choices_json.
+router.get('/:class/:name', (req, res) => {
+  const view = subclassSheetView(req.params.class, req.params.name, req.query.choices || null);
+  if (!view) return res.status(404).json({ error: `Unknown subclass: ${req.params.name}` });
+  res.json(view);
 });
 
 export default router;

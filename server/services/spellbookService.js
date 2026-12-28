@@ -218,13 +218,17 @@ export function replaceCostForSpells(levels) {
 }
 
 // Savant schools: subclass registry key (server/data/subclasses/
-// wizard.js) -> catalog school. Only the four PHB schools have a
-// Savant feature; the other six wizard subclasses map to nothing.
+// wizard.js) -> catalog school: the four PHB schools and the four of
+// Arcana Unleashed (2026). The other wizard subclasses map to nothing.
 export const SAVANT_SCHOOL_BY_SUBCLASS = {
   abjurer: 'Abjuration',
   diviner: 'Divination',
   evoker: 'Evocation',
   illusionist: 'Illusion',
+  conjurer: 'Conjuration',
+  enchanter: 'Enchantment',
+  necromancer: 'Necromancy',
+  transmuter: 'Transmutation',
 };
 
 export function savantSchoolForSubclass(subclass) {
@@ -235,13 +239,8 @@ export function savantSchoolForSubclass(subclass) {
   // Evocation' (the pre-2024-audit fixtures stored that string) and
   // the bare school name — so a wizard whose subclass was stored as
   // a display name still gets its Savant frees.
-  const aliases = {
-    abjurer: 'Abjuration', abjuration: 'Abjuration', schoolofabjuration: 'Abjuration',
-    diviner: 'Divination', divination: 'Divination', schoolofdivination: 'Divination',
-    evoker: 'Evocation', evocation: 'Evocation', schoolofevocation: 'Evocation',
-    illusionist: 'Illusion', illusion: 'Illusion', schoolofillusion: 'Illusion',
-  };
-  return aliases[key] || null;
+  const bare = key.replace(/^schoolof/, '');
+  return SAVANT_SCHOOL_BY_SUBCLASS[bare] || Object.values(SAVANT_SCHOOL_BY_SUBCLASS).find((s) => s.toLowerCase() === bare) || null;
 }
 
 // Wizard levels that open a NEW spell-slot level, from the full-
@@ -631,7 +630,7 @@ export function validateSavantSpells({ spells, subclass, newClassLevel, bookList
   if (!school) {
     return {
       ok: false,
-      errors: [`savantSpells: '${subclass || ''}' has no Savant feature — only Abjurer, Diviner, Evoker, and Illusionist add free spells to the spellbook`],
+      errors: [`savantSpells: '${subclass || ''}' has no Savant feature — only the eight wizard schools add free spells to the spellbook`],
       school: null,
       freeCount: 0,
       maxSpellLevel: 0,

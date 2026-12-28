@@ -90,7 +90,9 @@ import { advanceTimeForSession } from '../services/restTimeService.js';
 import { MULTICLASS_GRANT, MAGUS_SOCIETIES, SOCIETY_NAMES } from '../services/magusService.js';
 import { MULTICLASS_GRANT as SCHOLAR_MULTICLASS_GRANT } from '../services/scholarService.js';
 import { MULTICLASS_GRANT as PUGILIST_MULTICLASS_GRANT } from '../services/pugilistService.js';
-import { getSubclass, isSubclassPcCreatable, MVP_DEFERRED_SUBCLASS_NOTE, validateSelection, artificerSubclassSpellsAtLevel, blackguardViceSpellsAtLevel, paladinOathSpellsAtLevel, sorcererSubclassSpellsAtLevel, bardSubclassSpellsAtLevel, eldritchKnightSpellsAtLevel, arcaneTricksterSpellsAtLevel, profaneSoulArcanaSpellsAtLevel, clericDomainSpellsAtLevel, druidCircleSpellsAtLevel, parseSubclassChoices, validateChoice, validateChoiceList } from '../services/subclassService.js';
+import { getSubclass, isSubclassPcCreatable, MVP_DEFERRED_SUBCLASS_NOTE, validateSelection, artificerSubclassSpellsAtLevel, blackguardViceSpellsAtLevel, paladinOathSpellsAtLevel, sorcererSubclassSpellsAtLevel, bardSubclassSpellsAtLevel, eldritchKnightSpellsAtLevel, arcaneTricksterSpellsAtLevel, profaneSoulArcanaSpellsAtLevel, clericDomainSpellsAtLevel, druidCircleSpellsAtLevel, featureSpellsAtLevel, parseSubclassChoices, validateChoice, validateChoiceList } from '../services/subclassService.js';
+import { answerChoices, subclassLevelOptions, subclassLevelView } from '../services/subclassChoiceService.js';
+import { foundVestige, vestigeGrows } from '../services/vestigeService.js';
 import { resolveCantrips, isCatalogCantrip } from '../services/cantripResolutionService.js';
 import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
@@ -4516,6 +4518,32 @@ router.put('/:id', async (req, res) => {
       }
     }
 
+    // Warrior of the Mystic Arts (Arcana Unleashed, 2026): the same printed
+    // Prepared Spells column, by monk level, from the Sorcerer list.
+    if (
+      req.body.creator !== 'creator-next' &&
+      (req.body.prepared_spells !== undefined || req.body.preparedSpells !== undefined)
+    ) {
+      const mkRow = await dbGet('SELECT class, subclass, level, class_levels FROM characters WHERE id = ?', [req.params.id]);
+      if (mkRow && String(req.body.class ?? mkRow.class ?? '').toLowerCase() === 'monk') {
+        const mkEntry = (safeParse(mkRow.class_levels, null) || []).find((e) => String(e?.class ?? '').toLowerCase() === 'monk');
+        const mkLevel = Number(mkEntry?.level) || Number(mkRow.level) || 1;
+        const mkSubclass = mkEntry?.subclass ?? mkRow.subclass ?? null;
+        if (isCastingSubclass('monk', mkSubclass)) {
+          const mkIncoming = stage4ParseStringList(req.body.prepared_spells ?? req.body.preparedSpells);
+          if (!mkIncoming || mkIncoming.some((s) => typeof s !== 'string' || !s.trim())) {
+            return validationError(res, 'preparedSpells: prepared_spells must be a JSON array of spell names');
+          }
+          const mkCheck = validateThirdCasterPreparedSpells(mkLevel, mkIncoming, []);
+          if (!mkCheck.ok) {
+            return validationError(res, `preparedSpells: Warrior of the Mystic Arts may prepare at most ${mkCheck.max} spells at monk level ${mkLevel}, got ${mkCheck.counted}`);
+          }
+          const mkWrong = mkIncoming.map((s) => canLearnSpell({ classId: 'monk', level: mkLevel, spellName: s, subclass: mkSubclass })).find((r) => !r.ok);
+          if (mkWrong) return validationError(res, `preparedSpells: ${mkWrong.reason}`);
+        }
+      }
+    }
+
     // Arcane Trickster prepared-spell cap (2026-11-07): mirrors the
     // Eldritch Knight block above exactly (table-driven, no ability
     // scores needed — the 2024 PHB fixed Prepared Spells column
@@ -4578,7 +4606,7 @@ router.put('/:id', async (req, res) => {
       (req.body.prepared_spells !== undefined || req.body.preparedSpells !== undefined)
     ) {
       const wlkRow = await dbGet(
-        'SELECT class, subclass, level, class_levels, ability_scores FROM characters WHERE id = ?',
+        'SELECT class, subclass, level, class_levels, ability_scores, subclass_choices_json FROM characters WHERE id = ?',
         [req.params.id]
       );
       const wlkResultingClass = String(req.body.class ?? wlkRow?.class ?? '').toLowerCase();
@@ -4595,7 +4623,7 @@ router.put('/:id', async (req, res) => {
         const wlkScores = typeof wlkRawScores === 'string' ? safeParse(wlkRawScores, {}) : (wlkRawScores || {});
         const wlkChaScore = Number(wlkScores?.cha ?? wlkScores?.charisma ?? 10);
         const wlkChaMod = Math.floor(((Number.isFinite(wlkChaScore) ? wlkChaScore : 10) - 10) / 2);
-        const wlkAlways = warlockAlwaysPreparedSpells(wlkLevel);
+        const wlkAlways = [...warlockAlwaysPreparedSpells(wlkLevel), ...featureSpellsAtLevel('warlock', wlkEntry?.subclass ?? wlkRow.subclass, wlkLevel, wlkRow.subclass_choices_json)];
         const wlkIncoming = stage4ParseStringList(req.body.prepared_spells ?? req.body.preparedSpells);
         if (!wlkIncoming || wlkIncoming.some((s) => typeof s !== 'string' || !s.trim())) {
           return validationError(res, 'preparedSpells: prepared_spells must be a JSON array of spell names');
@@ -4683,7 +4711,7 @@ router.put('/:id', async (req, res) => {
         || req.body.known_spells !== undefined || req.body.knownSpells !== undefined)
     ) {
       const wizRow = await dbGet(
-        'SELECT class, subclass, level, class_levels, ability_scores, known_spells, spellbook_json FROM characters WHERE id = ?',
+        'SELECT class, subclass, level, class_levels, ability_scores, known_spells, spellbook_json, subclass_choices_json FROM characters WHERE id = ?',
         [req.params.id]
       );
       const wizResultingClass = String(req.body.class ?? wizRow?.class ?? '').toLowerCase();
@@ -4701,7 +4729,7 @@ router.put('/:id', async (req, res) => {
         const wizIntScore = Number(wizScores?.int ?? wizScores?.intelligence ?? 10);
         const wizIntMod = Math.floor(((Number.isFinite(wizIntScore) ? wizIntScore : 10) - 10) / 2);
         const wizState = parseSpellbookState(wizRow.spellbook_json);
-        const wizAlways = alwaysPreparedSpells(wizState, wizLevel);
+        const wizAlways = [...alwaysPreparedSpells(wizState, wizLevel), ...featureSpellsAtLevel('wizard', wizEntry?.subclass ?? wizRow.subclass, wizLevel, wizRow.subclass_choices_json)];
         // Book-content guard: a bare PUT writing the book must only
         // carry wizard-list spells of a castable level, no dupes —
         // otherwise the free-text "+ Add to Spellbook" hole (a typo
@@ -4787,7 +4815,7 @@ router.put('/:id', async (req, res) => {
       (req.body.prepared_spells !== undefined || req.body.preparedSpells !== undefined)
     ) {
       const cleRow = await dbGet(
-        'SELECT class, subclass, level, class_levels, ability_scores FROM characters WHERE id = ?',
+        'SELECT class, subclass, level, class_levels, ability_scores, subclass_choices_json FROM characters WHERE id = ?',
         [req.params.id]
       );
       const cleResultingClass = String(req.body.class ?? cleRow?.class ?? '').toLowerCase();
@@ -4805,7 +4833,7 @@ router.put('/:id', async (req, res) => {
         const cleScores = typeof cleRawScores === 'string' ? safeParse(cleRawScores, {}) : (cleRawScores || {});
         const cleWisScore = Number(cleScores?.wis ?? cleScores?.wisdom ?? 10);
         const cleWisMod = Math.floor(((Number.isFinite(cleWisScore) ? cleWisScore : 10) - 10) / 2);
-        const cleAlways = clericDomainSpellsAtLevel('cleric', cleSubclass, cleLevel);
+        const cleAlways = [...clericDomainSpellsAtLevel('cleric', cleSubclass, cleLevel), ...featureSpellsAtLevel('cleric', cleSubclass, cleLevel, cleRow.subclass_choices_json)];
         const cleIncoming = stage4ParseStringList(req.body.prepared_spells ?? req.body.preparedSpells);
         if (!cleIncoming || cleIncoming.some((s) => typeof s !== 'string' || !s.trim())) {
           return validationError(res, 'preparedSpells: prepared_spells must be a JSON array of spell names');
@@ -5886,6 +5914,9 @@ router.delete('/:id', async (req, res) => {
       }
     }
 
+    // A vestige is an NPC of its own; it does not outlast its warlock's record.
+    const vestige = await dbGet('SELECT npc_id FROM vestiges WHERE character_id = ?', [id]);
+
     // Delete from every direct FK holder. Order among direct refs doesn't
     // matter — they're all at the same depth in the FK graph.
     const cleaned = [];
@@ -5896,6 +5927,7 @@ router.delete('/:id', async (req, res) => {
 
     // --- FINAL: the character row itself ---
     await dbRun('DELETE FROM characters WHERE id = ?', [id]);
+    if (vestige) await dbRun('DELETE FROM npcs WHERE id = ?', [vestige.npc_id]).catch((e) => console.warn('[vestige] its record stayed:', e.message));
 
     res.json({
       message: 'Character deleted successfully',
@@ -7186,6 +7218,11 @@ router.get('/can-level-up/:id', async (req, res) => {
 });
 
 // Get level-up information (what choices need to be made)
+/** What a character already holds, for the questions a subclass asks. */
+const subclassHeld = (c) => ({
+  stored: c.subclass_choices_json, skills: safeParse(c.skills, []) || [], cantrips: safeParse(c.known_cantrips, []) || [], book: safeParse(c.known_spells, []) || [],
+});
+
 router.get('/level-up-info/:id', async (req, res) => {
   try {
     const character = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
@@ -7243,6 +7280,11 @@ router.get('/level-up-info/:id', async (req, res) => {
           newLevel: newClassLevel,
           subclass: classInfo.subclass,
           newFeatures,
+          // The subclass at this level, from the registry: its features and what it
+          // asks. When none is chosen yet, every one it could be.
+          ...(needsSubclassSelection(className, newClassLevel) && !classInfo.subclass
+            ? { subclassOptions: subclassLevelOptions(className, newClassLevel, subclassHeld(character)) }
+            : { subclassView: classInfo.subclass ? subclassLevelView({ className, name: classInfo.subclass, level: newClassLevel, ...subclassHeld(character) }) : null }),
           choices: {
             needsSubclass: needsSubclassSelection(className, newClassLevel) && !classInfo.subclass,
             needsASI: hasASI(className, newClassLevel),
@@ -7561,6 +7603,8 @@ router.post('/level-up/:id', async (req, res) => {
       // Phase 5: progression choices at level-up
       ancestryFeatId, // L3/L7/L13/L18 — the feat.id chosen from the 3 options
       newPlans, // class-audit gap 5: [{ plan, detail? }] for an artificer level that grants plans
+      subclass_choices: subclassAnswers, // arcana-subclasses: { choiceKey: value | [values] } — each list as it stands after this level
+      vestigeName, vestigeAppearance, // Vestige Patron, when it is taken
       newInvocations, // class-audit item 2: [{ key, choice? }] for a warlock level
       replaceInvocation // class-audit item 2: { from: { key, choice? }, to: { key, choice? } } — one swap per warlock level
     } = req.body;
@@ -7626,6 +7670,19 @@ router.post('/level-up/:id', async (req, res) => {
         targetClass,
         newClassLevel
       });
+    }
+
+    // What the subclass asks on this level (arcana-subclasses): judged before anything is written.
+    const levelSubclass = subclass || existingSubclass || null;
+    const subclassAnswer = levelSubclass
+      ? answerChoices({ className: targetClassName, subclassName: levelSubclass, level: newClassLevel, taking: !existingSubclass, ...subclassHeld(character) }, subclassAnswers)
+      : { errors: subclassAnswers && Object.keys(subclassAnswers).length ? ['there is no subclass to choose for'] : [], next: {}, skills: [], cantrips: { add: [], drop: [] }, changed: false };
+    if (subclassAnswer.errors.length) {
+      return res.status(422).json({ error: `Subclass choices: ${subclassAnswer.errors.join('; ')}`, subclassChoices: subclassAnswer.errors });
+    }
+    const takesVestige = !existingSubclass && getSubclass(targetClassName, subclass)?.key === 'vestige_patron';
+    if (takesVestige && !String(vestigeName || '').trim()) {
+      return res.status(422).json({ error: 'Your vestige needs a name: you are the one who remembers it' });
     }
 
     // Progression decisions at this level-up (Phase 5):
@@ -7843,6 +7900,13 @@ router.post('/level-up/:id', async (req, res) => {
       const gone = featCantripSwaps.map((c) => String(c.from).trim().toLowerCase());
       const kept = safeParse(pendingCantripsJson ?? character.known_cantrips, []).filter((c) => !gone.includes(String(c?.name ?? c).trim().toLowerCase()));
       pendingCantripsJson = JSON.stringify(withCantrips(kept, [...featCantripsGained, ...featCantripSwaps.map((c) => c.to)]));
+    }
+
+    // A cantrip the subclass gives, and one exchanged on this level.
+    if (subclassAnswer.cantrips.add.length || subclassAnswer.cantrips.drop.length) {
+      const gone = subclassAnswer.cantrips.drop.map((c) => c.trim().toLowerCase());
+      const kept = safeParse(pendingCantripsJson ?? character.known_cantrips, []).filter((c) => !gone.includes(String(c?.name ?? c).trim().toLowerCase()));
+      pendingCantripsJson = JSON.stringify(withCantrips(kept, subclassAnswer.cantrips.add));
     }
 
     // swapSpell routing (2026-11-06, ranger PHB reconciliation):
@@ -8233,6 +8297,15 @@ router.post('/level-up/:id', async (req, res) => {
       }
     }
 
+    // Warrior of the Mystic Arts: the same re-check by monk level.
+    if (!isMulticlass && targetClassName === 'monk' && isCastingSubclass('monk', existingSubclass)) {
+      const mkStored = safeParse(pendingPreparedSpellsJson ?? character.prepared_spells, []);
+      const mkCheck = validateThirdCasterPreparedSpells(newClassLevel, Array.isArray(mkStored) ? mkStored : [], []);
+      if (!mkCheck.ok) {
+        return res.status(400).json({ error: `preparedSpells: Warrior of the Mystic Arts may prepare at most ${mkCheck.max} spells at monk level ${newClassLevel}, got ${mkCheck.counted} — fix the prepared list on the character sheet before leveling up` });
+      }
+    }
+
     // Arcane Trickster prepared-spell cap re-check (2026-11-07):
     // mirrors the Eldritch Knight block above. Leveling up IN rogue
     // with the Arcane Trickster subclass (not multiclassing into it)
@@ -8279,7 +8352,7 @@ router.post('/level-up/:id', async (req, res) => {
       const wlkStoredList = Array.isArray(wlkStoredPrepared) ? wlkStoredPrepared : [];
       const wlkPostAsiCha = Number(newAbilityScores.cha ?? newAbilityScores.charisma ?? 10);
       const wlkPostAsiChaMod = Math.floor(((Number.isFinite(wlkPostAsiCha) ? wlkPostAsiCha : 10) - 10) / 2);
-      const wlkLevelUpAlways = warlockAlwaysPreparedSpells(newClassLevel);
+      const wlkLevelUpAlways = [...warlockAlwaysPreparedSpells(newClassLevel), ...featureSpellsAtLevel('warlock', levelSubclass, newClassLevel, subclassAnswer.next)];
       const wlkLevelUpCheck = validateWarlockPreparedSpells(wlkPostAsiChaMod, newClassLevel, wlkStoredList, wlkLevelUpAlways);
       if (!wlkLevelUpCheck.ok) {
         return res.status(400).json({
@@ -8350,7 +8423,7 @@ router.post('/level-up/:id', async (req, res) => {
       const wizPostAsiInt = Number(newAbilityScores.int ?? newAbilityScores.intelligence ?? 10);
       const wizPostAsiIntMod = Math.floor(((Number.isFinite(wizPostAsiInt) ? wizPostAsiInt : 10) - 10) / 2);
       const wizState = parseSpellbookState(character.spellbook_json);
-      const wizAlways = alwaysPreparedSpells(wizState, newClassLevel);
+      const wizAlways = [...alwaysPreparedSpells(wizState, newClassLevel), ...featureSpellsAtLevel('wizard', levelSubclass, newClassLevel, subclassAnswer.next)];
       const wizLevelUpCheck = validateWizardPreparedSpells(wizPostAsiIntMod, newClassLevel, wizStoredList, wizAlways);
       if (!wizLevelUpCheck.ok) {
         return res.status(400).json({
@@ -8383,11 +8456,11 @@ router.post('/level-up/:id', async (req, res) => {
       const cleStoredList = Array.isArray(cleStoredPrepared) ? cleStoredPrepared : [];
       const clePostAsiWis = Number(newAbilityScores.wis ?? newAbilityScores.wisdom ?? 10);
       const clePostAsiWisMod = Math.floor(((Number.isFinite(clePostAsiWis) ? clePostAsiWis : 10) - 10) / 2);
-      const cleLevelUpAlways = clericDomainSpellsAtLevel(
+      const cleLevelUpAlways = [...clericDomainSpellsAtLevel(
         'cleric',
         subclass || existingSubclass,
         newClassLevel
-      );
+      ), ...featureSpellsAtLevel('cleric', levelSubclass, newClassLevel, subclassAnswer.next)];
       const cleLevelUpCheck = validateClericPreparedSpells(clePostAsiWisMod, newClassLevel, cleStoredList, cleLevelUpAlways);
       if (!cleLevelUpCheck.ok) {
         return res.status(400).json({
@@ -8506,6 +8579,13 @@ router.post('/level-up/:id', async (req, res) => {
           args: [pendingPreparedSpellsJson, req.params.id]
         });
       }
+      if (subclassAnswer.changed) {
+        await tx.execute({ sql: 'UPDATE characters SET subclass_choices_json = ? WHERE id = ?', args: [JSON.stringify(subclassAnswer.next), req.params.id] });
+      }
+      if (subclassAnswer.skills.length) {
+        const known = safeParse(character.skills, []);
+        await tx.execute({ sql: 'UPDATE characters SET skills = ? WHERE id = ?', args: [JSON.stringify([...new Set([...(Array.isArray(known) ? known : []), ...subclassAnswer.skills])]), req.params.id] });
+      }
       if (pendingInvocationsJson !== null) {
         await tx.execute({
           sql: 'UPDATE characters SET invocations = ?, pact = ? WHERE id = ?',
@@ -8578,6 +8658,13 @@ router.post('/level-up/:id', async (req, res) => {
       await tx.rollback();
       throw txErr;
     }
+
+    // The vestige walks in on the level its warlock takes it.
+    if (takesVestige) {
+      await foundVestige({ characterId: Number(req.params.id), name: vestigeName, appearance: vestigeAppearance, form: subclassAnswer.next.vestige_form, domain: subclassAnswer.next.vestige_domain });
+    }
+
+    else if (String(targetClassName).toLowerCase() === 'warlock') await vestigeGrows(Number(req.params.id));
 
     // class-audit gap 5: the validated plans, saved after the commit.
     if (pendingArtificerState) await saveArtificerState('player', character.id, pendingArtificerState);

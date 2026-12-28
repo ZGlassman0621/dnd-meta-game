@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import classesData from '../data/classes.json';
+import { useSubclass } from '../data/subclassRegistry.js';
 import racesData from '../data/races.json';
 import spellsData from '../data/spells/index.js';
 import HeldFeats from './HeldFeats.jsx';
@@ -7,6 +8,7 @@ import HeldFeats from './HeldFeats.jsx';
 /** The character beside the story: `part` 'sheet' (abilities, then what is worn and held) or 'spells'. */
 function QuickReferencePanel({ character, part, spellSlots }) {
   const [expandedSpell, setExpandedSpell] = useState(null);
+  const subclass = useSubclass(character?.class, character?.subclass, character?.subclass_choices_json);
 
   // Fetch progression data for inline theme/ancestry display in Abilities tab
   const [progression, setProgression] = useState(null);
@@ -192,11 +194,7 @@ function QuickReferencePanel({ character, part, spellSlots }) {
 
                     // Add domain/subclass always-prepared spells
                     const charClass = character.class?.toLowerCase();
-                    const classInfo = classesData[charClass];
-                    if (character.subclass && classInfo?.subclasses) {
-                      const subclass = classInfo.subclasses.find(
-                        sc => sc.name.toLowerCase() === character.subclass?.toLowerCase()
-                      );
+                    if (character.subclass) {
                       const spellListKey = subclass?.domainSpells ? 'domainSpells' :
                         subclass?.oathSpells ? 'oathSpells' :
                         subclass?.expandedSpells ? 'expandedSpells' :
@@ -527,10 +525,7 @@ function QuickReferencePanel({ character, part, spellSlots }) {
                       }
 
                       // Get subclass features based on level
-                      if (character.subclass && classInfo?.subclasses) {
-                        const subclass = classInfo.subclasses.find(
-                          sc => sc.name.toLowerCase() === character.subclass?.toLowerCase()
-                        );
+                      if (character.subclass) {
                         if (subclass?.featuresByLevel) {
                           Object.entries(subclass.featuresByLevel).forEach(([level, levelFeatures]) => {
                             if (parseInt(level) <= character.level) {

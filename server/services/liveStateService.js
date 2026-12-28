@@ -76,6 +76,9 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   lines.push(...await import('./experienceLogService.js').then((m) => m.experienceLines(characterId, sessionId)).catch((e) => { console.error('[live-state] the session log failed (non-fatal):', e.message); return []; }));
   // gameplay-systems-review: what was agreed before play, who is out on an errand, a thread of their own past.
   lines.push(...await import('./playLoopService.js').then((m) => m.loopLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] the loop lines failed (non-fatal):', e.message); return []; }));
+  // arcana-subclasses: the vestige at a warlock's side.
+  const vestige = await import('./vestigeService.js').then((m) => m.vestigeLine(characterId)).catch((e) => { console.error('[live-state] the vestige failed (non-fatal):', e.message); return null; });
+  if (vestige) lines.push(vestige);
   const costs = await lastingCostLines(characterId);
   if (costs.length) lines.push(`LASTING COSTS the player character carries: ${costs.join(' ')}`);
   if (sessionId) lines.push(...await speciesStatusLines(sessionId, characterId).catch(() => []));
