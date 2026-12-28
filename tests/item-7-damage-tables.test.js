@@ -256,6 +256,8 @@ group('4. Traps on the PC: pending save, reported full/half/none, no-save immedi
   const c4 = await cfg(sessionId);
   const done3 = await dts.applyPendingTrapSave(sessionId, c4.pendingRoll.effectKey, { total: 20, dc: 11 });
   ok(done3 && done3.saveSuccess === true && done3.applied === 0, 'avoid-mode success takes none');
+  // Two traps have already hurt them: on high rolls too few hit points are left to take 3d10.
+  await dbRun('UPDATE characters SET current_hp = 40 WHERE id = ?', [pc.id]);
   const hpBefore4 = await pcHp(pc.id);
   const p4 = await markerResult('[HP_CHANGE: Trap="dangerous" Save="none"]', pc.id, sessionId, 'HP_CHANGE');
   ok(p4 && p4.success === true && !p4.pending && p4.applied >= 3 && p4.applied <= 30, 'no-save PC trap applies immediately, full 3d10');

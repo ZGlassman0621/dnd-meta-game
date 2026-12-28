@@ -255,3 +255,18 @@ Nothing. One thing to do: `HANDOFF.md` changed, so the copy in Muse's workspace 
 | `docs/pm/claude-md-slim/BRIEF.md` | new | 5614 | `9a502c3bb612f8a8b452d5a134d70ebbe039b86785a95a41c9df826c38bc3e6b` |
 
 This report is also new. `DnD Meta Game UI.html` in the repo root is not part of this job and was not committed.
+
+---
+
+## Addendum: the gate run (2026-12-28)
+
+**Zach's full run: 359 of 361 files green, 33,279 assertions passed, 2 failed.** Both failures were faults in the tests that depend on dice rolls. The game code is right in both cases, and neither came from this job, which changed only comments in code.
+
+| Test | What went wrong | Fix |
+|---|---|---|
+| `item-7-damage-tables.test.js` | The hero has 40 hit points and takes two trap hits before the "full 3d10" check. On high rolls too little is left to lose 3 or more. About 1 run in 133 | The hero is healed to 40 before that check |
+| `loot-dealings.test.js` | The dealer's shelf is random. A "Spell Scroll (2nd Level)" becomes a scroll of one spell once it is in the pack (here Warding Wind), and the test looked for the shelf name. It would also have failed if the dealer stocked a Cloak of Protection | The test looks for what the engine handed over, checks it is what was asked for, and knows the traded cloak by its id |
+
+**Proof.** The trap failure came back every time with the dice forced high, and is gone after the fix. The swap was tried with all 80 uncommon items a dealer can stock, and the new check holds for every one. Both suites pass (71 and 128 assertions), the loot suite five times in a row. `local.db` and `.env` are unchanged. Only these two test files changed, so there is no version bump. **The full suite has not been run again. It is Zach's gate.**
+
+**Noticed, not changed:** a dealer offers "Spell Scroll (2nd Level)" without naming the spell, so the player learns which one only after paying.

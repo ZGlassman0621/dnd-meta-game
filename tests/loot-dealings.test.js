@@ -91,8 +91,12 @@ await group('LQ6. Swaps, temples, houses, and word put about', async () => {
   await T.dealerLines(f.characterId);
   const b = await dbGet("SELECT * FROM magic_dealers WHERE campaign_id = ? AND kind = 'broker'", [f.campaignId]);
   const w = JSON.parse(b.stock_json).find((s) => s.rarity === 'uncommon' && s.name !== 'Boots of Elvenkind');
+  const cloak = (await has(f, 'Cloak of Protection')).loot_id;
   const swap = await f.mark('MAGIC_SALE', { Item: 'Cloak of Protection and Bracers of Archery', How: 'barter', For: w.name, To: b.name });
-  check(swap.success && swap.paidCp === 0 && await has(f, w.name) && !(await has(f, 'Cloak of Protection')), `two for one: ${swap.fact || swap.reason}`);
+  // The shelf is dealt at random. A level-named scroll is a scroll of one spell once it is in the pack,
+  // and the dealer may have a Cloak of Protection of their own: the one given is known by its id.
+  const asked = /^Spell Scroll/.test(w.name) ? /^Scroll of /.test(swap.got) : swap.got === w.name;
+  check(swap.success && swap.paidCp === 0 && asked && await has(f, swap.got) && !(await pack(f)).some((i) => i.loot_id === cloak), `two for one: ${swap.fact || swap.reason}`);
   await own(f, 'Flame Tongue');
   const robbed = await f.mark('MAGIC_SALE', { Item: 'Flame Tongue', How: 'temple', For: 'Potion of Healing' });
   check(robbed.success === false && await has(f, 'Flame Tongue'), `a fair trade or none: ${robbed.reason}`);
