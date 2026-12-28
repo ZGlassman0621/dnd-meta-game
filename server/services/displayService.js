@@ -541,7 +541,7 @@ registerMarkerHandler('ENEMY_DISPLAY', async (parsed, context) => {
     const counter = ess.takePartyCounter(context, enemy.name);
     const fired = counter ? await ess.firePartyCounter(context, counter) : { fired: false };
     if (fired.fired) {
-      const save = await ess.rollEnemySave(context.sessionId, encounterSeq, enemy, 'con', counter.dc, spell);
+      const save = await ess.rollEnemySave(context.sessionId, encounterSeq, enemy, 'con', counter.dc, spell, { magical: true });
       if (!save.success) {
         // mechanical-reactions item 2 (2024 PHB Counterspell): the
         // countered display's slot isn't expended.

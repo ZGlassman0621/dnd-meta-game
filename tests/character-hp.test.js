@@ -176,7 +176,8 @@ async function run() {
   await setHp(25);
   const dispatch = await processResponseMarkers(
     'The ogre\'s club connects. [HP_CHANGE: delta=-6 reason="ogre club"]',
-    { characterId: CHARACTER_ID, sessionId: 1, narrative: '' }
+    // No session of its own: number 1 belongs to whichever file ran first, and may be mid-fight.
+    { characterId: CHARACTER_ID, sessionId: 987654, narrative: '' }
   );
 
   const hpResults = dispatch.handlerResults.filter(hr => hr.schemaKey === 'HP_CHANGE');

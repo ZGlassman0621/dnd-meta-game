@@ -651,6 +651,7 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
   if (def.attackerDisadvantage) { hasDisadvantage = true; reasons.push(...def.reasons.map(r => `target ${r}`)); }
   if (marker.advantage) hasAdvantage = true;
   if (marker.disadvantage) hasDisadvantage = true;
+  if (profile?.spellAttack && (await import('./creatureTraitService.js')).shrugsSpellAttacks(enemy)) { hasDisadvantage = true; reasons.push('Superior Magic Resistance'); }
   if (await (await import('./arcanaItemService.js')).tripNow(sessionId, attackerKind, attackerId, profile)) { hasAdvantage = true; reasons.push('a trip with the staff'); }
   // class-audit gap 8 (Tides of Chaos, Wild Magic sorcerer 3): a pending
   // Tides advantage is spent on this attack roll (the next d20 Test).
@@ -1254,7 +1255,7 @@ async function settleSubclassHitEffects(sessionId, encounterSeq, attackerKey, pr
     let dealt = 0;
     if (amount > 0) {
       const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, amount, characterId,
-        { damageType, magical: !!magical, attacker });
+        { damageType, magical: !!magical, attacker, halve: !!outcome.damageResult?.halved });
       dealt = res?.damageDealt ?? 0;
       noteTargetAfter(outcome, res);
       outcome.damage = (outcome.damage || 0) + amount;
@@ -1469,11 +1470,12 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
     // magical — outcome.formMagicalAttacks carries it from the
     // profile, for both companions and PCs.
     const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, outcome.damage, characterId,
-      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, weapon: outcome.weapon, ignoreResistance: !!opts.ignoreResistance || (!!outcome.spellAttack && !!opts.attacker && await (await import('./arcanaSubclassService.js')).overwhelms(opts.attacker.kind, opts.attacker.id, outcome.damageType)), knockout: !!opts.knockout && !opts.ranged });
+      { attack: true, damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, weapon: outcome.weapon, ignoreResistance: !!opts.ignoreResistance || (!!outcome.spellAttack && !!opts.attacker && await (await import('./arcanaSubclassService.js')).overwhelms(opts.attacker.kind, opts.attacker.id, outcome.damageType)), knockout: !!opts.knockout && !opts.ranged });
     outcome.damageResult = res;
     if (res) {
       outcome.damageDealt = res.damageDealt;
       outcome.damageAdjustment = res.damageAdjustment || null;
+      if (res.halved) outcome.traitLines = [...(outcome.traitLines || []), `${enemy.name} drops flat to the ground, and half the blow goes over it`];
     }
     noteTargetAfter(outcome, res);
   }
@@ -1519,7 +1521,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
           }
           const riderDamage = roll(6, 1, { reason: 'absorb rider' }).total;
           const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, riderDamage, characterId,
-            { damageType: rider.type, magical: true, attacker: opts.attacker || null });
+            { damageType: rider.type, magical: true, attacker: opts.attacker || null, halve: !!outcome.damageResult?.halved });
           outcome.riderDamage = riderDamage;
           outcome.riderType = rider.type;
           outcome.riderDealt = res?.damageDealt ?? 0;
@@ -1673,6 +1675,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   const dice = (mode ? [rollD20(`companion attack: ${profile.label}`), rollD20(`companion attack: ${profile.label}`)] : [rollD20(`companion attack: ${profile.label}`)])
     .map((d) => (speciesActor ? luckyDie(speciesActor, d) : d));
   let takenDie = takenDieFor(dice, mode);
+  let pushed = false;
   // Family 1: crit threshold from the attacker's class/subclass/level
   // (D6: class_levels). Enemies are not judged here; an enemy row's
   // DM-declared threshold is read by enemyCritThreshold for the
@@ -1686,13 +1689,16 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   // HB-EXHAUSTION-COIN: a companion who said they would push through pays only on a miss.
   if (!judged.hit) {
     const use = await companionPush(companionRow.id, { takenDie, failed: true });
-    if (use === 'pass') judged = { ...judged, hit: true, critical: null };
+    if (use === 'pass') { judged = { ...judged, hit: true, critical: null }; pushed = true; }
     if (use === 'reroll') {
       dice.splice(0, dice.length, ...dice.map(() => rollD20(`companion attack: ${profile.label}`)));
       takenDie = takenDieFor(dice, mode);
       judged = judgeAttack({ takenDie, attackBonus, targetAc, critThreshold });
     }
   }
+  // A Spellguard beside the target answers a blow that would land.
+  const looked = pushed ? { judged, die: takenDie, line: null } : await (await import('./creatureTraitService.js')).lookedInto(sessionId, encounterSeq, enemy, judged, takenDie, (d) => judgeAttack({ takenDie: d, attackBonus, targetAc, critThreshold }), { kind: 'companion', id: companionRow.id });
+  judged = looked.judged; takenDie = looked.die;
   // A hit on somebody who cannot stir, from arm's length, is a critical one.
   if (judged.hit && await helplessBlow(sessionId, encounterSeq, ledgerKey, combatFallbackId(sessionId, encounterSeq, enemy.id), await getConditions('enemy', enemy.id), { ranged: isRanged(profile) })) judged = { ...judged, critical: 'hit' };
   if (data) {
@@ -1764,7 +1770,8 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     mastery: profile.mastery || null,
     ammo: spent.ammo || null, thrown: !!profile.thrown, thrownRange: profile.thrownRange || null,
     offHandAttack: !!profile.offHandAttack, cleave: !!profile.cleave, bonusAttack: !!bonusAttack, readyFired: !!readyFired,
-    featureNotes: profile.featureNotes || [], sneakAttack: sneakApplied, smite: smiteApplied, gwm: gwmApplied
+    featureNotes: profile.featureNotes || [], sneakAttack: sneakApplied, smite: smiteApplied, gwm: gwmApplied,
+    ...(looked.line ? { traitLines: [looked.line] } : {}),
   };
   if (!judged.hit && hasMastery(profile, 'graze')) outcome.grazeDamage = data?.graze ?? Math.max(0, profile.damageModifier || 0);
   await applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, outcome, { knockout: !!marker.knockout, ignoreResistance: data?.ignoreResistance, attackerKey: ledgerKey, ranged: !!profile.spellAttack || profile.rangeType === 'ranged' || !!profile.thrown, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
@@ -1990,7 +1997,7 @@ export async function grantHiddenToPendingAttack(sessionId) {
 export async function resolveReportedAttack(sessionId, characterId, reportedDice, reportedDamage) {
   const pending = await getPendingAttack(sessionId);
   if (!pending) return null;
-  const takenDie = takenDieFor(reportedDice, pending.mode);
+  let takenDie = takenDieFor(reportedDice, pending.mode);
   if (takenDie == null) return null;
   const config = await readSessionConfig(sessionId);
   config.pendingAttack = null;
@@ -2021,6 +2028,14 @@ export async function resolveReportedAttack(sessionId, characterId, reportedDice
   const mfs = data ? await import('./martialFeatService.js') : null;
   if (data) targetAc -= mfs.acSetAside(data, liveShield);
   let judged = judgeAttack({ takenDie, attackBonus: pending.attackBonus, targetAc, critThreshold: pending.critThreshold ?? 20 });
+  // A Spellguard beside the target answers a blow that would land. The d20 it rolls is its own.
+  const ahead = judged.hit && !pending.forcedPass ? await findActiveEnemy(sessionId, pending.encounterSeq, pending.target) : null;
+  if (ahead) {
+    const { lookedInto } = await import('./creatureTraitService.js');
+    const looked = await lookedInto(sessionId, pending.encounterSeq, ahead, judged, takenDie, (d) => judgeAttack({ takenDie: d, attackBonus: pending.attackBonus, targetAc, critThreshold: pending.critThreshold ?? 20 }), { kind: 'player', id: characterId });
+    judged = looked.judged; takenDie = looked.die;
+    if (looked.line) pending.traitNotes = [looked.line];
+  }
   if (pending.forcedPass) judged = { ...judged, hit: true, critical: null }; // HB-EXHAUSTION-COIN
   if (pending.autoCrit && judged.hit) judged = { ...judged, critical: 'hit' };
   if (data && !judged.hit && judged.critical !== 'miss') {
@@ -2163,7 +2178,7 @@ async function applyRevelationDamage(sessionId, encounterSeq, characterId, kind,
   if (!(await findActiveEnemy(sessionId, encounterSeq, targetName))) return;
   const extra = await claimRevelationDamage(sessionId, encounterSeq, kind, id);
   if (!extra) return;
-  const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, targetName, extra.amount, characterId, { damageType: extra.damageType, magical: true });
+  const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, targetName, extra.amount, characterId, { damageType: extra.damageType, magical: true, halve: !!outcome.damageResult?.halved });
   noteTargetAfter(outcome, res);
   outcome.revelation = { ...extra, dealt: res?.damageDealt ?? 0, killed: !!res?.killed };
 }
@@ -2182,6 +2197,7 @@ async function awaitPlayerDamage(sessionId, characterId, pending, judged, target
     damageType: pending.damageType, source: 'reported',
     awaitingDamage: true, damageDiceText: dice.text, damageBonus: flat,
     featureNotes: [...(pending.featureNotes || []), ...(dice.notes || [])],
+    ...(pending.traitNotes ? { traitLines: pending.traitNotes } : {}),
   };
   await stashOutcome(sessionId, outcome);
   return outcome;
@@ -2276,7 +2292,9 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
     ammo: pending.ammo || null, thrown: !!pending.thrown, thrownRange: pending.thrownRange || null,
     offHandAttack: !!pending.offHandAttack, cleave: !!pending.cleave, bonusAttack: !!pending.bonusAttack, readyFired: !!pending.readyFired,
     featureNotes: pending.featureNotes || [], sneakAttack, smite: smiteOutcome,
-    gwm: gwmOutcome
+    gwm: gwmOutcome,
+    // Told with the hit already, when the damage came after it.
+    ...(pending.traitNotes && !judged.hit ? { traitLines: pending.traitNotes } : {}),
   };
   if (!judged.hit && hasMastery(pending, 'graze')) outcome.grazeDamage = pending.martial?.graze ?? Math.max(0, pending.damageModifier || 0);
   if (judged.hit || outcome.grazeDamage > 0 || pending.martial) {
@@ -2342,7 +2360,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
     : (Array.isArray((await readSessionConfig(sessionIdOrOutcomes)).recentAttacks)
       ? (await readSessionConfig(sessionIdOrOutcomes)).recentAttacks : []);
   if (recent.length === 0) return '';
-  const martial = (o) => [...(o.martialNotes || []), ...(o.martialDm || [])].map((n) => ` ${n.replace(/\.$/, '')}.`).join('');
+  const martial = (o) => [...(o.traitLines || []), ...(o.martialNotes || []), ...(o.martialDm || [])].map((n) => ` ${n.replace(/\.$/, '')}.`).join('');
   const lines = recent.map(o => {
     const diceText = (o.dice || []).length > 1 ? `dice ${o.dice.join(' and ')}, taking the ${o.takenDie}` : `a ${o.takenDie}`;
     const modeText = o.mode ? ` (${ATTACK_MODE_LABEL[o.mode]}${o.modeReasons?.length ? `: ${o.modeReasons.join(', ')}` : ''})` : '';
@@ -2350,7 +2368,7 @@ export async function formatAttackOutcomeBlock(sessionIdOrOutcomes) {
     if (o.awaitingDamage) {
       return `${o.attacker} attacked ${o.target} with ${o.weapon}${modeText}: rolled ${diceText} + ${o.attackBonus} = ${o.total} vs AC ${o.targetAc} — HIT${o.critical === 'hit' ? ' (CRITICAL HIT)' : ''}. ` +
         `The player now rolls damage: ${o.damageDiceText}${o.damageBonus ? ` (the engine adds ${o.damageBonus >= 0 ? '+' : ''}${o.damageBonus} after)` : ''}. ` +
-        `Narrate the hit landing, then STOP — the engine asks the player for the damage dice itself, so do not name dice, modifiers or a damage number.`;
+        `Narrate the hit landing, then STOP — the engine asks the player for the damage dice itself, so do not name dice, modifiers or a damage number.${(o.traitLines || []).map((n) => ` ${n}.`).join('')}`;
     }
     if (!o.hit) {
       // Graze (Step 2): the miss still dealt its flat damage.

@@ -235,13 +235,16 @@ export async function saveOf(context, seq, a, who, ability, { harm = null, disad
   const ess = await import('./enemySpellService.js');
   if (who.kind === 'enemy') {
     const row = await dbGet('SELECT * FROM combat_enemies WHERE id = ?', [who.id]);
-    return ess.rollEnemySave(context.sessionId, seq, row, ability, a.dc, a.name, { casterKind: a.caster.kind, disadvantage, advantage, condition });
+    return ess.rollEnemySave(context.sessionId, seq, row, ability, a.dc, a.name, { casterKind: a.caster.kind, disadvantage, advantage, condition, magical: true });
   }
   if (who.kind === 'companion') return ess.rollCompanionSave(context.sessionId, context.characterId, who.name, ability, a.dc, a.name, { disadvantage, advantage });
   if (who.kind === 'ally') {
     const more = who.row?.flags?.saveBonus || {};
     const mod = Math.floor(((Number(safeParse(who.row?.statsJson, {})?.abilities?.[ability]) || 10) - 10) / 2) + (Number(more[ability] ?? more.all) || 0);
-    const die = roll(20, 1, { reason: `save: ${who.name}` }).total;
+    const { resistsMagic } = await import('./creatureTraitService.js');
+    const edge = !!(advantage || resistsMagic(safeParse(who.row?.statsJson, {}))) !== !!disadvantage;
+    const dice = Array.from({ length: edge ? 2 : 1 }, () => roll(20, 1, { reason: `save: ${who.name}` }).total);
+    const die = disadvantage ? Math.min(...dice) : Math.max(...dice);
     return { success: die !== 1 && (die === 20 || die + mod >= a.dc), takenDie: die };
   }
   await ess.postPendingSave(context.sessionId, who.id, FULL[ability], a.dc, 'pendingEnemySpellEffect', {

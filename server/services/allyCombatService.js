@@ -147,17 +147,20 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   const barred = await isElsewhere(enemy) ? `${enemy.name} is gone from here for the moment` : await attackGate(sessionId, encounterSeq, ally, { use });
   if (barred) return { type: 'party_attack', success: false, attackerKind: 'ally', attacker: ally.name, target: enemy.name, reason: barred };
   const { getCoverAcBonus, applyPartyDamageToEnemy, parseDamageDice } = await import('./enemyCombatService.js');
-  const die = rollD20(`attack: ${ally.name}`);
+  let die = rollD20(`attack: ${ally.name}`);
   const { flankBonus } = await import('./manoeuvreService.js');
   const { combatFallbackId } = await import('./worldIdService.js');
   const attackBonus = (Number(ally.attackBonus) || 0) + await flankBonus(sessionId, encounterSeq, allyKey(ally), combatFallbackId(sessionId, encounterSeq, enemy.id), { ranged: !!ally.flags?.ranged }).catch(() => 0);
   const targetAc = (Number(enemy.armor_class) || 10) + getCoverAcBonus(enemy.cover) + await (await import('./conditionService.js')).slowAcPenalty('enemy', enemy.id);
-  const total = die + attackBonus;
-  const critical = die === 20 ? 'hit' : die === 1 ? 'miss' : null;
-  const hit = die === 20 || (die !== 1 && total >= targetAc);
+  const { judgeAttack } = await import('./partyAttackService.js');
+  const judge = (d) => judgeAttack({ takenDie: d, attackBonus, targetAc });
+  const looked = await (await import('./creatureTraitService.js')).lookedInto(sessionId, encounterSeq, enemy, judge(die), die, judge);
+  die = looked.die;
+  const { total, critical, hit } = looked.judged;
   const out = {
     type: 'party_attack', success: true, attackerKind: 'ally', attacker: ally.name, target: enemy.name,
     weapon: 'attack', dice: [die], takenDie: die, attackBonus, total, targetAc, hit, critical, source: 'server',
+    ...(looked.line ? { traitLines: [looked.line] } : {}),
   };
   if (!hit) return out;
   const spec = parseDamageDice(String(ally.damageDice || '').replace(/\s+/g, ''));
@@ -167,7 +170,8 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   const rider = await riderDice(ally, enemy, use, critical === 'hit', reason);
   const damage = Math.max(0, r.total + (spec.modifier || 0) + rider.extra);
   const applied = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, damage, characterId,
-    { attacker: { kind: 'ally', id: ally.id, name: ally.name }, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType, magical: true } : {}) });
+    { attack: true, attacker: { kind: 'ally', id: ally.id, name: ally.name }, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType, magical: true } : {}) });
+  if (applied?.halved) out.traitLines = [...(out.traitLines || []), `${enemy.name} drops flat to the ground, and half the blow goes over it`];
   // Withering Strike: a Necromancer's undead leaves rot in the wound.
   const rot = applied && !applied.killed ? await (await import('./arcanaSubclassService.js')).witheringStrike(sessionId, ally) : 0;
   const rotted = rot ? await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, rot, characterId, { attacker: { kind: 'ally', id: ally.id, name: ally.name }, damageType: 'necrotic', magical: true }) : null;

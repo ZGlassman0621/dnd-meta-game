@@ -167,6 +167,9 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
       saveAdvantage = !!saveEntry.dodge;
     } catch { /* best-effort */ }
   }
+  // Its own traits: Magic Resistance, Marshal Undead.
+  const traits = await import('./creatureTraitService.js');
+  if (await traits.saveEdge(sessionId, seq, enemy, { magical: true })) saveAdvantage = true;
   let dice = [];
   let takenDie = null;
   let autoFail = false;
@@ -184,8 +187,13 @@ export async function resolveSpellSave({ sessionId, casterCharacterId, casterKin
   }
   // 2024 exhaustion: the target's penalty folds into the save total.
   const penalty = (fx.penalty || 0) + banePenalty(Array.isArray(conds) ? conds : []);
-  const total = autoFail ? null : takenDie + modifier + penalty;
+  let total = autoFail ? null : takenDie + modifier + penalty;
   let success = !autoFail && saveMade(takenDie, total, dc);
+  const guard = !success && !autoFail ? await traits.defensiveDivination(sessionId, seq, enemy) : null;
+  if (guard && saveMade(guard.die, guard.die + modifier + penalty, dc)) {
+    takenDie = guard.die; total = guard.die + modifier + penalty; success = true;
+    await (await import('./enemySpellService.js')).pushDmNotice(sessionId, `${guard.by} used its Reaction to turn ${spellName} aside from ${enemy.name}, who saved after all.`);
+  }
   const { shrugsOff } = await import('./legendaryResistanceService.js');
   const legendary = !success && await shrugsOff(sessionId, seq, enemy, { spell: spellName, condition: lookupSpell(spellName)?.appliesCondition || null });
   if (legendary) success = true;

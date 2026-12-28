@@ -352,6 +352,10 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
   if (seen?.mode === 'disadvantage') disadv = true;
   // A running Aura of Evasion, or a dragon already seen through.
   if (opts.advantage || (ability === 'dex' && await (await import('./activeSpellService.js')).auraOfEvasion('enemy', enemyRow.id, sessionId))) dodgeAdv = true;
+  // Its own traits: Magic Resistance against a spell or other magic, Marshal Undead against anything.
+  const traits = await import('./creatureTraitService.js');
+  const magical = opts.magical ?? !!lookupSpell(spellName);
+  if (await traits.saveEdge(sessionId, encounterSeq, enemyRow, { magical })) dodgeAdv = true;
   let dice = null;
   let takenDie = null;
   let autoFail = false;
@@ -367,8 +371,11 @@ export async function rollEnemySave(sessionId, encounterSeq, enemyRow, ability, 
     takenDie = rollD20(`spell save: ${enemyRow.name}`);
     dice = [takenDie];
   }
-  const total = autoFail ? null : takenDie + modifier + (fx.penalty || 0) + banePenalty(Array.isArray(conds) ? conds : []);
+  const added = modifier + (fx.penalty || 0) + banePenalty(Array.isArray(conds) ? conds : []);
+  let total = autoFail ? null : takenDie + added;
   let success = !autoFail && saveMade(takenDie, total, dc);
+  const guard = magical && !success && !autoFail ? await traits.defensiveDivination(sessionId, encounterSeq, enemyRow) : null;
+  if (guard && saveMade(guard.die, guard.die + added, dc)) { takenDie = guard.die; total = guard.die + added; success = true; await pushDmNotice(sessionId, `${guard.by} used its Reaction to turn ${spellName} aside from ${enemyRow.name}, who saved after all.`); }
   // Q40: a creature with Legendary Resistance may turn a failure that would finish it.
   const { shrugsOff } = await import('./legendaryResistanceService.js');
   const legendary = !success && await shrugsOff(sessionId, encounterSeq, enemyRow, { spell: spellName, condition: opts.condition || lookupSpell(spellName)?.appliesCondition || null });
@@ -738,8 +745,9 @@ export function validateReactionUsage(spellName, reactionFlag) {
  */
 export async function enemyCastPrereqs(sessionId, encounterSeq, enemyRow, spellName, opts = {}) {
   // light-and-components: a silenced or bound enemy is stopped like anyone.
+  // Spell Mimicry, and a spell stored in a darkenbeast, need no components (`bare`).
   const { voiceAndHandsGate } = await import('./spellComponentService.js');
-  const parts = voiceAndHandsGate(spellName, safeParse(enemyRow?.active_conditions, []), enemyRow?.name || 'The enemy');
+  const parts = opts.bare ? { ok: true } : voiceAndHandsGate(spellName, safeParse(enemyRow?.active_conditions, []), enemyRow?.name || 'The enemy');
   if (!parts.ok) return { allowed: false, componentRefusal: true, reason: parts.reason, remedy: parts.remedy };
   const v = validateReactionUsage(spellName, !!opts.reaction);
   if (!v.allowed) return v;
@@ -1518,6 +1526,7 @@ export async function processTurnBoundary(sessionId, encounterSeq, outgoing, inc
       await spellTurnBoundary(sessionId, encounterSeq, null, next, pc);
       if (await deadCharacter(pc)) await (await import('./vestigeService.js')).vestigeUnbound(sessionId, pc);
       if (next?.kind === 'player') await (await import('./arcanaSubclassService.js')).subclassTurnStart(sessionId, next.id);
+      await (await import('./creatureTraitService.js')).rechargeAtTurnStart(sessionId, next);
     } catch (e) { console.error('[enemySpell] running spells at the start of a turn failed:', e.message); }
   };
   if (!outgoing) { await startOf(); return out; }

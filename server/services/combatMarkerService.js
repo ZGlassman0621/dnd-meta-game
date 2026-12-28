@@ -752,9 +752,15 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     const enemy = await findActiveEnemy(context.sessionId, encounterSeq, enemyName);
     if (!enemy) return { type: 'enemy_cast', success: false, reason: `unknown enemy: ${enemyName}` };
     const key = combatFallbackId(context.sessionId, encounterSeq, enemy.id);
-    const level = await (await import('./enemyEconomyService.js')).enemyCastLevel(enemy, spell, parsed?.Level);
+    // A darkenbeast's stored spell, cast through it by whoever made it.
+    const traits = await import('./creatureTraitService.js');
+    const via = parsed?.Via ? await traits.imprintReady(context.sessionId, encounterSeq, enemy, String(parsed.Via), spell, parsed?.Level) : null;
+    if (via?.refuse) return { type: 'enemy_cast', success: false, reason: via.refuse, remedy: via.remedy };
+    const level = via ? via.level : await (await import('./enemyEconomyService.js')).enemyCastLevel(enemy, spell, parsed?.Level);
     // A spell of its day spends no slot, so the rule of one slot a turn leaves it alone.
-    const slotLevel = await (await import('./enemyEconomyService.js')).dailySpell(enemy.name, spell) ? 0 : level;
+    const day = via ? null : await (await import('./enemyEconomyService.js')).dailySpell(enemy.name, spell);
+    const slotLevel = via || day ? 0 : level;
+    const mimic = !!day?.mimic; // Spell Mimicry is an effect, not a casting: nothing counters it.
     // A reaction-only spell (Shield, Counterspell, …) implies Reaction="true".
     const { isReactionOnlySpell } = await import('./enemySpellService.js');
     const reaction = actionTruthy(parsed?.Reaction) || isReactionOnlySpell(spell);
@@ -800,7 +806,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     // (a) Prereqs before any spend: reaction validity, save DC and
     // attack-bonus availability. A refused cast consumes nothing.
     const prereq = await ess.enemyCastPrereqs(context.sessionId, encounterSeq, enemy, spell, {
-      reaction, level, dc, atkBonus: parsed?.AtkBonus != null ? Number(parsed.AtkBonus) : null,
+      reaction, level, dc, atkBonus: parsed?.AtkBonus != null ? Number(parsed.AtkBonus) : null, bare: !!via || mimic,
     });
     if (!prereq.allowed) return { type: 'enemy_cast', success: false, reason: prereq.reason, remedy: prereq.remedy, ...(prereq.componentRefusal ? { componentRefusal: true, spell } : {}) };
     // (b) Reaction budget, checked before the slot spend.
@@ -823,8 +829,9 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     const { castEnemySpell, restoreEnemySlot } = await import('./enemyEconomyService.js');
     const cast = await castEnemySpell(context.sessionId, encounterSeq, key, enemy.id, enemy.name, spell, level,
       { bonus: actionTruthy(parsed?.Bonus), legendary: actionTruthy(parsed?.Legendary),
-        legendaryCost: parsed?.Cost != null ? Number(parsed.Cost) : 1, dc, reaction, deferSlot: armingCounter });
+        legendaryCost: parsed?.Cost != null ? Number(parsed.Cost) : 1, dc, reaction, deferSlot: armingCounter, stored: !!via });
     if (cast.error) return { type: 'enemy_cast', success: false, reason: cast.error };
+    const burned = via ? { house: true, line: await traits.imprintSpent(context.sessionId, encounterSeq, enemy, via.beast) } : {};
     if (!reaction) {
       const { lookupSpell } = await import('../data/spellCatalog.js');
       const castTime = lookupSpell(spell)?.castTime || 'action';
@@ -836,7 +843,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     // in this batch, the engine asks the PLAYER — when Counterspell is
     // actually available (known, level-3+ slot, reaction free) — before
     // the spell resolves. The enemy's slot and action are already spent.
-    if (!reaction && context.characterId && !(context.armedCounterspells || []).length) {
+    if (!reaction && !mimic && context.characterId && !(context.armedCounterspells || []).length) {
       const { maybeOfferCounterspell } = await import('./reactionOfferService.js');
       const offer = await maybeOfferCounterspell(context.sessionId, encounterSeq, context.characterId, {
         enemyName: enemy.name, enemyKey: key, spell: cast.spell, castLevel: cast.level,
@@ -846,27 +853,27 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
       }).catch(() => null);
       if (offer) {
         context.reactionHeld = true;
-        return { type: 'enemy_cast', success: true, held: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, reactionOffer: offer.prompt };
+        return { type: 'enemy_cast', success: true, held: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, reactionOffer: offer.prompt, ...burned };
       }
     }
     // Power Word Pain on the caster: the save comes before the spell.
-    if (!reaction) {
+    if (!reaction && !mimic) {
       const pain = await active.painBeforeCasting(context, { kind: 'enemy', id: enemy.id, name: enemy.name }, spell);
       if (pain && !pain.success) {
         const refunded = await restoreEnemySlot(enemy.id, cast.level);
-        return { type: 'enemy_cast', success: true, countered: true, pain: true, house: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotRefunded: refunded.restored, line: `${enemy.name} starts on ${cast.spell}, and the pain breaks it off.` };
+        return { type: 'enemy_cast', success: true, countered: true, pain: true, house: true, enemy: enemy.name, spell: cast.spell, level: cast.level, slotRefunded: refunded.restored, line: [`${enemy.name} starts on ${cast.spell}, and the pain breaks it off.`, burned.line].filter(Boolean).join(' ') };
       }
     }
-    if (!reaction) {
+    if (!reaction && !mimic) {
       const counter = ess.takePartyCounter(context, enemy.name);
       const fired = counter ? await ess.firePartyCounter(context, counter) : { fired: false };
       if (fired.fired) {
-        const save = await ess.rollEnemySave(context.sessionId, encounterSeq, enemy, 'con', counter.dc, spell);
+        const save = await ess.rollEnemySave(context.sessionId, encounterSeq, enemy, 'con', counter.dc, spell, { magical: true });
         if (!save.success) {
           // 2024 PHB Counterspell: the action is wasted, but the slot
           // isn't expended — give back the slot castEnemySpell spent.
           const refunded = await restoreEnemySlot(enemy.id, cast.level);
-          return { type: 'enemy_cast', success: true, countered: true, counterspeller: counter.counterspeller, enemy: enemy.name, spell: cast.spell, level: cast.level, slotRefunded: refunded.restored, slotsRemaining: refunded.restored ? refunded.slotsRemaining : cast.slotsRemaining };
+          return { type: 'enemy_cast', success: true, countered: true, counterspeller: counter.counterspeller, enemy: enemy.name, spell: cast.spell, level: cast.level, slotRefunded: refunded.restored, slotsRemaining: refunded.restored ? refunded.slotsRemaining : cast.slotsRemaining, ...burned };
         }
       }
     }
@@ -881,11 +888,11 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     if (reaction && !armingCounter && resolved?.success !== false) {
       await ess.spendReaction(context.sessionId, encounterSeq, enemy.name);
     }
-    const out = { ...resolved, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, dc: cast.dc };
+    const out = { ...resolved, enemy: enemy.name, spell: cast.spell, level: cast.level, slotsRemaining: cast.slotsRemaining, dc: cast.dc, ...burned };
     if (reaction || resolved?.success === false) return out;
     const saveDc = dc ?? cast.dc ?? await ess.enemySpellDc(enemy, null);
     const left = await active.afterSpell(context, { spell: cast.spell, level: cast.level, caster: { kind: 'enemy', id: enemy.id, key, name: enemy.name }, targets, plan: set.plan, choice: parsed?.Choice || null, res: resolved, dc: saveDc, mod: await ess.enemyCastingMod(enemy, saveDc, null) });
-    return left ? { ...out, house: true, line: left.line || null, fact: left.fact || left.line } : out;
+    return left ? { ...out, house: true, line: [left.line, burned.line].filter(Boolean).join(' ') || null, fact: left.fact || left.line } : out;
   } catch (e) {
     console.error('[combatMarkerService] ENEMY_CAST handler failed:', e.message);
     return null;

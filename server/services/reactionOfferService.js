@@ -402,7 +402,7 @@ export async function resolveOffer(sessionId, answer) {
         await useReaction(sessionId, seq, rx.name);
         const row = await dbGet('SELECT ability_scores, level, class, subclass FROM characters WHERE id = ?', [characterId]);
         const dc = ess.partySpellProfile('player', row)?.saveDc ?? null;
-        const save = dc == null ? { success: true } : await ess.rollEnemySave(sessionId, seq, enemy, 'con', dc, offer.spell);
+        const save = dc == null ? { success: true } : await ess.rollEnemySave(sessionId, seq, enemy, 'con', dc, offer.spell, { magical: true });
         if (!save.success) {
           countered = true;
           const { restoreEnemySlot } = await import('./enemyEconomyService.js');

@@ -2129,7 +2129,9 @@ PERCEPTION_PREROLL: {
       Reaction: { type: 'bool', required: false },
       AtkBonus: { type: 'number', required: false },
       CasterLevel: { type: 'number', required: false },
-      Choice: { type: 'string', required: false }
+      Choice: { type: 'string', required: false },
+      // Via="Darkenbeast": the spell stored in it, cast through it by its creator.
+      Via: { type: 'string', required: false }
     }
   },
   // Lair durability (migration 099): LAIR_ACTION stays the DM-declared

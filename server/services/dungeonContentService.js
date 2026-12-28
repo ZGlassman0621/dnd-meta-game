@@ -221,7 +221,7 @@ export function assignConnectionTrap(connection, { partyLevel = 1, hazardFamily 
 export function catalogFromEntries(entries) {
   const out = [];
   for (const [key, e] of Object.entries(entries || {})) {
-    if (e && !e.unique && Number.isFinite(e.xp) && e.xp > 0) out.push({ key, name: e.name || key, cr: e.cr ?? null, xp: e.xp });
+    if (e && !e.unique && !e.placed && Number.isFinite(e.xp) && e.xp > 0) out.push({ key, name: e.name || key, cr: e.cr ?? null, xp: e.xp });
   }
   return out;
 }

@@ -37,7 +37,12 @@ export function enemyAttackSaid(r, playerName) {
 const lostText = (o) => (o.killed ? ` ${cap(o.target)} falls dead.` : o.knockedOut ? ` ${cap(o.target)} drops, out cold but breathing.` : o.targetWound ? ` ${cap(o.target)} looks ${String(o.targetWound).replace(/\s*\([^)]*\)$/, '')}.` : '');
 
 /** A party attack: the player's (`you`) or a companion's. */
-export function partyAttackSaid(o, { isPlayer = o?.attackerKind === 'player' } = {}) {
+export function partyAttackSaid(o, how) {
+  const swing = attackSaid(o, how);
+  // What the target, or somebody beside it, did about the blow (creatureTraitService).
+  return swing && o.traitLines?.length ? `${swing} ${o.traitLines.map((l) => `${l}.`).join(' ')}` : swing;
+}
+function attackSaid(o, { isPlayer = o?.attackerKind === 'player' } = {}) {
   if (!o || o.type !== 'party_attack' || o.success === false) return null;
   const who = isPlayer ? 'You' : o.attacker;
   const s = isPlayer ? '' : 's';

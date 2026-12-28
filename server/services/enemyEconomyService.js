@@ -332,18 +332,26 @@ async function seededSlots(enemyRowId, enemyName) {
   return slots;
 }
 
-/**
- * A spell its block gives a creature by the day or at will, with no slot: { n, level, when, key },
- * or null. Uses are counted beside the slots, as "day:<key>", so they last from fight to fight.
- */
-export async function dailySpell(enemyName, spell) {
+/** The groups of spells a block gives with no slot. */
+export async function dailyGroups(enemyName) {
   const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');
   const daily = (await lookupBestiaryFull(enemyName).catch(() => null))?.spellcasting?.daily;
+  return Array.isArray(daily) ? daily : [];
+}
+/** Where the uses of one are counted. */
+export const dayKey = (g, spell) => `day:${g.shared ? g.spells.join('/').toLowerCase() : String(spell).toLowerCase().trim()}`;
+
+/**
+ * A spell its block gives a creature by the day, at will or on a recharge, with no slot:
+ * { n, level, when, key, recharge, together, mimic }, or null. Uses are counted beside the slots,
+ * as "day:<key>", so they last from fight to fight.
+ */
+export async function dailySpell(enemyName, spell) {
   const want = String(spell || '').toLowerCase().trim();
-  const g = Array.isArray(daily) ? daily.find((d) => d.spells.some((s) => s.toLowerCase() === want)) : null;
+  const g = (await dailyGroups(enemyName)).find((d) => d.spells.some((s) => s.toLowerCase() === want));
   if (!g) return null;
   const { lookupSpell } = await import('../data/spellCatalog.js');
-  return { n: g.n, when: g.when || null, level: g.level || Number(lookupSpell(spell)?.level) || 0, key: `day:${g.shared ? g.spells.join('/').toLowerCase() : want}` };
+  return { n: g.n, when: g.when || null, level: g.level || Number(lookupSpell(spell)?.level) || 0, key: dayKey(g, want), recharge: g.recharge || null, together: !!g.together, mimic: !!g.mimic };
 }
 /** Spend one use of the day. { ok, left } */
 export async function spendDaily(enemyRowId, day, { check = false } = {}) {
@@ -379,8 +387,10 @@ export async function enemyCastLevel(enemy, spell, said) {
  * checks the reaction budget).
  */
 export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRowId, enemyName, spell, level = 0, opts = {}) {
-  const { legendary = false, legendaryCost = 1, dc = null, reaction = false, deferSlot = false } = opts;
-  const day = await dailySpell(enemyName, spell);
+  // `stored`: somebody else holds the spell (a darkenbeast). It costs the caster only the action.
+  const { legendaryCost = 1, dc = null, reaction = false, deferSlot = false, stored = false } = opts;
+  const day = stored ? null : await dailySpell(enemyName, spell);
+  const legendary = opts.legendary || (day?.when === 'legendary' && !reaction);
   const bonus = opts.bonus || (day?.when === 'bonus' && !legendary && !reaction);
   if (legendary && bonus) {
     return { error: 'an enemy spell cannot be both legendary and a bonus action' };
@@ -392,8 +402,10 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
   let slots = await seededSlots(enemyRowId, enemyName);
   // Slot availability is checked BEFORE any economy spend, so a
   // refused cast consumes nothing (neither the slot nor the action).
-  if (day && !(await spendDaily(enemyRowId, day, { check: true })).ok) return { error: `${enemyName} has no use of ${spell} left today` };
-  if (!day && lvl > 0 && (slots[String(lvl)] ?? 0) <= 0) {
+  if (day && !(await spendDaily(enemyRowId, day, { check: true })).ok) return { error: day.recharge ? `${enemyName} has used ${spell} and it is not back yet${day.recharge > 1 ? `: a ${day.recharge} or more on the d6 at the start of its turn brings it back` : ': it comes back at the start of its turn'}` : `${enemyName} has no use of ${spell} left today` };
+  // The second casting of a power that casts twice in the one action.
+  const second = !!day?.together && (Number(slots[day.key]) || 0) > 0;
+  if (!day && !stored && lvl > 0 && (slots[String(lvl)] ?? 0) <= 0) {
     return { error: `${enemyName} has no level-${lvl} spell slot left` };
   }
   const slot = await slotFor(sessionId, encounterSeq);
@@ -414,10 +426,11 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
         return { error: `${enemyName} can only cast on its own turn, or as a legendary action` };
       }
       const budget = await enemyBudget(sessionId, encounterSeq, slot, enemyKey);
-      if (budget.enemyActionSpent) {
+      if (second && budget.castTogether !== day.key) return { error: `both castings of that power belong to one action, and ${enemyName}'s is over` };
+      if (budget.enemyActionSpent && !second) {
         return { error: `${enemyName} has already used its action this turn` };
       }
-      if (!(await writeEnemyBudget(sessionId, encounterSeq, slot, enemyKey, { enemyActionSpent: true }))) {
+      if (!(await writeEnemyBudget(sessionId, encounterSeq, slot, enemyKey, { enemyActionSpent: true, ...(day?.together ? { castTogether: day.key } : {}) }))) {
         return { error: 'could not record the action' };
       }
     }
@@ -426,6 +439,7 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
   // checks the slot above but pays it when it fires.
   const spellDc = dc != null ? Number(dc) : await bestiarySpellDc(enemyName);
   if (day) return { spell, level: lvl, slotsRemaining: null, usesLeft: (await spendDaily(enemyRowId, day, { check: deferSlot })).left, dc: spellDc };
+  if (stored) return { spell, level: lvl, slotsRemaining: null, dc: spellDc };
   if (lvl > 0 && !deferSlot) {
     const next = { ...slots, [String(lvl)]: (slots[String(lvl)] ?? 0) - 1 };
     await setEnemySlots(enemyRowId, next);

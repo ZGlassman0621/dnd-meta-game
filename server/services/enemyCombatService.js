@@ -94,6 +94,9 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
       await changeFacts(sessionId, encounterSeq, (f) => { f.oiled = f.oiled.filter((n) => n !== who); });
     }
   }
+  // Go to Ground: a hit by an attack, halved before anything it resists. `halve`: the rest of the same blow.
+  const halved = damage > 0 && (!!opts.halve || (!!opts.attack && await (await import('./creatureTraitService.js')).goesToGround(sessionId, encounterSeq, enemy)));
+  if (halved) damage = Math.floor(damage / 2);
   if (damage > 0 && opts?.damageType) {
     const snap = safeParse(enemy.stats_json, null);
     adjustment = snap ? damageAdjustmentFor(snap, opts.damageType, { magical: !!opts.magical }) : null;
@@ -110,8 +113,9 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
     if (turned) { damage = 0; adjustment = { immune: true, label: `immune (${turned})` }; }
     else if (!opts.ignoreResistance && !adjustment?.resistant && await spellResists('enemy', enemy.id, opts?.damageType, sessionId)) { damage = Math.floor(damage / 2); adjustment = { ...(adjustment || {}), resistant: true, label: 'resistant (Iron Body)' }; }
   }
-  const damageAdjustment = opts.ignoreResistance && adjustment?.resistant && !adjustment.vulnerable ? null : adjustment?.label || null;
-  if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false, wound: woundOf(enemy)?.word ?? null, woundFact: woundFact(enemy) };
+  const resisted = opts.ignoreResistance && adjustment?.resistant && !adjustment.vulnerable ? null : adjustment?.label || null;
+  const damageAdjustment = halved && resisted !== 'immune' ? [resisted, 'Go to Ground'].filter(Boolean).join(' + ') : resisted;
+  if (damage === 0) return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: 0, rawDamage, damageAdjustment, halved, currentHp: enemy.current_hp, maxHp: enemy.max_hp, status: enemy.status, killed: false, wound: woundOf(enemy)?.word ?? null, woundFact: woundFact(enemy) };
   const newHp = Math.max(0, enemy.current_hp - damage);
   // Q17: a melee blow that drops it may leave it out cold instead of dead.
   // Dueling Ground: a duelist who falls is out cold and Stable, never dead.
@@ -125,7 +129,7 @@ export async function applyDamageToEnemy(sessionId, encounterSeq, enemyName, amo
   if (killed) {
     deathEvent = await recordDeathEvent(sessionId, encounterSeq, enemy).catch(() => null);
   }
-  return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: damage, rawDamage, damageAdjustment, currentHp: newHp, maxHp: enemy.max_hp,
+  return { type: 'enemy_damage', enemyName: enemy.name, enemyId: enemy.id, damageDealt: damage, rawDamage, damageAdjustment, halved, currentHp: newHp, maxHp: enemy.max_hp,
     status: killed ? 'dead' : knockedOut ? 'settled' : 'active', killed, ...(knockedOut ? { knockedOut } : {}), bloodied: !killed && newHp <= enemy.max_hp / 2, deathEvent,
     wound: woundOf({ ...enemy, current_hp: newHp })?.word ?? null, woundFact: woundFact({ ...enemy, current_hp: newHp }) };
 }
@@ -373,6 +377,7 @@ export async function resolveEnemyAttack(sessionId, encounterSeq, enemyName, tar
   if (seen?.mode === 'disadvantage') hasDisadvantage = true;
   // A vestige's Cursed Invocation, on whoever strikes at it or its warlock.
   if (await (await import('./vestigeService.js')).cursedAgainst(sessionId, enemy.id, target)) hasDisadvantage = true;
+  if (await (await import('./creatureTraitService.js')).marshalledBy(sessionId, encounterSeq, enemy)) hasAdvantage = true;
   attackMode = hasAdvantage && hasDisadvantage ? null : hasAdvantage ? 'advantage' : hasDisadvantage ? 'disadvantage' : null;
   let attackRoll;
   if (attackMode) {
@@ -569,7 +574,7 @@ export async function strikeInstead(sessionId, encounterSeq, enemy, to, held) {
   const dice = parseDamageDice(j.usedDamageDice) || { count: 1, sides: 6, modifier: 0 };
   const reason = `enemy damage: ${enemy.name}`;
   const r = crit ? rollCritical([{ count: dice.count * 2, sides: dice.sides }], reason) : roll(dice.sides, dice.count, { reason });
-  const got = await applyDamageToEnemy(sessionId, encounterSeq, foe.name, Math.max(0, r.total + dice.modifier + (j.gearAdds || 0)), { damageType: j.damageType || null });
+  const got = await applyDamageToEnemy(sessionId, encounterSeq, foe.name, Math.max(0, r.total + dice.modifier + (j.gearAdds || 0)), { attack: true, damageType: j.damageType || null });
   return { hit: true, damage: got?.damageDealt ?? 0, killed: !!got?.killed };
 }
 

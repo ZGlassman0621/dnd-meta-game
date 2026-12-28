@@ -14,6 +14,7 @@
  *      10 seeded legacy rows land here too; their numbers match the
  *      book, but the canonical entry (tier 2) carries the full block,
  *      so seeds never shadow it.
+ *   4. "Living <spell>": the block arcanaCreatures.livingSpell makes of that spell.
  *
  * Also owns the two snapshot consumers' helpers: typed-damage
  * adjustment (resistance / vulnerability / immunity against the
@@ -39,7 +40,7 @@
 import { dbGet } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { BESTIARY_ENTRIES } from '../data/bestiaryData.js';
-import { CREATURE_SOURCE } from '../data/arcanaCreatures.js';
+import { CREATURE_SOURCE, livingSpell } from '../data/arcanaCreatures.js';
 
 export function normalizeBestiaryName(name) {
   return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -177,7 +178,8 @@ async function lookupBestiaryFullExact(name) {
   // Tier 3: legacy-shaped overlay rows (asked name, then book name).
   if (rowA) return shapeLegacyBestiaryRow(rowA);
   if (rowB) return shapeLegacyBestiaryRow(rowB);
-  return null;
+  const made = n.startsWith('living ') ? livingSpell(n.slice('living '.length).replace(/’/g, "'")) : null;
+  return made && !made.refuse ? made : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +230,10 @@ export function conditionImmunityMatch(conditionImmunities, key) {
 
 /** A creature's daily spells as the DM reads them: "at will: X; 2/day each: Y (level 7)". */
 function dailyLine(daily) {
-  return daily.map((g) => `${g.n ? `${g.n}/day${g.shared ? ' in all' : g.spells.length > 1 ? ' each' : ''}` : 'at will'}${g.when ? `, as a ${g.when === 'bonus' ? 'bonus action' : 'reaction'}` : ''}: ${g.spells.join(', ')}${g.level ? ` (level ${g.level})` : ''}`).join('; ');
+  const often = (g) => (g.recharge > 1 ? `recharge ${g.recharge}–6 (the engine rolls it at the start of its turn)${g.together ? `, ${g.n} castings in the one action` : ''}`
+    : g.recharge ? 'once between its turns' : g.n ? `${g.n}/day${g.shared ? ' in all' : g.spells.length > 1 ? ' each' : ''}` : 'at will');
+  const as = { bonus: 'bonus action', reaction: 'reaction', legendary: 'legendary action' };
+  return daily.map((g) => `${often(g)}${g.when ? `, as a ${as[g.when]}` : ''}: ${g.spells.join(', ')}${g.level ? ` (level ${g.level})` : ''}`).join('; ');
 }
 
 /** One compact DM-facing line per enemy: the traits, actions and
@@ -238,7 +243,9 @@ export function bestiaryDigestLine(entry) {
   const bits = [];
   // A book this new is not one the DM has read: what is not a plain attack is told in full.
   const fresh = entry.sourceBook === CREATURE_SOURCE;
-  const named = (a) => (fresh && a.text && a.kind !== 'multiattack' ? `${a.name} (${a.text})` : a.name);
+  // An attack's second kind of damage is not rolled by the engine, so the DM is told of it.
+  const told = (a) => [a.text, a.damage?.length > 1 ? `also ${a.damage.slice(1).map((d) => `${d.dice} ${d.type}`).join(', ')}` : ''].filter(Boolean).join(' ');
+  const named = (a) => (fresh && told(a) && a.kind !== 'multiattack' ? `${a.name} (${told(a)})` : a.name);
   if (entry.traits?.length) bits.push(`Traits: ${entry.traits.map(named).join(', ')}`);
   const acts = (entry.actions || []).map(named).filter(Boolean);
   if (acts.length) bits.push(`Actions: ${acts.join(', ')}`);
@@ -253,9 +260,11 @@ export function bestiaryDigestLine(entry) {
       if (Array.isArray(list)) spells.push(...list);
     }
     if (sc.daily) bits.push(`Spellcasting, no slots: DC ${sc.dc}; ${dailyLine(sc.daily)}`);
-    else bits.push(`Spellcasting: DC ${sc.dc}, attack +${sc.attackBonus}${spells.length ? `; spells: ${spells.slice(0, 10).join(', ')}` : ''}`);
+    if (sc.daily && sc.text) bits.push(sc.text.replace(/\.$/, ''));
+    else if (!sc.daily) bits.push(`Spellcasting: DC ${sc.dc}, attack +${sc.attackBonus}${spells.length ? `; spells: ${spells.slice(0, 10).join(', ')}` : ''}`);
   }
   if (entry.legendaryActions?.length) bits.push(`Legendary actions: ${entry.legendaryActions.map(named).join(', ')}`);
+  if (entry.placed) bits.push(entry.placed.replace(/\.$/, ''));
   if (!bits.length) return null;
   return `${entry.name} — ${bits.join('. ')}`;
 }
