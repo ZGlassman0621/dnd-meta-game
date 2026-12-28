@@ -70,6 +70,11 @@ export function originFeatByKey(key) {
   return ORIGIN_FEATS.find(f => f.key === norm) || null
 }
 
+/** The theme's origin feat they really have: none while the Mixed Ancestry trade gives it up. */
+export function themeFeatHeld(state) {
+  return mixedAncestrySaveRecord(state?.mixedAncestry)?.forgoOriginFeat === true ? '' : normalizeOriginFeatKey(state?.originFeat)
+}
+
 export function isOriginFeatKey(key) {
   return !!originFeatByKey(key)
 }

@@ -15,7 +15,10 @@
  * Storage shape: { themeId: [{ text, alignment }] }
  */
 
+import { ARCANA_IDEALS } from './arcanaThemeStarters.js'
+
 export const THEME_IDEALS_PROMPTS = {
+  ...ARCANA_IDEALS,
   acolyte: [
     { text: "Faith. The divine speaks through ritual, study, and quiet — and you hear it most clearly when you serve.", alignment: "LG" },
     { text: "Tradition. The old forms exist for reasons older than your understanding, and reverence is its own reward.", alignment: "LN" },

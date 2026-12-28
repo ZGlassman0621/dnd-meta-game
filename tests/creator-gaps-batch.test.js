@@ -313,13 +313,14 @@ group('(d) Item 15: MI cantrips reach Stage 2 granted + Stage 4 granted; no MI f
     'Stage 4 lists MI cantrips in grantedSpells (level 0, origin-feat source)');
   const stage3Src = readRepo('client/src/components/creator-next/Stage3PastPath.jsx');
   const pickTheme = stage3Src.slice(stage3Src.indexOf('const pickTheme'));
-  check(pickTheme.includes('originFeatChoices: {}'),
+  const { NO_THEME } = await import(new URL('../client/src/components/creator-next/stage1Persistence.js', import.meta.url).href);
+  check(pickTheme.includes('...NO_THEME') && JSON.stringify(NO_THEME.originFeatChoices) === '{}',
     'picking a new theme clears originFeatChoices (no stale MI cantrips)');
 }
 
-// (e) Item 16 — theme ASIs are FROZEN data: all 21 pinned. Any
+// (e) Item 16 — theme ASIs are FROZEN data: all 31 pinned. Any
 // change to themes.js must be deliberate (this test fails first).
-group('(e) Item 16 (guard): all 21 theme ASIs pinned');
+group('(e) Item 16 (guard): all 31 theme ASIs pinned');
 {
   const FROZEN_ASI = {
     soldier: { str: 2, con: 1 }, sage: { int: 2, wis: 1 },
@@ -333,10 +334,15 @@ group('(e) Item 16 (guard): all 21 theme ASIs pinned');
     knight_of_the_order: { str: 2, cha: 1 }, mercenary_veteran: { con: 2, str: 1 },
     urban_bounty_hunter: { wis: 2, dex: 1 }, folk_hero: { con: 2, str: 1 },
     urchin: { dex: 2, cha: 1 },
+    ninth_quill_agent: { dex: 2, int: 1 }, bejeweled_conclave_spy: { cha: 2, wis: 1 },
+    cosmic_dawn_experiment: { con: 2, str: 1 }, covenant_grave_recruit: { int: 2, wis: 1 },
+    crucible_storm_chaser: { con: 2, int: 1 }, familiar_trainer: { int: 2, wis: 1 },
+    horizon_weaver_initiate: { dex: 2, wis: 1 }, phantasmic_circus_trouper: { cha: 2, dex: 1 },
+    seer_apprentice: { wis: 2, int: 1 }, sheltering_hands_ward: { wis: 2, con: 1 },
   };
   const themes = listThemes();
-  check(themes.length === 21, `registry serves 21 themes (got ${themes.length})`);
-  check(Object.keys(FROZEN_ASI).length === 21, 'the frozen pin covers 21 themes');
+  check(themes.length === 31, `registry serves 31 themes (got ${themes.length})`);
+  check(Object.keys(FROZEN_ASI).length === 31, 'the frozen pin covers 31 themes');
   for (const [id, asi] of Object.entries(FROZEN_ASI)) {
     const live = resolveTheme(id)?.ability_score_increase;
     check(JSON.stringify(live) === JSON.stringify(asi),

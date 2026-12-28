@@ -11,7 +11,8 @@ import { chosenGrants, choiceSlotsFor } from '../../data/speciesChoices.js'
 import { SectionTabs } from './CreatorChrome.jsx'
 import { isMagicInitiateOriginFeat } from './stage1Persistence.js'
 import { featCantrips } from '../../data/featMagic.js'
-import { energyAffinityCantrip } from './mixedAncestry.js'
+import { themeTool } from '../../data/themePicks.js'
+import { energyAffinityCantrip, themeFeatHeld } from './mixedAncestry.js'
 import { bundledSpellData, knownCountFor, loadCachedSpellData, preparedCountFor, preparedCountRuleText, saveCachedSpellData, spellbookSizeFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
 
 /**
@@ -547,6 +548,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
     if (state.versatileFeat === 'energy_affinity' && energyAffinityCantrip(state.versatileFeatChoices)) {
       push(energyAffinityCantrip(state.versatileFeatChoices), 0, 'versatile feat (Energy Affinity)')
     }
+    for (const c of featCantrips(themeFeatHeld(state), state.originFeatChoices)) push(c, 0, 'origin feat')
     for (const c of featCantrips(state.versatileFeat, state.versatileFeatChoices)) push(c, 0, 'versatile feat')
     if (isMagicInitiateOriginFeat(state.versatileFeat)) {
       const vSpell = (state.versatileFeatChoices || {}).level1_spell || (state.versatileFeatChoices || {}).spell
@@ -556,7 +558,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       }
     }
     return out
-  }, [selectedVariant, speciesEntry, state.originFeat, state.originFeatChoices, state.versatileFeat, state.versatileFeatChoices])
+  }, [selectedVariant, speciesEntry, state.mixedAncestry, state.originFeat, state.originFeatChoices, state.versatileFeat, state.versatileFeatChoices])
   const grantedSpellNames = useMemo(
     () => new Set(grantedSpells.map(g => g.name.toLowerCase())),
     [grantedSpells]
@@ -593,7 +595,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
     }
     const skills = [...new Set([...themeSkills, ...featPicks.skills, ...speciesGrants.skills, ...effectiveClassPicks])]
     const tools = [...new Map(
-      [...classTools.granted, ...featPicks.tools, ...speciesGrants.tools].map(t => [t.toLowerCase(), t])
+      [...classTools.granted, ...[themeTool(theme, state.themePicks)].filter(Boolean), ...featPicks.tools, ...speciesGrants.tools].map(t => [t.toLowerCase(), t])
     ).values()]
     // Languages: the species' CONCRETE grants (a "one extra language
     // of your choice" placeholder is a promise, not a language — the
@@ -604,7 +606,7 @@ export default function Stage4AbilitiesSkillsSpells({ state, set, themes = null,
       ['Common', ...concreteLanguages(speciesLanguages), ...featPicks.languages, ...languageChoices].map(l => [l.toLowerCase(), l])
     ).values()]
     return { abilityScores, abilityChoicePicks: choicePicks, skills, toolProficiencies: tools, languages }
-  }, [finals, baseScores, themeSkills, featPicks, effectiveClassPicks, classTools, speciesLanguages, speciesGrants, choicePicks, state.languageChoices])
+  }, [finals, baseScores, theme, state.themePicks, themeSkills, featPicks, effectiveClassPicks, classTools, speciesLanguages, speciesGrants, choicePicks, state.languageChoices])
 
   // Sync the derived finals into state so the save body carries them.
   // JSON-guarded: the effect writes only when the derived value differs

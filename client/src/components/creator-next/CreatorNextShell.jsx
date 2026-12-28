@@ -11,8 +11,9 @@ import Stage5GearStory from './Stage5GearStory.jsx'
 import Stage6ReviewCommit from './Stage6ReviewCommit.jsx'
 import { validateStage1 } from './stage1Validation.js'
 import { featCantrips } from '../../data/featMagic.js'
-import { isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
-import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry } from './mixedAncestry.js'
+import { themeThere } from '../../data/realmsOrganizations.js'
+import { NO_THEME, isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
+import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry, themeFeatHeld } from './mixedAncestry.js'
 import { isStaleThemePathChoice } from './themeLocation.js'
 import { DEFAULT_CAMPAIGN_YEAR } from '../../data/realmsPlaces.js'
 import { withDerivedSize } from './sizeFromHeight.js'
@@ -325,6 +326,15 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
     }
   }, [themes, originPlaces, state?.themeId, state?.themePathChoice, state?.origin_setting, state?.origin_setting_custom])
 
+  // A draft's theme taught by people who are not there in the campaign's year goes
+  // back to unpicked, with everything chosen under it. A finished character keeps theirs.
+  useEffect(() => {
+    if (!Array.isArray(themes) || !originPlaces || !state?.themeId) return
+    const theme = themes.find(t => t.id === state.themeId)
+    if (!theme || theme.id === originPlaces.held?.theme || themeThere(theme, originPlaces.year)) return
+    setState(prev => (prev.themeId === theme.id ? { ...prev, ...NO_THEME } : prev))
+  }, [themes, originPlaces, state?.themeId])
+
   // Magic Initiate cantrips (item 15): the single source of truth is
   // character_origin_feats.choices_json.cantrips, which Stage 3 picks
   // and the server persists. The shell feeds the stored picks into
@@ -348,6 +358,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
         : [])
       : []),
     // arcana-spells-feats: the cantrips those origin feats give, fixed or picked.
+    ...featCantrips(themeFeatHeld(state), state.originFeatChoices),
     ...featCantrips(state.versatileFeat, state.versatileFeatChoices),
     // HOMEBREW feat-addition-14: Energy Affinity's granted cantrip (the
     // server grants it from the same choice — see validateCreatorNextStage6 cantrips).
@@ -536,7 +547,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             />
           )}
           {step === 2 && (
-            <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} originPlaces={originPlaces} />
+            <Stage3PastPath state={state} set={setState} themes={themes} speciesEntry={speciesEntry} originPlaces={originPlaces} editing={mode === 'edit'} />
           )}
           {step === 3 && (
             <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />

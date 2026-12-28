@@ -205,7 +205,8 @@ group('(a) origin-feat catalog — 10 feats, draft §1c text, no duplicates');
 // ===========================================================================
 group('(b) theme mappings — all 21 themes, draft §2/§3');
 {
-  check(THEMES.length === 21, `registry holds 21 playable themes (draft §0, got ${THEMES.length})`);
+  // The ten Arcana themes are held by tests/arcana-backgrounds.test.js.
+  check(THEMES.length === 31, `registry holds 31 playable themes (got ${THEMES.length})`);
   check(Object.keys(EXPECTED_THEMES).length === 21, 'expected table covers 21 themes');
   const seenFeats = new Set();
   for (const [id, expected] of Object.entries(EXPECTED_THEMES)) {
@@ -253,7 +254,7 @@ group('(b) theme mappings — all 21 themes, draft §2/§3');
   for (const key of Object.keys(ORIGIN_FEAT_EFFECTS)) {
     check(seenFeats.has(key), `origin feat ${key} is used by at least one theme`);
   }
-  check(listThemes().length === 21, 'listThemes() returns 21 entries');
+  check(listThemes().length === 31, 'listThemes() returns 31 entries');
   check(resolveTheme('not-a-theme') === null, 'resolveTheme returns null for an unknown id');
   check(originFeatFor('not-a-theme') === null, 'originFeatFor returns null for an unknown id');
   check(resolveTheme('CITY_WATCH')?.id === 'city_watch', 'resolveTheme is case-insensitive');
@@ -510,17 +511,17 @@ group('(d) validateCreatorNextStage3 — unit + HTTP refusals');
 }
 
 // ===========================================================================
-// (e) GET /api/themes — real HTTP, 21 themes, 404 on unknown id
+// (e) GET /api/themes — real HTTP, 31 themes, 404 on unknown id
 // ===========================================================================
 group('(e) /api/themes route — real HTTP');
 {
   const all = await getThemes();
   check(all.status === 200, `GET /api/themes returns 200 (got ${all.status})`);
   check(Array.isArray(all.json?.themes), 'GET /api/themes returns a themes array');
-  check(all.json?.themes?.length === 21, `GET /api/themes serves 21 themes (got ${all.json?.themes?.length})`);
+  check(all.json?.themes?.length === 31, `GET /api/themes serves 31 themes (got ${all.json?.themes?.length})`);
   for (const t of (all.json?.themes || [])) {
     const expected = EXPECTED_THEMES[t.id];
-    check(expected !== undefined, `served theme '${t.id}' is one of the 21 drafted themes`);
+    check(expected !== undefined || THEMES.find((x) => x.id === t.id)?.source === 'Arcana Unleashed (2026)', `served theme '${t.id}' is a drafted theme or an Arcana one`);
     if (!expected) continue;
     check(t.origin_feat === expected.feat, `served ${t.id} origin_feat is ${expected.feat} (got ${t.origin_feat})`);
     check(t.origin_feat_name === getFeatEffect(expected.feat)?.name, `served ${t.id} carries the feat name`);

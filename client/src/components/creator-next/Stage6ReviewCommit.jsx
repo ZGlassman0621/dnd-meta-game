@@ -3,7 +3,7 @@ import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
 import { featCantrips as arcaneCantrips, featPicksMade } from '../../data/featMagic.js'
-import { energyAffinityCantrip } from './mixedAncestry.js'
+import { energyAffinityCantrip, themeFeatHeld } from './mixedAncestry.js'
 import { buildStage1ProgressBody, isMagicInitiateOriginFeat, saveStage1Progress, saveStage1LocalDraft } from './stage1Persistence.js'
 import { cantripsKnownFor, knownCountFor, preparedCountFor, spellcastingAbilityForClass } from './spellCatalogFallback.js'
 import { validateStage1 } from './stage1Validation.js'
@@ -16,7 +16,8 @@ import {
 } from './Stage4AbilitiesSkillsSpells.jsx'
 import { armorEntryFor, computedGold, deriveLevel1Stats, goldOptionBaseline, isShieldItem, normalizePackageData, selectedFixedItems } from './Stage5GearStory.jsx'
 import { themeLocationOptions } from './themeLocation.js'
-import { pathChoicesOnGear } from './ThemePathChoices.jsx'
+import { asksFor, pathChoicesOnGear } from './ThemePathChoices.jsx'
+import { gearWords, themeGear, themePickProblems } from '../../data/themePicks.js'
 
 import { packageItemLines } from './reviewText.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
@@ -289,6 +290,7 @@ export function grantedSpells(state, { speciesEntry = null, subclassesByClass = 
   }
   // The other origin feats that give a cantrip, counted here so the list Review asks for is the one the server does.
   if (state.versatileFeat === 'energy_affinity') pushC(energyAffinityCantrip(state.versatileFeatChoices), 'versatile feat')
+  for (const c of arcaneCantrips(themeFeatHeld(state), state.originFeatChoices)) pushC(c, 'origin feat')
   for (const c of arcaneCantrips(state.versatileFeat, state.versatileFeatChoices)) pushC(c, 'versatile feat')
   // Versatile Magic Initiate (human Versatile slot): the server
   // supplies its cantrips from versatile_feat_choices alongside the
@@ -434,6 +436,12 @@ export function validateReview(state, ctx = {}) {
     if (!forgo && !state.originFeat) {
       push(2, 'originFeat', 'Origin feat is still needed. The theme fixes it — pick a theme with its feat on the Past screen.', 'Pick your theme again to get its origin feat.')
     }
+    if (!forgo && !featPicksMade(themeFeatHeld(state), state.originFeatChoices)) {
+      push(2, 'originFeatChoices', 'The feat your theme gives still has a choice to make. Make it on the Past screen before you create your character.', 'Finish the choices of your theme’s feat.')
+    }
+    for (const p of themePickProblems(theme, state.themePicks, { finished: ctx.editing === true, forgoFeat: forgo })) {
+      push(2, 'themePicks', `“${p.label}” is still needed. Answer it on the Past screen before you create your character.`, `Answer: ${p.label}.`)
+    }
     // Uses the same option rule Stage 3 renders, so a theme whose list comes from the origin's
     // regions (Folk Hero, Hermit) is required here too, not only at the server.
     if (theme && themeLocationOptions(theme, state, originPlaces).options.length > 0 && !state.themePathChoice) {
@@ -527,6 +535,8 @@ export function stageForServerError(message) {
   // Creation-solidification (2026-11-12): the species extra-language
   // pick lives on Stage 1 (its message says "language").
   if (/extra language/.test(m)) return 0
+  // The theme's feat and its picks are asked on the Past screen.
+  if (/^originfeat/.test(m)) return 2
   // Soldier's own picks are asked on Gear & Story.
   if (/military rank|active duty|themepathdata/.test(m)) return 4
   if (/species|origin|ancestry|mixed|versatile|size/.test(m)) return 0
@@ -819,6 +829,7 @@ export default function Stage6ReviewCommit({
   })
   const goldBaseline = goldOptionBaseline(packageData?.goldOption ?? null)
   const goldTotal = goldBaseline == null ? null : computedGold(goldBaseline, state.themeId)
+  const past = isEdit ? null : themeGear(theme, state.themePicks)
   const l1Ability = l1AbilityOf(theme)
   const originFeatName = featNameOf(theme)
   const forgo = mixedAncestrySaveRecord(state.mixedAncestry)?.forgoOriginFeat === true
@@ -927,6 +938,7 @@ export default function Stage6ReviewCommit({
           <div>Size: {(mixed ? state.mixedAncestry?.size : state.size || (speciesEntry?.sizes?.length > 1 ? null : speciesEntry?.size)) || '— set by your height'}</div>
           <div>{formatOriginLine(state)}</div>
           <div>Theme: {theme?.name || prettify(state.themeId) || '—'}</div>
+          {asksFor(theme, state, true).map(ask => <div key={ask.key}>{ask.label}: {state.themePicks?.[ask.key] || '—'}</div>)}
           <div>Class: {cls?.name || prettify(state.classId) || '—'}{subclassLine ? ` · ${subclassLine}` : ''}</div>
         </div>
       </Section>
@@ -1059,13 +1071,13 @@ export default function Stage6ReviewCommit({
               : ''}
             {ancestryFeatText ? <div style={descStyle}>{ancestryFeatText}</div> : null}
           </div>
-          <div>
+          {!theme?.creation_picks && <div>
             Level-1 theme ability: {l1Ability ? (<><strong>{l1Ability.name}</strong>{l1Ability.mechanics ? ` — ${l1Ability.mechanics}` : ''}<Tip text={glossaryFor(l1Ability.mechanics)} label="What these terms mean" /></>) : '—'}
-          </div>
+          </div>}
           <div>
             Origin feat: {forgo ? 'forgone — the Mixed Ancestry trade gave up the feat for +4 power budget' : (originFeatName || '—')}
             {state.originFeatChoices && Object.keys(state.originFeatChoices).length && !forgo
-              ? ` — choices: ${Object.entries(state.originFeatChoices).map(([k, v]) => `${prettify(k)}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ')}`
+              ? ` — choices: ${Object.entries(state.originFeatChoices).map(([k, v]) => `${prettify(k)}: ${Array.isArray(v) ? v.join(', ') : ({ int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }[v] || v)}`).join('; ')}`
               : ''}
             {!forgo && originFeatName && originFeatText(featKeyOf(theme)).map((b, i) => <div key={i} style={descStyle}>{b}</div>)}
           </div>
@@ -1110,9 +1122,14 @@ export default function Stage6ReviewCommit({
               <div>
                 Starting gold: {goldTotal == null
                   ? 'set by your class and theme'
-                  : `${goldTotal} GP (your class’s ${goldBaseline} GP, adjusted by your theme)`}
+                  : theme?.starting_kit
+                    ? `${goldTotal + (past?.gold || 0)} GP (your class’s ${goldBaseline} GP, and ${past?.gold || 0} GP from your past)`
+                    : `${goldTotal} GP (your class’s ${goldBaseline} GP, adjusted by your theme)`}
               </div>
             </>
+          )}
+          {past && (past.items.length > 0 || state.gear_choice !== 'gold') && (
+            <div>From your past: {[gearWords(past.items), state.gear_choice === 'gold' ? '' : `${past.gold} GP`].filter(Boolean).join(', and ')}</div>
           )}
           {!state.gear_choice && <div>Starting gear not picked yet — choose packages or gold on Gear &amp; Story.</div>}
           {isEdit && (

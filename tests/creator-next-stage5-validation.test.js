@@ -753,7 +753,7 @@ group('(h) /api/themes serves goldModifier');
   const res = await getThemes();
   check(res.status === 200, `GET /api/themes is 200 (got ${res.status})`);
   const themes = res.json?.themes || [];
-  check(themes.length === 21, `GET /api/themes serves 21 themes (got ${themes.length})`);
+  check(themes.length === 31, `GET /api/themes serves 31 themes (got ${themes.length})`);
   check(themes.every((t) => typeof t.goldModifier === 'number'),
     'every served theme carries a numeric goldModifier');
   const byId = Object.fromEntries(themes.map((t) => [t.id, t.goldModifier]));

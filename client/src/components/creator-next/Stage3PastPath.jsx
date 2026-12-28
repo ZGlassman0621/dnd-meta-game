@@ -8,9 +8,14 @@ import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
 import { resolveChoiceOptions, isHeldOption } from './choiceOptions.js'
 import OptionCardList from './OptionCardList.jsx'
 import { toolDescription } from '../../data/references.js'
+import { asksForPicks } from '../../data/featMagic.js'
 import SpellPickRow from './SpellPickRow.jsx'
 import { catalogSpellRow } from './spellBlurb.js'
-import { versatileThemeConflict } from './mixedAncestry.js'
+import { originFeatByKey, themeFeatHeld, versatileThemeConflict } from './mixedAncestry.js'
+import { NO_THEME } from './stage1Persistence.js'
+import FeatChoicePicker, { useFeatChoices } from '../FeatChoicePicker.jsx'
+import { themesIn } from '../../data/realmsOrganizations.js'
+import { themeTool } from '../../data/themePicks.js'
 import { deferredNoteFor, isDeferredSpecies } from './speciesAdapter.js'
 
 /**
@@ -72,6 +77,7 @@ import { deferredNoteFor, isDeferredSpecies } from './speciesAdapter.js'
  *
  * State keys (draft state in the shell): themeId, themePathChoice,
  * themePathData (the second path choice, e.g. Soldier active-duty),
+ * themePicks (the answers of a theme with a tool and kit of its own),
  * originFeat, originFeatChoices { spellcasting_ability, cantrips[],
  * spell, instruments[], skills_or_tools[], artisan_tools[] }.
  * Feat and ASI attach to the THEME, not to the creation sub-choice
@@ -103,6 +109,8 @@ function featNameOf(theme) {
 }
 
 function featEffectOf(theme) {
+  // The feats of magic are told in the book's words, as on the Origin screen.
+  if (theme?.creation_picks) return originFeatByKey(featKeyOf(theme))?.effect || ''
   return theme?.origin_feat_effect || theme?.feat_effect || theme?.origin_feat_description || ''
 }
 
@@ -164,6 +172,18 @@ function formatAsi(asi) {
   return ''
 }
 
+/** The tool a past teaches: named, still to be picked, or none. */
+function toolText(theme, picks) {
+  if (theme?.tool_proficiency) return theme.tool_proficiency
+  if (!(theme?.creation_picks || []).some(a => a.key === 'tool')) return ''
+  return themeTool(theme, picks) || 'One of your choice, picked below.'
+}
+/** What a past with a kit of its own sends them out with. */
+function kitText(theme) {
+  const gear = (theme?.creation_picks || []).find(a => a.key === 'gear')
+  return gear ? `On top of the gear of your class, either of these. ${gear.options[0].description} Or ${gear.options[1].label}.` : ''
+}
+
 function formatGoldModifier(themeId) {
   const mod = THEME_GOLD_MODIFIERS[themeId]
   if (mod == null) return ''
@@ -199,14 +219,17 @@ export function spellDescriptionFor(name) {
   return hit?.description || ''
 }
 
-export default function Stage3PastPath({ state, set, themes = null, speciesEntry = null, originPlaces = null }) {
+export default function Stage3PastPath({ state, set, themes = null, speciesEntry = null, originPlaces = null, editing = false }) {
   const themeList = useMemo(() => {
     const src = Array.isArray(themes) ? themes : (Array.isArray(themes?.themes) ? themes.themes : null)
     if (!src) return null
     // Alphabetical by display name, so the picker order never depends
     // on registry/seed order (same pattern as the class/species sorts).
-    return [...src].sort((a, b) => (a.name || prettify(a.id)).localeCompare(b.name || prettify(b.id)))
-  }, [themes])
+    // Only pasts somebody could have in the campaign's year. Until the year is
+    // known, the one already picked stays on the page.
+    const held = originPlaces ? originPlaces.held?.theme : state.themeId
+    return themesIn(src, originPlaces?.year, held).sort((a, b) => (a.name || prettify(a.id)).localeCompare(b.name || prettify(b.id)))
+  }, [themes, originPlaces, state.themeId])
   const themeId = state.themeId || ''
   const theme = themeList?.find(t => t.id === themeId) || null
   const featKey = theme ? featKeyOf(theme) : ''
@@ -258,13 +281,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   const update = (patch) => set({ ...state, ...patch })
   const pickTheme = (id) => {
     const next = themeList?.find(t => t.id === id) || null
-    update({
-      themeId: id,
-      themePathChoice: '',
-      themePathData: '',
-      originFeat: next ? featKeyOf(next) : '',
-      originFeatChoices: {}
-    })
+    update({ ...NO_THEME, themeId: id, originFeat: next ? featKeyOf(next) : '' })
   }
   const setFeatChoice = (key, value) => update({
     originFeatChoices: { ...(state.originFeatChoices || {}), [key]: value }
@@ -289,6 +306,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   // its name. The checkbox never shrinks.
   const checkInputStyle = { flex: '0 0 auto' }
   const choices = state.originFeatChoices || {}
+  const themeFeatAsked = useFeatChoices(theme ? themeFeatHeld(state) : '')
   const [openFamily, setOpenFamily] = useState('')
   // A theme held beside the chosen one for comparison. Screen only; never saved.
   const [pinnedId, setPinnedId] = useState('')
@@ -335,10 +353,11 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
           <div className="help" style={{ fontStyle: 'normal' }}>{pinned.description || ''}</div>
           <div className="cr-rows">
             <div><strong>Signature skills</strong><div>{signatureSkillsOf(pinned).join(', ') || 'Not listed for this theme yet.'}</div></div>
-            <div><strong>Level-1 theme ability</strong><div>{l1AbilityOf(pinned) ? `${l1AbilityOf(pinned).name}${l1AbilityOf(pinned).mechanics ? ` — ${spellOut(l1AbilityOf(pinned).mechanics)}` : ''}` : 'No level-1 ability listed for this theme yet.'}</div></div>
+            {toolText(pinned) && <div><strong>Tool</strong><div>{toolText(pinned)}</div></div>}
+            {!pinned.creation_picks && <div><strong>Level-1 theme ability</strong><div>{l1AbilityOf(pinned) ? `${l1AbilityOf(pinned).name}${l1AbilityOf(pinned).mechanics ? ` — ${spellOut(l1AbilityOf(pinned).mechanics)}` : ''}` : 'No level-1 ability listed for this theme yet.'}</div></div>}
             <div><strong>Origin feat</strong><div>{featNameOf(pinned)}{featEffectOf(pinned) ? ` — ${featEffectOf(pinned)}` : ''}</div></div>
             <div><strong>Ability-score increase</strong><div>{formatAsi(pinned.ability_score_increase ?? pinned.ability_score_increases) || 'Not listed for this theme yet.'}</div></div>
-            <div><strong>Starting gold</strong><div>{formatGoldModifier(pinned.id) || 'This theme doesn’t change your starting gold.'}</div></div>
+            <div><strong>{kitText(pinned) ? 'What you carried away' : 'Starting gold'}</strong><div>{kitText(pinned) || formatGoldModifier(pinned.id) || 'This theme doesn’t change your starting gold.'}</div></div>
           </div>
           <button type="button" className="btn" style={{ marginTop: 14 }} onClick={() => setPinnedId('')}>Unpin {pinned.name}</button>
         </div>
@@ -361,7 +380,14 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
             </div>
           </div>
 
-          <div style={{ marginTop: 14 }}>
+          {toolText(theme, state.themePicks) && (
+            <div style={{ marginTop: 14 }}>
+              <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Tool</strong>
+              <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>{toolText(theme, state.themePicks)}</div>
+            </div>
+          )}
+
+          {!theme.creation_picks && <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Level-1 theme ability</strong>
             {l1Ability ? (
               <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
@@ -376,7 +402,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
                 No level-1 ability listed for this theme yet.
               </div>
             )}
-          </div>
+          </div>}
 
           <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Origin feat</strong>
@@ -483,15 +509,20 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
             </div>
           </div>
 
-          <div style={{ marginTop: 14 }}>
+          {kitText(theme) ? (
+            <div style={{ marginTop: 14 }}>
+              <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>What you carried away</strong>
+              <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>{kitText(theme)}</div>
+            </div>
+          ) : <div style={{ marginTop: 14 }}>
             <strong style={{ fontFamily: 'var(--serif)', fontSize: 15 }}>Starting gold</strong>
             <Tip text="This applies if you take coin instead of your class’s gear when you outfit yourself." />
             <div className="help" style={{ fontStyle: 'normal', marginTop: 4 }}>
               {goldText || 'This theme doesn’t change your starting gold.'}
             </div>
-          </div>
+          </div>}
 
-          <div style={{ marginTop: 14 }}>
+          {!theme.creation_picks && <div style={{ marginTop: 14 }}>
             <details>
               <summary style={{ fontFamily: 'var(--serif)', fontSize: 15, cursor: 'pointer' }}>
                 <strong>Full theme preview — levels 1, 5, 11, and 17</strong>
@@ -524,7 +555,7 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
                 Also in this package: {featName || 'origin feat'} · {asiText || 'ability increase'} · {signatureSkillsOf(theme).join(', ') || 'signature skills'} · {goldText || 'starting gold'}.
               </div>
             </details>
-          </div>
+          </div>}
           <button type="button" className="btn" style={{ marginTop: 14 }} onClick={() => setPinnedId(pinnedId === theme.id ? '' : theme.id)}>
             {pinnedId === theme.id ? `Unpin ${theme.name}` : `Pin ${theme.name}, then pick another`}
           </button>
@@ -533,7 +564,14 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
       </div>
       )}
 
-      {theme && !pathChoicesOnGear(theme) && <ThemePathChoices theme={theme} state={state} set={set} originPlaces={originPlaces} />}
+      {theme && !pathChoicesOnGear(theme) && <ThemePathChoices theme={theme} state={state} set={set} originPlaces={originPlaces} editing={editing} />}
+
+      {theme && asksForPicks(themeFeatHeld(state)) && (
+        <div id="stage3-feat-picks">
+          <div style={labelStyle}>{featName}</div>
+          <FeatChoicePicker {...themeFeatAsked} value={choices} onChange={next => update({ originFeatChoices: next })} />
+        </div>
+      )}
 
       {theme && featKey === 'musician' && (
         <div style={{ marginTop: 6 }}>

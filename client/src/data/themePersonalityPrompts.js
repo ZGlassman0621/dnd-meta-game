@@ -4,7 +4,8 @@
  * editable). Per archive/PHASE_2_CREATOR_SPEC.md §7.2.
  *
  * Phase 2 close-out (2026-05-03): full alignment coverage. 21 themes ×
- * 9 alignments = 189 prompts. Replaces the v1.0.114 ship which had
+ * 9 alignments = 189 prompts (the ten themes of arcanaThemeStarters.js add 90).
+ * Replaces the v1.0.114 ship which had
  * 3 prompts per theme with heavy alignment skew (every theme missing
  * at least one alignment, several missing all but one). Per PM rule:
  * every theme requires at least one prompt for each of the 9 alignments
@@ -29,7 +30,10 @@
  * PM's transcription convention.
  */
 
+import { ARCANA_PERSONALITY } from './arcanaThemeStarters.js'
+
 export const THEME_PERSONALITY_PROMPTS = {
+  ...ARCANA_PERSONALITY,
   acolyte: [
     { text: "You serve a tradition older than any throne, and the work is the same wherever you go: feed the hungry, mend the sick, bury the unclaimed dead. The world is held together by these small kept rituals.", alignment: "LG" },
     { text: "Faith is what you do when no one is watching, and you have done it daily for years. The temple gave you a frame; the years made the frame yours.", alignment: "NG" },

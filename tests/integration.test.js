@@ -816,8 +816,8 @@ async function testProgressionListThemes() {
   const { status, body } = await api('GET', '/api/progression/themes');
   assert(status === 200, `GET /api/progression/themes returns 200 (got ${status})`);
   assert(Array.isArray(body), 'Returns array');
-  assert(body.length === 21, `Returns 21 themes (got ${body.length})`);
-  assert(body.every(t => t.id && t.name && t.l1_ability), 'Each theme has id, name, and l1_ability');
+  assert(body.length === 31, `Returns 31 themes (got ${body.length})`);
+  assert(body.every(t => t.id && t.name) && body.filter(t => t.l1_ability).length === 21, 'Each theme has id and name; the ten Arcana themes have no l1_ability');
   // Internal "any" sentinel theme should NOT be in the list
   assert(!body.some(t => t.id === 'any'), "Internal 'any' sentinel is excluded");
   // Outlander should have a creation choice for biome

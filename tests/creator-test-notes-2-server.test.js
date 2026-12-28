@@ -207,7 +207,7 @@ function mixedVersatileRecord(versatileFeat, overrides = {}) {
 // ===========================================================================
 group('(a) theme data — five new creation choices');
 {
-  check(THEMES.length === 21, `21 themes in the registry (got ${THEMES.length})`);
+  check(THEMES.length === 31, `31 themes in the registry (got ${THEMES.length})`);
   const withChoice = THEMES.filter((t) => t.creation_choice_label);
   const withChoiceIds = withChoice.map((t) => t.id).sort();
   check(JSON.stringify(withChoiceIds) === JSON.stringify(['city_watch', 'folk_hero', 'guild_artisan', 'hermit', 'knight_of_the_order', 'outlander', 'soldier', 'urchin']),
@@ -257,12 +257,12 @@ group('(a) theme data — five new creation choices');
     && toClientShape(hermit).creation_choice_options === null, 'toClientShape passes origin_regions + null options through');
   check(toClientShape(resolveTheme('outlander')).creation_choice_source === null
     && toClientShape(resolveTheme('outlander')).creation_choice_options.length === 9, 'outlander is unchanged (no source flag, 9 biomes)');
-  check(listThemes().length === THEMES.length, 'listThemes serves all 21 themes');
+  check(listThemes().length === THEMES.length, 'listThemes serves all 31 themes');
 
   // Served over HTTP, the shape the creator actually reads.
   const all = await getApi('/api/themes');
-  check(all.status === 200 && Array.isArray(all.json?.themes) && all.json.themes.length === 21,
-    `GET /api/themes serves 21 themes (got ${all.json?.themes?.length})`);
+  check(all.status === 200 && Array.isArray(all.json?.themes) && all.json.themes.length === 31,
+    `GET /api/themes serves 31 themes (got ${all.json?.themes?.length})`);
   const soldierHttp = await getApi('/api/themes/soldier');
   check(soldierHttp.status === 200 && soldierHttp.json?.theme?.creation_choice_second_field?.key === 'active_duty',
     'GET /api/themes/soldier serves the second field');

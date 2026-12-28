@@ -97,8 +97,9 @@ import { resolveCantrips, isCatalogCantrip } from '../services/cantripResolution
 import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
-import { resolveTheme } from '../services/themeService.js';
-import { campaignYear, originPlaceErrors, originPlacesFor, recordOriginPlaces } from '../services/originPlaceService.js';
+import { parsePicks, resolveTheme } from '../services/themeService.js';
+import { campaignYear, originPlaceErrors, originPlacesFor, recordOriginPlaces, themeErrors } from '../services/originPlaceService.js';
+import { keptPicks, themeGear, themePickProblems, themeTool, withGear } from '../../client/src/data/themePicks.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
 import { ARMOR_DATA, CLASS_CASTING_ABILITY, featCombatFields, handWeapon } from '../services/combatStatsService.js';
 import { shieldBonusForOffHand } from '../data/armsArmorVariants.js';
@@ -1753,6 +1754,10 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
   const walk = walkSpeedFor(race, subrace || null);
   if (walk != null) out.speed = walk;
   const themeId = body.theme_id ?? body.themeId ?? ctx.themeId ?? null;
+  // A past with a kit or coin of its own (arcana-backgrounds) adds it to either fork, tagged
+  // like the rest so that saving again replaces it. Its weapons go in the pack, not the hand.
+  const past = themeGear(resolveTheme(themeId), parsePicks(body.theme_path_data ?? body.themePathData ?? (ctx.themeId === themeId ? ctx.themePathData : null)));
+  const withPast = (items) => withGear(items, (past?.items || []).map((i) => ({ ...i, equipped: false, source: 'stage5-package' })));
   if (gearChoice === 'gold') {
     const themeMod = (typeof themeId === 'string' && themeId) ? (THEME_GOLD_MODIFIERS[themeId] ?? 0) : 0;
     const fork = computeGoldFork(cls, themeId, themeMod);
@@ -1764,6 +1769,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     } else if (typeof fork === 'number') {
       out.goldGp = fork;
     }
+    if (out.goldGp != null) out.goldGp += past?.gold ?? 0;
     // A gold fork on a fresh POST row (no equipment yet) derives
     // 10 + Dex; on PUT, AC follows the equipment merge below.
     if (opts.isPost) out.armorClass = 10 + dexMod + speciesAc;
@@ -1780,7 +1786,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
     const goldItems = cls === 'wizard'
       ? [{ name: 'Spellbook', quantity: 1, equipped: false, source: 'stage5-package' }]
       : [];
-    const goldInv = stage5MergeInventory(body.inventory ?? row?.inventory ?? null, goldItems);
+    const goldInv = stage5MergeInventory(body.inventory ?? row?.inventory ?? null, withPast(goldItems));
     if (goldInv != null) out.inventory = goldInv;
     // Same for the equipment slots: package-written armor / shield
     // are cleared (a non-package item is never touched). With no
@@ -1805,7 +1811,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
   const picks = stage5NormalizePicks(picksParsed.ok ? picksParsed.picks : {}, packageId);
   const resolved = resolvePackage(cls, packageId, picks);
   if (!resolved || !resolved.ok) return out;
-  out.goldGp = resolved.gold ?? 0;
+  out.goldGp = (resolved.gold ?? 0) + (past?.gold ?? 0);
   // Armor / shield out of the resolved items: the canonical armor
   // name (if any) and a shield (bonus > 0) fill the equipment slots;
   // everything else lands in inventory with the source tag.
@@ -1849,7 +1855,7 @@ export function deriveCreatorNextStage5(body = {}, ctx = {}, opts = {}) {
       return true;
     })
     .map((it) => ({ name: it.name, quantity: it.quantity, equipped: false, source: 'stage5-package' }));
-  const mergedInv = stage5MergeInventory(body.inventory ?? row?.inventory ?? null, invItems);
+  const mergedInv = stage5MergeInventory(body.inventory ?? row?.inventory ?? null, withPast(invItems));
   if (mergedInv != null) out.inventory = mergedInv;
   const mergedEq = stage5MergeEquipment(body.equipment ?? row?.equipment ?? null, armorName, shieldName, stage5HandWeapon(cls, invItems, shieldName));
   if (mergedEq != null) out.equipment = mergedEq;
@@ -2663,6 +2669,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   const rawThemeId = merged.theme_id ?? merged.themeId ?? null;
   const themePresent = rawThemeId != null && String(rawThemeId).trim() !== '';
   const theme = themePresent ? resolveTheme(rawThemeId) : null;
+  const themePicks = parsePicks(merged.theme_path_data ?? merged.themePathData ?? null);
   if (!themePresent) {
     errors.push('themeId: a theme is required at Review');
   } else if (theme) {
@@ -2703,14 +2710,20 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
         errors.push(`themePathData: '${secondValue}' is not a ${secondLabel} choice for theme '${theme.name}'`);
       }
     }
+    // What a theme of arcanaThemes.js asks: a craft, a kit or coin, a familiar's name.
+    for (const p of themePickProblems(theme, themePicks, { finished: isFinishedCharacter(row), forgoFeat: forgoOn })) {
+      errors.push(`themePicks: ${{ missing: `${theme.name} still needs an answer to "${p.label}"`, long: `the answer to "${p.label}" is too long`, unknown: `that is not one of the answers to "${p.label}"` }[p.why]}`);
+    }
   }
 
-  // --- 6b. The places named stand in the campaign's year (creator-era-gating). ---
+  // --- 6b. The places named, and whoever taught them, are there in the campaign's year. ---
+  const year = await campaignYear(row?.campaign_id);
+  const stored = { row, themeId: ctx.themeId, pathChoice: ctx.themePathChoice };
   errors.push(...originPlaceErrors(
     { originSetting, originRegion, theme, pathChoice: merged.theme_path_choice ?? merged.themePathChoice ?? null },
-    await campaignYear(row?.campaign_id),
-    { row, themeId: ctx.themeId, pathChoice: ctx.themePathChoice }
+    year, stored
   ));
+  errors.push(...themeErrors(theme, year, stored));
 
   // --- 7. Origin feat (theme slot) + versatile slot. ---
   if (!forgoOn) {
@@ -2987,6 +3000,10 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
         errors.push(`languages: ${speciesName} grants ${slots === 1 ? 'one extra language' : `${slots} extra languages`} of your choice — ${missing === 1 ? 'pick it' : `pick ${missing} more`} on the Origin screen (Extra language) before committing`);
       }
     }
+  }
+  const taught = themeTool(theme, themePicks);
+  if (taught && !toolsLower?.has(stage4NormListName(taught))) {
+    errors.push(`toolProficiencies: must include the tool ${theme.name} teaches, ${taught}`);
   }
   if (toolsList !== null) {
     for (const s of needTool) {
@@ -3716,6 +3733,9 @@ router.post('/', async (req, res) => {
         campaign_id = activeCampaigns[0].id;
       }
     }
+    // Nobody is taught by people who are not there yet (arcana-backgrounds).
+    const [themeRefusal] = themeErrors(resolveTheme(theme_id), await campaignYear(campaign_id));
+    if (themeRefusal) return validationError(res, themeRefusal);
 
     // Species trait picks (migration 126), judged against the stored species.
     const speciesPicksPost = validateSpeciesChoices(
@@ -3883,6 +3903,13 @@ router.post('/', async (req, res) => {
   }
 });
 
+/** A character's row and the theme on file, as themeErrors reads them. */
+async function storedTheme(characterId) {
+  const row = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
+  const theme = await dbGet('SELECT theme_id FROM character_themes WHERE character_id = ?', [characterId]);
+  return { row, themeId: theme?.theme_id ?? null };
+}
+
 /**
  * Persist a theme selection for a newly-created character.
  * Inserts into character_themes + character_theme_unlocks (L1 ability).
@@ -4016,6 +4043,12 @@ router.put('/:id', async (req, res) => {
     if (!mixedPut.ok) return validationError(res, mixedPut.errors.join('; '));
     const effectiveMixed = mixedBodyPresent ? mixedPut.normalized : storedMixed;
     const mixedCompletePut = mixedBodyPresent && !!(mixedPut.normalized && mixedPut.normalized.parents.length === 2);
+    // A new theme is held to the campaign's year here too: a finished character's is changed by this route.
+    if (req.body.theme_id) {
+      const stored = await storedTheme(req.params.id);
+      const [themeRefusal] = themeErrors(resolveTheme(req.body.theme_id), await campaignYear(stored.row?.campaign_id), stored);
+      if (themeRefusal) return validationError(res, themeRefusal);
+    }
 
 
     // Creator-next Stage 2 validation (2026-11-05): only for bodies
@@ -5396,7 +5429,8 @@ function buildCommitMergedBody(row, stage4Ctx, effectiveMixed, body, forgoOn, mi
   // the stored path_data (already parsed by the context read)
   // stands in when the body does not re-send it, so a commit
   // without the field does not drop a stored Active Duty value.
-  if (body.theme_path_data == null && body.themePathData == null && stage4Ctx.themePathData != null) merged.theme_path_data = stage4Ctx.themePathData;
+  // Answers to one theme's questions never answer another's.
+  if (body.theme_path_data == null && body.themePathData == null && stage4Ctx.themePathData != null && (body.theme_id ?? body.themeId ?? stage4Ctx.themeId) === stage4Ctx.themeId) merged.theme_path_data = stage4Ctx.themePathData;
   if (!forgoOn) {
     if (body.origin_feat == null && body.originFeat == null && stage4Ctx.originFeatKey != null) merged.origin_feat = stage4Ctx.originFeatKey;
     if (body.origin_feat_choices == null && body.originFeatChoices == null && stage4Ctx.originFeatChoices != null) merged.origin_feat_choices = stage4Ctx.originFeatChoices;
@@ -5679,7 +5713,10 @@ router.post('/:id/commit', async (req, res) => {
     // edit-mode commit on a higher-level character keeps the L1
     // unlock / selection level.
     if (merged.theme_id) {
-      await persistThemeSelection(characterId, merged.theme_id, merged.theme_path_choice ?? null, 1, merged.theme_path_data ?? merged.themePathData);
+      const pathData = merged.theme_path_data ?? merged.themePathData;
+      const committedTheme = resolveTheme(merged.theme_id);
+      await persistThemeSelection(characterId, merged.theme_id, merged.theme_path_choice ?? null, 1,
+        committedTheme?.creation_picks ? keptPicks(committedTheme, parsePicks(pathData), { forgoFeat: forgoOn }) : pathData);
     }
     await recordOriginPlaces(characterId);
     if (merged.origin_feat && !forgoOn) {

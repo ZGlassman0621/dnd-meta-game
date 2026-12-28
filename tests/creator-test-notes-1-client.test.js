@@ -316,9 +316,9 @@ group('#13/#18/#19 shared checkbox-row style + skill descriptions');
 // --- #15: theme previews ----------------------------------------------------------------
 group('#15 theme previews — per-theme expandable');
 {
-  ok(Array.isArray(THEMES) && THEMES.length === 21, `themes.js carries 21 themes (got ${THEMES?.length})`);
-  const tiersOk = THEMES.every(t => [1, 5, 11, 17].every(tier => (t.abilities || []).some(a => a?.tier === tier)));
-  ok(tiersOk, 'every theme carries all four tier abilities (1/5/11/17, derived from themes.js)');
+  ok(Array.isArray(THEMES) && THEMES.length === 31, `themes.js carries 31 themes (got ${THEMES?.length})`);
+  const tiersOk = THEMES.filter(t => t.abilities.length).length === 21 && THEMES.filter(t => t.abilities.length).every(t => [1, 5, 11, 17].every(tier => (t.abilities || []).some(a => a?.tier === tier)));
+  ok(tiersOk, 'the 21 themes with abilities carry all four tiers (1/5/11/17); the ten Arcana ones have none');
   ok(stage3.includes('Full theme preview'), 'Stage 3 renders a full-theme preview');
   ok(stage3.includes('[1, 5, 11, 17]'), 'the preview covers all four tiers');
   ok(stage3.includes('themeAbilities'), 'the preview reads the served theme abilities, sorted by tier');

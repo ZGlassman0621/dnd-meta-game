@@ -27,6 +27,8 @@
 import { THEMES } from '../data/themes.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
 import { getFeatEffect } from '../data/featRegistry.js';
+import { themeAsks } from '../../client/src/data/themePicks.js';
+import { safeParse } from '../utils/safeParse.js';
 
 export { THEMES };
 
@@ -103,7 +105,22 @@ export function themeChoiceLines(themeId, pathChoice, pathData) {
       });
     }
   }
+  // The answers a theme of arcanaThemes.js keeps: a craft, a familiar's name. What they
+  // set out with was spent or carried off long ago, so it is never told as a fact.
+  if (entry.creation_picks?.length) {
+    const picks = parsePicks(pathData);
+    for (const ask of themeAsks(entry, picks, { finished: true })) {
+      if (picks[ask.key]) lines.push({ key: ask.key, label: ask.fact || ask.label, value: picks[ask.key] });
+    }
+  }
   return lines;
+}
+
+/** A theme's stored answers (character_themes.path_data, text or object) as { key: words }. */
+export function parsePicks(pathData) {
+  const data = typeof pathData === 'string' ? safeParse(pathData, null) : pathData;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  return Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => [k, v.trim()]));
 }
 
 /**
@@ -137,6 +154,12 @@ export function toClientShape(entry) {
     origin_feat: entry.origin_feat || null,
     origin_feat_spell_list: entry.origin_feat_spell_list || null,
     ability_score_increase: entry.ability_score_increase || null,
+    // arcanaThemes.js: who taught them (an id), the tool, the questions, the kit and the coin.
+    organization: entry.organization || null,
+    tool_proficiency: entry.tool_proficiency || null,
+    creation_picks: entry.creation_picks || null,
+    starting_kit: entry.starting_kit || null,
+    starting_coin: entry.starting_coin || null,
     origin_feat_name: feat?.name || null,
     origin_feat_effect: feat?.effect || null,
     // Stage 5 (2026-11-07): the theme's starting-gold modifier

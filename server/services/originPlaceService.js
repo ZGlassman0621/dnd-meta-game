@@ -2,10 +2,12 @@
  * Where a character can be from, in the year of the campaign they are for
  * (creator-era-gating, Zach 2026-12-27). The places and their years are data:
  * client/src/data/realmsPlaces.js, which the creator reads too.
+ * Who can have taught them follows the same year: realmsOrganizations.js.
  */
 import { dbGet, dbRun } from '../database.js';
 import { BREWERY } from '../data/campaignOutlines/brewery.js';
 import { placeNotThere, placeOnceNamed, unheardOf } from '../../client/src/data/realmsPlaces.js';
+import { nobodyTaught, themeThere } from '../../client/src/data/realmsOrganizations.js';
 import { picksRealmsPlace } from '../../client/src/data/originSettings.js';
 import { getActiveCampaigns } from './campaignService.js';
 import { isFinishedCharacter } from './creationLockService.js';
@@ -31,12 +33,13 @@ function realmsPlaceKind(theme, originSetting) {
   return picksRealmsPlace(String(originSetting || '').trim(), theme.creation_choice_place) ? theme.creation_choice_place : null;
 }
 
-/** What a finished character already has. It stays theirs when the years move past its name. */
+/** What a finished character already has. It stays theirs, whatever the year. */
 function heldPlaces(row, themeId, pathChoice) {
   if (!isFinishedCharacter(row)) return null;
   return {
     region: row.origin_setting === REALMS ? row.origin_region ?? null : null,
     location: realmsPlaceKind(resolveTheme(themeId), row.origin_setting) ? pathChoice ?? null : null,
+    theme: themeId ?? null,
   };
 }
 
@@ -67,6 +70,12 @@ export function originPlaceErrors(answer, year, stored = {}) {
   if (String(answer.originSetting || '').trim() === REALMS) check('originRegion', answer.originRegion, held?.region);
   if (realmsPlaceKind(answer.theme, answer.originSetting)) check('themePathChoice', answer.pathChoice, held?.location);
   return errors;
+}
+
+/** The errors for a theme taught by people who are not there yet in that year. `stored` as above. */
+export function themeErrors(theme, year, stored = {}) {
+  if (!theme || themeThere(theme, year) || heldPlaces(stored.row, stored.themeId)?.theme === theme.id) return [];
+  return [`themeId: ${nobodyTaught(theme)}`];
 }
 
 /** Write the lasting identity beside each stored name. Read from the rows, never from a request. */

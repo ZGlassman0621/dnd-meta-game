@@ -231,7 +231,9 @@ registerHandler('SUMMON', async (parsed, context) => {
     if (!necromancer && !/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar'))) return no(`${owner.name} does not know Find Familiar`);
     if (here.some((a) => a.kind === 'familiar')) return no(`${owner.name} already has a familiar`);
     const gifts = await familiarGifts(owner.kind, owner.id);
-    const made = await createFriendlyActor(context.sessionId, seq, { ...base, maxHp: base.maxHp + gifts.extraHp, kind: 'familiar', name: parsed?.Name || (undeadBeast ? `Undead ${entry.name}` : entry.name), attackBonus: necromancer ? n.attackBonus : 0, damageDice: necromancer ? n.damageDice : null,
+    // A Familiar Trainer's familiar has had its name since they were young.
+    const known = owner.kind === 'player' ? await familiarNameOf(owner.id) : null;
+    const made = await createFriendlyActor(context.sessionId, seq, { ...base, maxHp: base.maxHp + gifts.extraHp, kind: 'familiar', name: known || parsed?.Name || (undeadBeast ? `Undead ${entry.name}` : entry.name), attackBonus: necromancer ? n.attackBonus : 0, damageDice: necromancer ? n.damageDice : null,
       flags: { ...(Object.keys(gifts.bonds).length ? { bonds: gifts.bonds } : {}), ...(necromancer ? { strikesFor: true } : {}) }, expiresKind: 'never' });
     if (made.success) made.ally = await gifted(context, owner, 'Find Familiar', made.ally);
     return made.success ? arrive(context, seq, [made.ally], `a familiar. It rolls its own initiative and acts on its own turn; ${necromancer ? `it attacks only when ${owner.name} gives up one attack of their own for it: [ATTACK: Attacker="${made.ally.name}" Target="…"]` : 'it cannot attack'}, but may Help, scout, distract or carry.`) : no(made.reason);
@@ -246,6 +248,14 @@ registerHandler('SUMMON', async (parsed, context) => {
   }
   return made.length ? arrive(context, seq, made, `one initiative for the whole group; each still acts for itself. They obey ${owner.name}.`) : no('they could not be brought here');
 });
+
+/** The name a character's theme gave their familiar (themePicks.js), or null. */
+async function familiarNameOf(characterId) {
+  const row = await dbGet('SELECT theme_id, path_data FROM character_themes WHERE character_id = ?', [characterId]);
+  const { parsePicks, resolveTheme } = await import('./themeService.js');
+  const asks = resolveTheme(row?.theme_id)?.creation_picks || [];
+  return asks.some((a) => a.key === 'familiar_name') ? parsePicks(row.path_data).familiar_name || null : null;
+}
 
 /** The caster's concentration is gone: whatever hung on it goes too. */
 export async function endWithConcentration(ownerKind, ownerId) {

@@ -1,8 +1,9 @@
 /**
  * Theme Seed Data
  *
- * All 21 Theme definitions with per-tier abilities (L1/L5/L11/L17).
- * Sourced from THEME_DESIGNS.md. Loaded by the seed runner on startup.
+ * The 21 Theme definitions with per-tier abilities (L1/L5/L11/L17), sourced
+ * from THEME_DESIGNS.md, and the ten of arcanaThemes.js, which have none:
+ * 31 in all. Loaded by the seed runner on startup.
  *
  * Structure:
  *   themes: metadata (id, name, identity, signature_skills, tags, creation choice)
@@ -24,7 +25,7 @@
  * silently changes every existing character's scores: treat these
  * values as frozen. An ASI change requires a migration-style note
  * (what changed, why, which characters are affected), never a
- * silent edit — and a guard test pins all 21 theme ASIs. If
+ * silent edit — and a guard test pins every theme's ASI. If
  * per-character ASI divergence is ever needed (e.g. a homebrew
  * theme override), the fallback home is character_themes.path_data
  * (already exists, write-only today, selected by progressionService).
@@ -35,6 +36,8 @@
 // option list: which places there are depends on the campaign's year, so the
 // creator and the commit both read client/src/data/realmsPlaces.js. A character
 // from outside the Forgotten Realms is offered their own setting's REGIONS.
+
+import { ARCANA_THEMES } from './arcanaThemes.js';
 
 export const THEMES = [
   // ============ BATCH 1: Core Archetypes ============
@@ -515,5 +518,8 @@ export const THEMES = [
       { tier: 11, name: 'Street Network', description: 'Expertise Die (d4) on Sleight of Hand and Stealth. In any town-sized+ settlement, spend 1 hour making contact with local street children (beggars, pickpockets, servants, runaways) to learn: who in this city is searching for anyone (including you, your party, or specific targets); what unusual activity has been happening recently that authorities haven\'t noticed; where hidden things can be found or hidden (unwatched alleyways, abandoned buildings, rooftop routes). Children do not ask for coin — they may ask for food, a kindness, a small favor, or the simple acknowledgment that they exist. Failure to treat them with dignity may cost their trust permanently. Once per long rest, vanish into the forgotten — disappear completely in a settlement for up to 24 hours; no one finds you by mundane means (magical location spells still function). Enemies seeing you for the first time treat you as a non-threat — advantage on your first attack roll against any creature that hasn\'t seen you in combat before.', mechanics: 'Expertise Die d4; 1-hour street-children network (search/activity/hidden places); 1/LR 24-hour urban vanishing; first-attack advantage on new enemies.', flavor: 'The invisible are your people. You know their paths.' },
       { tier: 17, name: 'Shadow of the City', description: 'Expertise Die scales to d6. Once per long rest, declare yourself forgotten — for 45 minutes, your existence becomes unremarkable to anyone who doesn\'t actively know you well. Commoners look past you, guards ignore you, shopkeepers don\'t remember your face. Ends early if you take hostile action or clearly identify yourself. Close allies and people who\'ve known you for weeks are not affected. Creatures pursuing you in urban environments have disadvantage on Survival to track; DC to spot you hidden in an urban environment is increased by 5. Forgotten Network: the street children you\'ve protected and treated with dignity have become a regional network. You always know within hours of arriving in any city you\'ve visited before if there is an active threat to you (assassin, bounty, warrant). Once per campaign arc, call on street children in any city with your network for collective action — coordinated distraction, swarm disappearance, pickpocket campaign, web of misinformation. DM determines feasibility, but an entire city\'s street children acting in concert can accomplish extraordinary things for those who earned their loyalty. The DM should occasionally surface the cost of this network — children who didn\'t survive, street children now grown with their own needs, moments where the network expects you to show up for them.', mechanics: 'Expertise Die d6; 1/LR 45-min declare-yourself-forgotten; urban-pursuit Survival disadvantage + DC +5; regional network for threat intel; 1/arc city-wide collective action with cost.', flavor: 'You are everywhere and no one sees you. For a little while.' }
     ]
-  }
+  },
+
+  // ============ Arcana Unleashed (2026) ============
+  ...ARCANA_THEMES
 ];

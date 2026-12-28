@@ -16,7 +16,10 @@
  * Storage shape: { themeId: [{ text, alignment }] }
  */
 
+import { ARCANA_FLAWS } from './arcanaThemeStarters.js'
+
 export const THEME_FLAWS_PROMPTS = {
+  ...ARCANA_FLAWS,
   acolyte: [
     { text: "You judge faithlessness harshly, and the judgment shows on your face before you've decided what to say.", alignment: "LN" },
     { text: "You retreat into ritual when grief comes, and people close to you have learned not to expect comfort then.", alignment: "LN" },

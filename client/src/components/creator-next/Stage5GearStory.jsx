@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Tip from './Tooltip.jsx'
 import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
+import { gearWords, themeGear } from '../../data/themePicks.js'
 import { finalForAbility, resolveSpeciesASI, resolveThemeASI } from './Stage4AbilitiesSkillsSpells.jsx'
 import classesData from '../../data/classes.json'
 import deitiesData from '../../data/deities.json'
@@ -590,6 +591,8 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
 
   const goldBaseline = goldOptionBaseline(packageData?.goldOption ?? null)
   const goldTotal = computedGold(goldBaseline, themeId)
+  // A past with a kit or coin of its own adds it to whichever is taken here.
+  const past = isEdit ? null : themeGear(theme, state.themePicks)
   const selectedOption = (packageData?.options || []).find(o => o.id === packageId) || null
   const selectedPicks = packagePicks[packageId] || {}
 
@@ -1063,7 +1066,8 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
             {goldBaseline != null && (
               <div style={{ fontFamily: 'var(--serif)', fontSize: 15, marginTop: 6 }}>
                 Your class starts with {goldBaseline} GP.
-                {theme && (() => {
+                {theme?.starting_kit && past?.gold > 0 && <> Your past adds {past.gold} GP, so you would start with <strong>{goldTotal + past.gold} GP</strong>.</>}
+                {theme && !theme.starting_kit && (() => {
                   const mod = THEME_GOLD_MODIFIERS[themeId] ?? 0
                   const delta = (goldTotal ?? goldBaseline) - goldBaseline
                   const pct = Math.round(Math.abs(mod) * 100)
@@ -1090,6 +1094,15 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {theme?.starting_kit && !isEdit && (
+        <div id="stage5-past-gear" style={{ fontFamily: 'var(--serif)', fontSize: 15, marginTop: 14 }}>
+          <strong>From your past</strong>
+          <div>{past
+            ? `Whichever you take, you also bring ${[gearWords(past.items), `${past.gold} GP`].filter(Boolean).join(', and ')}.`
+            : 'You also bring something from your past. Choose what on the Past screen.'}</div>
         </div>
       )}
 

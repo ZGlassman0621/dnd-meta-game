@@ -2,7 +2,8 @@
  * Per-theme backstory moments — a curated multi-select list for Step 7's
  * "Backstory" expansion (Model B). Per archive/PHASE_2_CREATOR_SPEC.md §7.6.
  *
- * Eight moments per theme × 21 themes = 168 moments total. Each moment is
+ * Eight moments per theme × 21 themes = 168 moments here, and eight each for the
+ * ten themes of arcanaThemeStarters.js. Each moment is
  * one sentence, past tense, second-person, 8–18 words. Bracketed
  * placeholders ([the master who taught you], [the village that raised
  * you]) are intentional — keep them; the player edits in their own canon.
@@ -17,7 +18,10 @@
  * Storage shape: { themeId: [string, ...] }
  */
 
+import { ARCANA_MOMENTS } from './arcanaThemeStarters.js'
+
 export const THEME_BACKSTORY_MOMENTS = {
+  ...ARCANA_MOMENTS,
   acolyte: [
     "You were brought to the temple young — by family who couldn't keep you, or by family who wanted to honor a vow.",
     "A teacher there saw something in you that you couldn't see in yourself, and they wouldn't stop saying so.",

@@ -195,6 +195,9 @@ export function buildStage1ProgressBody(state, themes = null) {
   // like the other Stage 3 fields.
   if (state.themePathData) {
     body.theme_path_data = JSON.stringify({ [secondFieldKeyFor(state.themeId, themes)]: state.themePathData })
+  } else {
+    const picks = Object.entries(state.themePicks || {}).filter(([, v]) => typeof v === 'string' && v.trim())
+    if (picks.length) body.theme_path_data = JSON.stringify(Object.fromEntries(picks))
   }
   if (state.originFeatChoices && Object.keys(state.originFeatChoices).length && !forgoTradeOn) {
     body.origin_feat_choices = state.originFeatChoices
@@ -309,6 +312,9 @@ export function secondFieldKeyFor(themeId, themes) {
   return typeof key === 'string' && key.trim() ? key.trim() : 'active_duty'
 }
 
+/** No theme picked, and nothing chosen under one. */
+export const NO_THEME = { themeId: '', themePathChoice: '', themePathData: '', themePicks: {}, originFeat: '', originFeatChoices: {} }
+
 /**
  * The blank opening state — every Stage 1–4 field empty.
  * Moved here from CreatorNextShell so the opening resolution (and its
@@ -356,7 +362,9 @@ export function blankStage1State() {
     // Picking a theme sets themeId + originFeat and resets the rest.
     // themePathData is the second path choice (Soldier active-duty,
     // R2-11e) — '' until picked, stored in character_themes.path_data.
-    themeId: '', themePathChoice: '', themePathData: '', originFeat: '', originFeatChoices: {},
+    // themePicks: the answers a theme with a tool and kit of its own asks for
+    // (data/themePicks.js), kept in the same path_data.
+    ...NO_THEME,
     // Stage 4 (Abilities, Skills, & Spells) — starts empty, never
     // silently defaulted. generation_method defaults to point_buy (the
     // plan default); base_scores stays {} until the player places a
@@ -646,14 +654,14 @@ export function rehydrateStateFromServerRow(row, progression, speciesEntries = n
     // already-parsed object — so parse it and extract the second
     // field's value as a STRING into themePathData; never assign the
     // raw object to state (client state holds the value string).
-    // Single-key object → its value; multi-key → the known
-    // 'active_duty' key. A bare non-JSON string is not a value and is
-    // left blank rather than guessed.
+    // The other keys are the answers of a theme that asks its own
+    // questions. A bare non-JSON string is not a value and is left
+    // blank rather than guessed.
     const pathData = parseStoredJson(theme?.path_data)
     if (pathData && typeof pathData === 'object' && !Array.isArray(pathData)) {
-      const keys = Object.keys(pathData)
-      const value = keys.length === 1 ? pathData[keys[0]] : (pathData.active_duty ?? null)
+      const { active_duty: value, ...picks } = pathData
       if (typeof value === 'string' && value.trim()) patch.themePathData = value.trim()
+      if (Object.keys(picks).length) patch.themePicks = picks
     }
     const originFeat = progression.origin_feat
     if (originFeat?.feat_key) patch.originFeat = normalizeOriginFeatKey(originFeat.feat_key)

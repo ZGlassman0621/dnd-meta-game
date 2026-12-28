@@ -2,7 +2,7 @@
  * Progression Seed Runner
  *
  * Loads all static progression reference data into the database on startup:
- * - themes + theme_abilities (21 themes × 4 tier abilities each)
+ * - themes + theme_abilities (31 themes; 21 of them have 4 tier abilities each)
  * - ancestry_feats (195 feats across 13 lists)
  * - team_tactics (20 tactics)
  * - subclass_theme_synergies (50 resonant pairings)

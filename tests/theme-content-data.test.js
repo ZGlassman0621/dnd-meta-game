@@ -2,7 +2,7 @@
  * Phase 2 chunk 5.C — content data file smoke test.
  *
  * Verifies the six theme content data files transcribed from spec §7
- * have the expected shape: all 21 theme ids present, expected counts per
+ * have the expected shape: all 31 theme ids present (21 with a gold modifier), expected counts per
  * theme, and field-shape integrity (alignment indicators on §7.2-§7.5,
  * none on §7.6).
  *
@@ -31,6 +31,12 @@ const ALL_21_THEMES = [
   'hermit', 'investigator', 'knight_of_the_order', 'mercenary_veteran', 'noble',
   'outlander', 'sage', 'sailor', 'soldier', 'urban_bounty_hunter', 'urchin'
 ];
+// Arcana Unleashed (arcanaThemeStarters.js). They give their own coin, so no gold modifier.
+const ALL_31_THEMES = [
+  ...ALL_21_THEMES, 'ninth_quill_agent', 'bejeweled_conclave_spy', 'cosmic_dawn_experiment',
+  'covenant_grave_recruit', 'crucible_storm_chaser', 'familiar_trainer', 'horizon_weaver_initiate',
+  'phantasmic_circus_trouper', 'seer_apprentice', 'sheltering_hands_ward'
+];
 
 const VALID_ALIGNMENTS = new Set([
   'LG', 'NG', 'CG', 'LN', 'N', 'CN', 'LE', 'NE', 'CE'
@@ -58,15 +64,15 @@ console.log('\n=== §7.1 themeGoldModifiers ===\n');
   assert(applyGoldModifier(15, 'sage') === 17, 'sage +10% on 15gp = 17 (16.5 rounds half-up to 17)');
 }
 
-console.log('\n=== §7.2 themePersonalityPrompts (9 per theme = 189 total, every alignment present) ===\n');
+console.log('\n=== §7.2 themePersonalityPrompts (9 per theme = 279 total, every alignment present) ===\n');
 {
   // Phase 2 close-out 2026-05-03: PM-authored full alignment coverage.
   // Every theme must have exactly one prompt for each of the 9 alignments
   // so players are never funneled into an alignment they didn't intend.
   const ids = Object.keys(THEME_PERSONALITY_PROMPTS);
-  assert(ids.length === 21, `21 theme entries (got ${ids.length})`);
+  assert(ids.length === 31, `31 theme entries (got ${ids.length})`);
   let total = 0;
-  for (const id of ALL_21_THEMES) {
+  for (const id of ALL_31_THEMES) {
     assert(id in THEME_PERSONALITY_PROMPTS, `entry: ${id}`);
     const arr = THEME_PERSONALITY_PROMPTS[id];
     assert(Array.isArray(arr) && arr.length === 9, `${id}: 9 prompts (got ${arr?.length})`);
@@ -79,15 +85,15 @@ console.log('\n=== §7.2 themePersonalityPrompts (9 per theme = 189 total, every
     }
     assert(seen.size === 9, `${id}: every alignment present exactly once (got ${seen.size}/9)`);
   }
-  assert(total === 189, `total prompts = 189 (got ${total})`);
+  assert(total === 279, `total prompts = 279 (got ${total})`);
 }
 
 console.log('\n=== §7.3 themeIdealsPrompts (4-7 per theme) ===\n');
 {
   const ids = Object.keys(THEME_IDEALS_PROMPTS);
-  assert(ids.length === 21, `21 theme entries (got ${ids.length})`);
+  assert(ids.length === 31, `31 theme entries (got ${ids.length})`);
   let total = 0;
-  for (const id of ALL_21_THEMES) {
+  for (const id of ALL_31_THEMES) {
     assert(id in THEME_IDEALS_PROMPTS, `entry: ${id}`);
     const arr = THEME_IDEALS_PROMPTS[id];
     assert(Array.isArray(arr) && arr.length >= 4 && arr.length <= 7,
@@ -98,15 +104,15 @@ console.log('\n=== §7.3 themeIdealsPrompts (4-7 per theme) ===\n');
       total++;
     }
   }
-  assert(total >= 100 && total <= 150, `total prompts in spec range (~110-120, got ${total})`);
+  assert(total === 176, `total prompts = 176 (got ${total})`);
 }
 
 console.log('\n=== §7.4 themeBondsPrompts (4-6 per theme) ===\n');
 {
   const ids = Object.keys(THEME_BONDS_PROMPTS);
-  assert(ids.length === 21, `21 theme entries (got ${ids.length})`);
+  assert(ids.length === 31, `31 theme entries (got ${ids.length})`);
   let total = 0;
-  for (const id of ALL_21_THEMES) {
+  for (const id of ALL_31_THEMES) {
     assert(id in THEME_BONDS_PROMPTS, `entry: ${id}`);
     const arr = THEME_BONDS_PROMPTS[id];
     assert(Array.isArray(arr) && arr.length >= 4 && arr.length <= 6,
@@ -117,15 +123,15 @@ console.log('\n=== §7.4 themeBondsPrompts (4-6 per theme) ===\n');
       total++;
     }
   }
-  assert(total >= 100 && total <= 140, `total prompts in spec range (~126, got ${total})`);
+  assert(total === 166, `total prompts = 166 (got ${total})`);
 }
 
 console.log('\n=== §7.5 themeFlawsPrompts (4-6 per theme) ===\n');
 {
   const ids = Object.keys(THEME_FLAWS_PROMPTS);
-  assert(ids.length === 21, `21 theme entries (got ${ids.length})`);
+  assert(ids.length === 31, `31 theme entries (got ${ids.length})`);
   let total = 0;
-  for (const id of ALL_21_THEMES) {
+  for (const id of ALL_31_THEMES) {
     assert(id in THEME_FLAWS_PROMPTS, `entry: ${id}`);
     const arr = THEME_FLAWS_PROMPTS[id];
     assert(Array.isArray(arr) && arr.length >= 4 && arr.length <= 6,
@@ -136,15 +142,15 @@ console.log('\n=== §7.5 themeFlawsPrompts (4-6 per theme) ===\n');
       total++;
     }
   }
-  assert(total >= 95 && total <= 115, `total prompts in spec range (~106, got ${total})`);
+  assert(total === 146, `total prompts = 146 (got ${total})`);
 }
 
-console.log('\n=== §7.6 themeBackstoryMoments (8 per theme = 168 total) ===\n');
+console.log('\n=== §7.6 themeBackstoryMoments (8 per theme = 248 total) ===\n');
 {
   const ids = Object.keys(THEME_BACKSTORY_MOMENTS);
-  assert(ids.length === 21, `21 theme entries (got ${ids.length})`);
+  assert(ids.length === 31, `31 theme entries (got ${ids.length})`);
   let total = 0;
-  for (const id of ALL_21_THEMES) {
+  for (const id of ALL_31_THEMES) {
     assert(id in THEME_BACKSTORY_MOMENTS, `entry: ${id}`);
     const arr = THEME_BACKSTORY_MOMENTS[id];
     assert(Array.isArray(arr) && arr.length === 8, `${id}: 8 moments (got ${arr?.length})`);
@@ -157,7 +163,7 @@ console.log('\n=== §7.6 themeBackstoryMoments (8 per theme = 168 total) ===\n')
       total++;
     }
   }
-  assert(total === 168, `total moments = 168 (got ${total})`);
+  assert(total === 248, `total moments = 248 (got ${total})`);
 }
 
 console.log('\n=== Cross-file: bracketed placeholders preserved ===\n');

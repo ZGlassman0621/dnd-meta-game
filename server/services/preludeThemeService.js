@@ -26,8 +26,8 @@ import { dbGet, dbRun, dbAll } from '../database.js';
 import { getTrajectoryWinner, getValues } from './preludeEmergenceService.js';
 import { getPreludeCharacter } from './preludeService.js';
 
-// Canonical theme id list — matches server/data/themes.js. Keep in sync
-// if themes are added/removed. Used for validation of committed values
+// The Prelude's own 21 theme ids (parked). The registry, server/data/themes.js,
+// also has the ten of arcanaThemes.js, which the Prelude never offers. Used for validation of committed values
 // and for the "Other" dropdown in the UI.
 export const ALL_THEME_IDS = [
   'soldier', 'sage', 'criminal', 'acolyte', 'charlatan', 'entertainer',

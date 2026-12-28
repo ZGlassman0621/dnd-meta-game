@@ -49,9 +49,9 @@ const count = (o) => Object.values(o).reduce((n, a) => n + a.length, 0);
 
 // ---------------------------------------------------------------- (a)
 group('(a) inventory');
-check(Object.keys(THEME_PERSONALITY_PROMPTS).length === 21 && count(THEME_PERSONALITY_PROMPTS) === 189, '189 personality starters across 21 themes');
-check(count(THEME_IDEALS_PROMPTS) === 136 && count(THEME_BONDS_PROMPTS) === 126 && count(THEME_FLAWS_PROMPTS) === 106, '136 ideals, 126 bonds, 106 flaws');
-check(count(THEME_BACKSTORY_MOMENTS) === 168, '168 backstory moments');
+check(Object.keys(THEME_PERSONALITY_PROMPTS).length === 31 && count(THEME_PERSONALITY_PROMPTS) === 279, '279 personality starters across 31 themes');
+check(count(THEME_IDEALS_PROMPTS) === 176 && count(THEME_BONDS_PROMPTS) === 166 && count(THEME_FLAWS_PROMPTS) === 146, '176 ideals, 166 bonds, 146 flaws');
+check(count(THEME_BACKSTORY_MOMENTS) === 248, '248 backstory moments');
 const SPECIES = ['human', 'dwarf', 'elf', 'half-elf', 'half-orc', 'halfling', 'tiefling', 'aasimar', 'dragonborn', 'warforged'];
 check(SPECIES.every((k) => RACE_COLOR_TRAITS[k] && RACE_DEMOGRAPHICS[k]), 'appearance data for the 10 species it was written for');
 const themes = (await import(fromRepo('server/data/themes.js')));

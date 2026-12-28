@@ -17,7 +17,10 @@
  * Storage shape: { themeId: [{ text, alignment }] }
  */
 
+import { ARCANA_BONDS } from './arcanaThemeStarters.js'
+
 export const THEME_BONDS_PROMPTS = {
+  ...ARCANA_BONDS,
   acolyte: [
     { text: "The temple that raised you. You'll return to it whenever you can, and you'll defend it if it ever calls.", alignment: "LG" },
     { text: "A specific text — a passage, a parable, a verse — that you read until it became the spine of your faith.", alignment: "LN" },
