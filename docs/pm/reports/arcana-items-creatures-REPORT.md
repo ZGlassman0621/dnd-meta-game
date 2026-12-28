@@ -4,26 +4,25 @@
 
 This is a solo D&D 2024 game: one player character, everyone else played by AI, and an engine that keeps the rules and the record. This job adds the magic items and creatures of Arcana Unleashed: 47 items into the loot, shop and artifact pools, and the Chapter 6 creatures into the bestiary. It also rewords one theme ability, Living Conductor.
 
-**One thing to know before reading further. Only four of the five extracts were supplied: batch 11, 12, 13 and 15.** Batch 14 (pp. 138–147) is not in the documents that came with the brief, the repository, Downloads, Documents or the Desktop. More than half of the Chapter 6 creatures are on those pages. None of their numbers were made up.
+**The job was done in two passes.** The first covered batches 11, 12, 13 and 15 (version 1.0.316). Batch 14, pp. 138–147, arrived on 2026-12-27, and the second pass built the rest from it. This report covers both.
 
 ## Verdict
 
-**PARTIAL.** Everything the four supplied extracts cover is built and green. What batch 14 covers is not built.
+**BUILT + GREEN.**
 
-- Builder's run: `npm test`, 360 of 360 files, 32,936 assertions, 0 failed (five files were retried by the runner after a native Windows crash of Node, and passed). Zach's `npm test` is the gate and has not been run.
-- Start commit `2e55693`, version 1.0.315. Branch `phase-4-hybrid-combat` in `D:\DnD Meta Game\dnd-meta-game`, pulled first and already up to date. New version **1.0.316**. No migration.
-- The work is commit `825208483533d7b6473323c88f0cfffabf222999`. This report is the commit after it.
+- Builder's run: `npm test`, 360 of 360 files, 33,125 assertions, 0 failed (five files were retried by the runner after a native Windows crash of Node, and passed). Zach's `npm test` is the gate and has not been run.
+- Start commit `2e55693`, version 1.0.315. Branch `phase-4-hybrid-combat` in `D:\DnD Meta Game\dnd-meta-game`, pulled first both times. New version **1.0.317**. No migration.
+- First pass: commit `825208483533d7b6473323c88f0cfffabf222999`. Second pass: commit `299227492539180aaf5c17275bc1efb150fdec10`. This report is the commit after it.
 
 | Asked for | State |
 |---|---|
 | 47 items | Built |
 | Artifacts by deliberate placement only | Built; **no artifact is placed yet**, because no time or place was given |
 | Staff of the Lost in the cursed pool | Built |
-| Abjurer, Conjurer, Diviner, Enchanter Archmages; Taisus; Venger | Built |
+| Eight school Archmages, Taisus, Venger | Built |
+| Baelnorn, Darkenbeast, three Groundlings, Spellguard | Built |
+| Living Spell generator and its three examples | Built |
 | Living Conductor | Built |
-| Evoker, Illusionist, Necromancer, Transmuter Archmages | **Not built: batch 14** |
-| Baelnorn, Darkenbeast, three Groundlings, Spellguard | **Not built: batch 14** |
-| Living Spell generator and its three examples | **Not built: batch 14** |
 
 ## What was built, in play
 
@@ -61,21 +60,47 @@ The Necklace of the Beastly Familiar is one item in the book with five stones of
 | Conjurer Archmage | 15 | 225 | 16 | Yes |
 | Diviner Archmage | 15 | 176 | 16 | Yes |
 | Enchanter Archmage | 15 | 214 | 16 | Yes |
+| Evoker Archmage | 15 | 214 | 16 | Yes |
+| Illusionist Archmage | 15 | 220 | 16 | Yes |
+| Necromancer Archmage | 15 | 225 | 16 | Yes |
+| Transmuter Archmage | 15 | 220 | 16 | Yes |
+| Baelnorn | 18 | 255 | 18 | **No** (see below) |
+| Darkenbeast | 4 | 60 | 15 | Yes |
+| Groundling Grunt | 1 | 45 | 14 | Yes |
+| Groundling Stalker | 2 | 52 | 15 | Yes |
+| Groundling Slayer | 3 | 58 | 15 | Yes |
+| Living Thunderwave | 1 | 30 | 15 | Yes |
+| Living Vitriolic Sphere | 5 | 76 | 15 | Yes |
+| Living Cone of Cold | 7 | 105 | 15 | Yes |
+| Spellguard | 5 | 105 | 20 | Yes |
 | Taisus | 19 | 310 | 18 | Yes |
 | Venger | 17 | 202 | 19 | **No** (decision 1) |
 
-- The bestiary's highest challenge rating was 12, so these are its first creatures above that. The Monster Manual's CR 12 Archmage is untouched and stands beside them.
-- **Spells by the day are now counted.** These casters have no slots. The engine holds an Archmage to two level-7 Fireballs, then refuses the third.
-- They use their printed initiative bonus.
-- The DM is told their powers in full, because this book is newer than what the DM model knows.
+The bestiary's highest challenge rating was 12. The Monster Manual's CR 12 Archmage is untouched and stands beside the new eight. The DM is told these creatures' powers in full, because the book is newer than what the DM model knows.
 
-### Venger's Booming Censure: not confirmed
+What the engine now does for them:
 
-Page 150 shows an average of 14. The dice are too faint to read; they look like **4d6**, which does average 14. The entry uses 4d6 and is marked as not settled. A new photograph of the page settles it.
+- **Spells by the day are counted.** These casters have no slots. An Enchanter gets two level-7 Fireballs, and the third is refused.
+- **Powers that recharge** (Spell Mimicry, Evocation Barrage) are rolled for by the engine at the start of the creature's turn, and the DM is told whether they are back. The Barrage is two castings in one action.
+- **Groundlings go to ground.** The first attack that hits one does half damage, and its Reaction is spent. The player is told why.
+- **A Spellguard protects whoever is beside it.** When an ally within 5 feet is hit, or fails a save against magic, it rolls a d20 and uses it if that helps. The player's own die is never rerolled; the Spellguard's replaces it, and the player is told. Spell attacks against the Spellguard have Disadvantage.
+- **A Darkenbeast holds one spell** of level 5 or lower. Its creator casts it through the beast from within 30 feet, with no slot and no components, and the beast then dies.
+- **A Necromancer's undead** have Advantage on attacks and saves while it is within 60 feet and able to act.
+- **A Baelnorn's Frightening Glance** is a legendary action it can use once between its turns.
 
-### Baelnorn placement
+### Living Spells
 
-Nothing was placed, because there is no stat block to place. The brief's ruling stands ready for it: register the creature with an era note, and keep it out of −360 pools, because Cormanthyr is still living then.
+Any Wizard spell of Conjuration or Evocation, level 1 to 5, that deals damage makes a creature: level 1–2 on the Thunderwave's numbers, 3–4 on the Vitriolic Sphere's, 5 on the Cone of Cold's. The DM only has to name it. "Living Fireball" has 76 HP, is immune to fire, strikes for fire, and bursts as a Fireball at DC 15. In the current spell list 50 spells qualify. Any other spell is refused with the reason.
+
+### Venger's Booming Censure: settled
+
+Zach confirmed 4d6 Psychic on 2026-12-27. The "not settled" mark is gone.
+
+### Baelnorn placement (flagged as the brief asked)
+
+The Baelnorn is in the bestiary and can be placed by name. **It is in no random pool, in any year.** The random pools do not know what year a campaign is in, so this is the only way to be sure one never appears over a ruined Myth Drannor while the city still stands. Its entry tells the DM that Myth Drannor is a living city until 714 DR, and that before then a Baelnorn guards a vault, a crypt or a grove instead.
+
+The Spellguard has a similar era problem. The book ties the order to Alustriel's Silverymoon, which is far later than the start of the game, so that line was left out and the creature is a bodyguard anywhere.
 
 ### Living Conductor
 
@@ -83,11 +108,11 @@ It now reads: "When Lightning damage strikes you, even if you take none, your ne
 
 ## Replaced by newest-wins
 
-**None.** No name among the 47 items or the six creatures was already in the live lists. Two near names are different things and stay: Potion of Fire Breath (beside Potion of Dragon's Breath) and Spellguard Shield (an item; the Spellguard is a creature). The Staff of the Lost summons a "Minotaur of Baphomet", which is the 2024 name of the Minotaur already in the bestiary, so that block is used.
+**None.** No name among the 47 items or the nineteen creatures was already in the live lists. Two near names are different things and stay: Potion of Fire Breath (beside Potion of Dragon's Breath) and Spellguard Shield (an item; the Spellguard is a creature). The Staff of the Lost summons a "Minotaur of Baphomet", which is the 2024 name of the Minotaur already in the bestiary, so that block is used.
 
 ## Deeper pass: older errors found and fixed
 
-All of these were there before this job, and all failed without a visible error.
+All of these were there before this job. The first five failed without a visible error.
 
 1. **Companions could not attune to items**, and a companion Artificer's infusions could not find their owner. Both read a column that does not exist.
 2. That led to a check of every fixed database statement in the server, 3,179 of them. Five more places named something that does not exist:
@@ -99,17 +124,19 @@ All of these were there before this job, and all failed without a visible error.
 
    `tests/sql-columns.test.js` now checks every such statement on each run.
 3. **Reworded theme abilities never reached a running game**, because the text was only written once. Living Conductor's new words would have been missed. Theme abilities, team tactics, synergies and mythic amplifications now follow the data at each start. A trial on a copy of `local.db` found no old words waiting there.
+4. **Magic Resistance did nothing, for any creature.** 33 creatures already in the game print it, and none got Advantage on a save against a spell. All of them do now. This makes demons, devils and similar foes noticeably harder to affect with spells, as the book means them to be.
+5. Summoned allies ignored Advantage and Disadvantage on saves against running spells. Both now count.
+6. `character-hp.test.js` failed when a fight test happened to run before it, because both used session number 1. It now uses its own number. The game was not affected.
 
 ## Tests
 
 - `tests/arcana-items.test.js` (new, 172): the pools; artifacts refused by every route; both sides of each die (minotaur or none, crumbles or holds, save made or failed); minotaurs start a fight with their own numbers; item spells, charges, dawn, attunement, timed effects, and what the DM is told.
-- `tests/arcana-creatures.test.js` (new, 74): each block against the page and against its own arithmetic; the dice flag; the pools; daily spells; initiative.
+- `tests/arcana-creatures.test.js` (new, 264): each block against the page and against its own arithmetic; the pools; daily spells; initiative; both sides of every recharge die; Go to Ground used, spent, not possible, and not for a Fireball; every outcome of the Spellguard's die; a Darkenbeast's seven refusals, its death, and its death when the spell is countered; and the generator tried on every spell in the list.
 - `tests/sql-columns.test.js` (new, 4).
 - Changed: `loot-found` now expects five curses; `arcana-theme-abilities` covers the new words.
-- **Not tested, because not built:** the generator, Darkenbeast and Groundling Go to Ground.
-- Twelve things were broken on purpose. The tests caught ten. The other two breaks changed nothing, because a second guard does the same job; both tests were made stricter anyway.
-- A second, parallel run in separate copies had two failures, both dropped local connections with eleven suites running at once. Both files passed in the full run.
-- 2,097 named imports resolve. Lint problems in the changed files: 84, against 85 before. `local.db` has the same SHA-256 as before (`3417b5bd…3b5a`).
+- Twenty-four things were broken on purpose, twelve in each pass. The tests caught 22. The other two breaks, in the first pass, changed nothing, because a second guard does the same job; both tests were made stricter anyway.
+- A parallel run in ten separate copies had two failing files. One was a dropped local connection under load, in `self-knowledge`, which passes alone and in the full run. The other was the test-order fault fixed as number 6 above.
+- Every named import in the changed files resolves (2,097 in the first pass, 828 in the second). No new lint errors. `local.db` has the same SHA-256 as before (`3417b5bd…3b5a`).
 
 ## Cost and usage
 
@@ -117,10 +144,10 @@ No money spent and no paid model calls.
 
 ## Not done, still open
 
-- Everything in batch 14, listed under the verdict.
 - **No look in a real browser and no live-model check.** Whether the DM model reliably writes the marker that uses an item is unproven.
 - In combat the engine deals only the first damage type of an attack, for every creature. This leaves out the Taisus's 3d10 Psychic and Venger's 3d6 Fire. It is an older gap that now matters more.
-- Brain Drain's lost spell slot, recharge rolls, the Diviner's Mind Spike in place of one attack, and Venger's extras in his lair are given to the DM as text.
+- Told to the DM as text, not run by the engine: Brain Drain's lost spell slot; Paralyzing Touch's paralysis; a Claw's grapple; Vitriolic Sphere's second burn a turn later; Sunlight Sensitivity (the engine does not know where the sun is); an Archmage's spell in place of one attack; and what Venger and the Baelnorn gain in a lair.
+- **Other printed traits the engine does not apply**, for older creatures: Pack Tactics (22 creatures) and Dark Devotion (7) are the largest. They were found while fixing Magic Resistance and left alone, because they are attack and fear rules this job does not touch.
 - Out of scope per the brief: Evolving Magic Items, the Tomb, factions.
 
 ## Decisions made (reversible, for veto)
@@ -131,21 +158,28 @@ No money spent and no paid model calls.
 4. Namer's Needle: the critical hit is settled as extra dice after the hit, because the name is said after it.
 5. Dispelling Ammunition ends one spell of level 3 or lower that the engine has on record for the target.
 6. The color of a Potion of Dragon's Breath is rolled by the engine when nobody has said it.
-7. The Pantograph's diamond dust is checked the same way as Greater Restoration's.
+7. **A foe's reaction is used by the engine the first time it would help**, not chosen by the DM (Go to Ground, Defensive Divination).
+8. A Darkenbeast dies even when the spell cast through it is countered: the magic has left it either way.
+9. A Living Spell's burst cannot be countered. The page calls it a replicated effect, not a casting.
+10. Only the three printed Living Spells turn up at random. The rest appear when an adventure or the DM names them.
+11. Marshal Undead helps every Undead on the Necromancer's side, where the page says those it chooses.
+12. The Groundling Slayer's Constitution save is +2 (question 2).
+13. The Pantograph's diamond dust is checked the same way as Greater Restoration's.
 
 Each is a small change in one place.
 
 ## Needs Zach's decision
 
-1. **Can you send batch 14, pages 138–147?** It finishes the job: ten stat blocks, the Living Spell template and its three examples.
-2. **Where and when does each artifact lie?** Until you say, neither can be found. Each needs a place, a span of years, and a level of 17 or more. Queen Ehlissa's Nightingale comes from Greyhawk, so it also needs a reason to be in the Realms.
-3. **Can you photograph page 150 again?** It settles Booming Censure's dice.
+1. **Where and when does each artifact lie?** Until you say, neither can be found. Each needs a place, a span of years, and a level of 17 or more. Queen Ehlissa's Nightingale comes from Greyhawk, so it also needs a reason to be in the Realms.
+2. **What is the Groundling Slayer's Constitution save on page 144?** The photograph cuts it off. The extract gives +2, which is what the game uses, but the other two Groundlings are proficient in that save, which would make it +4.
 
 ## How to verify
 
 1. Run `npm test`.
 2. In a game with a Wand of Teeth, attack with it. You should be asked for 3d8, and the wand should show 9 of 10 charges.
 3. Ask a shop for a Universal Pantograph. It should be refused.
+4. In a test game, start a fight with a Groundling Grunt and hit it. The first hit should do half damage and say that it dropped flat.
+5. Start a fight with a "Living Fireball". It should have 76 hit points, and fire should do nothing to it.
 
 ## Gaps the DM is told
 
@@ -179,19 +213,22 @@ Each is a small change in one place.
 
 ## Files
 
+Every file changed since the start commit, in both passes.
+
 | File | Bytes | SHA-256 |
 |---|---|---|
-| `CLAUDE.md` | 101319 | `2e81f8476f55f83f0df6a20fa0906f78eb2e0f72b9cbb0a6d271962b9bb0fa43` |
-| `client/package-lock.json` | 57499 | `add7037c0e45e34abe260663c163c02fe1500c31e4c8599fda7902768e7bc2dc` |
-| `client/package.json` | 427 | `461168c35d5ad19820a854a7ca9bd3fb9cfa21aed14a3a3177b97871cdb87efd` |
+| `CLAUDE.md` | 102079 | `194e3fdf1627a941d4e998c348ea0d167f7d4276b4fcce59abfb00fd9c1682e6` |
+| `client/package-lock.json` | 57499 | `3a8bd5fedfbcbbb9e34b4eca6ad76ea15e75b2db9c6ee9806ef9fd0a8fa8a91a` |
+| `client/package.json` | 427 | `e3748ce8c519385280525e381eaa563c2246d9ae9ca3497daa3ddbef43503a1d` |
 | `docs/pm/arcana-items-creatures/BRIEF.md` | 3404 | `c8e2759ebb0044827525d6f73baf1bc77ea4c67f4b63d061384f8678e1f394cc` |
 | `docs/pm/arcana-items-creatures/batch-11-factions-items-pp106-116.md` | 14828 | `a6f7e703f52c6d35fb2abe70c4c6f0e02c2b7e268f0526ab83680760fecc2af8` |
 | `docs/pm/arcana-items-creatures/batch-12-items-pp117-126.md` | 15507 | `37aaeb5e15e29b694ec00da820e408da1723fc97b739da3097f21f29eabf0b54` |
 | `docs/pm/arcana-items-creatures/batch-13-evolving-archmages-pp127-137.md` | 10518 | `64ce807bf8ffb621295fb1deedf8dd5c1682076bd75d970cfabc250096b56883` |
+| `docs/pm/arcana-items-creatures/batch-14-creatures-pp138-147.md` | 12895 | `a75a28c7c6eb522ac745158517a349e9257fae767f45691f422e47508316ee56` |
 | `docs/pm/arcana-items-creatures/batch-15-creatures-tomb-pp148-157.md` | 12076 | `34cdb0c68fd7438783967230c65ca7945f4ba1f266f16219917d1920255a9f13` |
-| `package-lock.json` | 124787 | `5b78812959ee5052e7ab9423e54feea036afb3cd5650308bf4c33291eb0418d2` |
-| `package.json` | 1912 | `a1886c44b4119f829a414f6b77106ebb95b33c8cd9106148fa965bee627644b9` |
-| `server/data/arcanaCreatures.js` | 11897 | `b9cebec5fe48e940c7f937de9106c0c1a34d782bf896fde5de54983936583193` |
+| `package-lock.json` | 124787 | `283179506afb926331507c69945985053e033f7e0296fa0c773c475e7c35f0a7` |
+| `package.json` | 1912 | `3b0473318e75e9a315fc479a8e1714752f1a8768324180be88be9d30fea8a8eb` |
+| `server/data/arcanaCreatures.js` | 30397 | `786b184ef5f748183675c87cb09ed8bd80fd3b98dc7c4671c79295a04122d2a9` |
 | `server/data/arcanaItems.js` | 42206 | `a12872644def9d9e04f5fad0a36256feba7093b68ef2dcf69055c4f15663cd46` |
 | `server/data/arcanaThemeAbilities.js` | 15585 | `d0c857d074290c0726c67414054df262b433f585340666763fba48edfe69d828` |
 | `server/data/bestiaryData.js` | 474305 | `268891edec7250778658f04b9dbb91bc3782620247e977bb0ef07d212998d1be` |
@@ -203,22 +240,25 @@ Each is a small change in one place.
 | `server/data/spellCatalog.js` | 13248 | `822bd3a87dc6c273edf97bf81eaf73630eea2480a4f242e5b291758d649c4620` |
 | `server/routes/dmSession.js` | 349109 | `ead35ba356628b24366d0ae6d0c7f173c98e30a2b326c361e4b2d9b728e832b7` |
 | `server/services/achievementService.js` | 9863 | `c0ec6995dfa2a94409d025f1958809401732029bc5fae53f14559f774aa14cca` |
-| `server/services/activeSpellService.js` | 72441 | `803002d1f8d5acfbeb815e89317acfbd3d02be81174422c317c1dcac4301acc8` |
+| `server/services/activeSpellService.js` | 72745 | `3ea5210857f47582d9b392c39b6b076e8b0dba3901be3b17e54275e68254ae59` |
+| `server/services/allyCombatService.js` | 13006 | `39412078dc0547e808f57f28d2edc06455a969462be6b69fe4e151079753390b` |
 | `server/services/arcanaItemService.js` | 77545 | `1819654a1b86f169f48406655aeec477a29f616c66e3a96b7679f1272d5d5448` |
 | `server/services/artificerService.js` | 40988 | `870373a6732d6e79a056e9eba975518b034d5b3cc2ddd3a57386f312f2b8488f` |
 | `server/services/attunementService.js` | 18158 | `7b262370618f7f94c33316f72618a7eb9ed87a67d306b9f13470c3212fa15b6f` |
-| `server/services/bestiaryLookupService.js` | 12714 | `7eb13a18b31b68b8478861c76d1aff84fa36ba04b06ccf6f351dbb6d88e530a7` |
+| `server/services/bestiaryLookupService.js` | 13640 | `1bfdf12c25bd7aae1657ed5ba3d59962c8eaf4d10e134ae68b4165ce5efa103c` |
 | `server/services/blastService.js` | 11455 | `cbe71dc5e58ab1fe154afc3acde1b80430e4f3bbf782435c5f7d90bec035769d` |
-| `server/services/combatMarkerService.js` | 129478 | `8b788f02ea235afe83bf51ab672b9b7d4e8a18a0e5ecf477671e127b4ff83a0e` |
+| `server/services/combatMarkerService.js` | 130357 | `6c83adb17e0d57a3db043e5c810f3c6dad53d1449f5903499344d3334b45837d` |
 | `server/services/concentrationService.js` | 15973 | `50a14d40683a540fe48057129061a829d7dfef7c076c67164c44a0dcaa924065` |
 | `server/services/conditionService.js` | 59398 | `41e76837cb784768e2807470232cd07845a8c191cd92ce24211a3e8d0624402e` |
+| `server/services/creatureTraitService.js` | 9509 | `44cc8f39fdaad167887c12b4866c170be6d7d79480840b14c9ce897060f10c30` |
 | `server/services/diceSpendService.js` | 8810 | `c0b7050104634c9a88a02c5d50c16da0cfc7f32a091538c7076bfa91975c5b6f` |
+| `server/services/displayService.js` | 34110 | `8a36c19a1c6c0138e6a457f83cf3b3fc8dfa4de31170b3fd7b0c3774c284a780` |
 | `server/services/dmPromptBuilder.js` | 229897 | `9d4ab237ac3e9b1c13b78bdc26f857c52f3da224da32bbc955ac8eecd8e143b6` |
-| `server/services/dungeonContentService.js` | 23657 | `da7bb9ef0962f488d601ff3e4725758a7650160407fb541a2bb4b629cd43e9e2` |
+| `server/services/dungeonContentService.js` | 23670 | `d343981b447cee19e0b918946f0e5d15de9e5b815abba30caff42ce25029d48f` |
 | `server/services/durabilityService.js` | 16090 | `6431818e24bd4e1f16195b5fd54e7f2f7da7b2befc1e2bfbc25168e4a0b57ef2` |
-| `server/services/enemyCombatService.js` | 42237 | `84dbb6d0e7b58f425ebc706880a663a5cf16b64c5d72c2a02cf2e707d9f0f809` |
-| `server/services/enemyEconomyService.js` | 22906 | `9616b01ed5348c3b385ad73364030f69d69a8c4e1d352c34cf4642025c094cef` |
-| `server/services/enemySpellService.js` | 102645 | `333bc832b7140b57eae92425902c640ef22d42bcb632317efd4e25b6a4312cbb` |
+| `server/services/enemyCombatService.js` | 42831 | `97030ad99bb939e7376afb511f2ef418db020eab82504a71e5418bfc12e873db` |
+| `server/services/enemyEconomyService.js` | 24151 | `4c9ae81d375de9418fb3852e905cddcffab0a06e42fd71c864877bb7bfbb25ce` |
+| `server/services/enemySpellService.js` | 103580 | `6a6c14de258bda8ce04389a3675ba3c1805353bcbabc89074f45d3e7f5326af4` |
 | `server/services/entityService.js` | 44439 | `6a2c0248847e19f566ff584266778fb2f3195566607bca41d06fb8ac8bc62d39` |
 | `server/services/itemCastContext.js` | 1170 | `c1eaaec4d9b3fe554525338934c2afc0cf9313214ab6dd9561ce73c63bd8934e` |
 | `server/services/lastDamageService.js` | 3286 | `a40fba06c15580ceb3a0f8e493d3c5550c5e38aef4b48496b5fd4ec7ca470749` |
@@ -233,21 +273,24 @@ Each is a small change in one place.
 | `server/services/magicFeatService.js` | 87432 | `babe987eddb6eb79b150f12baa2d9926d2bad3b91056c81894694c15c5bebf4e` |
 | `server/services/magicItemDiscoveryService.js` | 20661 | `9e8c0e5759843ad52c6ca0e2a7fb19da1e4b5726d629a5d9f41d12bfe022c92c` |
 | `server/services/markerPipeline.js` | 8882 | `aeb977bb2c4cfbf4bb54cf383ac54d746319ae666d622cdfbf22063ad3c747ed` |
-| `server/services/markerSchemas.js` | 88147 | `7bcc1889c06225843906306dd39a11fc89949a7a974a6f8cd13075329115c909` |
+| `server/services/markerSchemas.js` | 88279 | `123a7c20e6ccb793f96e2a638087f84d295a81d707853a3b429e7b14d1bce78d` |
 | `server/services/merchantOrderService.js` | 21233 | `18d82b5e1f17b528bd51ad76d072ff1837e9d520b5efc97f0c96029f8737aa3e` |
 | `server/services/merchantService.js` | 20388 | `bc4555850845b6b6265d02f8ea12242afa1f1285cf2cf0ad5b03289e236bea19` |
-| `server/services/partyAttackService.js` | 161852 | `593d69eef7081adf8d32a5dba23fea9f31dc424b21445aa5ff01b853596a7833` |
+| `server/services/partyAttackService.js` | 163801 | `57f0bd2fe4e706118c55c6bb5d0251470678c4bfc81577e0d8d76db4e1b57b21` |
 | `server/services/playerReactionDiceService.js` | 13056 | `efdc758e000dd6dc182357baf3d97e93b2d315ec2c321e871032b612fb473a2a` |
 | `server/services/progressionSeedService.js` | 13422 | `f83a3360ef111f6a66a218e6b1b23c4561f0b454607cb8fa48b38d558bca8ce5` |
 | `server/services/questService.js` | 19784 | `0b989f4fe0de590a2f63367d19b04b19cef10dfe646b3d136f25017975ca5834` |
+| `server/services/reactionOfferService.js` | 26166 | `f2beb18c16e7de2f87259a0e659379cdd393b54f0f88de31f6355644f6a99627` |
 | `server/services/reactionService.js` | 4732 | `1f53e291c6cacb16eed0fecdc2b98a00f645fd592ee13126bfac7319e2ecdb92` |
 | `server/services/rollRequestService.js` | 96417 | `02a2aa147b6979cf8203fc1d47fbac397600cfb7ce34ed4384fd29749235d038` |
-| `server/services/spellCastService.js` | 144897 | `29451a03848f99e2348ab820ce7c27cacfec9f3a29c2c42762da8a800773560c` |
+| `server/services/spellCastService.js` | 145544 | `e12bcc72170c2726499c7c66683bd9c776e6ac0aa32522e1701b6dbabbee675a` |
 | `server/services/spellComponentService.js` | 8401 | `efed05f430b385052ee56310646917e933b43ff1db522d64c6d5060ae09c5c0e` |
 | `server/services/storyChronicleService.js` | 40624 | `927cd91c1e6894f5155d256e34d9617062e348ced0d7f0106e125fe1b224503c` |
 | `server/services/summonService.js` | 25325 | `758329f375b175b949b98abd0e6ef2e2bb6198bdfdf48c7fafd6e1ca26e44cca` |
-| `tests/arcana-creatures.test.js` | 10624 | `6b439d65a554bacaae05f9e0834c38cce3e03de1e943d9f1099ed1d254939f3e` |
+| `server/services/tableVoice.js` | 14877 | `1204049d01e240368a977552ee2f51c095a5ade3ed3a28120f502f74b429ca76` |
+| `tests/arcana-creatures.test.js` | 40743 | `130717c067141ba09d9dff2ce112300d44034383469eee837155857be0e29267` |
 | `tests/arcana-items.test.js` | 43122 | `e408aeea367b078367d19dbc0145a19184e408a8f447f932ecf826128223239d` |
 | `tests/arcana-theme-abilities.test.js` | 18576 | `18bc099b78b9b3b56847de7fe084a7d50fbe4f52b08b4ee9dc0487796734ed5b` |
+| `tests/character-hp.test.js` | 8824 | `b913a823b889194796d5664c9e5c706b4bdcc45b3dbaf6e747d574b594d5af4e` |
 | `tests/loot-found.test.js` | 32406 | `0c3954acb393b5c4c28cd83b1ad0385d4f76815a223f7f0307708338a9b757ab` |
 | `tests/sql-columns.test.js` | 2449 | `a1b25a27558f0c82aef5eed6b0062bcd39fcab978b0cf34ec1a6d2e16bc59a9b` |
