@@ -13,8 +13,9 @@ import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { monsterByKey } from './campaignBuilder/catalogs.js';
 import { lookupItemByName } from '../data/merchantLootTables.js';
 import { baseOf, isArmorBase } from '../data/lootLooks.js';
-import { ARTIFACT_PLACES, artifactFor, artifactNamed, artifactRow } from '../data/arcanaItems.js';
-import { addItem, addSource, chance, claimUnique, COIN_CP, companionsOf, dealMagic, lootRow, norm, packOf, rollSpec, sceneOf } from './lootLedgerService.js';
+import { artifactNamed } from '../data/arcanaItems.js';
+import { layArtifact, startLegend } from './artifactService.js';
+import { addItem, addSource, chance, COIN_CP, companionsOf, dealMagic, lootRow, norm, packOf, rollSpec, sceneOf } from './lootLedgerService.js';
 import { BAG, LOCKED, NO_POCKETS, PLANNED, TIERS, tierOf, TRAPPED } from '../data/lootRules.js';
 
 const SITES = new Set(['dungeon', 'ruins', 'cave', 'fortress']);
@@ -84,24 +85,20 @@ async function plantHook(base, chapter, place) {
 }
 
 /** Deal the current chapter's treasure, once. Safe to call at any time. */
-export async function planLoot(characterId, { artifacts = ARTIFACT_PLACES } = {}) {
+export async function planLoot(characterId) {
   const scene = await sceneOf(characterId);
   if (!scene?.chapter || Number(scene.chapter.loot_planned)) return false;
-  const { chapter, campaignId, level, day, year } = scene;
+  const { chapter, campaignId, level, day } = scene;
   const claim = await dbRun('UPDATE campaign_chapters SET loot_planned = 1 WHERE id = ? AND loot_planned = 0', [chapter.id]);
   if (!Number(claim.changes)) return false;
   const tier = tierOf(Math.max(level, Number(chapter.level_min) || 1));
   const at = { campaignId, characterId };
   const places = await dbAll('SELECT * FROM chapter_places WHERE chapter_id = ? ORDER BY id', [chapter.id]);
   const main = await dbGet("SELECT place_id FROM chapter_quests WHERE chapter_id = ? AND kind = 'main' ORDER BY id LIMIT 1", [chapter.id]);
+  await layArtifact(scene, places, tier);
+  await startLegend(scene);
   let hooked = false;
   for (const p of places) {
-    // An artifact lies where it was put, for a party that is ready for it, and is there once in all the world.
-    const put = artifactFor({ place: p.name, year, level }, artifacts);
-    if (put && await claimUnique(put.item, campaignId, `lying in ${p.name}`)) {
-      const sourceId = await addSource({ ...at, place: p, kind: 'room', name: `what was laid up in ${p.name}`, planned: true, tier, day });
-      await addItem({ ...at, sourceId, kind: 'magic', item: artifactRow(put.item) });
-    }
     const dangers = safeParse(p.dangers_json, []).map((d) => ({ ...d, block: monsterByKey(d.monster) })).filter((d) => d.block);
     const written = safeParse(p.features_json, []).filter(isTreasureLine).flatMap(thingsIn).filter((t) => !artifactNamed(t.name));
     if (written.length) {

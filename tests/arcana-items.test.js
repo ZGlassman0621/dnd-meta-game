@@ -3,12 +3,13 @@
 import { check, companion, fight, finish, group, svc, withDice, withFaces } from './helpers/reviewFight.js';
 import { dbAll, dbGet, dbRun, L, lootOf, P, pack, world } from './helpers/lootWorld.js';
 
-const { ARCANA_ITEMS, ARTIFACTS, ARTIFACT_PLACES, artifactFor, arcanaItem, powersOf } = await import('../server/data/arcanaItems.js');
+const { ARCANA_ITEMS, ARTIFACTS, arcanaItem, powersOf } = await import('../server/data/arcanaItems.js');
 const T = await import('../server/data/merchantLootTables.js');
 const { CURSES, magicCatalogue } = await import('../server/data/magicItemFacts.js');
 const { worthCp } = await import('../server/data/lootRules.js');
 const { lookupSpell } = await import('../server/data/spellCatalog.js');
 const I = await svc('arcanaItemService');
+const Facts = await svc('lootFactsService');
 const A = await svc('activeSpellService');
 const { settleReactionDie, currentReactionDie } = await svc('playerReactionDiceService');
 const { spendOnDice, spendHint } = await svc('diceSpendService');
@@ -79,24 +80,108 @@ await group('Artifacts: in no shop, no order, no reward, no random find', async 
   await dbRun('DELETE FROM loot_uniques');
 });
 
-await group('Artifacts: placed, in one place, for a party that is ready', async () => {
-  check(ARTIFACT_PLACES.length === 0, 'none is placed until Zach names the time and the place');
-  const places = [{ item: 'Universal Pantograph', place: 'Harrow Cellar', years: [1400, 1500], minLevel: 1 }];
-  check(!artifactFor({ place: 'Harrow Cellar', year: 1450, level: 16 }, places) && !!artifactFor({ place: 'harrow cellar', year: 1450, level: 17 }, places), 'never before level 17, whatever the placement says');
-  check(!artifactFor({ place: 'Harrow Cellar', year: 1350, level: 20 }, places) && !artifactFor({ place: 'Elsewhere', year: 1450, level: 20 }, places), 'nor in another time or place');
-  await dbRun('DELETE FROM loot_uniques');
-  const f = await world({ level: 18 });
-  const year = (await L.sceneOf(f.characterId)).year;
-  const here = [{ item: 'Universal Pantograph', place: 'Harrow Cellar', years: [year - 5, year + 5], minLevel: 17 }];
-  await P.planLoot(f.characterId, { artifacts: here });
-  check((await lootOf(f, 'name = ?', ['Universal Pantograph'])).length === 1, 'laid where it was put');
-  const g = await world({ level: 18 });
-  await P.planLoot(g.characterId, { artifacts: here });
-  check((await lootOf(g, 'name = ?', ['Universal Pantograph'])).length === 0, 'and once in all the world');
-  const written = await world({ level: 18, places: [{ name: 'Old Vault', type: 'dungeon', main: true, features: ['To be found: a Universal Pantograph, two Potions of Healing.'] }] });
+/** The world as it was before anybody found, or heard of, either of them. */
+const noneClaimed = async () => { await dbRun('DELETE FROM loot_uniques'); await dbRun('DELETE FROM loot_items WHERE name IN (?, ?)', ARTIFACTS.map((a) => a.name)); };
+// The campaign's clock is there from the first time it is read.
+const inYear = async (f, year) => { await L.sceneOf(f.characterId); for (const [t, c, w] of [['campaigns', 'year', 'id'], ['world_clock', 'current_year', 'campaign_id'], ['characters', 'game_year', 'campaign_id']]) await dbRun(`UPDATE ${t} SET ${c} = ? WHERE ${w} = ?`, [year, f.campaignId]); return f; };
+const TOWN = { name: 'Harrow', type: 'town', main: true };
+const VAULT = { name: 'Old Vault', type: 'ruins', dangers: [{ monster: 'bandit captain', count: 1, wave: 1 }] };
+const later = async (more, year = 1450) => inYear(await world({ level: 18, places: [TOWN, VAULT], ...more }), year);
+const laid = async (f) => (await lootOf(f)).filter((r) => ARTIFACTS.some((x) => x.name === r.name));
+// Every chance comes up, and the first of whatever is picked.
+const lucky = (fn) => withDice(0, fn);
+
+await group('Artifacts: the engine lays them, from 600 DR on and for level 17 and up', async () => {
+  for (const [level, year, there] of [[17, 600, true], [20, 1490, true], [16, 1490, false], [20, 599, false], [20, -360, false]]) {
+    await noneClaimed();
+    const f = await later({ level }, year);
+    check((await L.sceneOf(f.characterId)).year === year, `it is ${year} DR`);
+    await lucky(() => P.planLoot(f.characterId));
+    check((await laid(f)).length === (there ? 1 : 0), `level ${level} in ${year} DR: ${there ? 'one lies here' : 'none'}`);
+  }
+  await noneClaimed();
+  const f = await later({ places: [TOWN, { ...VAULT, name: 'Quiet Ruin', dangers: [] }, VAULT, { name: 'Dark Wood', type: 'forest', dangers: VAULT.dangers }] });
+  await lucky(() => P.planLoot(f.characterId));
+  const at = await dbGet('SELECT s.place_id, s.state FROM loot_items i JOIN loot_sources s ON s.id = i.source_id WHERE i.id = ?', [(await laid(f))[0].id]);
+  check(Number(at.place_id) === Number(f.places['Old Vault']) && at.state === 'unsearched', 'in the one guarded ruin: not the town, not the empty ruin, not the wood');
+  await noneClaimed();
+  const unlucky = await later();
+  await withDice(0.9999, () => P.planLoot(unlucky.characterId));
+  check((await laid(unlucky)).length === 0 && !(await dbGet('SELECT 1 AS ok FROM loot_uniques WHERE how LIKE ?', ['legend:%'])), 'most chapters have neither one nor a legend of one');
+  const been = await later();
+  await dbRun('UPDATE chapter_places SET entered = 1 WHERE id = ?', [been.places['Old Vault']]);
+  await lucky(() => P.planLoot(been.characterId));
+  check((await laid(been)).length === 0, 'never where somebody has already been');
+  await noneClaimed();
+  let n = 0;
+  for (let i = 0; i < 60; i++) { const g = await later(); await P.planLoot(g.characterId); n += (await laid(g)).length; await noneClaimed(); }
+  check(n < 25, `rare: ${n} chapters in 60`);
+});
+
+await group('Artifacts: one of each in the world, and found by whoever gets there', async () => {
+  await noneClaimed();
+  const [f, g, h] = [await later(), await later(), await later()];
+  for (const x of [f, g, h]) await lucky(() => P.planLoot(x.characterId));
+  const names = [...(await laid(f)), ...(await laid(g))].map((r) => r.name);
+  check(new Set(names).size === 2 && (await laid(h)).length === 0, `${names.join(', ')}; then no more`);
+  await f.go('Harrow');
+  const heard = (await Facts.lootLines(f.characterId)).filter((l) => l.includes(names[0]));
+  check(heard.length === 1 && /old legend/.test(heard[0]) && !/Vault/.test(heard[0]), 'the DM is not told that it is there, even when it has the legend');
+  await dbRun("UPDATE loot_items SET state = 'held' WHERE id = ?", [(await laid(f))[0].id]);
+  check(!(await Facts.lootLines(f.characterId)).some((l) => /old legend/.test(l)), 'nor is the legend told on once somebody has the thing');
+  await dbRun("UPDATE loot_items SET state = 'placed' WHERE id = ?", [(await laid(f))[0].id]);
+  // The first hero's chapter is over and nobody went there: it was never spoken of, and may lie elsewhere.
+  await dbRun("UPDATE campaign_chapters SET status = 'advanced' WHERE id = ?", [f.chapterId]);
+  const next = await later();
+  await lucky(() => P.planLoot(next.characterId));
+  check((await laid(next))[0]?.name === names[0] && (await laid(f)).length === 0, 'one that was gone past unfound lies somewhere else');
+  await next.go('Old Vault');
+  const got = await withDice(0.5, () => next.mark('LOOT_SEARCH', { Where: 'the vault' }));
+  const row = (await laid(next))[0];
+  check(got.success && row.state !== 'placed' && !got.tell.plain.includes(row.name), `searched for and found, its name not known: ${got.tell?.plain}`);
+  await dbRun("UPDATE campaign_chapters SET status = 'advanced' WHERE id = ?", [next.chapterId]);
+  const last = await later();
+  await lucky(() => P.planLoot(last.characterId));
+  check((await laid(last)).length === 0, 'one that was found is found for good');
+  const written = await later({ places: [{ name: 'Old Vault', type: 'dungeon', main: true, features: ['To be found: a Universal Pantograph, two Potions of Healing.'] }] });
   await P.planLoot(written.characterId);
-  check(!(await lootOf(written)).some((r) => /pantograph/i.test(r.name)) && (await lootOf(written)).some((r) => /Healing/.test(r.name)), 'an adventure that writes one in does not put it there');
-  await dbRun('DELETE FROM loot_uniques');
+  check(!(await laid(written)).length && (await lootOf(written)).some((r) => /Healing/.test(r.name)), 'an adventure that writes one in does not put it there');
+  await noneClaimed();
+});
+
+await group('Artifacts: a legend may be heard before, once, and never as a common thing', async () => {
+  await noneClaimed();
+  const young = { level: 3 };
+  const f = await later(young);
+  const told = async (x) => (await Facts.lootLines(x.characterId)).filter((l) => /old legend/.test(l));
+  await lucky(() => P.planLoot(f.characterId));
+  const [line, ...more] = await told(f);
+  check(line && !more.length && (await laid(f)).length === 0, line);
+  check(/Nobody has seen it/.test(line) && /most doubt/.test(line) && !/Vault|Harrow/.test(line), 'a tale that few believe, and no place in it');
+  await f.go('Old Vault');
+  check((await told(f)).length === 0, 'nobody tells tales in a ruin');
+  await f.go('Harrow');
+  const say = (role, content) => dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [J([{ role, content }]), f.sessionId]);
+  await say('user', line);
+  check((await told(f)).length === 1, 'what the DM was told is not yet what it said');
+  await say('assistant', 'The old woman lowers her voice. "Queen Ehlissa had a golden bird, once."');
+  check((await told(f)).length === 0 && (await told(f)).length === 0, 'told once, it is not told again');
+  const g = await later(young); await lucky(() => P.planLoot(g.characterId));
+  check(/Pantograph/.test((await told(g))[0]), 'the next is the other one');
+  // Nobody told it, and that chapter is over.
+  await dbRun("UPDATE campaign_chapters SET status = 'advanced' WHERE id = ?", [g.chapterId]);
+  const { insert } = await import('./helpers/lootWorld.js');
+  const two = await insert('campaign_chapters', { campaign_id: g.campaignId, character_id: g.characterId, number: 2, slot_id: 'c2', title: 'On', summary: 's', level_min: 3, level_max: 4, status: 'current', exit_json: '{}', situation: 's', consequence_exit: 'c', clock_steps_json: '[]', loot_planned: 0 });
+  await withDice(0.9999, () => P.planLoot(g.characterId));
+  check(two && (await dbAll("SELECT * FROM loot_uniques WHERE name_key LIKE 'the legend of%'")).length === 1, 'an untold one is let go with its chapter; the told one stays told');
+  const early = await later(young, 599); await lucky(() => P.planLoot(early.characterId));
+  check((await told(early)).length === 0, 'and nobody has heard of either before 600 DR');
+  await noneClaimed();
+  const owner = await later(young);
+  await own(owner, ARTIFACTS[0].name, { attune: false });
+  await lucky(() => P.planLoot(owner.characterId));
+  check(/Pantograph/.test((await told(owner))[0]), 'one that somebody has found is no legend any more');
+  await noneClaimed();
 });
 
 await group('The cursed pool: Staff of the Lost', async () => {
@@ -490,6 +575,21 @@ await group("Queen Ehlissa's Marvelous Nightingale", async () => {
   await use(f, N, 'rest');
   await g.next(); await g.next();
   check(/an hour/.test((await use(f, N, 'sing')).reason), 'a machine again for an hour');
+});
+await group("The Nightingale's four properties, and how each artifact came there: the DM's", async () => {
+  const N = ARTIFACTS[0].name;
+  const f = await world({ planned: true, ...WIZ, level: 18 });
+  await own(f, N); await own(f, 'Universal Pantograph');
+  const line = async () => (await I.itemLines(f.characterId)).join(' ');
+  check(/properties/.test(await line()) && (await line()).split('who brought it there, and why, is yours to settle').length === 3, 'the DM is told that both are its own to settle');
+  check((await use(f, N, 'properties')).success === false, 'it has to say which');
+  const four = 'it hums near water; its holder never sleeps ill; +1 to Charisma, to 24; its holder weeps at dawn';
+  const set = await use(f, N, 'properties', { Choice: four });
+  check(set.success && set.fact.includes(four) && !set.line, 'kept, and nothing said to the player');
+  const now = await line();
+  check(now.includes(four) && !/write down its four|once somebody is attuned/.test(now), 'from then on they stand before the DM, and it is not asked again');
+  const again = await use(f, N, 'properties', { Choice: 'four others' });
+  check(again.success === false && (await line()).includes(four), `settled once: ${again.reason}`);
 });
 await group('Universal Pantograph, as written', async () => {
   const U = 'Universal Pantograph';

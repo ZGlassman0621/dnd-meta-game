@@ -17,7 +17,7 @@ This is a solo D&D 2024 game: one player character, everyone else played by AI, 
 | Asked for | State |
 |---|---|
 | 47 items | Built |
-| Artifacts by deliberate placement only | Built; **no artifact is placed yet**, because no time or place was given |
+| Artifacts by deliberate placement only | Built. Since version 1.0.319 the engine places them (Zach, 2026-12-28) |
 | Staff of the Lost in the cursed pool | Built |
 | Eight school Archmages, Taisus, Venger | Built |
 | Baelnorn, Darkenbeast, three Groundlings, Spellguard | Built |
@@ -50,7 +50,7 @@ Of the 112 powers and properties, the engine runs 87 fully, 17 in part, and 8 ar
 
 The Necklace of the Beastly Familiar is one item in the book with five stones of different rarity, so it is five entries here.
 
-**Artifacts** cannot be found at random, bought, sold, ordered, given as a quest or achievement reward, or handed over by the DM. An adventure text that lists one does not place it. A placement needs a place, a span of years and a level, never below 17, and there is only one of each in the world. The Pantograph copies and clones as printed. The DM is told that copies get noticed.
+**Artifacts** cannot be found at random, bought, sold, ordered, given as a quest or achievement reward, or handed over by the DM. An adventure text that lists one does not place it. The engine lays one, under the rules in "Artifacts, settled 2026-12-28" below, and there is only one of each in the world. The Pantograph copies and clones as printed. The DM is told that copies get noticed.
 
 ### Creatures
 
@@ -170,7 +170,18 @@ Each is a small change in one place.
 
 ## Needs Zach's decision
 
-1. **Where and when does each artifact lie?** Until you say, neither can be found. Each needs a place, a span of years, and a level of 17 or more. Queen Ehlissa's Nightingale comes from Greyhawk, so it also needs a reason to be in the Realms.
+Nothing is open.
+
+### Artifacts, settled 2026-12-28 (version 1.0.319)
+
+Zach ruled that the engine and the DM place the artifacts, not Zach; that neither shows up before 600 DR or below level 17; and that a legend of one may be heard earlier, as long as it never feels common.
+
+- **Where one lies.** Each new chapter from 600 DR on, for a hero of level 17 or higher, has a 15% chance that one lies there. The engine picks a guarded dungeon, ruin, cave or fortress nobody has entered yet. The DM is not told.
+- **One of each in the world.** If its chapter ends, or the hero dies, and nobody found it, it can lie somewhere else later. Once found, it is found for good.
+- **The legend.** Each new chapter from 600 DR on, at any level, has a 10% chance that an old tale of one is known there. The DM is given it only in a settlement, an inn or a temple. It is told once in the world, as something nobody has seen and most doubt, with no place in it. It stops once somebody has the thing.
+- **The DM's part.** Who brought it, why it lay there, and the Nightingale's four properties are the DM's to settle. The engine writes the four down when the DM names them and keeps them before it. It does not apply them.
+
+The 15% and the 10% are Claude's numbers. Both sit just below the two artifacts in `server/data/arcanaItems.js`.
 
 Answered on 2026-12-28: the Groundling Slayer's Constitution save is **+4**. The game uses it from version 1.0.318, a small commit after this report's; the hashes below are those of 1.0.317.
 
@@ -209,7 +220,9 @@ Answered on 2026-12-28: the Groundling Slayer's Constitution save is **+4**. The
 | Tramontane Armor | DM | the engine does not know what the hard ground is made of: say so when snow, ice, rubble or undergrowth would slow them, and do not charge it |
 | Workshop Wrecker | Part | you write it at the start of each of their turns; what it breaks in the room is yours to tell |
 | Queen Ehlissa's Marvelous Nightingale | Part | you say who comes within 15 feet; the engine rolls the save and tells you who is bound |
-| Queen Ehlissa's Marvelous Nightingale | DM | the tables of artifact properties are not in the engine: settle the four when it is placed and keep to them |
+| Queen Ehlissa's Marvelous Nightingale | Part | the engine keeps the DM's words for the four properties and does not apply them |
+| Queen Ehlissa's Marvelous Nightingale and Universal Pantograph | DM | who brought it there, and why |
+| Queen Ehlissa's Marvelous Nightingale | DM | the tables of artifact properties are not in the engine: they are the DM's to settle, by Use="properties" once somebody is attuned to it; the engine keeps the words and does not apply them |
 | Universal Pantograph | Part | the engine takes the diamond dust and the 120 days; the clone itself is on record as a clone and wakes only when its original dies, which is yours to tell |
 
 ## Files

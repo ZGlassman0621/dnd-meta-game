@@ -10,6 +10,7 @@ import { isMagicGear, wearOf } from '../data/gearMarks.js';
 import { packOf, purse, sceneOf } from './lootLedgerService.js';
 import { coinWords } from './campaignBuilder/serviceRules.js';
 import { hookNews, planLoot } from './lootPlanService.js';
+import { legendLines } from './artifactService.js';
 import { dealerLines, orderLines } from './lootTradeService.js';
 import { partyLines } from './lootPartyService.js';
 import { assetsOf, estateLines } from './estateService.js';
@@ -60,6 +61,7 @@ export async function lootLines(characterId, { sessionId = null } = {}) {
   }
   out.push(...await tried('the party\'s terms', () => partyLines(characterId)));
   out.push(...await tried('clues', async () => (await hookNews(characterId)).map((h) => `A clue they carry, ${h.says}. It leads to ${LEADS[h.points_kind]} ${h.points_name}, which is on record${h.here ? ': and that is HERE. Let it come to something now' : ''}.`)));
+  out.push(...await tried('an old legend', () => legendLines(scene)));
   out.push(...await tried('dealers', async () => { const d = await dealerLines(characterId); return d.length ? [`Deals in magic here: ${d.join('. ')}.`] : []; }));
   out.push(...await tried('orders', () => orderLines(characterId)));
   out.push(...await tried('the estate', () => estateLines(characterId)));

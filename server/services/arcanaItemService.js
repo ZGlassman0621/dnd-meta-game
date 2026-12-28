@@ -693,6 +693,14 @@ const DO = {
     },
   },
   "queen ehlissa's marvelous nightingale": {
+    // The DM's own choice, written down: what it settled once stays before it.
+    properties: async (n) => {
+      const four = String(n.parsed.Choice || '').replace(/\s+/g, ' ').trim();
+      if (!four) return no('Choice= is the four properties, in words');
+      if (n.arc.properties) return no(`they are settled: ${n.arc.properties}`);
+      n.arc.properties = four.slice(0, 600); await saveData(n.row);
+      return { line: null, fact: `Settled, and kept from now on: ${n.arc.properties}` };
+    },
     sing: async (n) => {
       if ((n.arc.quiet || 0) > n.now) return no('it is a machine again, and cannot come to life for an hour');
       if (await itemRunning(n.context.sessionId, n.item.name, 'sing')) return no('it is singing already');
@@ -1101,12 +1109,12 @@ export async function itemLines(characterId, { inFight = false } = {}) {
     const fresh = arc.dawn != null && arc.dawn < dawnOf(now);
     const holder = await holderOf(characterId, i, item);
     const attuned = !item.attune || (await attunedNames(holder.kind, holder.id)).includes(norm(item.name));
-    const uses = (item.powers || []).filter((p) => p.act !== null || !inFight || p.onHit || p.cost || p.cast)
+    const uses = (item.powers || []).filter((p) => (p.act !== null || !inFight || p.onHit || p.cost || p.cast) && !(p.settles && arc[p.use]))
       .map((p) => `${p.use}${p.says ? ` (${p.says})` : ''}${p.cost ? `, ${p.cost === 'upto3' ? '1 to 3 charges' : `${p.cost} charge${p.cost > 1 ? 's' : ''}`}` : ''}${p.once && arc.used[p.use] && !fresh ? ', spent until dawn' : ''}`);
     const state = [holder.name ? `${holder.name}'s` : null, item.charges ? `${arc.left} of ${item.charges.max} ${item.charges.word || 'charge'}s` : null, item.hp ? `${arc.hp} Hit Points` : null, arc.place ? `points to ${arc.place}` : null, arc.spell ? `holds the component of ${arc.spell}` : null,
-      arc.energy ? `holds ${arc.energy}` : null, arc.skill ? `proficiency in ${arc.skill}` : null, arc.word && !inFight ? `opens to "${arc.word}"` : null, arc.pair ? `worn by ${names(arc.pair.map((p) => p.name))}` : null, arc.lid > now ? `shut for ${Math.ceil((arc.lid - now) / 24)} days, with a duplicate of ${arc.clone} growing in it` : null,
+      arc.energy ? `holds ${arc.energy}` : null, arc.skill ? `proficiency in ${arc.skill}` : null, arc.properties ? `its four properties, as you settled them: ${arc.properties}` : null, arc.word && !inFight ? `opens to "${arc.word}"` : null, arc.pair ? `worn by ${names(arc.pair.map((p) => p.name))}` : null, arc.lid > now ? `shut for ${Math.ceil((arc.lid - now) / 24)} days, with a duplicate of ${arc.clone} growing in it` : null,
       arc.copies?.length && !inFight ? `has copied ${names([...new Set(arc.copies)])}: two of one thing get noticed` : null, attuned ? null : 'nobody is attuned to it, so it does nothing'].filter(Boolean);
-    const always = inFight ? [] : (item.always || []).map((a) => `${a.says}${a.gap ? ` (${a.gap})` : ''}`);
+    const always = inFight ? [] : (item.always || []).filter((a) => !(a.settled && arc.properties)).map((a) => `${a.says}${a.gap ? ` (${a.gap})` : ''}`);
     out.push(`${item.name}${state.length ? ` (${state.join('; ')})` : ''}${uses.length && attuned ? `: Use="${uses.join(' | ')}"` : ''}${always.length ? `. By itself: ${always.join('; ')}` : ''}.`);
   }
   return out.length ? [`Magic with powers of its own, by [GEAR: Do="power" Item="..." Use="..." Target="..." Choice="..."], each named exactly; the engine rolls, counts and answers. ${out.join(' ')}`] : [];

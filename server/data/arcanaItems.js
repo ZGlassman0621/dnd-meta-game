@@ -184,30 +184,34 @@ export const ARCANA_ITEMS = [
     { use: 'transform', says: `turn the familiar into a ${i.beast} for ten minutes`, act: 'action', once: false, ...(i.beast === 'Hippopotamus' ? { runs: D, gap: 'the bestiary has no Hippopotamus, so the engine will not make up its numbers: the shape is yours to tell, and it cannot fight in it' } : { runs: E }) }] }));
 
 /**
- * The two artifacts (Zach 2026-12-27): placed by hand in a time and a place that suit the world and
- * the characters' level, never on a shelf and never dealt. No table holds them, lookupItemByName does
- * not know them, and the only way one enters a game is ARTIFACT_PLACES below.
+ * The two artifacts (Zach 2026-12-27, 2026-12-28): one of each in the world, never on a shelf and never
+ * dealt. No table holds them, lookupItemByName does not know them, and the only way one enters a game is
+ * artifactService.js, which lays it in a guarded place. `legend` is what may be heard of it before: the
+ * tale, and the word by which the engine knows that it has been told.
  */
 export const ARTIFACTS = [
   { name: "Queen Ehlissa's Marvelous Nightingale", rarity: 'artifact', category: 'wondrous', attune: true, charges: { max: 6, dawn: '1d6+1' },
     description: "A bird with crystal eyes, golden feathers and a windup key, made, they say, to console a queen of the eastern Flanaess for the death of a beloved songbird. Magic action: it springs to life for 10 minutes, singing a melody that carries 300 feet, or turns back into a machine; once it is a machine again it cannot come to life for 1 hour. Ensemble Casting (6 charges): while it sings within 60 feet of you take a Bonus Action to cast, with save DC 18, Calm Emotions (1 charge), Compulsion (3), Delayed Blast Fireball (6), Detect Evil and Good (0), Greater Restoration (4), Prismatic Spray (6), Slow (2) or Speak with Animals (0). Aura of Truth: while it sings, Zone of Truth (DC 18) fills a 15-foot Emanation around it and you know who fails or succeeds. Counterspell: while it sings take a Reaction to cast Counterspell (DC 18), once until the next dawn. It regains 1d6 + 1 charges at dawn. It has two minor beneficial properties, one major beneficial and one minor detrimental, from the Dungeon Master's Guide. It can be destroyed only by setting it free in a whirlwind in Limbo",
     powers: [{ use: 'sing', says: 'wake it for ten minutes', act: 'action', runs: E }, { use: 'rest', says: 'make it a machine again', act: 'action', after: 'sing', runs: E },
       ...[['Calm Emotions', 1], ['Compulsion', 3], ['Delayed Blast Fireball', 6], ['Detect Evil and Good', 0], ['Greater Restoration', 4], ['Prismatic Spray', 6], ['Slow', 2], ['Speak with Animals', 0]].map(([cast, cost]) => ({ use: cast.toLowerCase(), cast, cost, dc: 18, bonus: true, after: 'sing', runs: E })),
-      { use: 'counterspell', cast: 'Counterspell', once: true, dc: 18, after: 'sing', runs: E }, { use: 'truth', says: 'who stands within 15 feet of it (Targets="...")', act: null, after: 'sing', runs: P, gap: 'you say who comes within 15 feet; the engine rolls the save and tells you who is bound' }],
-    always: [{ says: "its four properties from the Dungeon Master's Guide", runs: D, gap: 'the tables of artifact properties are not in the engine: settle the four when it is placed and keep to them' }] },
+      { use: 'counterspell', cast: 'Counterspell', once: true, dc: 18, after: 'sing', runs: E }, { use: 'truth', says: 'who stands within 15 feet of it (Targets="...")', act: null, after: 'sing', runs: P, gap: 'you say who comes within 15 feet; the engine rolls the save and tells you who is bound' },
+      { use: 'properties', settles: true, says: "write down its four properties, once (Choice=\"the four, in words\")", act: null, runs: P, gap: 'the engine keeps your words before you and does not apply them; what the four are is for the player to discover' }],
+    always: [{ says: 'how it came to lie where it was found, and to these Realms from the far world where it was made', runs: D, gap: 'the engine chose the place and nothing more: who brought it there, and why, is yours to settle, once, and to keep to' },
+      { says: "its four properties from the Dungeon Master's Guide: two minor beneficial, one major beneficial, one minor detrimental", settled: true, runs: D, gap: 'they are yours to settle, by Use="properties" once somebody is attuned to it' }],
+    legend: { word: 'Ehlissa', tale: 'a golden bird with crystal eyes, wound with a key, made to console a queen for the death of a songbird she had loved, and said to sing as no living bird can' } },
   { name: 'Universal Pantograph', rarity: 'artifact', category: 'wondrous', attune: false,
     description: 'A 2-foot cube of oak bound in silver and carved with marionettes and laughing children. Put a nonmagical item inside and close the lid, and a perfect duplicate appears next to the box. Clone: a Magic action makes the box grow until a Medium creature can crouch in it, and another shrinks it, harmlessly shunting out whatever no longer fits. With a creature inside, close the lid and sprinkle diamond dust worth at least 100 GP on it, which is consumed, to cast Clone on that creature; when the casting is done the creature is shunted out unharmed, and the lid cannot be opened for 120 days while the duplicate grows. Then the clone is shunted out and the box is its own size again; the clone needs no vessel and lies inert until it is needed. It is destroyed by lying at the bottom of a Feywild bog for 999 years, with no clone inside',
-    powers: [{ use: 'duplicate', says: 'copy a nonmagical thing from the pack (Choice="the thing")', act: null, runs: E }, { use: 'grow', says: 'make it big enough for somebody, or small again', act: 'action', runs: E }, { use: 'clone', says: 'cast Clone on whoever is inside (Target="...")', cast: 'Clone', cost: 0, dc: null, dust: 100, runs: P, gap: 'the engine takes the diamond dust and the 120 days; the clone itself is on record as a clone and wakes only when its original dies, which is yours to tell' }] },
+    powers: [{ use: 'duplicate', says: 'copy a nonmagical thing from the pack (Choice="the thing")', act: null, runs: E }, { use: 'grow', says: 'make it big enough for somebody, or small again', act: 'action', runs: E }, { use: 'clone', says: 'cast Clone on whoever is inside (Target="...")', cast: 'Clone', cost: 0, dc: null, dust: 100, runs: P, gap: 'the engine takes the diamond dust and the 120 days; the clone itself is on record as a clone and wakes only when its original dies, which is yours to tell' }],
+    always: [{ says: 'how it came to lie where it was found', runs: D, gap: 'the engine chose the place and nothing more: who brought it there, and why, is yours to settle, once, and to keep to' }],
+    legend: { word: 'Pantograph', tale: 'a box of oak and silver, carved with marionettes and laughing children, that is said to give back two of whatever is shut up in it' } },
 ];
 
-/**
- * Where each artifact is: { item, place, years: [from, to], minLevel, why }. `place` is a place
- * by its name in the campaign's own record. Empty until Zach names the time and the place
- * (docs/pm/reports/arcana-items-creatures-REPORT.md). The floor under minLevel is 17, the level
- * from which the game deals in legendary things (lootRules.RARITY_FROM).
- */
-export const ARTIFACT_PLACES = [];
+/** An artifact may lie in the world from this year (DR) on, for a hero of this level or higher (Zach 2026-12-28). */
+export const ARTIFACT_YEAR = 600;
 export const ARTIFACT_LEVEL = 17;
+/** How often a new chapter has one lying in it, and how often a legend of one is known there. Neither happens twice for the same artifact. */
+export const ARTIFACT_LIES_CHANCE = 0.15;
+export const ARTIFACT_LEGEND_CHANCE = 0.1;
 
 const key = (s) => String(s || '').trim().toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').replace(/^(?:an?|the) /, '');
 const BY_NAME = new Map([...ARCANA_ITEMS, ...ARTIFACTS].map((i) => [key(i.name), i]));
@@ -228,8 +232,3 @@ export const ARCANA_LOOT = ARCANA_ITEMS.filter((i) => i.category !== 'potion').m
 export const ARCANA_POTIONS = ARCANA_ITEMS.filter((i) => i.category === 'potion').map(row);
 /** An artifact as a row for the ledger, when it has been placed. It has no price: nobody could pay it. */
 export const artifactRow = (name) => { const a = artifactNamed(name); return a && { ...row(a), magic: true, value_cp: 0 }; };
-
-/** The placement that puts an artifact in this place, for a party of this level in this year; else null. */
-export function artifactFor({ place, year, level }, places = ARTIFACT_PLACES) {
-  return places.find((p) => isArtifact(p.item) && key(p.place) === key(place) && year != null && year >= p.years[0] && year <= p.years[1] && level >= Math.max(ARTIFACT_LEVEL, Number(p.minLevel) || 0)) || null;
-}
