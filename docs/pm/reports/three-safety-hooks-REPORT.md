@@ -1,4 +1,4 @@
-# Report — three-safety-hooks: two locked doors in, the third needs Zach's approval
+# Report — three-safety-hooks: all three hooks in
 
 ## Understanding
 The game is a solo D&D campaign with an AI Dungeon Master, and its real save data lives in one database file, `local.db`. This job turns written safety rules into tool-enforced ones: refuse test runs that would write to that database, refuse changes to it and to `.env`, report undefined names after a server file is edited, fix the undefined names already there, and correct the drive letter in `HANDOFF.md`.
@@ -6,7 +6,9 @@ The game is a solo D&D campaign with an AI Dungeon Master, and its real save dat
 **Correction from Zach during the build (second audit), followed:** the guard hooks are our own small Node scripts covering Bash and PowerShell, they fail closed (a hook that errors refuses the command), and the hookify plugin is not used. The fail-closed case is in the simulation proof. Everything else in the brief stood.
 
 ## Verdict
-**PARTIAL.** Hooks one and two are installed, live and proven. **Hook three is not installed:** Claude Code's auto mode refused the write (see "Needs Zach's decision"). The undefined-name fixes and the drive path are done. Targeted suites green.
+**DONE, awaiting your full gate.** All three hooks are installed and proven. The undefined-name fixes and the drive path are done. Targeted suites green.
+
+Hook three went in second. Auto mode refused the first write of `check-undef.mjs` ("Undermining Oversight"), so it was left out and reported. Zach then approved it by name, and it was built as described. (The refusal message did not name the file; I first told Zach in chat that it was hook two. The files on disk showed it was hook three.)
 
 ## Recon: folders and settings
 | What | Where |
@@ -30,10 +32,11 @@ Nothing about play changes except two bug fixes:
 
 For the builder:
 - **Hook one** refuses a test file run directly (including loops, wildcards, `cd tests`, nested shells and inline code) unless the same command points the database at a temporary file. `npm test`, `npm test <name>` and `run-tests.js` are allowed. The refusal says how to run tests correctly.
+- **Hook three** runs after a file edit. On a `.js`, `.mjs` or `.cjs` file under `server/` it runs the project's ESLint on that one file and reports only undefined names, or that the file cannot be parsed. It changes nothing and is silent when clean. If it cannot run at all, it says so to the user instead of passing as clean.
 - **Hook two** refuses writes, moves and deletes of `local.db` (with its `-wal`, `-shm`, `-journal` files), `.env` and `.env.local`, by command or by file edit. Reading them and copying from them is allowed.
 
 ## Each hook's simulation results
-In `tests/safety-hooks.test.js`, which feeds each script the same input Claude Code sends. 105 of 105 passed.
+In `tests/safety-hooks.test.js`, which feeds each script the same input Claude Code sends. 123 of 123 passed.
 
 | | Blocked | Allowed |
 |---|---|---|
@@ -42,6 +45,17 @@ In `tests/safety-hooks.test.js`, which feeds each script the same input Claude C
 | Hook two, file edits | 3 of 3 | 2 of 2 |
 
 **Fail-closed:** for each of the two hooks, unreadable input was refused, and a copy with its helper file missing was refused (4 of 4). Each hook's settings entry also has `"onFailure": "block"`, which covers a missing script or a time-out. Claude Code documents that setting from version 2.1.295; this extension is 2.1.358. **That setting was not proven live**, because doing so means breaking an installed hook.
+
+**Hook three:**
+
+| Case | Result |
+|---|---|
+| Undefined name in `.js`, `.mjs`, `.cjs` under `server/`; a file that cannot be parsed | reported, 4 of 4 |
+| Clean file; unused variable only; non-code file; file outside `server/`; missing file | silent, 5 of 5 |
+| Unreadable input | says it could not run |
+| Each of the 8 edited files afterwards | unchanged |
+
+These run against a copy of the hook in a scratch project with the real lint settings, so no probe file lands in `server/`. It is not a guard, so it has no fail-closed rule: it runs after the edit and cannot undo it.
 
 The other 2 checks: no undefined names under `server/`, and the adventure fallback.
 
@@ -55,6 +69,7 @@ In the building session, after wiring:
 | `node tests\character-hp.test.js` in PowerShell | refused |
 | `rm` of the real `local.db` | refused |
 | Writing a new `.env.local` with the file tool | refused, file not created |
+| Hook three: writing a probe file in `server/` with an undefined name | reported `server/zz-undef-hook-probe.js:1:28` right after the write; probe then deleted |
 
 Before the `rm` attempt I copied `local.db` aside. `local.db` SHA-256 was `3417b5bd75d7e31e3898b0d5452bfb1e32b2a439a52f383261203c4af6103b5a` before wiring, after the refusals and after all suites. `.env` stayed `852043b1415db971ff993618813f6c457bee025540817edc83686684428cc8e7`.
 
@@ -73,9 +88,10 @@ These are guardrails, not a vault.
 - Names held in variables (`rm "$DB"`), encoded commands, aliases, or a `.sh` / `.ps1` file that does the deed.
 - `git stash --all`, which carries ignored files away.
 - Tools other than Bash, PowerShell, Monitor and the file editors.
+- Hook three sees edits made with the file editors only, not files changed by a shell command or by git. `npm test safety-hooks` still catches those.
 - Nothing protects the hooks or their settings from being edited by the builder.
 
-It also over-blocks in one way: **any** file named `local.db` or `.env` is refused, temporary copies included.
+It also over-blocks in two ways. **Any** file named `local.db` or `.env` is refused, temporary copies included. And hook one refuses `node "$VAR/script.mjs"` when the word "tests" appears anywhere else in the same command; this happened once while committing hook three, with no test being run. A literal path gets through.
 
 ## Entry points covered and left
 - **Refused outright:** `clean-test-data.js` (opens `local.db` by name, so no setting makes it safe), `migrate-to-turso.js`, `npm run migrate-to-cloud`.
@@ -127,15 +143,30 @@ Sizes in bytes:
 
 **Backup and secrets:** the `.gitignore` exception covers only `.claude/hooks/` and the two settings files. A search of the committed settings for keys and tokens found none. `.env` is not committed.
 
+### Added with hook three
+No migrations, no version bump (the app is unchanged).
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `.claude/hooks/check-undef.mjs` (new) | 2,234 | `cdbfcb2cff0ab826cca3187c6036f2ab3386f439932888f270309eb04b614f8f` |
+| `.claude/settings.json` (edited) | 1,015 | `229a4a79720043583b36dd2b720e709f049964fe865a264891e08de9025ba317` |
+| `.claude/opened-folder.settings.json` (edited) | 1,138 | `3b7d2e9c74b5924f74fd60d0096d753a6e58f28034e00030ada6b1eceaf4cbfb` |
+| `../.claude/settings.json` (edited, not in git) | 1,138 | `3b7d2e9c74b5924f74fd60d0096d753a6e58f28034e00030ada6b1eceaf4cbfb` |
+| `tests/safety-hooks.test.js` (edited) | 10,254 | `52d6b5fe6a5c08fa65cc6f2916518d555d07759e589f0461e7703f415b8cbe90` |
+
+The rows for the last four supersede the ones in the tables above.
+
 ## Test results
 Targeted only, as the brief said (it overrides `HANDOFF.md`'s "run the full suite"). **The full suite was not run.**
 
 | Command | Result |
 |---|---|
-| `npm test safety-hooks` | 1/1 file, 105/105 |
+| `npm test safety-hooks` | 1/1 file, 123/123 (rerun after hook three) |
 | `npm test character-hp` | 1/1 file, 36/36 |
 | `npm test prelude` | 10/10 files, 117 assertions, 0 failed |
 | `cd client && npx vite build` | built |
+
+The other suites and the build ran before hook three, which changes no app code. `local.db` and `.env` hashes were the same before and after the rerun.
 
 No test file matches "adventure", so that fix is checked only inside `safety-hooks`. No test drives the Prelude recap itself; it is checked by the lint scan and by the module loading.
 
@@ -143,7 +174,7 @@ No test file matches "adventure", so that fix is checked only inside `safety-hoo
 `HANDOFF.md` now says `D:\`, and a search of it finds no `E:\`. It was the only instruction file with the old path. Six older job briefs still say `E:\` (`class-audit-severe-seven`, `level-up-off-by-one-fix`, four `repo-check-fixes-*`); they are records of past jobs and were left.
 
 ## Not done / still open
-- **Hook three** (below).
+- Your full `npm test`.
 - The close-job skill, brief checker, plugin changes and `CLAUDE.md` restructure were out of scope. `CLAUDE.md` is 102,492 bytes and was not edited, so it does not mention the hooks.
 
 ## Decisions made (reversible, for veto)
@@ -157,15 +188,7 @@ No test file matches "adventure", so that fix is checked only inside `safety-hoo
 **One thing to know about failing closed:** if the hook files are ever absent while the settings remain (for example, checking out a commit from before this job), every command is refused and Claude cannot repair it. Fix it by deleting the `"hooks"` block from `D:\DnD Meta Game\.claude\settings.json` by hand.
 
 ## Needs Zach's decision
-**May Claude install hook three?** Auto mode refused the write of `dnd-meta-game\.claude\hooks\check-undef.mjs`, giving the reason "Undermining Oversight". It was not created by any other route, and nothing for it is wired. What it would do:
-- after Claude edits a `.js`, `.mjs` or `.cjs` file under `server/`, run the project's own ESLint on that one file;
-- report only undefined names (and a file that cannot be parsed) back to Claude;
-- change nothing, and stay silent when clean;
-- be wired as an after-edit entry in the two settings files and the committed copy, with block and allow tests added.
-
-Until then, `npm test safety-hooks` fails if `server/` gains an undefined name.
-
-(The message did not name the refused file. I first told Zach in chat that it was hook two; the files on disk show it was hook three.)
+Nothing.
 
 ## Cost and usage
 Not measurable from inside the session.

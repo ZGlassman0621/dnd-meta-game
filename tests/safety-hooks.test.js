@@ -3,7 +3,7 @@
 // server/ at zero undefined names. Runs no command it describes.
 
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -142,6 +142,44 @@ for (const name of ['block-bare-tests.mjs', 'protect-files.mjs']) {
   copyFileSync(script, orphan)
   const broken = spawnSync(process.execPath, [orphan], { input: '{}', encoding: 'utf8' })
   check(broken.status === 2, `${name}: cannot load its helper, so blocks (exit ${broken.status})`)
+}
+
+console.log('Hook three: undefined names after an edit')
+{
+  // A copy of the hook in a scratch project with the real lint settings, so no
+  // probe file is ever written into the real server/.
+  const repo = path.join(WORK, 'repo')
+  for (const dir of ['.claude/hooks', 'server', 'client']) mkdirSync(path.join(repo, dir), { recursive: true })
+  copyFileSync(path.join(HOOKS, 'check-undef.mjs'), path.join(repo, '.claude', 'hooks', 'check-undef.mjs'))
+  copyFileSync(path.join(ROOT, 'eslint.config.js'), path.join(repo, 'eslint.config.js'))
+
+  const after = (input) => spawnSync(process.execPath, [path.join(repo, '.claude', 'hooks', 'check-undef.mjs')], {
+    input, encoding: 'utf8',
+  })
+  const undefinedName = 'export const a = () => missingName\n'
+
+  for (const [file, source, status, says] of [
+    ['server/undef.js', undefinedName, 2, /server\/undef\.js:1:\d+ +'missingName' is not defined/],
+    ['server/undef.mjs', undefinedName, 2, /missingName/],
+    ['server/undef.cjs', 'missingName()\n', 2, /missingName/],
+    ['server/broken.js', 'export const a = (\n', 2, /Parsing error/],
+    ['server/clean.js', 'export const a = 1\n', 0],
+    ['server/unused.js', 'const spare = 1\n', 0],
+    ['server/notes.md', 'missingName\n', 0],
+    ['client/undef.js', undefinedName, 0],
+  ]) {
+    const full = path.join(repo, file)
+    writeFileSync(full, source)
+    const run = after(JSON.stringify({ cwd: repo, tool_input: { file_path: full } }))
+    const said = says ? says.test(run.stderr) : run.stderr === '' && run.stdout === ''
+    check(run.status === status && said, `check-undef on ${file}: exit ${run.status}, expected ${status}  ${run.stderr}`)
+    check(readFileSync(full, 'utf8') === source, `check-undef left ${file} unchanged`)
+  }
+
+  const gone = after(JSON.stringify({ cwd: repo, tool_input: { file_path: path.join(repo, 'server', 'gone.js') } }))
+  check(gone.status === 0 && gone.stderr === '', `check-undef is quiet about a file that is not there (exit ${gone.status})`)
+  const garbled = after('not json')
+  check(garbled.status === 1 && /could not run/.test(garbled.stderr), `check-undef says when it cannot run (exit ${garbled.status})`)
 }
 
 console.log('No undefined names under server/')
