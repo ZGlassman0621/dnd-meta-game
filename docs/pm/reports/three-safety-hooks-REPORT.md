@@ -85,7 +85,7 @@ It also over-blocks in one way: **any** file named `local.db` or `.env` is refus
 ## Files changed
 Commit `93bbfdff8afc94a34de07efea3f1eb3f03f48b87` on `phase-4-hybrid-combat`, repo `D:\DnD Meta Game\dnd-meta-game`. No migrations.
 
-| File (new / edited) | Bytes and SHA-256 |
+| File (new / edited) | SHA-256 |
 |---|---|
 | `.claude/hooks/block-bare-tests.mjs` (new) | `22ada2db36289f5179a85a450a840d237b7df56e76ab0f559136fdc5ff50458c` |
 | `.claude/hooks/protect-files.mjs` (new) | `9edcb175ff1aea9b2bea4fa1b90bde8f13651aa58152f3b523a8089b3f05868f` |
@@ -102,6 +102,28 @@ Commit `93bbfdff8afc94a34de07efea3f1eb3f03f48b87` on `phase-4-hybrid-combat`, re
 | `docs/pm/three-safety-hooks/BRIEF.md` (new) | `2b14a9c78f6a527024bd053e606bb8661dfb28e01b0c4cb74f5272aa009b1b99` |
 | `package.json`, `package-lock.json` (1.0.320) | `2171e76af497edc48b1334181aa14f6e49a4a82ea0650ae86b737db228939103`, `bc0f0967c4a8e33459c162d2b6463527faf9ad5c9e04506d35e5936632791e51` |
 | `client/package.json`, `client/package-lock.json` (1.0.320) | `059cde4dbf292cdf3e546d4f52ac2a86cacf6561738a8e6be2f12cbd0c68f1b8`, `df2f40c734985fd490c9c09d69be41248a26ef66373520aa2f03ce0781e919a6` |
+
+Sizes in bytes:
+
+| File | Bytes |
+|---|---|
+| `.claude/hooks/block-bare-tests.mjs` | 6,380 |
+| `.claude/hooks/lib/shell.mjs` | 8,030 |
+| `.claude/hooks/protect-files.mjs` | 9,219 |
+| `.claude/opened-folder.settings.json` | 816 |
+| `.claude/settings.json` | 707 |
+| `.gitignore` | 596 |
+| `client/package-lock.json` | 57,499 |
+| `client/package.json` | 427 |
+| `docs/pm/HANDOFF.md` | 12,543 |
+| `docs/pm/three-safety-hooks/BRIEF.md` | 7,137 |
+| `eslint.config.js` | 933 |
+| `package-lock.json` | 124,787 |
+| `package.json` | 1,912 |
+| `server/services/adventureGenerator.js` | 32,730 |
+| `server/services/preludeSessionService.js` | 59,460 |
+| `tests/safety-hooks.test.js` | 8,074 |
+| `../.claude/settings.json` | 816 |
 
 **Backup and secrets:** the `.gitignore` exception covers only `.claude/hooks/` and the two settings files. A search of the committed settings for keys and tokens found none. `.env` is not committed.
 
