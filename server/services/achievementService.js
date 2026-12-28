@@ -8,6 +8,7 @@
 
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { ACHIEVEMENTS } from '../config/achievements.js';
+import { artifactNamed } from '../data/arcanaItems.js';
 
 // ============================================================
 // SEEDING
@@ -250,7 +251,7 @@ async function applyAchievementRewards(characterId, rewards) {
     try { inventory = JSON.parse(character.inventory || '[]'); } catch { inventory = []; }
 
     for (const itemName of rewards.items) {
-      if (!itemName || typeof itemName !== 'string') continue;
+      if (!itemName || typeof itemName !== 'string' || artifactNamed(itemName)) continue;
       const existing = inventory.find(i => i.name.toLowerCase() === itemName.toLowerCase());
       if (existing) {
         existing.quantity = (existing.quantity || 1) + 1;

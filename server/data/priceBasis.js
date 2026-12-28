@@ -67,13 +67,15 @@ export const olderBookName = (name) => OLDER_WORDS.get(nameWords(String(name).to
 
 /** 2024 magic item values, in gold (SRD 5.2.1 p. 205-206). A consumable other than a scroll is half. */
 export const MAGIC_VALUE_GP = { common: 100, uncommon: 400, rare: 4000, very_rare: 40000, legendary: 200000 };
-const USED_UP = new Set(['walloping ammunition', 'candle of the deep', 'mystery key', 'perfume of bewitching', 'bead of nourishment', 'bead of refreshment', 'dust of disappearance']);
+const USED_UP = new Set(['walloping ammunition', 'candle of the deep', 'mystery key', 'perfume of bewitching', 'bead of nourishment', 'bead of refreshment', 'dust of disappearance',
+  'dispelling ammunition', 'goading ammunition', 'lucky foot', 'evergreen fertilizer']);
 /** "If a magic item incorporates an item that has a purchase cost, add that item's cost": the ones whose entry names it. */
 const BUILT_ON = {
   'dagger of venom': 'dagger', 'javelin of lightning': 'javelin', 'trident of fish command': 'trident', 'mace of disruption': 'mace', 'mace of smiting': 'mace', 'mace of terror': 'mace',
   oathbow: 'longbow', 'scimitar of speed': 'scimitar', 'elven chain': 'chain shirt', 'glamoured studded leather': 'studded leather', 'plate armor of etherealness': 'plate', 'armor of invulnerability': 'plate',
   '+1 shield': 'shield', '+2 shield': 'shield', '+3 shield': 'shield', 'animated shield': 'shield', 'spellguard shield': 'shield', 'shield of expression': 'shield',
   '+1 greataxe': 'greataxe', '+1 longsword': 'longsword',
+  "martialist's quarterstaff": 'quarterstaff', dissuader: 'quarterstaff', 'staff of the lost': 'quarterstaff', 'diamond staff': 'quarterstaff', 'grave reaper': 'sickle', 'mage breaker': 'dagger', "namer's needle": 'dagger',
 };
 /** What a cursed thing passes for, where that is not on the shelves under its own name. */
 const PASSES_AS = { '+1 greataxe': 'uncommon', '+1 longsword': 'uncommon', 'scarab of protection': 'legendary', 'deck of many things': 'legendary',

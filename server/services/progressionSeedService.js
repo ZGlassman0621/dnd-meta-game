@@ -139,17 +139,27 @@ async function seedThemes(db) {
   return { inserted, updated, total: THEMES.length };
 }
 
+/** A row already there takes the words the data has now, so an edit reaches a running game. 1 when it changed. */
+async function follow(db, table, row, words) {
+  const cols = Object.keys(words).filter((c) => String(row[c] ?? '') !== String(words[c] ?? ''));
+  if (!cols.length) return 0;
+  await db.execute({ sql: `UPDATE ${table} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, args: [...cols.map((c) => words[c]), row.id] });
+  return 1;
+}
+
 /**
- * Seed theme abilities (per-tier). Depends on themes being seeded first.
+ * Seed theme abilities (per-tier). Depends on themes being seeded first. The words of an ability
+ * already there follow the data: a reworded one reaches a game that is already running.
  */
 async function seedThemeAbilities(db) {
   let inserted = 0;
+  let updated = 0;
   for (const theme of THEMES) {
     for (const ability of theme.abilities) {
       const pathVariant = ability.path_variant || null;
       // Check if this (theme, tier, path_variant) combo already exists
       const existing = await db.execute({
-        sql: `SELECT id FROM theme_abilities
+        sql: `SELECT id, ability_name, ability_description, mechanics, flavor_text FROM theme_abilities
               WHERE theme_id = ? AND tier = ? AND (path_variant IS ? OR path_variant = ?)`,
         args: [theme.id, ability.tier, pathVariant, pathVariant || '']
       });
@@ -171,10 +181,12 @@ async function seedThemeAbilities(db) {
           ]
         });
         inserted++;
+      } else {
+        updated += await follow(db, 'theme_abilities', existing.rows[0], { ability_name: ability.name, ability_description: ability.description, mechanics: ability.mechanics || null, flavor_text: ability.flavor || null });
       }
     }
   }
-  return { inserted };
+  return { inserted, updated };
 }
 
 /**
@@ -232,9 +244,10 @@ async function seedAncestryFeats(db) {
  */
 async function seedTeamTactics(db) {
   let inserted = 0;
+  let updated = 0;
   for (const tactic of TEAM_TACTICS) {
     const existing = await db.execute({
-      sql: 'SELECT id FROM team_tactics WHERE id = ?',
+      sql: 'SELECT * FROM team_tactics WHERE id = ?',
       args: [tactic.id]
     });
 
@@ -254,9 +267,12 @@ async function seedTeamTactics(db) {
         ]
       });
       inserted++;
+    } else {
+      const { name, category, description, trigger, effect } = tactic;
+      updated += await follow(db, 'team_tactics', existing.rows[0], { name, category, description, trigger, effect, requirements: tactic.requirements || null });
     }
   }
-  return { inserted, total: TEAM_TACTICS.length };
+  return { inserted, updated, total: TEAM_TACTICS.length };
 }
 
 /**
@@ -264,9 +280,10 @@ async function seedTeamTactics(db) {
  */
 async function seedSubclassThemeSynergies(db) {
   let inserted = 0;
+  let updated = 0;
   for (const syn of SUBCLASS_THEME_SYNERGIES) {
     const existing = await db.execute({
-      sql: `SELECT id FROM subclass_theme_synergies
+      sql: `SELECT * FROM subclass_theme_synergies
             WHERE class_name = ? AND subclass_name = ? AND theme_id = ?`,
       args: [syn.class_name, syn.subclass_name, syn.theme_id]
     });
@@ -288,9 +305,11 @@ async function seedSubclassThemeSynergies(db) {
         ]
       });
       inserted++;
+    } else {
+      updated += await follow(db, 'subclass_theme_synergies', existing.rows[0], { synergy_name: syn.synergy_name, description: syn.description, mechanics: syn.mechanics || null, shared_tags: syn.shared_tags || null });
     }
   }
-  return { inserted, total: SUBCLASS_THEME_SYNERGIES.length };
+  return { inserted, updated, total: SUBCLASS_THEME_SYNERGIES.length };
 }
 
 /**
@@ -298,9 +317,10 @@ async function seedSubclassThemeSynergies(db) {
  */
 async function seedMythicThemeAmplifications(db) {
   let inserted = 0;
+  let updated = 0;
   for (const amp of MYTHIC_THEME_AMPLIFICATIONS) {
     const existing = await db.execute({
-      sql: `SELECT id FROM mythic_theme_amplifications
+      sql: `SELECT * FROM mythic_theme_amplifications
             WHERE mythic_path = ? AND theme_id = ?`,
       args: [amp.mythic_path, amp.theme_id]
     });
@@ -327,7 +347,11 @@ async function seedMythicThemeAmplifications(db) {
         ]
       });
       inserted++;
+    } else {
+      const words = { combo_name: amp.combo_name, is_dissonant: amp.is_dissonant ? 1 : 0 };
+      for (const c of ['shared_identity', 't1_bonus', 't2_bonus', 't3_bonus', 't4_bonus', 'dissonant_arc_description', 'required_threshold_acts']) words[c] = amp[c] || null;
+      updated += await follow(db, 'mythic_theme_amplifications', existing.rows[0], words);
     }
   }
-  return { inserted, total: MYTHIC_THEME_AMPLIFICATIONS.length };
+  return { inserted, updated, total: MYTHIC_THEME_AMPLIFICATIONS.length };
 }

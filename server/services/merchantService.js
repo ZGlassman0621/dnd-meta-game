@@ -8,6 +8,7 @@ import { generateInventory, generateBuybackPrices, PROSPERITY_CONFIG, buildCusto
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { extractMarkerBodies, parseMarkerBody } from './markerSchemas.js';
 import { isGeneric } from '../data/magicItemFacts.js';
+import { artifactNamed } from '../data/arcanaItems.js';
 import { shopFor, shopHas, withBasics } from './placeShopService.js';
 import { coinWords, itemCp, stockLimits } from './campaignBuilder/serviceRules.js';
 
@@ -256,6 +257,7 @@ export async function updateMerchantAfterTransaction(merchantId, updatedInventor
  * and needs it to appear in the actual shop inventory.
  */
 export async function addItemToMerchant(merchantId, { name, price_gp, quality, category, description }) {
+  if (artifactNamed(name)) throw new Error(`${name} is an artifact: no shop has it`);
   const merchant = await dbGet('SELECT * FROM merchant_inventories WHERE id = ?', [merchantId]);
   if (!merchant) throw new Error('Merchant not found');
 
@@ -284,6 +286,7 @@ export async function addItemToMerchant(merchantId, { name, price_gp, quality, c
  * If the item isn't in the merchant's stock, create it from loot tables or as custom.
  */
 export async function ensureItemAtMerchant(campaignId, merchantName, itemName, itemCategory) {
+  if (artifactNamed(itemName)) return null; // no shop has an artifact
   let merchant = await getMerchantInventory(campaignId, merchantName);
   if (!merchant) return null; // Merchant doesn't exist
 

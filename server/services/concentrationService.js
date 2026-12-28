@@ -170,6 +170,9 @@ export async function checkCompanionConcentration(companionId, damageTaken) {
   let die = roll;
   let finalTotal = total;
   let success = saveMade(die, finalTotal, dc);
+  // A Ring of Dedicated Focus or an Anchoring Bangle, before anybody pays in exhaustion.
+  const focus = success ? null : await (await import('./arcanaItemService.js')).keepsFocus(companionId, dc - finalTotal);
+  if (focus) { finalTotal += focus.add || 0; success = !!focus.pass || (die !== 1 && finalTotal >= dc); }
   // HB-EXHAUSTION-COIN: this save is one a companion may spend on.
   const use = await companionPush(companionId, { takenDie: die, failed: !success });
   if (use === 'pass') success = true;
@@ -268,7 +271,8 @@ export async function getEnemyConcentration(sessionId, encounterSeq, combatEnemy
   return c?.concentrating_on || null;
 }
 
-export async function checkEnemyConcentration(sessionId, encounterSeq, combatEnemyId, damageTaken) {
+/** `broken`: a Mage Breaker made the wound, and the save has Disadvantage. */
+export async function checkEnemyConcentration(sessionId, encounterSeq, combatEnemyId, damageTaken, { broken = false } = {}) {
   if (!combatEnemyId || damageTaken <= 0) return null;
   const c = await dbGet('SELECT concentrating_on, stats_json, name FROM combat_enemies WHERE id = ?', [combatEnemyId]);
   if (!c?.concentrating_on) return null;
@@ -277,7 +281,7 @@ export async function checkEnemyConcentration(sessionId, encounterSeq, combatEne
   const conditions = await getConditions('enemy', combatEnemyId);
   const penalty = d20Penalty(conditions);
   const dc = Math.max(10, Math.floor(damageTaken / 2));
-  const roll = conditions.includes('disrupted') ? Math.min(rollD20('enemy concentration save'), rollD20('enemy concentration save')) : rollD20('enemy concentration save');
+  const roll = broken || conditions.includes('disrupted') ? Math.min(rollD20('enemy concentration save'), rollD20('enemy concentration save')) : rollD20('enemy concentration save');
   const total = roll + saveBonus + penalty;
   const success = saveMade(roll, total, dc);
   if (!success) {

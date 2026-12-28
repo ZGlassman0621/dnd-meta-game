@@ -4704,6 +4704,7 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
     // Process sold items: what is in the pack, at the engine's price and never above it (loot-systems-review).
     const { counterPrice, bring } = await import('../services/lootTradeService.js');
     const { heldFast } = await import('../services/magicItemDiscoveryService.js');
+    const { isArtifact } = await import('../data/arcanaItems.js');
     const parted = [];
     for (const item of (sold || [])) {
       const idx = inventory.findIndex(i => i.name.toLowerCase() === item.name.toLowerCase());
@@ -4711,6 +4712,7 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
       if (!invItem || (invItem.quantity || 1) < item.quantity) return res.status(400).json({ error: `You do not have ${item.quantity > 1 ? `${item.quantity} × ` : ''}${item.name} to sell` });
       if (invItem.owner && invItem.owner !== 'player') return res.status(400).json({ error: `The ${item.name} belongs to ${invItem.owner}` });
       if (await heldFast(character.id, invItem.name)) return res.status(400).json({ error: `The ${item.name} will not leave your hand` });
+      if (isArtifact(invItem.name)) return res.status(400).json({ error: `Nobody deals in an artifact: there is no price for the ${item.name}` });
       const worthCp = await counterPrice(invItem);
       const asked = ['price_gp', 'price_sp', 'price_cp'].some((k) => item[k] !== undefined) ? itemCp(item) : worthCp;
       const unitCp = Math.min(worthCp, asked);
@@ -6139,7 +6141,7 @@ If no named NPCs appeared, respond with: NO_NPCS`;
           // Update location if we have new info
           if (location && location !== 'unknown') {
             await dbRun(
-              'UPDATE npcs SET current_location = ? WHERE id = ? AND (current_location IS NULL OR current_location = "")',
+              "UPDATE npcs SET current_location = ? WHERE id = ? AND (current_location IS NULL OR current_location = '')",
               [location, existing.id]
             );
           }
@@ -6260,7 +6262,7 @@ If no named NPCs appeared, respond with: NO_NPCS`;
             if (existing) {
               if (location && location !== 'unknown') {
                 await dbRun(
-                  'UPDATE npcs SET current_location = ? WHERE id = ? AND (current_location IS NULL OR current_location = "")',
+                  "UPDATE npcs SET current_location = ? WHERE id = ? AND (current_location IS NULL OR current_location = '')",
                   [location, existing.id]
                 );
               }

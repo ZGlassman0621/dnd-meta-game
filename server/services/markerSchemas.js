@@ -968,7 +968,13 @@ PERCEPTION_PREROLL: {
       Item: { type: 'string', required: true },
       Who: { type: 'string', required: false },
       How: { type: 'enum', enum: ['camp', 'mending', 'smith'], required: false },
-      Spell: { type: 'string', required: false }
+      Spell: { type: 'string', required: false },
+      // Do="power", an item with several (arcanaItemService): which, on whom, how much.
+      Use: { type: 'string', required: false },
+      Target: { type: 'string', required: false },
+      Targets: { type: 'string', required: false },
+      Choice: { type: 'string', required: false },
+      Charges: { type: 'string', required: false }
     }
   },
   MAGIC_SALE: {

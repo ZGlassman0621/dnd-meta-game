@@ -391,7 +391,7 @@ export async function recordCanonFact(campaignId, characterId, category, subject
     // For death facts, supersede any "alive" facts about the same subject
     if (category === 'death') {
       const aliveFactIds = await dbAll(
-        'SELECT id FROM canon_facts WHERE campaign_id = ? AND character_id = ? AND subject = ? AND category = "npc" AND is_active = 1 AND fact LIKE "%alive%"',
+        "SELECT id FROM canon_facts WHERE campaign_id = ? AND character_id = ? AND subject = ? AND category = 'npc' AND is_active = 1 AND fact LIKE '%alive%'",
         [campaignId, characterId, subject]
       );
       for (const aliveFact of aliveFactIds) {

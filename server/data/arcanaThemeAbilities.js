@@ -43,7 +43,7 @@ export const ARCANA_ABILITIES = {
   crucible_storm_chaser: [
     ability(1, 'Storm Sense', 'You can smell weather coming a day out.', 'You know the natural weather of the next 24 hours. Advantage against lightning and thunder hazards of the land and sky.'),
     ability(5, 'Ride the Gust', 'Lightning bites you less, and you have learned to let the wind hold you.', 'Resistance to Lightning damage. Once per Long Rest, cast Feather Fall on yourself as a Reaction, without a spell slot.'),
-    ability(11, 'Living Conductor', 'What strikes you, you can give back.', 'When you take Lightning damage, your next weapon or spell attack within a minute deals an extra 2d6 Lightning damage.'),
+    ability(11, 'Living Conductor', 'What strikes you, you can give back.', 'When Lightning damage strikes you, even if you take none, your next weapon or spell attack within a minute deals an extra 2d6 Lightning damage.'),
     ability(17, 'Eye of the Storm', 'You stand at the calm center, and the sky does as you ask.', 'Immunity to Lightning damage. Once per Long Rest, cast Call Lightning without a spell slot.'),
   ],
   familiar_trainer: [

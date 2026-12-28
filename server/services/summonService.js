@@ -228,7 +228,7 @@ registerHandler('SUMMON', async (parsed, context) => {
   if (kind === 'familiar') {
     const { featKnowsSpell, familiarGifts } = await import('./magicFeatService.js');
     if (/^(skeleton|zombie)$/i.test(entry.name) && !necromancer) return no('a Skeleton or a Zombie answers only a Necromancer as a familiar');
-    if (!necromancer && !/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar'))) return no(`${owner.name} does not know Find Familiar`);
+    if (!necromancer && !/find familiar/i.test(owner.spells) && !(await featKnowsSpell(owner.kind, owner.id, 'Find Familiar')) && !(await (await import('./arcanaItemService.js')).familiarGiven(owner.kind, owner.id))) return no(`${owner.name} does not know Find Familiar`);
     if (here.some((a) => a.kind === 'familiar')) return no(`${owner.name} already has a familiar`);
     const gifts = await familiarGifts(owner.kind, owner.id);
     // A Familiar Trainer's familiar has had its name since they were young.

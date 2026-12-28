@@ -287,6 +287,7 @@ export function materialIsEnforced(material) {
  * are NOT here — their triggers need their own hooks, deferred.
  */
 export const REPEAT_SAVE_SPELLS = new Set([
+  'bellows of strangulation', // an item's own (arcanaItemService)
   'entrancing mirrors',
   'festering blast',
   'fractured awareness',

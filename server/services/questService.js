@@ -1,6 +1,7 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { logQuest } from './experienceLogService.js';
 import { safeParse } from '../utils/safeParse.js';
+import { artifactNamed } from '../data/arcanaItems.js';
 import { emit, GAME_EVENTS } from './eventEmitter.js';
 
 /**
@@ -323,7 +324,7 @@ async function applyQuestRewards(characterId, rewards, questTitle) {
     }
 
     for (const itemName of rewards.items) {
-      if (!itemName || typeof itemName !== 'string') continue;
+      if (!itemName || typeof itemName !== 'string' || artifactNamed(itemName)) continue;
       const existing = inventory.find(i => i.name.toLowerCase() === itemName.toLowerCase());
       if (existing) {
         existing.quantity = (existing.quantity || 1) + 1;

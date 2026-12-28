@@ -581,6 +581,14 @@ export async function getPendingAttack(sessionId) {
   return config.pendingAttack || null;
 }
 
+/** A magic item may answer this hit (arcanaItemService): remember it, and settle a trip that rode on it. */
+async function answerable(sessionId, seq, characterId, by, target, outcome, profile) {
+  try {
+    const { noteHit } = await import('./arcanaItemService.js');
+    const said = await noteHit(sessionId, seq, { by, target, characterId, dice: profile.baseDice || String(profile.damageDice || '').split('+')[0] || null, outcome: { ...outcome, ranged: profile.rangeType === 'ranged' || !!profile.thrown } });
+    if (said.length) outcome.martialNotes = [...(outcome.martialNotes || []), ...said];
+  } catch (e) { console.error('[partyAttack] what an item makes of the hit failed:', e.message); }
+}
 async function stashOutcome(sessionId, outcome) {
   const config = await readSessionConfig(sessionId);
   const recent = Array.isArray(config.recentAttacks) ? config.recentAttacks : [];
@@ -643,6 +651,7 @@ export async function computeAttackMode(attackerKind, attackerId, enemy, marker 
   if (def.attackerDisadvantage) { hasDisadvantage = true; reasons.push(...def.reasons.map(r => `target ${r}`)); }
   if (marker.advantage) hasAdvantage = true;
   if (marker.disadvantage) hasDisadvantage = true;
+  if (await (await import('./arcanaItemService.js')).tripNow(sessionId, attackerKind, attackerId, profile)) { hasAdvantage = true; reasons.push('a trip with the staff'); }
   // class-audit gap 8 (Tides of Chaos, Wild Magic sorcerer 3): a pending
   // Tides advantage is spent on this attack roll (the next d20 Test).
   try {
@@ -1460,7 +1469,7 @@ async function applyOutcomeDamage(sessionId, encounterSeq, characterId, enemy, o
     // magical — outcome.formMagicalAttacks carries it from the
     // profile, for both companions and PCs.
     const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, outcome.damage, characterId,
-      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, ignoreResistance: !!opts.ignoreResistance || (!!outcome.spellAttack && !!opts.attacker && await (await import('./arcanaSubclassService.js')).overwhelms(opts.attacker.kind, opts.attacker.id, outcome.damageType)), knockout: !!opts.knockout && !opts.ranged });
+      { damageType: outcome.damageType, magical: !!outcome.spellAttack || !!outcome.formMagicalAttacks, attacker: opts.attacker || null, weapon: outcome.weapon, ignoreResistance: !!opts.ignoreResistance || (!!outcome.spellAttack && !!opts.attacker && await (await import('./arcanaSubclassService.js')).overwhelms(opts.attacker.kind, opts.attacker.id, outcome.damageType)), knockout: !!opts.knockout && !opts.ranged });
     outcome.damageResult = res;
     if (res) {
       outcome.damageDealt = res.damageDealt;
@@ -1690,6 +1699,11 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
     if (data.hiddenDice && reasons.includes('Hidden')) profile.damageDice = `${profile.damageDice}+${data.hiddenDice}`;
     Object.assign(profile, { noDice: !!data.noDice, critMult: data.critMult || 2 });
   }
+  if (profile.spellAttack) {
+    const { runeSpent, runeType } = await import('./arcanaItemService.js');
+    profile.damageType = await runeType(sessionId, 'companion', companionRow.id, profile.damageType);
+    await runeSpent(sessionId, 'companion', companionRow.id);
+  }
   let sneakApplied = null;
   let smiteApplied = null;
   let gwmApplied = null;
@@ -1758,6 +1772,7 @@ export async function resolveCompanionAttack(sessionId, characterId, companionRo
   await settleMastery(sessionId, encounterSeq, `companion:${companionRow.id}`, profile, enemy, outcome, toppleDc, ledgerKey, characterId);
   await applyRevelationDamage(sessionId, encounterSeq, characterId, 'companion', companionRow.id, enemy.name, outcome);
   if (data) await mfs.settleAttack({ sessionId, seq: encounterSeq, characterId, kind: 'companion', id: companionRow.id, enemy, outcome, data, attacker: { kind: 'companion', id: companionRow.id, name: attackerName } });
+  await answerable(sessionId, encounterSeq, characterId, { kind: 'companion', id: companionRow.id, name: attackerName, key: ledgerKey }, { id: enemy.id, name: enemy.name }, outcome, profile);
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;
@@ -2296,6 +2311,7 @@ async function settleReportedAttack(sessionId, characterId, pending, judged, tar
       : !outcome.hit ? [(await noteMiss(sessionId, characterId, pending, pending.target))?.line].filter(Boolean) : [];
     if (said.length) outcome.martialNotes = [...(outcome.martialNotes || []), ...said.map((l) => l.replace(/^⚙ /, ''))];
   } catch (e) { console.error('[partyAttack] the Arcane Archer part failed:', e.message); }
+  await answerable(sessionId, pending.encounterSeq, characterId, { kind: 'player', id: characterId, name: pending.attacker, key: ledgerKey }, { id: pending.targetEnemyId, name: pending.target }, outcome, pending);
   await stashOutcome(sessionId, outcome);
   await logAttackRoll(characterId, sessionId, outcome);
   return outcome;

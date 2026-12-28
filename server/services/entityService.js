@@ -30,7 +30,7 @@
  *       pool. No second actor row, no second HP pool.
  *
  * Stats are NEVER invented here. Entity numbers come from the bestiary
- * via bestiaryLookupService.lookupBestiaryFull (356 entries), from the
+ * via bestiaryLookupService.lookupBestiaryFull, from the
  * registry's own numbers via subclassService pure helpers, or from a
  * caller-supplied transcribed statblock (Ox — the registry says the
  * full stat block is in the source document, and createOx refuses

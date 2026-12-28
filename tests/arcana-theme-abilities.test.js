@@ -44,7 +44,22 @@ for (const t of ARCANA_THEMES) {
   }
 }
 
+// Zach 2026-12-27: Eye of the Storm (17) makes its holder immune, and Living Conductor (11) has to live with that.
+const conductor = ARCANA_THEMES.find(t => t.id === 'crucible_storm_chaser').abilities
+check(/^When Lightning damage strikes you, even if you take none,/.test(conductor[2].mechanics) && /Immunity to Lightning/.test(conductor[3].mechanics), 'Living Conductor answers lightning that did no harm')
+
 await initDatabase()
+{
+  // A game that is already running has the old words in its table: a start brings the new ones.
+  const { seedProgressionData } = await import('../server/services/progressionSeedService.js')
+  const words = () => dbGet("SELECT id, mechanics FROM theme_abilities WHERE theme_id = 'crucible_storm_chaser' AND tier = 11")
+  const before = await words()
+  await dbRun('UPDATE theme_abilities SET mechanics = ? WHERE id = ?', ['When you take Lightning damage, the old words.', before.id])
+  const r = await seedProgressionData(db)
+  const after = await words()
+  check(after.id === before.id && after.mechanics === conductor[2].mechanics && r.theme_abilities.updated === 1, 'the next start puts the new words in place')
+  check((await seedProgressionData(db)).theme_abilities.updated === 0, 'and the start after that changes nothing')
+}
 const app = express()
 app.use(express.json())
 for (const [path, file] of [['character', 'character'], ['themes', 'themes'], ['progression', 'progression'], ['species', 'species'], ['subclasses', 'subclasses'], ['starting-packages', 'startingPackages']]) {

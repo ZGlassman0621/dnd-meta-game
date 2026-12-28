@@ -653,7 +653,7 @@ async function resolveArtificer(context, targetRaw) {
   }
   const compId = await findCompanionIdByName(context.characterId, raw);
   if (!compId) return null;
-  const comp = await dbGet('SELECT id, name, companion_class, companion_level, companion_ability_scores FROM companions WHERE id = ?', [compId]);
+  const comp = await dbGet('SELECT c.id, n.name, c.companion_class, c.companion_level, c.companion_ability_scores FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?', [compId]);
   if (!comp) return null;
   return {
     kind: 'companion', id: compId, name: comp.name || raw,
@@ -704,10 +704,12 @@ registerMarkerHandler('ARTIFICER_CREATE', async (parsed, context) =>
   }));
 
 registerMarkerHandler('ARTIFICER_ATTUNE', async (parsed, context) =>
-  withArtificer(parsed, context, 'artificer_attune', (s, a) => {
+  withArtificer(parsed, context, 'artificer_attune', async (s, a) => {
     const item = String(parsed?.Item || '').trim();
     const created = findCreatedItem(s, item);
     if (created) return attuneCreatedItem(s, a.level, created.id);
+    const barred = await (await import('./arcanaItemService.js')).mayAttune({ kind: a.kind, id: a.id, name: a.name }, item);
+    if (barred) return { state: s, success: false, reason: barred };
     return attuneExternalItem(s, a.level, item);
   }));
 

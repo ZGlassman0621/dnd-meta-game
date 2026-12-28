@@ -2389,7 +2389,7 @@ const LOOT_RULES = [
   [null, `──────────── LOOT ────────────
 Loot is found, never awarded. A kill gives nobody anything and is no cue to speak of treasure. Only the engine knows what there is, and nothing turns up until somebody looks: never say, hint at or invent what is on a body or in a chest. When the player looks, tell the looking, write the marker last, and stop. What there is comes back to you as engine fact, and you tell it then.
 [LOOT_SEARCH: Where="the captain's body" Kind="body|container|room|hoard" By="Player"] — Careful=true only when they say they look for something hidden.
-[GEAR: Do="draw" Item="Dagger" Who="Player"] — LAST. Somebody takes in hand a thing they carry; another weapon matters when one breaks. Do="wear" for a shield or armor, Do="power" Spell="..." for a thing's own magic.
+[GEAR: Do="draw" Item="Dagger" Who="Player"] — LAST. Somebody takes in hand a thing they carry; another weapon matters when one breaks. Do="wear" for a shield or armor, Do="power" for a thing's own magic: Use= as listed with it, or Spell=.
 [SCROLL_READ: Scroll="its name in the pack" By="Player" Target="..."] — LAST. Anybody may try one; the engine says whether it works.
 A thing nobody has identified is told by its look, weight and sound, and never by a name or by what it does: you do not know either. If it burns or shines in use for all to see, [ITEM_REVEAL_ONE: Target="who" Item="its look"]; a finer edge shows nothing.
 [LOOT_DROP: Item="Brass Key" Source="the innkeeper hands it over"] — INLINE. One ordinary thing given to them, or picked up in plain sight. Never coin, never magic, never what a body or a chest holds, never a purchase.

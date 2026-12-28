@@ -864,13 +864,11 @@ async function recordCampaignTick(campaignId, daysPassed, results) {
   try {
     await dbRun(`
       UPDATE campaigns
-      SET last_world_tick = CURRENT_TIMESTAMP,
-          updated_at = CURRENT_TIMESTAMP
+      SET updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `, [campaignId]);
   } catch (error) {
-    // Column might not exist yet - that's okay
-    console.log('Note: last_world_tick column may not exist yet');
+    console.error('[livingWorld] the tick was not recorded:', error.message);
   }
 }
 

@@ -33,7 +33,7 @@ function keyFor(kind, id) {
   return `${kind}:${id}`;
 }
 
-export async function recordDamage(sessionId, targetKind, targetId, { amount, type = null, attackerKind = null, attackerId = null, attackerName = null, encounterSeq = null } = {}) {
+export async function recordDamage(sessionId, targetKind, targetId, { amount, type = null, attackerKind = null, attackerId = null, attackerName = null, encounterSeq = null, source = null } = {}) {
   if (!sessionId || !targetKind || targetId == null || !(amount > 0)) return null;
   try {
     const cfg = await readCfg(sessionId);
@@ -45,6 +45,7 @@ export async function recordDamage(sessionId, targetKind, targetId, { amount, ty
       attackerId: attackerId ?? null,
       attackerName: attackerName || null,
       encounterSeq: encounterSeq ?? null,
+      source: source || null,
       consumed: false,
       at: new Date().toISOString(),
     };

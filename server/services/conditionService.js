@@ -1038,7 +1038,7 @@ export async function computeEscapeDc(grappler) {
       return 8 + abilityMod(abilityOf(abilityScoresOf(row), 'str')) + pbForLevel(row.level);
     }
     if (grappler.kind === 'companion') {
-      const row = await dbGet('SELECT ability_scores, companion_level FROM companions WHERE id = ?', [grappler.id]);
+      const row = await dbGet('SELECT companion_ability_scores AS ability_scores, companion_level FROM companions WHERE id = ?', [grappler.id]);
       if (!row) return null;
       return 8 + abilityMod(abilityOf(abilityScoresOf(row), 'str')) + pbForLevel(row.companion_level || 1);
     }

@@ -2,7 +2,7 @@
  * Bestiary Lookup Service (Step 1 — Bestiary expansion, v1.0.194).
  *
  * The canonical 2024 statblocks live in data/bestiaryData.js
- * (BESTIARY_ENTRIES, 356 entries). The bestiary DB table remains the
+ * (BESTIARY_ENTRIES). The bestiary DB table remains the
  * custom/homebrew overlay, resolved in this order:
  *
  *   1. A DB row carrying statblock_json (a true custom/full override)
@@ -39,6 +39,7 @@
 import { dbGet } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { BESTIARY_ENTRIES } from '../data/bestiaryData.js';
+import { CREATURE_SOURCE } from '../data/arcanaCreatures.js';
 
 export function normalizeBestiaryName(name) {
   return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -54,6 +55,8 @@ export const BESTIARY_NAME_ALIASES = (() => {
     const base = key.slice(0, -' warrior'.length);
     if (base && !BESTIARY_ENTRIES[base] && !map[base]) map[base] = key;
   }
+  // The 2024 name of the Minotaur; the registry holds one Minotaur, and it is that one.
+  if (!BESTIARY_ENTRIES['minotaur of baphomet']) map['minotaur of baphomet'] = 'minotaur';
   return map;
 })();
 
@@ -223,17 +226,25 @@ export function conditionImmunityMatch(conditionImmunities, key) {
   return conditionImmunities.some(c => String(c).toLowerCase().trim() === base);
 }
 
+/** A creature's daily spells as the DM reads them: "at will: X; 2/day each: Y (level 7)". */
+function dailyLine(daily) {
+  return daily.map((g) => `${g.n ? `${g.n}/day${g.shared ? ' in all' : g.spells.length > 1 ? ' each' : ''}` : 'at will'}${g.when ? `, as a ${g.when === 'bonus' ? 'bonus action' : 'reaction'}` : ''}: ${g.spells.join(', ')}${g.level ? ` (level ${g.level})` : ''}`).join('; ');
+}
+
 /** One compact DM-facing line per enemy: the traits, actions and
  *  spellcasting the DM should narrate from (COMBAT_START digest). */
 export function bestiaryDigestLine(entry) {
   if (!entry?.name) return null;
   const bits = [];
-  if (entry.traits?.length) bits.push(`Traits: ${entry.traits.map(t => t.name).join(', ')}`);
-  const acts = (entry.actions || []).map(a => a.name).filter(Boolean);
+  // A book this new is not one the DM has read: what is not a plain attack is told in full.
+  const fresh = entry.sourceBook === CREATURE_SOURCE;
+  const named = (a) => (fresh && a.text && a.kind !== 'multiattack' ? `${a.name} (${a.text})` : a.name);
+  if (entry.traits?.length) bits.push(`Traits: ${entry.traits.map(named).join(', ')}`);
+  const acts = (entry.actions || []).map(named).filter(Boolean);
   if (acts.length) bits.push(`Actions: ${acts.join(', ')}`);
-  const bonus = (entry.bonusActions || []).map(a => a.name).filter(Boolean);
+  const bonus = (entry.bonusActions || []).map(named).filter(Boolean);
   if (bonus.length) bits.push(`Bonus actions: ${bonus.join(', ')}`);
-  const reacts = (entry.reactions || []).map(a => a.name).filter(Boolean);
+  const reacts = (entry.reactions || []).map(named).filter(Boolean);
   if (reacts.length) bits.push(`Reactions: ${reacts.join(', ')}`);
   if (entry.spellcasting) {
     const sc = entry.spellcasting;
@@ -241,9 +252,10 @@ export function bestiaryDigestLine(entry) {
     for (const list of Object.values(sc.spells || {})) {
       if (Array.isArray(list)) spells.push(...list);
     }
-    bits.push(`Spellcasting: DC ${sc.dc}, attack +${sc.attackBonus}${spells.length ? `; spells: ${spells.slice(0, 10).join(', ')}` : ''}`);
+    if (sc.daily) bits.push(`Spellcasting, no slots: DC ${sc.dc}; ${dailyLine(sc.daily)}`);
+    else bits.push(`Spellcasting: DC ${sc.dc}, attack +${sc.attackBonus}${spells.length ? `; spells: ${spells.slice(0, 10).join(', ')}` : ''}`);
   }
-  if (entry.legendaryActions?.length) bits.push(`Legendary actions: ${entry.legendaryActions.map(a => a.name).join(', ')}`);
+  if (entry.legendaryActions?.length) bits.push(`Legendary actions: ${entry.legendaryActions.map(named).join(', ')}`);
   if (!bits.length) return null;
   return `${entry.name} — ${bits.join('. ')}`;
 }

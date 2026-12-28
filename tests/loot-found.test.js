@@ -200,7 +200,7 @@ await group('LQ3, LQ5. Unknown until studied; three attuned and no more', async 
 });
 
 await group('LQ4. Curses are few, rare, hidden, and each its own', async () => {
-  check(Object.keys(CURSES).length === 4 && Object.keys(CURSES).every((n) => magicCatalogue().some((i) => i.name === n && i.cursed)), `dealt: ${Object.keys(CURSES).join(', ')}`);
+  check(Object.keys(CURSES).length === 5 && Object.keys(CURSES).every((n) => magicCatalogue().some((i) => i.name === n && i.cursed)), `dealt: ${Object.keys(CURSES).join(', ')}`);
   let cursed = 0;
   for (let i = 0; i < 1500; i++) if ((await L.dealMagic({ tier: 2, level: 8 }))?.cursed) cursed++;
   check(cursed > 5 && cursed < 80, `${cursed} of 1,500 finds are cursed`);

@@ -15,6 +15,7 @@ import { coinWords, listedPrice, maxItemCp } from './campaignBuilder/serviceRule
 import { openMerchant } from './merchantService.js';
 import { registerThresholdConsumer } from './timeBoundedState.js';
 import { getClock } from './scheduleService.js';
+import { artifactNamed } from '../data/arcanaItems.js';
 
 /**
  * Commission year-crossing fix (healers-kit-stabilize Part 2, 2026-11-27).
@@ -87,6 +88,7 @@ export async function placeCommission(args) {
   if (!merchantId || !characterId || !itemName) {
     return { ok: false, error: 'merchantId, characterId, and itemName are required' };
   }
+  if (artifactNamed(itemName)) return { ok: false, error: `${itemName} is an artifact: nobody can make one to order` };
   if (!Number.isInteger(quotedPriceCp) || quotedPriceCp <= 0) {
     return { ok: false, error: 'quotedPriceCp must be a positive integer (copper)' };
   }

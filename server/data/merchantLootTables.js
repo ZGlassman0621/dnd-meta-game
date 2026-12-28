@@ -9,6 +9,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { priced, pricedMagic } from './priceBasis.js';
+import { ARCANA_LOOT, ARCANA_POTIONS } from './arcanaItems.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -163,6 +164,8 @@ const POTIONS_CONSUMABLES = [
   { name: 'Basic Poison (vial)', price_gp: 100, price_sp: 0, price_cp: 0, category: 'alchemical', description: '1d4 extra poison damage, coat one weapon', rarity: 'common' },
   { name: 'Smokestick', price_gp: 25, price_sp: 0, price_cp: 0, category: 'alchemical', description: 'Creates 10ft cube of smoke for 1 round', rarity: 'common' },
   { name: 'Tanglefoot Bag', price_gp: 50, price_sp: 0, price_cp: 0, category: 'alchemical', description: 'Target restrained, DC 11 STR to escape', rarity: 'common' },
+  // Arcana Unleashed (2026).
+  ...ARCANA_POTIONS,
 ].map((i) => (i.category === 'potion' && i.name !== 'Antitoxin' ? pricedMagic(i) : priced(i)));
 
 const MAGIC_ITEMS = [
@@ -439,6 +442,8 @@ const MAGIC_ITEMS = [
     cursed: true, appears_as: 'Ring of Free Action', curse_description: 'Actually makes you clumsy — disadvantage on DEX checks and saves, and your speed is halved. Can\'t remove without Remove Curse.' },
   { name: 'Deck of Illusions', price_gp: 5000, price_sp: 0, price_cp: 0, category: 'wondrous', description: 'A deck of cards with powerful magical effects...', rarity: 'rare',
     cursed: true, appears_as: 'Deck of Many Things', curse_description: 'Cards create only illusions, not real effects. The "castle" is an illusion, the "gold" vanishes, and the wielder looks foolish. Not technically dangerous, but deeply disappointing.' },
+  // Arcana Unleashed (2026), the Staff of the Lost among the cursed. Its two artifacts are in no table (arcanaItems.ARTIFACTS).
+  ...ARCANA_LOOT,
 ].map(pricedMagic);
 
 const GEMS_JEWELRY = [

@@ -5,6 +5,7 @@
  *   "4, inspiration 15"   Heroic Inspiration (2024 book): any die, after seeing it; the
  *                         new one stands even if worse; one die of a pair. (Q42)
  *   "4, omens 3" and its kin   what a feat or a reaction spell does to the roll: magicFeatService.
+ *   "4, lucky foot 15", "6, focus 5 and 3", "6, anchor", "dream wisdom"   what a magic item does to it: arcanaItemService.
  *   "28, tenacious 4", "9, grasping 5"  what a subclass does to it: arcanaSubclassService, arcaneShotService.
  *   "4, exhaustion 15"    HOMEBREW HB-EXHAUSTION-COIN: a level for a new roll, when
  *                         the first one fails. (Q44)
@@ -69,6 +70,9 @@ export async function spendOnDice(sessionId, characterId, action) {
   const { declareOnDice } = await import('./magicFeatService.js');
   const declared = await declareOnDice(sessionId, characterId, action, testWaiting);
   if (declared) return declared;
+  const { declareItemDice } = await import('./arcanaItemService.js');
+  const worn = await declareItemDice(sessionId, characterId, action, testWaiting);
+  if (worn) return worn;
   const { declareSubclassDice } = await import('./arcanaSubclassService.js');
   const pressed = await declareSubclassDice(sessionId, characterId, action);
   if (pressed) return pressed;
@@ -121,7 +125,8 @@ export async function spendHint(sessionId) {
   const s = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
   const held = s?.character_id ? await hasHeroicInspiration('player', s.character_id) : null;
   const { declareHints } = await import('./magicFeatService.js');
-  return `${held?.held ? ' You hold Heroic Inspiration: to reroll a die, send your roll, the word inspiration, then the new roll.' : ''}${s?.character_id ? await declareHints(sessionId, s.character_id).catch(() => '') : ''}`;
+  const { itemHints } = await import('./arcanaItemService.js');
+  return `${held?.held ? ' You hold Heroic Inspiration: to reroll a die, send your roll, the word inspiration, then the new roll.' : ''}${s?.character_id ? `${await declareHints(sessionId, s.character_id).catch(() => '')}${await itemHints(sessionId, s.character_id).catch(() => '')}` : ''}`;
 }
 
 export default { parseSpend, spendOnDice, spendHint };

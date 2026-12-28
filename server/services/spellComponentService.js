@@ -107,7 +107,10 @@ export async function checkSpellComponents(characterId, spellName, { casterKind 
   const lifted = level == null ? null : await castExemption(casterKind, casterKind === 'companion' ? casterId : characterId, spellName, level, { free });
   if (lifted?.all || lifted?.ordinary) return { ok: true, lifted };
   const caster = await loadCaster(characterId, casterKind, casterId);
-  const conditions = await getConditions(casterKind, casterKind === 'companion' ? casterId : characterId).catch(() => []);
+  const me = casterKind === 'companion' ? casterId : characterId;
+  // Something worn may do it for them: a ring's hidden chamber, a trophy's hand, a puppet's mouth.
+  const worn_ = await (await import('./arcanaItemService.js')).castWaiver(casterKind, me, spellName, { slot: Number(level ?? info.level) > 0 && !free });
+  const conditions = (await getConditions(casterKind, me).catch(() => [])).filter((c) => !(worn_?.verbal && normalizeConditionKey(c) === 'silenced') && !(worn_?.somatic && normalizeConditionKey(c) === 'hands_bound'));
   const voice = voiceAndHandsGate(spellName, conditions, caster.name);
   if (!voice.ok) return voice;
 
@@ -117,7 +120,7 @@ export async function checkSpellComponents(characterId, spellName, { casterKind 
   const worn = Object.values(caster.equipment).filter((e) => e && nameOf(e));
 
   const { mainHand, offHand } = caster.equipment;
-  if (parts.includes('S') && nameOf(mainHand) && nameOf(offHand) && !hasFeat(caster.feats, 'War Caster')) {
+  if (parts.includes('S') && !worn_?.somatic && nameOf(mainHand) && nameOf(offHand) && !hasFeat(caster.feats, 'War Caster')) {
     const hands = [mainHand, offHand];
     // An Emblem is borne on a Shield, so that hand holds the focus.
     const emblem = /shield/i.test(nameOf(offHand)) && caster.carried.some((i) => bare(i) === 'emblem');
@@ -128,7 +131,7 @@ export async function checkSpellComponents(characterId, spellName, { casterKind 
     }
   }
 
-  if (parts.includes('M') && !costly && !lifted?.material) {
+  if (parts.includes('M') && !costly && !lifted?.material && !worn_?.material) {
     const has = [...caster.carried, ...worn].some((i) => isFocusOrPouch(i, caster.className) || isTheMaterial(i, material?.text));
     if (!has) {
       return refuse('focus', `${caster.name} carries no component pouch, no spellcasting focus and not the material${material?.text ? ` (${material.text})` : ''} for ${spellName}`, 'Carry a Component Pouch or a spellcasting focus, or the material itself.');

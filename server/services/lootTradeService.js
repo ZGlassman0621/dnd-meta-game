@@ -14,6 +14,7 @@ import { calculateBuybackPrice, lookupItemByName } from '../data/merchantLootTab
 import { SPELL_CATALOG } from '../data/spellCatalog.js';
 import { CURSES, isGeneric } from '../data/magicItemFacts.js';
 import { plusOf } from '../data/lootLooks.js';
+import { artifactNamed, isArtifact } from '../data/arcanaItems.js';
 import { kindUnder, isMagicGear } from '../data/gearMarks.js';
 import { BROKER_SHARE, craftOf, perkFor, PERKS, PLUS_RARITY, PURSES, RARITIES, RARITY_FROM, SALE, saleOffer, SHADY_AT, tierOf, upgradeCost, VESTIGE, worthCp } from '../data/lootRules.js';
 import { addItem, chance, claimUnique, dealMagic, lootRow, meant, moveCoin, norm, packOf, receiveCoin, removeFromPack, saveData, sceneOf, takeRows, truthOf } from './lootLedgerService.js';
@@ -140,6 +141,7 @@ async function offered(characterId, said) {
     if (entry.identified === false) return { why: `nobody will set a price on ${entry.name.toLowerCase()} until it is known what it is` };
     if (entry.owner && norm(entry.owner) !== 'player') return { why: `the ${entry.name} is ${entry.owner}'s, and theirs to sell or keep` };
     const truth = await truthOf(entry);
+    if (isArtifact(truth.row?.name || entry.name)) return { why: `there is no price for the ${entry.name}: nobody deals in an artifact, and whoever hears of one tells others` };
     if (!truth.magic) return { why: `the ${entry.name} is not magic: an ordinary shop buys that` };
     if (truth.row?.data?.curseKnown) return { why: `everybody in the trade knows a cursed thing when they are told of one, and nobody wants the ${entry.name}` };
     list.push({ entry, truth, worth: truth.value_cp });
@@ -395,8 +397,11 @@ export async function awaken(parsed, context) {
   await changeGear(context.characterId, entry.name, (i) => { i.plus = row.data.plus; if (row.data.perks) i.perks = row.data.perks; });
   return ok({ type: 'loot', item: entry.name, state: next, fact: `${entry.name} is ${next} now, for this: ${parsed.Deed}. It is +${row.data.plus} to what it does${gain ? `, and more: ${PERKS[gain].says}` : ''}.` });
 }
-/** The storm in it, once between long rests. */
-export async function usePower(context, who, said, spell) {
+/** An item's own powers, or the storm in one that has awakened, once between long rests. */
+export async function usePower(context, who, parsed) {
+  const arcana = await (await import('./arcanaItemService.js')).useItem(context, who, parsed);
+  if (arcana) return arcana;
+  const { Item: said, Spell: spell } = parsed;
   const { carriedBy } = await import('./lootLedgerService.js');
   const entry = meant(await carriedBy(context.characterId), said);
   const row = await lootRow(entry?.loot_id);
@@ -409,7 +414,8 @@ export async function usePower(context, who, said, spell) {
   const cast = await castSpell(context.characterId, name, level, { sessionId: context.sessionId, skipSlotSpend: true, skipMaterials: true, ...(who.player ? {} : { caster: who.name }) });
   return ok({ item: entry.name, spell: name, cast: cast?.success !== false, fact: `${who.name} calls ${name} out of the ${entry.name}; no slot is spent, and it will not answer again before a long rest.` });
 }
-export async function restPowers(characterId) {
+export async function restPowers(characterId, sessionId = null) {
+  await (await import('./arcanaItemService.js')).restItems(characterId, sessionId);
   const { carriedBy } = await import('./lootLedgerService.js');
   for (const i of await carriedBy(characterId)) { const row = await lootRow(i.loot_id); if (row?.data?.spent) { delete row.data.spent; await saveData(row); } }
 }

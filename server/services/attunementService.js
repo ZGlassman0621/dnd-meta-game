@@ -261,7 +261,7 @@ async function resolveActor(context, targetRaw) {
   const compId = await findCompanionIdByName(context.characterId, raw);
   if (!compId) return null;
   const comp = await dbGet(
-    'SELECT id, name, companion_class, companion_subclass, companion_level, companion_class_levels FROM companions WHERE id = ?',
+    'SELECT c.id, n.name, c.companion_class, c.companion_subclass, c.companion_level, c.companion_class_levels FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?',
     [compId]
   );
   if (!comp) return null;
@@ -312,6 +312,8 @@ registerMarkerHandler('ATTUNE', async (parsed, context) =>
     if (entry.identified === false) return { state: s, success: false, reason: 'nobody knows yet what it is, or whether it wants that of anybody; learning it takes the Identify spell or a short rest, and attuning takes another' };
     const { needsAttunement } = await import('../data/magicItemFacts.js');
     if (!entry.attunement && !needsAttunement(entry.name)) return { state: s, success: false, reason: `${entry.name} needs no attunement` };
+    const barred = await (await import('./arcanaItemService.js')).mayAttune(a, entry.name);
+    if (barred) return { state: s, success: false, reason: barred };
     const res = attuneItem(s, attunementCapFor(a), entry.name);
     if (res.reason === 'attunement_cap') return { ...res, why: `${a.name} is attuned to ${['none', 'one', 'two', 'three', 'four', 'five', 'six'][res.cap] || res.cap} things already, and one has to be let go first (UNATTUNE)` };
     if (!res.success || res.already) return res;

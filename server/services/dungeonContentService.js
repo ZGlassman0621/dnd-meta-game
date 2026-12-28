@@ -217,11 +217,11 @@ export function assignConnectionTrap(connection, { partyLevel = 1, hazardFamily 
 // Encounters — bestiary keys only, raw XP sum as SIZING, never an award
 // ---------------------------------------------------------------------------
 
-/** Shape a BESTIARY_ENTRIES-style object into the { key, name, cr, xp } catalog this module consumes. */
+/** Shape a BESTIARY_ENTRIES-style object into the { key, name, cr, xp } catalog this module consumes. One person (`unique`) is nobody a room is filled with. */
 export function catalogFromEntries(entries) {
   const out = [];
   for (const [key, e] of Object.entries(entries || {})) {
-    if (e && Number.isFinite(e.xp) && e.xp > 0) out.push({ key, name: e.name || key, cr: e.cr ?? null, xp: e.xp });
+    if (e && !e.unique && Number.isFinite(e.xp) && e.xp > 0) out.push({ key, name: e.name || key, cr: e.cr ?? null, xp: e.xp });
   }
   return out;
 }

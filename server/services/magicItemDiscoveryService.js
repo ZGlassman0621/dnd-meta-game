@@ -15,6 +15,7 @@ import { FEATURE_FLAGS } from '../config/featureFlags.js';
 import { registerHandler } from './markerPipeline.js';
 import { lookupItemByName } from '../data/merchantLootTables.js';
 import { CURSES, needsAttunement } from '../data/magicItemFacts.js';
+import { arcanaItem } from '../data/arcanaItems.js';
 import { TELL } from '../data/lootLooks.js';
 import { MINUTES, scrollDc } from '../data/lootRules.js';
 import { lookupSpell } from '../data/spellCatalog.js';
@@ -29,7 +30,7 @@ export const discoveryStateOf = (item) => (item && typeof item === 'object' && i
 
 /** What everybody may be told a thing does: the catalogue's words for what it is, or passes for. */
 export function propertiesOf(name) {
-  const known = lookupItemByName(name);
+  const known = lookupItemByName(name) || arcanaItem(name);
   const plus = /^\+(\d)/.exec(name)?.[1];
   const says = known?.description || (plus ? `+${plus} to ${/armor|mail|shield|plate|leather|breastplate/i.test(name) ? 'Armor Class' : 'attack and damage rolls'}` : '');
   return `${says}${needsAttunement(name) ? `${says ? '. ' : ''}It must be attuned to` : `${says ? '. ' : ''}It needs no attunement`}`;
@@ -193,7 +194,7 @@ export async function cursesOn(kind, id) {
   const table = kind === 'companion' ? 'companions' : 'characters';
   const r = await dbGet(`SELECT class_resources_json, ${kind === 'companion' ? 'recruited_by_character_id' : 'id'} AS owner FROM ${table} WHERE id = ?`, [id]);
   const items = safeParse(r?.class_resources_json, {})?.attunement?.items || [];
-  const out = { vulnerable: [], clumsy: false };
+  const out = { vulnerable: [], clumsy: false, lost: false };
   const mine = items.filter((n) => CURSES[Object.keys(CURSES).find((k) => norm(k) === norm(n))]);
   if (!mine.length) return out;
   const pack = await carriedBy(r.owner);
@@ -203,6 +204,7 @@ export async function cursesOn(kind, id) {
     const c = CURSES[row.name];
     if (c.vulnerable) out.vulnerable.push(...(row.data.vulnerable || []));
     if (c.clumsy) out.clumsy = true;
+    if (c.lost) out.lost = true;
   }
   return out;
 }
@@ -221,6 +223,13 @@ export async function drink(context, who, said) {
     return { type: 'potion', success: true, house: true, ...r };
   }
   if (/potion of .*healing/i.test(name)) return { healing: name, entry };
+  // One the engine knows the working of (arcanaItemService).
+  if (arcanaItem(name)?.powers?.length) {
+    if (entry.identified === false) await makeKnown(context.characterId, entry);
+    const { useItem } = await import('./arcanaItemService.js');
+    const r = await useItem(context, who, { Item: name, Use: 'drink' });
+    return { ...r, type: 'potion' };
+  }
   await removeFromPack(context.characterId, entry.name, 1);
   const f = `${who.name} drinks it: ${name}. ${lookupItemByName(name)?.description || 'It does what such a draught does'}. It is used up.`;
   return { type: 'potion', success: true, house: true, item: name, fact: f, tell: { what: f, plain: f } };
@@ -230,6 +239,8 @@ export async function drink(context, who, said) {
 /** Disadvantage on Dexterity checks and saves while a clumsy curse is worn. */
 const DEXTEROUS = /^(?:dex|acrobatics|sleight of hand|stealth)/i;
 export const clumsyAt = async (kind, id, name) => DEXTEROUS.test(String(name || '').trim()) && (await cursesOn(kind, id)).clumsy;
+/** The Staff of the Lost: Disadvantage on Wisdom (Survival) to find the way. `forWhat` is the roll's own words. */
+export const lostAt = async (kind, id, name, forWhat) => /^survival$/i.test(String(name || '').trim()) && /\b(?:navigat\w*|the way|north|bearings?|direction|route|course|lost|path)\b/i.test(String(forWhat || '')) && (await cursesOn(kind, id)).lost;
 
 registerHandler('SCROLL_READ', async (parsed, context) => {
   if (!context?.characterId) return null;

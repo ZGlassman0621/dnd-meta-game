@@ -130,10 +130,11 @@ export async function getPcCheckModifier(characterId, kind, name) {
     'SELECT ability_scores, skills, level, class, subclass, class_levels, subclass_choices_json, frost_exhaustion FROM characters WHERE id = ?', [characterId]
   );
   if (!character) return null;
-  return steadied(computePcModifier(character, kind, name), 'player', characterId, kind, character.level);
+  return steadied(computePcModifier(character, kind, name), 'player', characterId, kind, character.level, name);
 }
 /** A Transmuter's Stone in hand makes its carrier proficient in Constitution saves. */
-async function steadied(mod, who, id, kind, level) {
+async function steadied(mod, who, id, kind, level, name = null) {
+  if (mod && kind !== 'save' && !mod.proficient && await (await import('./arcanaItemService.js')).bestiarySkill(who, id, name)) return { ...mod, modifier: mod.modifier + proficiencyBonus(level || 1), proficient: true };
   if (!mod || kind !== 'save' || mod.ability !== 'con' || mod.proficient || !(await stoneSave(who, id, 'con')).proficient) return mod;
   return { ...mod, modifier: mod.modifier + proficiencyBonus(level || 1), proficient: true };
 }
@@ -205,7 +206,7 @@ export async function getNpcCheckModifier(actorName, kind, name, characterId = n
           const mod = await steadied(computePcModifier(
             { ability_scores: scoresJson, skills: skillsJson, level: comp.companion_level || 1, class: comp.companion_class, frost_exhaustion: comp.frost_exhaustion }, 
             kind, name
-          ), 'companion', comp.id, kind, comp.companion_level);
+          ), 'companion', comp.id, kind, comp.companion_level, name);
           if (mod) return { modifier: mod.modifier, actorType: 'companion', proficient: mod.proficient };
         }
         // npc_stats companions keep their stat block: CR-scaled competence.
@@ -617,7 +618,11 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
       effReason = [advantageReason, `condition: ${fx.reasons.join(', ')}`].filter(Boolean).join('; ');
     }
     penalty = fx.penalty || 0;
-    const { clumsyAt } = await import('./magicItemDiscoveryService.js');
+    const { clumsyAt, lostAt } = await import('./magicItemDiscoveryService.js');
+    if (await lostAt('player', characterId, name, looks)) {
+      effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
+      effReason = [effReason, 'they never know which way is north'].filter(Boolean).join('; ');
+    }
     if (await clumsyAt('player', characterId, name)) {
       effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
       effReason = [effReason, 'a clumsy curse'].filter(Boolean).join('; ');
@@ -661,6 +666,9 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     const mf = await featRollEffects(sessionId, 'player', characterId, { kind, name, against });
     for (const m of mf.modes) effAdvantage = mergeAdvantageState(effAdvantage, m.mode);
     if (mf.modes.length) effReason = [effReason, ...mf.modes.map((m) => m.reason)].filter(Boolean).join('; ');
+    const worn = await (await import('./arcanaItemService.js')).checkHelp('player', characterId, { check: kind, name, proficient: mod.proficient });
+    if (worn.advantage) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); effReason = [effReason, worn.advantage].filter(Boolean).join('; '); }
+    featBonus += worn.bonus; dieFloor = Math.max(dieFloor, worn.floor);
     const lifted = await subclassLift('player', characterId, kind, name);
     if (lifted) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); effReason = [effReason, lifted].filter(Boolean).join('; '); }
   } catch (e) { console.error('[rolls] running spells and feats failed:', e.message); }
@@ -817,7 +825,7 @@ async function enemyCalled(sessionId, name) {
 /** light-and-components: is this a Perception check the eyes do? */
 const isSightPerception = (kind, name, how) => kind === 'skill' && /^perception$/i.test(String(name || '').trim()) && reliesOnSight(how);
 
-export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null, sense = null, distance = null }) {
+export async function rollForNpc({ sessionId = null, characterId = null, actorName, kind, name, dc, advantage = null, context = null, hearing = false, rerollWithHeroic = false, featBonus = 0, featReason = null, against = null, sense = null, distance = null, looks = null }) {
   // The last door: whatever sent the player's name here, their dice are never rolled for them.
   if (characterId) {
     const pc = await dbGet('SELECT name, nickname FROM characters WHERE id = ?', [characterId]);
@@ -902,8 +910,8 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
                    kind, dc, modifier: modInfo.modifier, dice: null, takenDie: null,
                    total: null, outcome: 'failure', autoFail: true, conditions: fx.reasons };
         }
-        const { clumsyAt } = await import('./magicItemDiscoveryService.js');
-        if (fx.disadvantage || await clumsyAt('companion', compId, name)) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
+        const { clumsyAt, lostAt } = await import('./magicItemDiscoveryService.js');
+        if (fx.disadvantage || await clumsyAt('companion', compId, name) || await lostAt('companion', compId, name, looks)) effAdvantage = mergeAdvantageState(effAdvantage, 'disadvantage');
         penalty = (fx.penalty || 0) + (kind === 'save' ? banePenalty(compConds) : 0);
         // light-and-components: the companion's own eyes in this room's light.
         if (isSightPerception(kind, name, { hearing, sense })) {
@@ -1005,6 +1013,10 @@ export async function rollForNpc({ sessionId = null, characterId = null, actorNa
       const { featRollEffects, featCheckDie } = await import('./magicFeatService.js');
       const mf = await featRollEffects(sessionId, who.kind, who.id, { kind, name, against });
       for (const m of mf.modes) { effAdvantage = mergeAdvantageState(effAdvantage, m.mode); context = [context, m.reason].filter(Boolean).join('; '); }
+      const worn = who.kind === 'companion' ? await (await import('./arcanaItemService.js')).checkHelp('companion', who.id, { check: kind, name, proficient: modInfo.proficient }) : null;
+      if (worn?.advantage) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); context = [context, worn.advantage].filter(Boolean).join('; '); }
+      if (worn?.bonus) { subBonus += worn.bonus; subReasons = [...subReasons, ...worn.why]; }
+      dieFloor = Math.max(dieFloor, worn?.floor || 0);
       const lifted = who.kind === 'companion' ? await subclassLift('companion', who.id, kind, name) : null;
       if (lifted) { effAdvantage = mergeAdvantageState(effAdvantage, 'advantage'); context = [context, lifted].filter(Boolean).join('; '); }
       const extra = who.kind === 'companion' ? await featCheckDie('companion', who.id, { kind, name }) : null;
@@ -1576,7 +1588,7 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       actorName: actor, kind, name, dc, advantage: npcAdvantage, context: npcContext, against: parsed?.Against || null,
       hearing: parsed?.Hearing === true || ['true', 'yes', '1'].includes(String(parsed?.Hearing || '').toLowerCase().trim()),
       sense: parsed?.Sense || (/^\s*hound\b/i.test(String(parsed?.Feat || '')) ? 'smell' : null),
-      distance: parsed?.Distance != null ? Number(parsed.Distance) : null
+      distance: parsed?.Distance != null ? Number(parsed.Distance) : null, looks: parsed?.Looks || null
     };
     const r = await rollForNpc({ sessionId: context.sessionId, characterId: context.characterId, ...npcArgs });
     // class-audit gap 8 (Heroic Reroll): remember a companion's roll so a

@@ -32,7 +32,8 @@ export async function sceneOf(characterId) {
   const { clockFor, absoluteHour } = await import('./healersKitService.js');
   const chapter = pc.campaign_id == null ? null : await dbGet("SELECT * FROM campaign_chapters WHERE campaign_id = ? AND status != 'advanced' ORDER BY number DESC LIMIT 1", [pc.campaign_id]);
   const place = chapter?.current_place_id != null ? await dbGet('SELECT * FROM chapter_places WHERE id = ?', [chapter.current_place_id]) : null;
-  return { pc, campaignId: pc.campaign_id ?? null, level: Number(pc.level) || 1, chapter, place, placeName: place?.name || pc.current_location || null, day: Math.floor(absoluteHour(await clockFor(characterId)) / 24) };
+  const clock = await clockFor(characterId);
+  return { pc, campaignId: pc.campaign_id ?? null, level: Number(pc.level) || 1, chapter, place, placeName: place?.name || pc.current_location || null, year: clock?.year ?? null, day: Math.floor(absoluteHour(clock) / 24) };
 }
 export const companionsOf = (characterId) => dbAll("SELECT c.*, n.name AS name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'active' ORDER BY c.id", [characterId]);
 
@@ -91,9 +92,11 @@ export async function addItem({ campaignId, characterId, sourceId = null, kind, 
   // A scroll holds some one spell of its level from the moment it exists.
   const lvl = /^Spell Scroll \((?:(Cantrip)|(\d))/i.exec(item.name);
   if (lvl && !data.spell) data = { ...data, spell: titled(pick(Object.keys(SPELL_CATALOG).filter((k) => SPELL_CATALOG[k].level === (lvl[1] ? 0 : Number(lvl[2]))).sort(), 'which spell the scroll holds')) };
+  // Armor that may be of several kinds is one of them from the moment it exists.
+  if (item.bases && !data.base) data = { ...data, base: pick(item.bases, 'which armor it is') };
   // The common red healing draught is sold in every town, and known on sight.
   const known = !magic || norm(item.name) === 'potion of healing';
-  const look = known ? item.name : lookOf(item, taken);
+  const look = known ? item.name : lookOf(data.base ? { ...item, base: data.base } : item, taken);
   const r = await dbRun('INSERT INTO loot_items (campaign_id, character_id, source_id, kind, name, look, quantity, value_cp, hidden, state, known, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [campaignId ?? null, characterId ?? null, sourceId, kind, item.name, look, quantity, item.value_cp ?? worthCp(item), hidden ? 1 : 0, state, known ? 1 : 0, JSON.stringify({ ...(item.rarity ? { rarity: item.rarity } : {}), ...(item.cursed ? { cursed: true, passes: item.appears_as } : {}), ...data })]);
   return Number(r.lastInsertRowid);

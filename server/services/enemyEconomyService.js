@@ -333,13 +333,38 @@ async function seededSlots(enemyRowId, enemyName) {
 }
 
 /**
- * The level an enemy casts at. Left out, it is the spell's own for an enemy that casts from
+ * A spell its block gives a creature by the day or at will, with no slot: { n, level, when, key },
+ * or null. Uses are counted beside the slots, as "day:<key>", so they last from fight to fight.
+ */
+export async function dailySpell(enemyName, spell) {
+  const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');
+  const daily = (await lookupBestiaryFull(enemyName).catch(() => null))?.spellcasting?.daily;
+  const want = String(spell || '').toLowerCase().trim();
+  const g = Array.isArray(daily) ? daily.find((d) => d.spells.some((s) => s.toLowerCase() === want)) : null;
+  if (!g) return null;
+  const { lookupSpell } = await import('../data/spellCatalog.js');
+  return { n: g.n, when: g.when || null, level: g.level || Number(lookupSpell(spell)?.level) || 0, key: `day:${g.shared ? g.spells.join('/').toLowerCase() : want}` };
+}
+/** Spend one use of the day. { ok, left } */
+export async function spendDaily(enemyRowId, day, { check = false } = {}) {
+  if (!day.n) return { ok: true, left: null };
+  const slots = await getEnemySlots(enemyRowId);
+  const used = Number(slots[day.key]) || 0;
+  if (used >= day.n) return { ok: false, left: 0 };
+  if (!check) await setEnemySlots(enemyRowId, { ...slots, [day.key]: used + 1 });
+  return { ok: true, left: day.n - used - (check ? 0 : 1) };
+}
+
+/**
+ * The level an enemy casts at. A spell of its day is cast at the level its block prints. Left out, it is the spell's own for an enemy that casts from
  * slots, where it used to be 0 and cost nothing; an enemy with no slots casts by nature.
  * Level="0" still says the spell is one it casts at will.
  */
 export async function enemyCastLevel(enemy, spell, said) {
   const { lookupSpell } = await import('../data/spellCatalog.js');
   const own = Number(lookupSpell(spell)?.level) || 0;
+  const day = await dailySpell(enemy.name, spell);
+  if (day) return day.level;
   if (said != null) { const n = Number(said) || 0; return n > 0 ? Math.max(n, own) : n; }
   return own && Object.keys(await seededSlots(enemy.id, enemy.name)).length ? own : 0;
 }
@@ -354,7 +379,9 @@ export async function enemyCastLevel(enemy, spell, said) {
  * checks the reaction budget).
  */
 export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRowId, enemyName, spell, level = 0, opts = {}) {
-  const { bonus = false, legendary = false, legendaryCost = 1, dc = null, reaction = false, deferSlot = false } = opts;
+  const { legendary = false, legendaryCost = 1, dc = null, reaction = false, deferSlot = false } = opts;
+  const day = await dailySpell(enemyName, spell);
+  const bonus = opts.bonus || (day?.when === 'bonus' && !legendary && !reaction);
   if (legendary && bonus) {
     return { error: 'an enemy spell cannot be both legendary and a bonus action' };
   }
@@ -365,7 +392,8 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
   let slots = await seededSlots(enemyRowId, enemyName);
   // Slot availability is checked BEFORE any economy spend, so a
   // refused cast consumes nothing (neither the slot nor the action).
-  if (lvl > 0 && (slots[String(lvl)] ?? 0) <= 0) {
+  if (day && !(await spendDaily(enemyRowId, day, { check: true })).ok) return { error: `${enemyName} has no use of ${spell} left today` };
+  if (!day && lvl > 0 && (slots[String(lvl)] ?? 0) <= 0) {
     return { error: `${enemyName} has no level-${lvl} spell slot left` };
   }
   const slot = await slotFor(sessionId, encounterSeq);
@@ -396,24 +424,26 @@ export async function castEnemySpell(sessionId, encounterSeq, enemyKey, enemyRow
   }
   // mechanical-reactions item 2: an armed Counterspell (deferSlot)
   // checks the slot above but pays it when it fires.
+  const spellDc = dc != null ? Number(dc) : await bestiarySpellDc(enemyName);
+  if (day) return { spell, level: lvl, slotsRemaining: null, usesLeft: (await spendDaily(enemyRowId, day, { check: deferSlot })).left, dc: spellDc };
   if (lvl > 0 && !deferSlot) {
     const next = { ...slots, [String(lvl)]: (slots[String(lvl)] ?? 0) - 1 };
     await setEnemySlots(enemyRowId, next);
     slots = next;
   }
-  const spellDc = dc != null ? Number(dc) : await bestiarySpellDc(enemyName);
   return { spell, level: lvl, slotsRemaining: lvl > 0 ? slots[String(lvl)] : null, dc: spellDc };
 }
 
 /**
  * mechanical-reactions item 2 (2024 PHB Counterspell): a countered
  * spell's slot isn't expended — give back the one castEnemySpell spent.
- * Cantrips are a no-op. Returns { restored, slotsRemaining }.
+ * Cantrips are a no-op, and so is a use of the day, which was never a slot. Returns { restored, slotsRemaining }.
  */
 export async function restoreEnemySlot(enemyRowId, level) {
   const lvl = Math.trunc(Number(level) || 0);
   if (lvl <= 0) return { restored: false, slotsRemaining: null };
   const slots = await getEnemySlots(enemyRowId);
+  if (Object.keys(slots).some((k) => k.startsWith('day:')) && slots[String(lvl)] == null) return { restored: false, slotsRemaining: null };
   const next = { ...slots, [String(lvl)]: (Number(slots[String(lvl)]) || 0) + 1 };
   await setEnemySlots(enemyRowId, next);
   return { restored: true, slotsRemaining: next[String(lvl)] };

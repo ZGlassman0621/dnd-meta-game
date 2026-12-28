@@ -21,7 +21,7 @@ const KINDS = [['ring', /\bring\b/i], ['cloak', /cloak|cape|mantle|robe/i], ['bo
 /** Plain arms and armor, longest first, so "Longsword" is not read as a sword of another kind. */
 const ARMS = ['Hand Crossbow', 'Light Crossbow', 'Heavy Crossbow', 'Studded Leather', 'Chain Shirt', 'Chain Mail', 'Scale Mail', 'Ring Mail', 'Half Plate', 'Breastplate', 'Splint', 'Plate', 'Padded', 'Leather Armor', 'Leather', 'Hide', 'Greatsword', 'Longsword', 'Shortsword',
   'Greataxe', 'Battleaxe', 'Handaxe', 'Warhammer', 'Light Hammer', 'Greatclub', 'Quarterstaff', 'Morningstar', 'War Pick', 'Longbow', 'Shortbow', 'Scimitar', 'Rapier', 'Halberd', 'Glaive', 'Trident', 'Javelin', 'Dagger', 'Whip', 'Flail', 'Maul', 'Mace', 'Spear', 'Lance', 'Pike', 'Sickle', 'Sling', 'Club', 'Shield'];
-const IMPLIED = [[/oathbow/i, 'Longbow'], [/elven chain/i, 'Chain Shirt'], [/dragon scale/i, 'Scale Mail'], [/adamantine armor|armor of|plate armor/i, 'Plate'], [/\b(?:sword|blade|avenger|defender|flame tongue|frost brand|nine lives stealer|dragon slayer|giant slayer|vicious weapon|weapon of warning)\b/i, 'Longsword'], [/\bbow\b/i, 'Longbow'], [/\baxe\b/i, 'Battleaxe'], [/\bhammer\b/i, 'Warhammer'], [/\barmor\b/i, 'Chain Mail']];
+const IMPLIED = [[/^(?:dissuader|diamond staff|staff of the lost)$/i, 'Quarterstaff'], [/^grave reaper$/i, 'Sickle'], [/^(?:mage breaker|namer's needle)$/i, 'Dagger'], [/^tramontane armor$/i, 'Leather Armor'], [/oathbow/i, 'Longbow'], [/elven chain/i, 'Chain Shirt'], [/dragon scale/i, 'Scale Mail'], [/adamantine armor|armor of|plate armor/i, 'Plate'], [/\b(?:sword|blade|avenger|defender|flame tongue|frost brand|nine lives stealer|dragon slayer|giant slayer|vicious weapon|weapon of warning)\b/i, 'Longsword'], [/\bbow\b/i, 'Longbow'], [/\baxe\b/i, 'Battleaxe'], [/\bhammer\b/i, 'Warhammer'], [/\barmor\b/i, 'Chain Mail']];
 const ARMOR = new Set(['Studded Leather', 'Chain Shirt', 'Chain Mail', 'Scale Mail', 'Ring Mail', 'Half Plate', 'Breastplate', 'Splint', 'Plate', 'Padded', 'Leather Armor', 'Leather', 'Hide']);
 const word = (w) => new RegExp(`\\b${w}\\b`, 'i');
 
@@ -52,7 +52,7 @@ export function lookOf(item, taken = []) {
   const name = String(item?.appears_as || item?.name || '');
   const used = new Set(taken.map((t) => String(t || '').toLowerCase()));
   // A scroll is a scroll, whatever its spell is called.
-  const base = /scroll/i.test(name) ? null : baseOf(name);
+  const base = /scroll/i.test(name) ? null : item?.base || baseOf(name);
   const kind = KINDS.find(([, re]) => re.test(name))?.[0] || (item?.category === 'potion' ? 'potion' : 'other');
   const pool = base ? TOUCH.map((t) => `${base} ${t}`) : LOOKS[kind].flatMap((l) => (kind === 'potion' || kind === 'scroll' ? [l] : [l, ...TOUCH.slice(1, 4).map((t) => `${l} ${t}`)]));
   const at = hash(name) % pool.length;

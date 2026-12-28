@@ -48,6 +48,7 @@ export const LIGHT_SOURCES = {
   light: { name: 'Light (spell)', bright: 20, dim: 20, spell: true },
   daylight: { name: 'Daylight (spell)', bright: 60, dim: 60, spell: true },
   continual_flame: { name: 'Continual Flame', bright: 20, dim: 20, spell: true },
+  diamond_staff: { name: 'Diamond Staff', bright: 40, dim: 40, spell: true },
 };
 
 const SPELL_SOURCES = { light: 'light', daylight: 'daylight', 'continual flame': 'continual_flame' };

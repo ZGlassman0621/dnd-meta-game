@@ -14,6 +14,7 @@ import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { combatants } from './combatFactsService.js';
 import { readZones, geometricDistance } from './movementService.js';
+import { currentItemCast } from './itemCastContext.js';
 import { lookupSpell, spellSaveAbility, spellEffectSpec } from '../data/spellCatalog.js';
 
 const AREA = /(\d+)-foot(?:-(?:radius|wide|long|tall))*[ -](?:radius|cone|cube|sphere|square|cylinder|line|emanation|ring|circle|ball)|(\d+)-foot-radius|(\d+) feet (?:wide|across|long)|(?:creatures?|and each creature) within \d+ feet of (?:it|a point|the target|them|where)|the target and each creature within|each creature within \d+ feet\b/i;
@@ -74,7 +75,8 @@ export async function warnFirst(sessionId, encounterSeq, casterKey, spell, targe
     await writeCfg(sessionId, cfg);
     return null;
   }
-  cfg.blastWarned = { key, spell, friends: who, foes: caught.foes, clean: caught.clean, answered: false };
+  const item = currentItemCast()?.item || null;
+  cfg.blastWarned = { key, spell, ...(item ? { item } : {}), friends: who, foes: caught.foes, clean: caught.clean, answered: false };
   await writeCfg(sessionId, cfg);
   const shift = caught.clean.length
     ? `Shifted, it takes only ${names(caught.clean)} and leaves ${names(who)} clear.`
@@ -91,7 +93,8 @@ export async function hearAnswer(sessionId) {
   if (w.answered) { delete cfg.blastWarned; await writeCfg(sessionId, cfg); return null; }
   cfg.blastWarned = { ...w, answered: true };
   await writeCfg(sessionId, cfg);
-  return `[SYSTEM FACT: the player was just warned that ${w.spell} would catch ${names(w.friends)}, and nothing has been spent. This is their answer. If they go ahead, write [SPELL_CAST: Spell="${w.spell}" Targets="${w.foes.join(', ')}"]; the engine rolls for ${names(w.friends)} too.${w.clean.length ? ` If they shift it, write it with Targets="${w.clean.join(', ')}".` : ''} If they do something else, no spell is cast.]`;
+  const write = (l) => (w.item ? `[GEAR: Do="power" Item="${w.item}" Use="${w.spell}" Targets="${l.join(', ')}"]` : `[SPELL_CAST: Spell="${w.spell}" Targets="${l.join(', ')}"]`);
+  return `[SYSTEM FACT: the player was just warned that ${w.spell} would catch ${names(w.friends)}, and nothing has been spent. This is their answer. If they go ahead, write ${write(w.foes)}; the engine rolls for ${names(w.friends)} too.${w.clean.length ? ` If they shift it, write it with Targets="${w.clean.join(', ')}".` : ''} If they do something else, no spell is cast.]`;
 }
 
 /** After a cast that went ahead: friends in the area save and suffer with the rest. Returns one line each. */
@@ -109,7 +112,10 @@ export async function catchFriends({ sessionId, encounterSeq, characterId, caste
   const caster = { kind: casterKind, key: casterKey, name: casterName };
   const FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
   const said = [];
+  const { bandSpares } = await import('./arcanaItemService.js');
   for (const f of friends) {
+    // Boon Companions' Bands: the other wearer's save succeeds, and half is nothing.
+    if (await bandSpares(characterId, { kind: casterKind, id: casterRow.id }, f)) { said.push(`The bands flare: ${f.kind === 'player' ? 'you are' : `${f.name} is`} in it too, and unharmed.`); continue; }
     const target = { kind: f.kind, id: f.id, name: f.name, key: f.key };
     if (f.kind === 'player') {
       // The player rolls their own save, like against any other spell.

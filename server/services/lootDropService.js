@@ -10,6 +10,7 @@ import { dbAll, dbGet } from '../database.js';
 import { lookupItemByName } from '../data/merchantLootTables.js';
 import { isMagicName } from '../data/magicItemFacts.js';
 import { baseOf, plusOf } from '../data/lootLooks.js';
+import { artifactNamed } from '../data/arcanaItems.js';
 import { GIFT_CP, worthCp } from '../data/lootRules.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { addItem, addSource, meant, norm, sceneOf, takeRows } from './lootLedgerService.js';
@@ -28,6 +29,7 @@ registerMarkerHandler('LOOT_DROP', async (parsed, context) => {
   const source = parsed.Source ? String(parsed.Source).trim() : null;
   if (COIN.test(said)) return no(said, source, 'coin is never written in like this: it is found by LOOT_SEARCH, paid for a job on record, or changes hands by LOOT_GIVE');
   const known = lookupItemByName(said);
+  if (artifactNamed(said)) return no(said, source, 'an artifact is nowhere but where the world has put it. Nobody has it');
   if (known?.magic || plusOf(said) || isMagicName(said)) return no(said, source, 'nothing magic is made up in a reply: it is found by LOOT_SEARCH, bought, ordered, or promised for a job. Nobody has it');
   if (source && GONE_THROUGH.test(source)) return no(said, source, `what ${source} holds is on record already and is found by LOOT_SEARCH, once they look`);
   // "Plate Armor" is Plate, whatever it is called.

@@ -19,6 +19,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { ARCANA_FEATS } from '../data/arcanaFeats.js';
 import { heldThemeAbilities, themeAfterFight, themeFamiliarHp } from './themeAbilityService.js';
 import { normalizeFeatName } from '../data/featRegistry.js';
+import { currentItemCast, itemProfile } from './itemCastContext.js';
 import { SPELL_DATA_ENTRIES } from '../data/spellCatalogData.js';
 import { lookupSpell, spellMaterial, materialIsEnforced } from '../data/spellCatalog.js';
 
@@ -135,6 +136,8 @@ export function grantedCantrips(key, choices) {
  * `base` is spellProfileFor's answer (null for somebody whose class casts nothing).
  */
 export async function featSpellProfile(kind, id, spell, base) {
+  // A magic item casts by its own numbers, whatever the feat says.
+  if (currentItemCast()) return itemProfile(base);
   const f = await heldMagicFeats(kind, id);
   const s = featSpells(f).find((x) => same(x.name, spell) && x.ability);
   if (!s) return base;
@@ -274,6 +277,8 @@ const schoolOf = (spell) => lookupSpell(spell)?.school || null;
  * casting is left to see or hear.
  */
 export async function castExemption(kind, id, spell, level, { free = false } = {}) {
+  const item = currentItemCast();
+  if (item) return { all: true, source: item.item };
   const f = await heldMagicFeats(kind, id);
   if (!f) return null;
   const slotsLeft = slotsAt(f, Number(level));
@@ -994,6 +999,9 @@ export async function momentForCompanion(context, who, { level, pay }) {
 }
 
 /** What the ask for a die adds: the feats and reaction spells that could be said with it. Never whether they are needed. */
+/** One or two Hit Point Dice the player says they rolled, checked against what is left: { dice, total } or { bad }. */
+export const checkHitDice = (kind, id, dice) => readHitDice({ kind, id }, dice);
+
 export async function declareHints(sessionId, characterId) {
   const cfg = await readCfg(sessionId);
   const f = await heldMagicFeats('player', characterId);

@@ -265,9 +265,11 @@ settles('trap', async ({ context, effect, made }) => {
   const full = roll(s, n, { reason: 'a trapped chest' }).total;
   const dmg = made ? Math.floor(full / 2) : full;
   const who = effect.player ? { player: true, id: effect.characterId } : await doer(context, effect.by);
-  await hurt(who, dmg, 'a trapped chest');
-  const f = `The trap on ${effect.source} has gone off: ${effect.player ? 'the player takes' : `${effect.by} takes`} ${dmg} ${effect.trap.type} damage${made ? ', having got half clear' : ''}. It is on record already. ${effect.source} stands open now and has not been searched.`;
-  return { damage: dmg, fact: f, tell: { what: f, plain: `The trap catches ${effect.player ? 'you' : effect.by} for ${dmg} damage. The lid stands open.` } };
+  // A Thief's Thimble takes it in their place.
+  const shield = await (await import('./arcanaItemService.js')).trapShield(who.player ? 'player' : 'companion', who.id, dmg);
+  if (shield.left > 0) await hurt(who, shield.left, 'a trapped chest');
+  const f = `The trap on ${effect.source} has gone off: ${effect.player ? 'the player takes' : `${effect.by} takes`} ${shield.left} ${effect.trap.type} damage${made ? ', having got half clear' : ''}.${shield.line ? ` ${shield.line}.` : ''} It is on record already. ${effect.source} stands open now and has not been searched.`;
+  return { damage: shield.left, fact: f, tell: { what: f, plain: `The trap catches ${effect.player ? 'you' : effect.by} for ${shield.left} damage.${shield.line ? ` ${shield.line}.` : ''} The lid stands open.` } };
 });
 
 const CLOSED = /\b(?:lock(?:ed)?|unlock|trap|wire|mechanism|pick|chest|box|strongbox|coffer|cabinet|trunk|lid|latch|niche)\b/i;

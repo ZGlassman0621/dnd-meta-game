@@ -139,7 +139,7 @@ async function joinRunningFight(sessionId, encounterSeq, state, parsedStats, ene
   const joined = [];
   for (let i = 0; i < named.length; i++) {
     const e = named[i];
-    const dexMod = e.dexMod || estimateEnemyDexMod(e.name);
+    const dexMod = e.initiative ?? (e.dexMod || estimateEnemyDexMod(e.name));
     const roll = rngRollD20(`initiative (joining): ${e.name}`);
     const entry = {
       name: e.name, type: 'enemy',
@@ -321,7 +321,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
         }
       }
       if (full) {
-        spec = { ...spec, statsJson: JSON.stringify(full) };
+        spec = { ...spec, statsJson: JSON.stringify(full), initiative: full.initiative ?? null };
         const line = bestiaryDigestLine(full);
         if (line) enemyDigests.push(line);
       }
@@ -385,7 +385,7 @@ registerMarkerHandler('COMBAT_START', async (parsed, context) => {
     }
     for (let ei = 0; ei < enemyStats.length; ei++) {
       const enemy = enemyStats[ei];
-      const enemyDexMod = enemy.dexMod || estimateEnemyDexMod(enemy.name);
+      const enemyDexMod = enemy.initiative ?? (enemy.dexMod || estimateEnemyDexMod(enemy.name));
       const enemyRoll = rollInitiative(caught(enemy.name, 'enemy'));
       const enemyKey = createdEnemies[ei]
         ? combatFallbackId(context.sessionId, encounterSeq, createdEnemies[ei].id)
@@ -753,6 +753,8 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     if (!enemy) return { type: 'enemy_cast', success: false, reason: `unknown enemy: ${enemyName}` };
     const key = combatFallbackId(context.sessionId, encounterSeq, enemy.id);
     const level = await (await import('./enemyEconomyService.js')).enemyCastLevel(enemy, spell, parsed?.Level);
+    // A spell of its day spends no slot, so the rule of one slot a turn leaves it alone.
+    const slotLevel = await (await import('./enemyEconomyService.js')).dailySpell(enemy.name, spell) ? 0 : level;
     // A reaction-only spell (Shield, Counterspell, …) implies Reaction="true".
     const { isReactionOnlySpell } = await import('./enemySpellService.js');
     const reaction = actionTruthy(parsed?.Reaction) || isReactionOnlySpell(spell);
@@ -810,7 +812,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
       // casting times refused in combat).
       const { lookupSpell } = await import('../data/spellCatalog.js');
       const castTime = lookupSpell(spell)?.castTime || 'action';
-      const ruled = await ess.checkEnemyLeveledRule(context.sessionId, encounterSeq, key, { castTime, level });
+      const ruled = await ess.checkEnemyLeveledRule(context.sessionId, encounterSeq, key, { castTime, level: slotLevel });
       if (!ruled.allowed) return { type: 'enemy_cast', success: false, reason: ruled.reason, remedy: ruled.remedy };
     }
     // (d) Economy + slot (slot availability before economy spend).
@@ -826,7 +828,7 @@ registerMarkerHandler('ENEMY_CAST', async (parsed, context) => {
     if (!reaction) {
       const { lookupSpell } = await import('../data/spellCatalog.js');
       const castTime = lookupSpell(spell)?.castTime || 'action';
-      await ess.markEnemyLeveledCast(context.sessionId, encounterSeq, key, { castTime, level });
+      await ess.markEnemyLeveledCast(context.sessionId, encounterSeq, key, { castTime, level: slotLevel });
     }
     // (e) Counterspell interception (non-reaction casts only): the
     // counter never launders an illegal cast — economy already ran.

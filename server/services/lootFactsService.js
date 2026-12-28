@@ -46,6 +46,7 @@ export async function lootLines(characterId, { sessionId = null } = {}) {
     const worn = (await gearOf(characterId)).map((i) => ({ i, w: wearOf(i) })).filter(({ w }) => w.notches > 0);
     return worn.length ? [`Damaged gear: ${worn.map(({ i, w }) => `${i.name}${i.wornBy ? ` (${i.wornBy})` : ''}, ${w.broken ? isMagicGear(i) ? 'gone dull, its magic asleep until a smith has it' : 'broken' : `${w.notches} notch${w.notches > 1 ? 'es' : ''}`}`).join('; ')}.`] : [];
   }));
+  out.push(...await tried('the powers of what they carry', async () => (await import('./arcanaItemService.js')).itemLines(characterId, { inFight })));
   if (inFight) return out;
   if (scene.place) {
     out.push(...await tried('what stands here', async () => {

@@ -40,6 +40,7 @@ import { getTurnState } from './combatTurnService.js';
 import { ledgerKeyForPlayer, ledgerKeyForCompanion, getBudget, updateBudget } from './turnLedgerService.js';
 import { coverBonus } from './battlefieldService.js';
 import { saveMade, rolledSaveMade, damageAfterSave, rollCritical } from './combatHouseRules.js';
+import { itemProfile, runItemCast } from './itemCastContext.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 const ABILITY_SHORT = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
@@ -166,6 +167,9 @@ export async function enemyCr(enemyRow) {
 /** Party spell save DC / casting modifier from the true sheet. */
 export function partySpellProfile(kind, row) {
   if (!row) return null;
+  return itemProfile(ownSpellProfile(kind, row));
+}
+function ownSpellProfile(kind, row) {
   if (kind === 'player') {
     return spellProfileFor({ ability_scores: row.ability_scores, level: row.level }, row.class, row.subclass); // class-audit gap 1 (sibling)
   }
@@ -539,7 +543,7 @@ export async function damageToTarget(sessionId, encounterSeq, target, amount, { 
     return damageToCompanion(sessionId, encounterSeq, target.id, amount, { type, attacker, spell, crit });
   }
   const res = await applyPartyDamageToEnemy(sessionId, encounterSeq, target.name, amount, sessionCharacterId, {
-    damageType: type, magical: true,
+    damageType: type, magical: true, source: spell || null,
     attacker: attacker || null,
     ignoreResistance: attacker ? await (await import('./arcanaSubclassService.js')).overwhelms(attacker.kind, attacker.id, type) : false,
   });
@@ -816,6 +820,12 @@ export async function firePartyCounter(context, counter) {
     await pushDmNotice(sessionId, `${counter.counterspeller}'s Counterspell did not fire: ${rc.reason}.`);
     return { fired: false, reason: rc.reason };
   }
+  // Held in a magic item: its own use pays, and no slot.
+  if (counter.item) {
+    await (await import('./arcanaItemService.js')).counterFired(counter.item);
+    await spendReaction(sessionId, encounterSeq, counter.reactionName);
+    return { fired: true, slotConsumed: false, slotsRemaining: null };
+  }
   const { spendSpellSlot } = await import('./spellCastService.js');
   const spent = await spendSpellSlot(context.characterId, counter.casterRaw, counter.isPc, counter.compId, counter.level, { exhaustion: counter.exhaustion });
   if (!spent.ok) {
@@ -856,13 +866,15 @@ export async function fireEnemyCounter(sessionId, encounterSeq, counter) {
   }
   const lvl = Math.trunc(Number(counter.level) || 0);
   if (lvl > 0 && counter.enemyId != null) {
-    const { getEnemySlots, setEnemySlots } = await import('./enemyEconomyService.js');
+    const { dailySpell, getEnemySlots, setEnemySlots, spendDaily } = await import('./enemyEconomyService.js');
     const slots = await getEnemySlots(counter.enemyId);
-    if ((Number(slots[String(lvl)]) || 0) <= 0) {
+    const day = await dailySpell(counter.enemyName, 'Counterspell');
+    if (day && !(await spendDaily(counter.enemyId, day)).ok) return { fired: false, reason: 'no use left today' };
+    if (!day && (Number(slots[String(lvl)]) || 0) <= 0) {
       await pushDmNotice(sessionId, `${counter.enemyName}'s held Counterspell did not fire: no level-${lvl} spell slot left.`);
       return { fired: false, reason: 'no slot' };
     }
-    await setEnemySlots(counter.enemyId, { ...slots, [String(lvl)]: Number(slots[String(lvl)]) - 1 });
+    if (!day) await setEnemySlots(counter.enemyId, { ...slots, [String(lvl)]: Number(slots[String(lvl)]) - 1 });
   }
   await spendReaction(sessionId, encounterSeq, counter.enemyName);
   return { fired: true };
@@ -1495,6 +1507,7 @@ export async function processTurnBoundary(sessionId, encounterSeq, outgoing, inc
     const to = incoming ? await keyToTarget(incoming, sessionId, encounterSeq) : null;
     await speciesTurnBoundary(sessionId, encounterSeq, from, to);
     await (await import('./arcaneShotService.js')).shotTurnBoundary(sessionId, from, to);
+    await (await import('./arcanaItemService.js')).itemTurnBoundary(sessionId, encounterSeq, from, to);
   } catch (e) { console.error('[enemySpell] species turn boundary failed:', e.message); }
   // The start of a turn waits until the end of the last one is done (below).
   const startOf = async () => {
@@ -1634,7 +1647,7 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
     // reserved the slot at declaration — give it back. A readied hold
     // (effect.hold) never spent one.
     let slotRefunded = false;
-    if (!effect.hold && !effect.beyond && Number(effect.level) > 0) { // a cast past the slots used none
+    if (!effect.hold && !effect.beyond && !effect.item && Number(effect.level) > 0) { // a cast past the slots used none
       const { restoreSpellSlot } = await import('./spellCastService.js');
       const isPc = effect.casterKind !== 'companion';
       const r = await restoreSpellSlot(isPc ? effect.casterId : (effect.characterId ?? null), isPc ? null : effect.casterName, isPc, isPc ? null : effect.casterId, effect.level).catch(() => null);
@@ -1657,9 +1670,11 @@ export async function applyPendingSaveEffect(sessionId, effectKey, rollOutcome) 
   if (effect.casterKind === 'companion') {
     completed = await castCompanionSpell(effect.casterId, effect.casterName, effect.spell, effect.level, { sessionId, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true });
   } else {
-    completed = await castSpell(effect.casterId, effect.spell, effect.level, { sessionId, effectiveLevel: effect.effectiveLevel || null, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true, paidSlot: true });
+    // A spell out of an item is still the item's when it comes through after all.
+    const again = effect.item ? (fn) => runItemCast(effect.item, fn) : (fn) => fn();
+    completed = await again(() => castSpell(effect.casterId, effect.spell, effect.level, { sessionId, effectiveLevel: effect.effectiveLevel || null, target: effect.targets?.[0] || null, targets: effect.targets, skipTargets: effect.skipTargets, skipSlotSpend: true, paidSlot: true }));
     const { finishCounteredRevival, leaveBehind } = await import('./spellCastService.js');
-    if (completed?.success) completed = await leaveBehind({ sessionId, characterId: effect.casterId }, { ...effect, res: completed });
+    if (completed?.success) completed = await again(() => leaveBehind({ sessionId, characterId: effect.casterId }, { ...effect, res: completed }));
     if (completed?.success) completed = { ...completed, caster: effect.casterName, ...await finishCounteredRevival(sessionId, effect) };
   }
   await clear();

@@ -206,7 +206,7 @@ export async function openCampWork(sessionId, hour) {
   cfg.campWork = { hour, left: 2 };
   await writeCfg(sessionId, cfg);
   const { character_id: characterId } = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);
-  if (characterId) await (await import('./lootTradeService.js')).restPowers(characterId);
+  if (characterId) await (await import('./lootTradeService.js')).restPowers(characterId, sessionId);
 }
 
 registerHandler('GEAR', async (parsed, context) => {
@@ -218,7 +218,7 @@ registerHandler('GEAR', async (parsed, context) => {
   }
   const who = await doer(context, parsed.Who);
   if (!who) return no(`${parsed.Who} is not with the party`);
-  if (parsed.Do === 'power') return (await import('./lootTradeService.js')).usePower(context, who, parsed.Item, parsed.Spell);
+  if (parsed.Do === 'power') return (await import('./lootTradeService.js')).usePower(context, who, parsed);
   return changeWorn(context, who, parsed.Item, parsed.Do);
 });
 

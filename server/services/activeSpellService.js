@@ -255,7 +255,7 @@ export async function saveOf(context, seq, a, who, ability, { harm = null, disad
  * Harm everybody named. `opts`: dice, type, ability (null = no save), onSave ('half'|'none'),
  * flat, drain (the caster regains half), condition + rounds, disadvantage(who), advantage(who).
  */
-async function harm(context, seq, a, targets, opts) {
+export async function harm(context, seq, a, targets, opts) {
   const saved = [];
   const said = [];
   for (const who of targets) {
@@ -411,6 +411,14 @@ async function start(context, seq, { spell, level, caster, casterRow, targets = 
     targets: targets.map((t) => ({ kind: t.kind, id: t.id, name: t.name })), data, minutesLeft: minutesOf(info), concentration: isConcentrationSpell(spell), seq };
   // The same caster's same spell is one spell, cast again.
   await changeSpells(context.sessionId, (l) => [...l.filter((x) => !(x.spell === a.spell && same(x.caster, caster))), a]);
+  return a;
+}
+
+/** Something a magic item keeps doing (arcanaItemService): in the same list, on the same clock. */
+export async function startItem(sessionId, seq, { key, name, caster, dc = 10, minutes = 1, targets = [], data = {} }) {
+  if (!sessionId) return null;
+  const a = { id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, spell: key, name, level: 0, caster, dc, mod: 0, targets: targets.map((t) => ({ kind: t.kind, id: t.id, name: t.name })), data, minutesLeft: minutes, concentration: false, seq };
+  await changeSpells(sessionId, (l) => [...l.filter((x) => !(x.spell === a.spell && same(x.caster, caster))), a]);
   return a;
 }
 
@@ -885,6 +893,7 @@ async function cleanUp(sessionId, a) {
   for (const g of a.data?.given || []) await reduceExhaustion(g.kind, g.id);
   for (const w of a.data?.wards || []) await removeCondition(w.kind, w.id, 'warded').catch(() => null);
   if (a.spell === 'catnap') for (const t of a.targets) await removeCondition(t.kind, t.id, 'unconscious').catch(() => null);
+  if (a.spell.startsWith('item:')) await (await import('./arcanaItemService.js')).itemRunEnds(sessionId, a);
 }
 /** End one running spell, its concentration and whatever it laid on anybody. */
 export async function endSpell(sessionId, a) {
@@ -1019,7 +1028,7 @@ const HOW_TO_CAST = {
 export async function castingNotes(characterId) {
   const pc = await dbGet('SELECT known_spells, prepared_spells FROM characters WHERE id = ?', [characterId]);
   const { featMagicFor } = await import('./magicFeatService.js');
-  const others = await dbAll("SELECT companion_spells_known AS k, companion_spells_prepared AS p FROM companions WHERE recruited_by_character_id = ? AND status = 'active'", [characterId]).catch(() => []);
+  const others = await dbAll("SELECT spells_known AS k, cantrips AS p FROM companions WHERE recruited_by_character_id = ? AND status = 'active'", [characterId]).catch(() => []);
   const told = [pc?.known_spells, pc?.prepared_spells, ...others.flatMap((c) => [c.k, c.p])].flatMap((l) => safeParse(l, []) || []).map((s) => keyOf(typeof s === 'string' ? s : s?.name));
   const has = new Set([...told, ...((await featMagicFor(characterId).catch(() => null))?.spells || []).map((s) => keyOf(s.name))]);
   const rows = Object.entries(HOW_TO_CAST).filter(([k]) => has.has(k));

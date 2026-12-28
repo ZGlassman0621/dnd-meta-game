@@ -4,6 +4,7 @@
  * mundane arm, shield or suit; five dull a magic one, which is never destroyed.
  * A magic bonus counts once the thing is known and, where it asks for that, attuned to.
  */
+import { arcanaItem } from './arcanaItems.js';
 import { NOTCHES, PERKS } from './lootRules.js';
 import { baseOf, isArmorBase, plainOf } from './lootLooks.js';
 import { effectOf, isMagicName, needsAttunement } from './magicItemFacts.js';
@@ -11,7 +12,7 @@ import { effectOf, isMagicName, needsAttunement } from './magicItemFacts.js';
 const low = (s) => String(s || '').trim().toLowerCase();
 export const isMagicGear = (item) => !!item && (item.magic === true || item.identified === false || isMagicName(item.name));
 /** The plain weapon, armor or shield a thing is, by its own record or its name. */
-export const kindUnder = (item) => item?.base || plainOf(item?.name) || (isMagicName(item?.name) ? baseOf(item.name) : null);
+export const kindUnder = (item) => item?.base || arcanaItem(item?.name)?.base || plainOf(item?.name) || (isMagicName(item?.name) ? baseOf(item.name) : null);
 
 /** { notches, limit, broken, dulled, penalty, word } */
 export function wearOf(item) {

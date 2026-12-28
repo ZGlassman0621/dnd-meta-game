@@ -140,7 +140,10 @@ export async function processResponseMarkers(text, context = {}) {
 
   for (const { schemaKey, parsed } of await dispatchOrder(validByKey, context)) {
     if (!HANDLER_REGISTRY.has(schemaKey)) continue
-    handlerResults.push(await dispatchParsedMarker(schemaKey, parsed, context))
+    const entry = await dispatchParsedMarker(schemaKey, parsed, context)
+    handlerResults.push(entry)
+    // A spell cast out of an item is a cast like any other to whoever reads the results.
+    if (entry.result?.also) { handlerResults.push(...entry.result.also); delete entry.result.also }
   }
 
   return { handlerResults, failures }

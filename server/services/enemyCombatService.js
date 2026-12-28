@@ -621,12 +621,12 @@ export async function applyPartyDamageToEnemy(sessionId, encounterSeq, enemyName
       await recordDamage(sessionId, 'enemy', result.enemyId, {
         amount: result.damageDealt, type: opts.damageType || null,
         attackerKind: atk?.kind || null, attackerId: atk?.id ?? null,
-        attackerName: atk?.name || null, encounterSeq,
+        attackerName: atk?.name || null, encounterSeq, source: opts.source || null,
       });
     } catch { /* records never break damage */ }
     try {
       const { checkEnemyConcentration } = await import('./concentrationService.js');
-      result.concentrationCheck = await checkEnemyConcentration(sessionId, encounterSeq, result.enemyId, result.damageDealt);
+      result.concentrationCheck = await checkEnemyConcentration(sessionId, encounterSeq, result.enemyId, result.damageDealt, { broken: /^mage breaker$/i.test(String(opts.weapon || '').trim()) });
     } catch { /* concentration never breaks damage */ }
   }
   if ((result?.killed && result?.deathEvent) || result?.knockedOut) {
