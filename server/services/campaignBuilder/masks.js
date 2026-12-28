@@ -11,6 +11,7 @@
  * Pure: no model, no database.
  */
 import { keyWords, namesIn } from './senseChecks.js';
+import { dealKey } from './secretKeys.js';
 
 const T = '[template]';
 
@@ -96,19 +97,33 @@ export const resistance = (tier, presses) => Math.min(MAX_RESISTANCE, (RESISTANC
  * How a secret may come out besides being told under pressure. Code decides; an
  * outline may fix any of it.
  *   evidence   a place to search (and how hard), or an item to come by
+ *   backup     a second trace of it somewhere else, for whatever the main story leans on
+ *              (roleplaying-systems-review RQ6: never behind one person's word)
  *   deathbed   said to whoever is there when the holder dies
  *   confess    said once the job they gave is done
+ *   key        what could ever move them to tell it, and how much of that (secretKeyService)
+ *
+ * `plot` is true for a significant secret, and for any kept by somebody the main job rests on.
  */
 export function dealReveals({ slot, secretSlot, chapter, pieces, roller, fixed = {} }) {
   const at = (what) => `c${chapter.number}|${secretSlot.id}|${what}`;
   const places = chapter.places.filter((p) => p.id !== pieces.people.find((x) => x.slotId === slot.id)?.placeId);
   const { min, max } = chapter.checkBand;
+  const dc = Math.max(min, Math.min(max, 15));
+  const mainOnes = chapter.quests.filter((q) => q.kind === 'main').map((q) => pieces.quests.find((p) => p.slotId === q.id)).filter(Boolean);
+  const plot = secretSlot.tier === 'significant' || mainOnes.some((q) => q.giverId === slot.id || asList(q.resolution).some((r) => r.personId === slot.id));
   const evidence = fixed.evidence !== undefined ? fixed.evidence
-    : secretSlot.tier === 'significant' && places.length
-      ? { kind: 'place', placeId: roller.pick(at('evidence'), places).id, dc: Math.max(min, Math.min(max, 15)) } : null;
+    : plot && places.length
+      ? { kind: 'place', placeId: roller.pick(at('evidence'), places).id, dc } : null;
+  const elsewhere = places.filter((p) => p.id !== evidence?.placeId);
+  const backup = fixed.backup !== undefined ? fixed.backup
+    : plot && elsewhere.length ? { kind: 'place', placeId: roller.pick(at('backup'), elsewhere).id, dc } : null;
   const gives = pieces.quests.find((q) => q.giverId === slot.id);
   return {
     evidence,
+    backup,
+    plot,
+    key: fixed.key ?? dealKey({ role: slot.role, tier: secretSlot.tier, roller, at }),
     deathbed: fixed.deathbed ?? roller.die(at('deathbed'), 2) === 1,
     confess: fixed.confess !== undefined ? fixed.confess
       : gives && roller.die(at('confess'), 2) === 1 ? { kind: 'quest_resolved', questId: gives.slotId } : null,

@@ -132,6 +132,9 @@ export function requestsIn(action, names = [], about = () => null) {
   const toSomebody = new RegExp(String.raw`\b(?:to|toward|towards|over to|up to|beside|after|behind)\s+(?:him|her|them${who.length ? `|${who.join('|')}` : ''})\b`, 'i');
   const called = new RegExp(`^(?:(?:${[...who, 'friend', 'sir', 'madam', 'please'].join('|')})[\\s,:!]+)+`, 'i');
   const calledLast = who.length ? new RegExp(`,\\s*(?:${who.join('|')})(?=[.!]*$)`, 'i') : /$^/;
+  const one = who.length ? new RegExp(`\\bask\\s+(${who.join('|')})\\b|["“]\\W*(${who.join('|')})\\s*[,:!]`, 'i') : null;
+  /** Whom a question is put to by name, or '' when that is not said. */
+  const askedOf = (text) => { const m = one && String(text || '').match(one); return m ? (m[1] || m[2]).toLowerCase().split(/\s+/)[0] : ''; };
   const out = [];
   let put = []; // how the next thing is put: a greeting, a look, "I ask Ilsa,"
   let frame = '';
@@ -180,7 +183,9 @@ export function requestsIn(action, names = [], about = () => null) {
     // Whom it is asked of ("then I ask her") is not what it leans on.
     const point = r.bare.replace(new RegExp(`${LEAD}${ME}${HOW}${ASK}\\b(?:\\s+(?:him|her|them)\\b)?`, 'i'), '');
     const leans = r.kind === 'ask' && (LEANS.test(point) || count(r.bare) < 3 || (count(r.bare) < 4 && !WHOLE.test(r.bare)) || /^\W*(?:why|or)\b/i.test(r.bare));
-    if (leans && prior?.kind === 'ask') {
+    // Put to somebody else by name, it is another request, whatever it leans on (roleplaying-systems-review).
+    const [him, them] = [askedOf(r.text), askedOf(prior?.text)];
+    if (leans && prior?.kind === 'ask' && !(him && them && him !== them)) {
       const person = count(r.bare) > 2 && !/^\W*(?:why|or)\b/i.test(r.bare) ? about(prior.bare) : null;
       const text = named(r.text, prior.bare, person);
       if (!text) {

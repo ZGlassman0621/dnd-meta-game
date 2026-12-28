@@ -18,6 +18,10 @@ export const SESSION_LINKS = [
   ['table_talks', 'session_id'], // the meeting it opened on still stands, for the next one
   ['errands', 'session_id'],
   ['journal_entries', 'session_id'],
+  // What was asked, done and said between people stands, like the facts of it.
+  ['social_attempts', 'session_id'],
+  ['person_bonds', 'session_id'],
+  ['conversation_log', 'session_id'],
 ];
 
 /** @returns {Promise<boolean>} false when there is no such session */

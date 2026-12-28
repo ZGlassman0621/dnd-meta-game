@@ -2,8 +2,9 @@
  * How a secret comes out (docs/pm/campaign-secrets-knowledge, 2026-11-30). Always an
  * engine event, never because the model decided to tell:
  *
- *   told       the player presses somebody who knows, about the subject they avoid,
- *              and the player's own Persuasion or Intimidation roll beats them
+ *   told       the player presses somebody who knows, about the subject they avoid, after
+ *              the party has turned that person's key (secretKeyService: trust, pressure or
+ *              time), and the player's own roll beats them. Without the key no roll is called.
  *   confessed  the holder's stated condition is met (the job they gave is done) and
  *              the player is there
  *   evidence   the player finds it: a search of the place it is in, or the item
@@ -16,11 +17,16 @@ import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { NOTHING_THERE, resistance, speaksOf } from './campaignBuilder/masks.js';
 import { recordEvent, recordSecretSurfaced } from './campaignLedgerService.js';
-import { PC, factsOf, learn, presence } from './campaignKnowledgeService.js';
+import { ASKS_THE_DM, PC, factsOf, learn, presence, spokenTo } from './campaignKnowledgeService.js';
 import { revealedTexts, unlock } from './campaignPayloadService.js';
+import { getClock } from './scheduleService.js';
 import { getPendingRoll, requestPcRoll } from './rollRequestService.js';
+import { keyOf, noKey, turned } from './secretKeyService.js';
+import { isReading, notePress } from './socialCheckService.js';
 
 export const PRESS_SKILLS = ['Persuasion', 'Intimidation'];
+/** What the DM may ask for while the player works on somebody: a lie told to get at it is a press too. */
+const WORKS_ON = [...PRESS_SKILLS, 'Deception'];
 const FINDING_SKILLS = ['Investigation', 'Perception'];
 const MAX_TOPIC = 120;
 
@@ -41,7 +47,7 @@ const fighting = async (characterId) => !!(await dbGet(`SELECT 1 AS ok FROM comb
 
 /** Locked secrets of a campaign: everything but the payload. */
 const lockedSecrets = (campaignId) => dbAll(
-  `SELECT s.id, s.npc_id, s.chapter_id, s.tier, s.mask_topic, s.presses, s.evidence_json, s.confess_json, s.deathbed, n.name AS holder, COALESCE(n.lifecycle_status, 'alive') AS life
+  `SELECT s.id, s.npc_id, s.chapter_id, s.tier, s.mask_topic, s.presses, s.evidence_json, s.backup_json, s.confess_json, s.deathbed, s.key_kind, s.key_need, n.name AS holder, COALESCE(n.lifecycle_status, 'alive') AS life
      FROM campaign_secrets s LEFT JOIN npcs n ON n.id = s.npc_id WHERE s.campaign_id = ? AND s.state = 'locked' ORDER BY s.id`, [campaignId]);
 
 // ── The reveal ─────────────────────────────────────────────────────────────
@@ -101,13 +107,35 @@ async function secretOn(campaignId, npcId, words) {
     && facts.some((f) => f.kind === 'secret' && f.secretId === Number(s.id) && f.knowers.has(Number(npcId)))) || null;
 }
 
-async function askPress({ campaignId, sessionId, characterId, person, topic, skill, secret }) {
-  const res = await requestPcRoll({ sessionId, characterId, kind: 'skill', name: skill, dc: secret ? resistance(secret.tier, secret.presses) : NOTHING_THERE });
+/** Pressed on this already today, and nothing done since. The same for somebody with nothing to tell. */
+async function pressedToday(campaignId, characterId, npcId, topic) {
+  const last = await dbGet("SELECT id, game_day, until_day, created_at, state FROM social_attempts WHERE campaign_id = ? AND character_id = ? AND npc_id = ? AND ask = ? AND band != 'success' ORDER BY id DESC LIMIT 1", [campaignId, characterId, npcId, `to talk about ${topic}`]);
+  if (!last || last.state === 'taken') return false;
+  const { day } = await getClock(campaignId);
+  if (last.until_day !== null && day >= last.until_day) return false;
+  return !(await dbGet('SELECT 1 AS ok FROM person_bonds WHERE campaign_id = ? AND npc_id = ? AND created_at > ?', [campaignId, npcId, last.created_at]));
+}
+
+/**
+ * Nothing the player could roll would move them now (RQ6): the wrong key does not work at any
+ * number. The same words whether or not there is anything behind it, and never which key.
+ */
+const notMoved = (name, topic) => ({
+  success: false, shut: true, reason: `${name} is not to be drawn on that by asking.`, lines: [`⚙ ${name} is not to be drawn on that by asking.`],
+  facts: [`[SYSTEM FACT: the player pressed ${name} about "${topic}". No roll is called, and none would do it: as things stand between them, ${name} has no cause to say a word about it to the player. They turn it aside in their own way, as their record has it. Do not say what would change that, and do not hint that there is something to change.]`],
+});
+
+async function askPress({ campaignId, sessionId, characterId, person, topic, skill, secret, dry = false }) {
+  const answersTo = secret ? keyOf(secret) : noKey(person.npcId);
+  const at = await turned({ campaignId, characterId, npcId: person.npcId, key: answersTo, skill });
+  if (!at.open || await pressedToday(campaignId, characterId, person.npcId, topic)) return notMoved(person.name, topic);
+  if (dry) return { open: true };
+  const res = await requestPcRoll({ sessionId, characterId, kind: 'skill', name: skill, dc: Math.max(5, (secret ? resistance(secret.tier, secret.presses) : NOTHING_THERE) - at.off) });
   if (!res?.success) return refuse(res?.reason || 'that check could not be asked for');
   const key = `press-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   await editCfg(sessionId, (cfg) => {
     cfg.pendingRoll = { ...cfg.pendingRoll, effectKey: key };
-    cfg.pendingPress = { key, campaignId: Number(campaignId), npcId: person.npcId, name: person.name, topic, secretId: secret ? Number(secret.id) : null };
+    cfg.pendingPress = { key, campaignId: Number(campaignId), npcId: person.npcId, name: person.name, topic, skill, characterId: Number(characterId), sessionId: Number(sessionId), secretId: secret ? Number(secret.id) : null };
   });
   return { success: true, asked: skill, lines: [], facts: [`[SYSTEM FACT: the player is pressing ${person.name} about "${topic}". The engine is asking for their ${skill} check; ${person.name} says nothing of substance until it is in. Do not narrate its outcome.]`] };
 }
@@ -132,23 +160,58 @@ export async function beginPress(sessionId, characterId, { name, topic, skill })
 /**
  * The DM asked for Persuasion or Intimidation while the player was speaking, in their
  * own words, of what this person avoids: that is a press, and the engine's number
- * replaces the DM's. Null when it is an ordinary check.
+ * replaces the DM's. Null when it is an ordinary check. `dry`: only say whether it is shut,
+ * and ask for nothing.
  */
-export async function pressFromCheck({ sessionId, characterId, skill, playerAction }) {
-  const named = PRESS_SKILLS.find((s) => s.toLowerCase() === String(skill || '').trim().toLowerCase());
+export async function pressFromCheck({ sessionId, characterId, skill, playerAction, target = null, dry = false }) {
+  const named = WORKS_ON.find((s) => s.toLowerCase() === String(skill || '').trim().toLowerCase());
   if (!named || !playerAction) return null;
   const campaignId = await campaignOf(characterId);
   const here = await presence(campaignId);
   if (!here.chapter || await fighting(characterId)) return null;
   const cfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {};
   const voices = cfg.sceneVoices && Number(cfg.sceneVoices.placeId) === here.placeId ? cfg.sceneVoices.npcIds : [];
-  const person = voices.length === 1 ? [...here.people, ...here.company].find((p) => p.npcId === voices[0]) : null;
+  const around = [...here.people, ...here.company];
+  const aimed = String(target || '').trim().toLowerCase();
+  const person = (aimed && around.find((p) => p.name.toLowerCase() === aimed || p.name.split(/\s+/)[0].toLowerCase() === aimed))
+    || (voices.length === 1 ? around.find((p) => p.npcId === voices[0]) : null);
   const secret = person ? await secretOn(campaignId, person.npcId, playerAction) : null;
-  return secret ? askPress({ campaignId, sessionId, characterId, person, topic: secret.mask_topic.replace(/^\[template\]\s*/, ''), skill: named, secret }) : null;
+  return secret ? askPress({ campaignId, sessionId, characterId, person, topic: secret.mask_topic.replace(/^\[template\]\s*/, ''), skill: named, secret, dry }) : null;
+}
+
+const PUTS_IT = /\?|\b(?:tell me|talk to me|speak to me|answer me|I (?:\w+ly )?(?:ask|press|beg|urge|coax|persuade|convince|plead))\b/i;
+const THREATENS = /\b(?:or (?:else|I(?:['’]ll| will))|I(?:['’]ll| will) (?:tell|break|hurt|burn|see to it|make sure)|threaten|menac\w+|unless you)\b/i;
+
+/**
+ * The player asks somebody, in their own words, about what that person keeps back, and has given
+ * them cause to speak of it: that is the press the button makes, and it gets its roll (live scene,
+ * 2026-12-28: a turned key was still answered with the mask). Null while the key has not turned,
+ * and then the mask is played as before.
+ */
+export async function ripePress({ sessionId, characterId, action }) {
+  const said = String(action || '');
+  if (!PUTS_IT.test(said) || ASKS_THE_DM.test(said) || isReading(said)) return null;
+  const campaignId = await campaignOf(characterId);
+  const here = await presence(campaignId);
+  if (!here.chapter || await getPendingRoll(sessionId) || await fighting(characterId)) return null;
+  const kept = (safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {}) || {}).sceneVoices;
+  const { voices, unsure } = spokenTo(said, here, { last: kept && Number(kept.placeId) === here.placeId ? kept.npcIds : [] });
+  if (unsure || voices.length !== 1) return null;
+  const secret = await secretOn(campaignId, voices[0], said);
+  if (!secret) return null;
+  const topic = secret.mask_topic.replace(/^\[template\]\s*/, '');
+  const skill = THREATENS.test(said) ? 'Intimidation' : 'Persuasion';
+  if (!(await turned({ campaignId, characterId, npcId: voices[0], key: keyOf(secret), skill })).open || await pressedToday(campaignId, characterId, voices[0], topic)) return null;
+  return { kind: 'press', name: [...here.people, ...here.company].find((p) => p.npcId === voices[0]).name, topic, skill };
 }
 
 async function settlePress(press, outcome) {
   const { campaignId, name, topic, secretId } = press;
+  const noted = press.characterId ? await notePress({ campaignId, characterId: press.characterId, sessionId: press.sessionId, npcId: press.npcId, person: name, skill: press.skill, topic, outcome }) : { band: null };
+  // A hair short (RQ9): not told, and not turned away either. They ask for one thing first.
+  if (noted.band === 'near_miss') {
+    return { kind: 'press', success: false, lines: [], factIds: [], facts: [`[SYSTEM FACT: the player pressed ${name} about "${topic}" and very nearly had them. They say nothing of it yet, and they do not shut the door: they ask one thing of the player first, out of who they are. Have them say what, and write [SOCIAL_TERMS: Person="${name}" Kind="counter_offer" Terms="one plain sentence"]. Tell nothing of what is kept back.]`] };
+  }
   if (won(outcome)) {
     if (secretId && await revealSecret(campaignId, secretId, 'told')) return { kind: 'press', success: true, ...(await takeRevealNews(campaignId)) };
     return { kind: 'press', success: true, lines: [`⚙ ${name} has nothing to tell you about that.`], facts: [`[SYSTEM FACT: ${name} has nothing more to tell about "${topic}" and says so plainly. Invent nothing.]`], factIds: [] };
@@ -166,9 +229,9 @@ async function settlePress(press, outcome) {
 
 // ── Finding it ─────────────────────────────────────────────────────────────
 
-/** Locked secrets with proof to be found where the party is. */
+/** Locked secrets with proof to be found where the party is: its trace, or the second one. */
 async function evidenceHere(campaignId, placeId) {
-  return (await lockedSecrets(campaignId)).map((s) => ({ ...s, evidence: safeParse(s.evidence_json, null) }))
+  return (await lockedSecrets(campaignId)).flatMap((s) => [s.evidence_json, s.backup_json].map((e) => ({ ...s, evidence: safeParse(e, null) })))
     .filter((s) => s.evidence?.kind === 'place' && Number(s.evidence.place) === Number(placeId));
 }
 

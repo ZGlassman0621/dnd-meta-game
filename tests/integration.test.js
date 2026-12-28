@@ -2520,12 +2520,13 @@ async function testHaggleCriticalFail() {
     characterId: testCharId,
     skill: 'Persuasion',
     itemRarity: 'common',
-    rollValue: 1,
-    attemptNumber: 1
+    rollValue: 1
   });
   assert(r.body.success === false, 'nat 1 always fails');
   assert(r.body.criticalFail === true, 'criticalFail flag set');
-  assert(r.body.dispositionChange <= -1, `disposition hit on crit fail (got ${r.body.dispositionChange})`);
+  assert(r.body.closed === true && !('margin' in r.body) && !('dc' in r.body), 'the shop is shut for the day, and no number says how far off it was');
+  const again = await api('POST', `/api/merchant/${merchantId}/haggle`, { characterId: testCharId, skill: 'Deception', rollValue: 20 });
+  assert(again.status === 409, `and nobody haggles there again today (got ${again.status})`);
 
   await cleanupTestOrderMerchant(merchantId);
 }
@@ -2538,28 +2539,28 @@ async function testHaggleIntimidationPenalty() {
     characterId: testCharId,
     skill: 'Intimidation',
     itemRarity: 'rare', // DC 18 base
-    rollValue: 5,
-    attemptNumber: 1
+    rollValue: 5
   });
   assert(r.body.success === false, 'Intimidation fails with low roll');
-  assert(r.body.dispositionChange < 0, `Intimidation failure hits disposition (got ${r.body.dispositionChange})`);
+  const row = await dbGet('SELECT band, consequence FROM social_attempts WHERE character_id = ? ORDER BY id DESC LIMIT 1', [testCharId]);
+  assert(row?.band === 'major' && row.consequence === 'shop_shut', `and how it came out is on record (got ${JSON.stringify(row)})`);
 
   await cleanupTestOrderMerchant(merchantId);
 }
 
 async function testHaggleRepeatAttemptPenalty() {
-  console.log('\n  -- Repeat haggle attempts accrue a disposition penalty on failure --');
+  console.log('\n  -- A haggle is not rolled again unchanged --');
   const merchantId = await createTestMerchantForCommission();
 
   const r = await api('POST', `/api/merchant/${merchantId}/haggle`, {
     characterId: testCharId,
     skill: 'Persuasion',
     itemRarity: 'rare',
-    rollValue: 5,
-    attemptNumber: 3 // third attempt, failure
+    rollValue: 5
   });
-  assert(r.body.success === false, 'Repeat attempt fails');
-  assert(r.body.dispositionChange < 0, 'Repeat persuasion failure accrues disposition hit');
+  assert(r.body.success === false, 'It fails');
+  const second = await api('POST', `/api/merchant/${merchantId}/haggle`, { characterId: testCharId, skill: 'Persuasion', itemRarity: 'rare', rollValue: 20 });
+  assert(second.status === 409, `a second die is not taken (got ${second.status})`);
 
   await cleanupTestOrderMerchant(merchantId);
 }
@@ -2599,7 +2600,7 @@ async function testHaggleCompanionRoller() {
 }
 
 async function testHaggleDiscountAppliesToTransaction() {
-  console.log('\n  -- haggleDiscountPercent is applied server-side in transaction --');
+  console.log('\n  -- What was haggled comes off the price, from the record --');
   // Stage: fully-stocked test merchant
   const merchantId = await createTestMerchantForCommission();
   await dbRun(
@@ -2609,13 +2610,13 @@ async function testHaggleDiscountAppliesToTransaction() {
   await dbRun('UPDATE characters SET gold_gp = 200, gold_sp = 0, gold_cp = 0, inventory = ? WHERE id = ?',
     [JSON.stringify([]), testCharId]);
 
+  await api('POST', `/api/merchant/${merchantId}/haggle`, { characterId: testCharId, skill: 'Persuasion', rollValue: 20 });
   // Need an active session to call merchant-transaction; use the already-seeded testSessionId.
   const r = await api('POST', `/api/dm-session/${testSessionId}/merchant-transaction`, {
     merchantName: `TEST_OrderMerchant_${merchantId}`, // name doesn't need to match — merchantId is the key
     merchantId,
     bought: [{ name: 'Sword', quantity: 1, price_gp: 100, price_sp: 0, price_cp: 0 }],
-    sold: [],
-    haggleDiscountPercent: 20
+    sold: []
   });
   assert(r.status === 200, `transaction returns 200 (got ${r.status})`);
 
@@ -2627,7 +2628,7 @@ async function testHaggleDiscountAppliesToTransaction() {
 }
 
 async function testHaggleDiscountClampedServerSide() {
-  console.log('\n  -- Server clamps haggleDiscountPercent to [0, 20] --');
+  console.log('\n  -- A discount the page claims is not taken --');
   const merchantId = await createTestMerchantForCommission();
   await dbRun(
     `UPDATE merchant_inventories SET inventory = ? WHERE id = ?`,
@@ -2636,7 +2637,7 @@ async function testHaggleDiscountClampedServerSide() {
   await dbRun('UPDATE characters SET gold_gp = 100, gold_sp = 0, gold_cp = 0, inventory = ? WHERE id = ?',
     [JSON.stringify([]), testCharId]);
 
-  // Claim an outrageous 90% discount — server should clamp to 20%
+  // Claim an outrageous 90% discount nobody agreed to
   const r = await api('POST', `/api/dm-session/${testSessionId}/merchant-transaction`, {
     merchantName: `TEST_OrderMerchant_${merchantId}`,
     merchantId,
@@ -2647,8 +2648,7 @@ async function testHaggleDiscountClampedServerSide() {
   assert(r.status === 200, 'transaction accepted');
 
   const char = await dbGet('SELECT gold_gp FROM characters WHERE id = ?', [testCharId]);
-  // Clamped to 20%: 50*0.8 = 40gp spent, gold = 60
-  assert(char.gold_gp === 60, `clamp to 20% — 100-40=60gp (got ${char.gold_gp})`);
+  assert(char.gold_gp === 50, `nothing was agreed, so nothing comes off: 100-50=50gp (got ${char.gold_gp})`);
 
   await cleanupTestOrderMerchant(merchantId);
 }

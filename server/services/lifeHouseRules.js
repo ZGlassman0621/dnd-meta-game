@@ -314,6 +314,8 @@ registerHandler('FAIL_FORWARD', async (parsed, context) => {
   const row = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [context.sessionId]);
   const cfg = safeParse(row?.session_config, {}) || {};
   if (cfg.failedForward === last.id) return no('that failed attempt has already been turned');
+  // Something asked of a person has its own cost, on record already (roleplaying-systems-review RQ3, RQ9).
+  if (mine && cfg.lastResolvedPcRoll?.social) return no('what was asked of somebody already came out at its own cost: they said what it would take, or shut the door');
   const level = exhaustionLevel(await getConditions(kind, id)) + 1;
   if (level >= MOST) return no(`another level would kill ${who}`);
   await addCondition(kind, id, `exhaustion_${level}`);

@@ -27,7 +27,11 @@ registerHandler('LOOT_GIVE', async (parsed, context) => {
     // What is nobody's yet goes first; then the player's own.
     const held = Number((await dbGet('SELECT party_cp FROM characters WHERE id = ?', [context.characterId]))?.party_cp) || 0;
     const fromHeld = Math.min(held, cp);
-    if (who.player && fromHeld < cp) return no(`the party holds only ${coinWords(held)} that is nobody's yet`);
+    if (who.player && fromHeld < cp) {
+      const early = held ? null : await wonAdvance(context, cp);
+      if (early) return early;
+      return no(held ? `the party holds only ${coinWords(held)} that is nobody's yet` : 'the party is holding no coin that is nobody\'s yet');
+    }
     if (fromHeld && !Number((await dbRun('UPDATE characters SET party_cp = party_cp - ? WHERE id = ? AND party_cp >= ?', [fromHeld, context.characterId, fromHeld])).changes)) return no('that coin is not there');
     if (cp > fromHeld && !(await moveCoin('characters', context.characterId, -(cp - fromHeld)))) {
       await dbRun('UPDATE characters SET party_cp = party_cp + ? WHERE id = ?', [fromHeld, context.characterId]);
@@ -102,18 +106,50 @@ export async function partyLines(characterId) {
 // ── What a job pays (LQ13) ─────────────────────────────────────────────────
 /** Whoever promises a scroll knows its spell: it is named as it is promised, not as it is paid. */
 const named = (said) => { const it = itemNamed(said); return it && (blankScroll(it) ? settleKind(it) : it); };
-export const rewardWords = (q) => { const items = safeParse(q.reward_items_json, []); return [Number(q.reward_gold_each) ? `${q.reward_gold_each} gp for each of them` : '', ...items].filter(Boolean).join(', ') || 'nothing but thanks'; };
+export const rewardWords = (q) => { const items = safeParse(q.reward_items_json, []); const early = Number(q.reward_gold_early) || 0; return [Number(q.reward_gold_each) ? `${q.reward_gold_each} gp for each of them${early ? ` (${early} of it handed over already)` : ''}` : '', ...items].filter(Boolean).join(', ') || 'nothing but thanks'; };
+
+/** Part of a job's pay before the work (roleplaying-systems-review): the same coin, sooner. It comes off what is paid at the end. */
+async function payEarly(context, q, each) {
+  if (!['offered', 'accepted'].includes(q.state)) return no(`${q.title} is ${q.state}: there is no more pay to come from it`);
+  const n = Math.floor(Number(each));
+  const left = Number(q.reward_gold_each || 0) - Number(q.reward_gold_early || 0);
+  if (!(n > 0)) return no('say how much of the pay is handed over now');
+  if (n > left) return no(left > 0 ? `only ${left} gp for each is still to come from ${q.title}` : `all the gold ${q.title} pays has been handed over`);
+  if (!Number((await dbRun("UPDATE chapter_quests SET reward_gold_early = reward_gold_early + ? WHERE id = ? AND state IN ('offered', 'accepted') AND reward_gold_early + ? <= reward_gold_each", [n, q.id, n])).changes)) return no('that has been settled already');
+  const heads = 1 + (await companionsOf(context.characterId)).length;
+  await receiveCoin(context.characterId, n * heads * 100);
+  return ok({ quest: q.title, early: n, cp: n * heads * 100, fact: `${n} gp for each of them has been handed over now, out of what ${q.title} pays; ${left - n} gp for each is still to come when it is done.` });
+}
+
+/** Coin the DM gave the player just as they won somebody over to paying ahead, written as if it were found: it is the pay. */
+async function wonAdvance(context, cp) {
+  if (!context.sessionId || !/^\s*\d/.test(String(context.playerAction || ''))) return null;
+  const social = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [context.sessionId]))?.session_config, {})?.lastResolvedPcRoll?.social;
+  const won = social?.attemptId && await dbGet("SELECT npc_id FROM social_attempts WHERE id = ? AND band = 'success'", [social.attemptId]);
+  const scene = won ? await sceneOf(context.characterId) : null;
+  if (!scene?.chapter) return null;
+  const jobs = (await dbAll("SELECT q.*, p.npc_id AS giver FROM chapter_quests q LEFT JOIN chapter_people p ON p.id = q.giver_person_id WHERE q.chapter_id = ? AND q.state IN ('offered', 'accepted') AND q.reward_gold_each > q.reward_gold_early ORDER BY q.id", [scene.chapter.id]));
+  const theirs = jobs.filter((q) => Number(q.giver) === Number(won.npc_id));
+  const q = theirs.length === 1 ? theirs[0] : jobs.length === 1 ? jobs[0] : null;
+  const heads = 1 + (await companionsOf(context.characterId)).length;
+  const each = cp / 100 / heads;
+  if (!q || !Number.isInteger(each) || each > Number(q.reward_gold_each) - Number(q.reward_gold_early)) return null;
+  return payEarly(context, q, each);
+}
 registerHandler('REWARD_SET', async (parsed, context) => {
   if (!context?.characterId) return null;
   const scene = await sceneOf(context.characterId);
   const quests = scene.chapter ? await dbAll('SELECT * FROM chapter_quests WHERE chapter_id = ? ORDER BY id', [scene.chapter.id]) : [];
   const q = meant(quests.map((x) => ({ ...x, name: x.title })), parsed.Quest);
   if (!q) return no(`no job called ${parsed.Quest} is on record`);
+  if (parsed.Now != null && parsed.Gold == null && !parsed.Item) return payEarly(context, q, parsed.Now);
+  if (parsed.Now != null) return no('settle what the job pays first, and hand over a part of it in a marker of its own');
   if (q.state !== 'offered') return no(`what ${q.title} pays was settled when it was ${q.state}: ${rewardWords(q)}`);
   const base = Number(q.reward_gold_first ?? q.reward_gold_each) || 0;
   const most = Math.max(Math.floor(base * HAGGLE_MOST), base);
   const gold = parsed.Gold == null ? Number(q.reward_gold_each) || 0 : Math.floor(Number(parsed.Gold));
   if (gold < 0) return no('a reward is not less than nothing');
+  if (gold < Number(q.reward_gold_early || 0)) return no(`${q.reward_gold_early} gp for each of them has been handed over already`);
   if (gold > most) return no(`they cannot go above ${most} gp for each: it is all they have`);
   const items = safeParse(q.reward_items_json, []);
   if (parsed.Item) {
@@ -147,7 +183,8 @@ export async function claimRewards(chapter, level) {
 /** Paid once, when the job is done: what the record says, the coin by the party's terms. */
 export async function payReward(quest, chapter) {
   const mates = await companionsOf(chapter.character_id);
-  const gold = Number(quest.reward_gold_each || 0) * (1 + mates.length);
+  // What was handed over before the work has been paid.
+  const gold = Math.max(0, Number(quest.reward_gold_each || 0) - Number(quest.reward_gold_early || 0)) * (1 + mates.length);
   const share = gold ? await receiveCoin(chapter.character_id, gold * 100) : null;
   const items = safeParse(quest.reward_items_json, []);
   for (const name of items) {

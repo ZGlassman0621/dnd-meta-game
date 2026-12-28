@@ -22,6 +22,7 @@ import {
   themeHaggleBonus,
   VALID_HAGGLE_SKILLS
 } from '../services/bargainingService.js';
+import { haggleStands, recordHaggle, shopkeeper } from '../services/haggleRecordService.js';
 import { PROFICIENCY_BONUS } from '../config/levelProgression.js';
 import { getCharacterProgression } from '../services/progressionService.js';
 import { getCompanionProgression } from '../services/progressionCompanionService.js';
@@ -187,15 +188,13 @@ router.put('/relationships/:merchantId', async (req, res) => {
 //   companionId?: number          (required when rollerType === 'companion')
 //   skill: 'Persuasion' | 'Deception' | 'Intimidation'
 //   itemRarity?: string           (common|uncommon|rare|very_rare|legendary) — affects DC
-//   attemptNumber?: number        (client tracks; 2+ = repeat-attempt penalty on failure)
 //   rollValue: number             (1-20, the player's own d20; a companion's is rolled here)
 // }
-// Returns: { success, roll, modifier, total, dc, margin, discountPercent,
-//            dispositionChange, critical, criticalFail, skill, roller: { name, type } }
+// Returns: { success, roll, modifier, total, discountPercent, line, counterOffer, closed,
+//            critical, criticalFail, skill, roller: { name, type } }
 //
-// The client then passes `discountPercent` to the transaction endpoint to
-// apply the cut. Trust model: solo game, client-enforced discount is fine.
-// For future multiplayer, issue a short-lived server-side haggle token.
+// How it came out is on record (haggleRecordService), and the sale reads it from there.
+// 409 when this merchant has given their answer for today: no die is asked for or used.
 // ============================================================================
 
 router.post('/:merchantId/haggle', async (req, res) => {
@@ -206,7 +205,6 @@ router.post('/:merchantId/haggle', async (req, res) => {
       companionId,
       skill = 'Persuasion',
       itemRarity = 'common',
-      attemptNumber = 1,
       rollValue
     } = req.body || {};
 
@@ -229,20 +227,17 @@ router.post('/:merchantId/haggle', async (req, res) => {
     }
 
     const merchant = await dbGet(
-      'SELECT id, merchant_name, prosperity FROM merchant_inventories WHERE id = ?',
+      'SELECT id, campaign_id, merchant_name, prosperity FROM merchant_inventories WHERE id = ?',
       [Number(req.params.merchantId)]
     );
     if (!merchant) return res.status(404).json({ error: 'Merchant not found' });
+    const stands = await haggleStands(Number(characterId), merchant);
+    if (stands) return res.status(409).json({ error: stands.line, closed: stands.closed });
 
-    // Merchant disposition: look up via NPC record if one exists with a
-    // matching name; fall back to 'neutral'. Matches the pattern used in
-    // the existing dmSession merchant-transaction reputation update.
+    // How the shopkeeper regards the player, when they are somebody on record here.
     let disposition = 'neutral';
     try {
-      const npc = await dbGet(
-        'SELECT id FROM npcs WHERE LOWER(name) LIKE LOWER(?) LIMIT 1',
-        [`%${merchant.merchant_name}%`]
-      );
+      const npc = await shopkeeper(merchant);
       if (npc) {
         const rel = await dbGet(
           'SELECT disposition_label FROM npc_relationships WHERE character_id = ? AND npc_id = ?',
@@ -313,13 +308,14 @@ router.post('/:merchantId/haggle', async (req, res) => {
       proficiencyBonus: profBonus,
       isProficient,
       themeBonus,
-      attemptNumber,
       skill
     });
+    const told = await recordHaggle({ characterId: Number(characterId), merchant, skill, result, dc });
 
-    const { dc: _heldBack, ...shown } = result; // no number to beat is ever shown
+    const { dc: _heldBack, margin: _norBy, ...shown } = result; // no number to beat is ever shown, nor how far off it was
     res.json({
       ...shown,
+      ...told,
       roller: { name: rollerName, type: rollerType, level },
       merchant: { id: merchant.id, name: merchant.merchant_name, disposition },
       themeBonus,

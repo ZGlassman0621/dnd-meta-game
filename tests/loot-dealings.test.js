@@ -282,6 +282,23 @@ await group('LQ13. What a job pays is said first and paid once', async () => {
   check(pay.gold === 60 && pay.held && (await f.pc()).party_cp === 6000 && await has(f, 'Potion of Healing'), 'thirty each for two, held till they agree, and the potion with it');
 });
 
+await group('LQ13. Part of the pay before the work comes off the end of it (roleplaying-systems-review)', async () => {
+  const f = await world({ planned: true });
+  const job = () => dbGet('SELECT * FROM chapter_quests WHERE chapter_id = ?', [f.chapterId]);
+  const gold = async () => { const c = await f.pc(); return Number(c.gold_gp) * 100 + Number(c.silver_gp || 0) * 10 + Number(c.gold_cp || 0) + Number(c.party_cp || 0); };
+  const each = (await job()).reward_gold_each; const before = await gold();
+  const over = await f.mark('REWARD_SET', { Quest: 'The Harrow Job', Now: each + 1 });
+  check(over.success === false && await gold() === before, `never more than the job pays: ${over.reason}`);
+  const now = await f.mark('REWARD_SET', { Quest: 'The Harrow Job', Now: 5 });
+  check(now.success && await gold() === before + 500, now.fact);
+  check((await f.mark('REWARD_SET', { Quest: 'The Harrow Job', Gold: 4 })).success === false, 'nor is the job then worth less than was handed over');
+  check(/5 of it handed over already/.test(PT.rewardWords(await job())), `the DM reads it: ${PT.rewardWords(await job())}`);
+  const pay = await PT.payReward(await job(), await dbGet('SELECT * FROM campaign_chapters WHERE id = ?', [f.chapterId]));
+  check(pay.gold === each - 5 && await gold() === before + each * 100, `and all told it is the same pay (${each} gp)`);
+  await dbRun("UPDATE chapter_quests SET state = 'resolved' WHERE chapter_id = ?", [f.chapterId]);
+  check((await f.mark('REWARD_SET', { Quest: 'The Harrow Job', Now: 1 })).success === false, 'done and paid, there is no more');
+});
+
 await group('LQ18. What the dead leave', async () => {
   const f = await world({ planned: true, places: CITY });
   await give(f, 500);

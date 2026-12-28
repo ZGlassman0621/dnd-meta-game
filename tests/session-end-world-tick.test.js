@@ -160,6 +160,10 @@ async function run() {
     assertEqual(Number(before.game_day), 100, 'the character starts on game day 100')
 
     await passThreeDays(f1)
+    // Each day that passed had its own weather (roleplaying-systems-review), so the sky may have
+    // turned on any of them. Overdue again, so that the tick itself is what the probe reads.
+    assertEqual((await dbAll('SELECT game_day FROM weather_days WHERE campaign_id = ?', [f1.campaignId])).length, EXPECTED_DAYS + 1, 'the calendar has the weather of every day of it')
+    await dbRun('UPDATE campaign_weather SET weather_started_game_day = 1, weather_duration_hours = 24 WHERE campaign_id = ?', [f1.campaignId])
 
     scriptSessionEnd(llm)
     const res = await endSession(server, f1)

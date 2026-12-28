@@ -785,7 +785,7 @@ export async function requestedTurn(campaignId, scene, action, opts = {}) {
 const kindOf = (r) => (r.later ? 'later' : r.turn ? (r.turn.voiced ? 'voiced' : r.turn.diagnostics.lock) : `open:${r.part.kind}`);
 
 /** The engine's answers to a message in parts, in the order they were asked. */
-const coreOf = (cores) => cores.map((c) => `${c.lead}${c.turn.core}`).join('\n\n');
+const coreOf = (cores) => [...new Set(cores.map((c) => `${c.lead}${c.turn.core}`))].join('\n\n');
 
 /**
  * Settle what somebody was asked about their own life, wherever it stood in the message.

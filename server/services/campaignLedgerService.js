@@ -185,7 +185,11 @@ async function syncQuests(campaignId, chapter, put) {
       await put(lapsed ? 'quest_lapsed' : 'quest_refused', `quest:${q.id}:${lapsed ? 'lapsed' : 'refused'}`, about);
       if (!lapsed) for (const tag of safeParse(q.content_tags_json, []).filter((t) => MORAL_TAGS.includes(t))) await put('line_refused', `quest:${q.id}:line:${tag}`, { ...about, detail: { ...about.detail, tag } });
     }
-    if (q.state === 'resolved') await put('quest_resolved', `quest:${q.id}:resolved`, { ...about, detail: { ...about.detail, goldEach: q.reward_gold_each } });
+    if (q.state === 'resolved') {
+      await put('quest_resolved', `quest:${q.id}:resolved`, { ...about, detail: { ...about.detail, goldEach: q.reward_gold_each } });
+      // A job done is something done for whoever asked it (secretKeyService). Written once.
+      if (q.giver_npc) await (await import('./secretKeyService.js')).recordBond({ campaignId, npcId: Number(q.giver_npc), kind: 'favor', what: `Did the job they asked for: ${q.title}`, exact: true });
+    }
     if (q.state === 'failed') {
       const why = q.giver_life === 'deceased' ? 'giver_died'
         : safeParse(q.objectives_json, []).some((o) => o.required && o.state === 'lost') ? 'objective_lost'

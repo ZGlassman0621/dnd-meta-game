@@ -110,8 +110,10 @@ export function notSo(handlerResults, reply) {
 }
 /** In a fight the reply stands (blows have landed on it), and what was refused is said after it. */
 export const refusedInFight = (handlerResults) => notSo((handlerResults || []).filter((hr) => hr?.result?.success === false && !hr.result.tell), '');
-export function againDirective(wrong, tells = []) {
-  return `[ENGINE FACT, binding: your last reply said something that is not so. What is so:\n${[...wrong, ...tells].map((t) => `- ${t.what}`).join('\n')}\nThe player has not read that reply. Write it again, whole, in its place: the same moment and the same people, and everything in it that these facts leave alone, but true to them, sums and all. Whoever refuses, refuses for the reason given, in their own words. Do not mention a first telling, the engine, rolls or numbers needed. Write no markers.]`;
+/** `stands`: who has just agreed to what, by the player's own roll. A second telling carries it out otherwise; it never takes it back. */
+export function againDirective(wrong, tells = [], stands = null) {
+  const kept = stands ? `\n- ${stands.person} was won over to this, and it stands: "${stands.ask}". They do not take it back, put it off behind a new condition, or find a reason they never could have. If the thing itself has not changed hands, they say yes to it and it is still owed.` : '';
+  return `[ENGINE FACT, binding: your last reply said something that is not so. What is so:\n${[...wrong, ...tells].map((t) => `- ${t.what}`).join('\n')}${kept}\nThe player has not read that reply. Write it again, whole, in its place: the same moment and the same people, and everything in it that these facts leave alone, but true to them, sums and all. Whoever refuses, refuses for the reason given, in their own words. Do not mention a first telling, the engine, rolls or numbers needed. Write no markers.]`;
 }
 /** The second telling if it is fit to be shown, else null. */
 export function settleAgain(reply, wrong, tells, strip) {

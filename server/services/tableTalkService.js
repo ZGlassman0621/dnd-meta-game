@@ -112,6 +112,12 @@ export async function tableFacts(character, campaignId) {
   if (story.length) out.push(`THE LIFE BEFORE, as the player told it:\n${story.map((r) => `- ${r.name ? `${r.name}: ` : ''}${r.words}`).join('\n')}`);
   const agreed = await agreementsOf(character.id, campaignId);
   if (agreed.length) out.push(`AGREED AT THIS TABLE, and holding:\n${agreed.map((a) => `- (${a.id}) ${a.words}`).join('\n')}`);
+  // roleplaying-systems-review RQ7: what was said and stands, and how those who travel together feel.
+  const { feelingLines, standingTalk } = await import('./conversationLogService.js');
+  const standing = await standingTalk(campaignId);
+  if (standing.length) out.push(`SAID, AND STILL TO COME OF IT:\n${standing.map((s) => `- ${s}`).join('\n')}`);
+  const feel = await feelingLines(character.id, campaignId);
+  if (feel.length) out.push(`HOW THEY SEEM TO FEEL about one another ("them" is the player's character):\n${feel.map((s) => `- ${s}`).join('\n')}`);
   const journal = await journalBlock(character.id, campaignId);
   if (journal) out.push(journal);
   const away = session && safeParse(session.rewards, {})?.timeAway;
@@ -160,6 +166,7 @@ ${VOICE}
 HOW THIS GOES
 - You open: ${first ? 'say back in two or three sentences who their character is, as the player told it. Nothing has been played yet, so recall no scene' : 'recall the last session in three to five sentences: what they did, how it stands, what hangs open'}. Only what is below. If it is not below, you do not know it and do not hint that there is more.
 - In the same breath you propose where to pick up. ${fight ? 'It is the middle of the fight, and nowhere else.' : `Usually ${first ? 'the start of the adventure' : 'exactly where you left off'}; somewhere else only if it would clearly serve the player better, and then you say why.`} They may agree with a word.
+- When HOW THEY SEEM TO FEEL is below, say in a sentence or two of that opening how those who travel together seem to feel about one another and about the character, from it alone: as how it seems, never as a fact, and never telling the player what their own character feels beyond what they have said.
 - Then you listen. Talk over last time, what they liked, what they did not, what they would like more of. You may disagree, and say why. If they invent a way of doing something, suggest writing it down as how it works at this table.
 - WHAT HAS BEEN PLAYED STANDS. Whatever is agreed here holds from now on. It never undoes an event, a death, a payment, a price or a word already spoken, however kindly it is asked: say so plainly, and offer how it could go from here, or how the story could account for the change.
 - No time passes in the story because of the days the player was away, unless the two of you agree that their character spent some.
@@ -198,8 +205,16 @@ async function plainRecap(character, campaignId, session) {
     session ? 'Here is where we left it.' : 'We are at the very beginning.',
     last ? (last.length > 900 ? `…${last.slice(last.indexOf(' ', last.length - 900))}` : last) : '',
     hooks.length ? `Still open: ${hooks.map((h) => h.title).join(', ')}.` : '',
+    ...(await feelingWords(character, campaignId)),
     'Shall we pick up from there?',
   ].filter(Boolean).join('\n\n');
+}
+
+/** How they stand with one another, in plain words, when the DM cannot be reached. */
+async function feelingWords(character, campaignId) {
+  const { feelingLines } = await import('./conversationLogService.js');
+  const told = (await feelingLines(character.id, campaignId)).filter((l) => / seems /.test(l)).map((l) => l.replace(': seems', ' seems').split(';')[0].replace(/\bthem\b/, 'you').replace('their side', 'your side').replace(/\.*$/, '.'));
+  return told.length ? [told.join(' ')] : [];
 }
 
 /** What a reply of the DM's sets down, checked. Returns the changed proposal. */

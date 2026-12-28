@@ -242,7 +242,7 @@ try {
     const rel = safeParse((await dbGet('SELECT promises_made FROM npc_relationships WHERE character_id = ? AND npc_id = ?', [f.characterId, glow.npc_id])).promises_made, []);
     check(rel.find((p) => p.promise.includes('marry')).status === 'denied' && rel.find((p) => p.promise.includes('find')).status === 'pending', 'and nobody can hold them to it');
     const canon = await dbAll("SELECT fact, is_active FROM canon_facts WHERE campaign_id = ? AND category = 'promise'", [f.campaignId]);
-    check(canon.length === 2 && canon.find((c) => c.fact.includes('marry')).is_active === 0 && canon.find((c) => c.fact.includes('find the one')).is_active === 1, 'nor does the DM go on remembering it');
+    check(canon.length === 0, 'and neither was ever written down as something that is so: the promise is the record (roleplaying-systems-review)');
     check(!(await L.answerPromise(f.campaignId, asked[0].id, false)).success, 'an answer is final');
     await syncThreads(f.campaignId, { number: 1, total: 10, characterId: f.characterId });
     check((await openThreads(f.campaignId)).some((t) => t.kind === 'promise') && (await openThreads(f.campaignId)).some((t) => t.kind === 'debt'), 'the promise and the debt are open threads');

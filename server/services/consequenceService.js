@@ -939,7 +939,7 @@ async function npcInCampaign(name, campaignId) {
 }
 
 /** The NPC a marker names: this campaign's own person first, then anybody of that name. */
-async function npcNamed(name, campaignId) {
+export async function npcNamed(name, campaignId) {
   if (campaignId && (await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [campaignId]))?.build_kind === 'rows') return npcInCampaign(name, campaignId);
   const own = campaignId ? await dbGet(
     'SELECT n.id, n.name FROM chapter_people p JOIN npcs n ON n.id = p.npc_id WHERE p.campaign_id = ? AND LOWER(n.name) = LOWER(?) ORDER BY p.id DESC LIMIT 1',
@@ -979,8 +979,10 @@ registerMarkerHandler('PROMISE_MADE', async (parsed, context) => {
     // Row-built campaign: the player is asked whether they promised it (campaignLedgerService).
     await askAboutPromise(character.campaign_id, character.id, npc, parsed.Promise);
 
-    // Canon fact: legacy behavior preserved exactly.
-    await dbRun(`
+    // roleplaying-systems-review: in a row-built campaign the player says first whether they gave
+    // their word, and until then it is nobody's ground truth. The ledger holds it from there.
+    const rows = (await dbGet('SELECT build_kind FROM campaigns WHERE id = ?', [character.campaign_id]))?.build_kind === 'rows';
+    if (!rows) await dbRun(`
       INSERT INTO canon_facts (campaign_id, character_id, category, subject, fact, game_day, importance, is_active, tags)
       VALUES (?, ?, 'promise', ?, ?, ?, 'major', 1, '["promise_made"]')
     `, [
@@ -1029,6 +1031,9 @@ registerMarkerHandler('PROMISE_FULFILLED', async (parsed, context) => {
 
     const { weight } = await npcRelationshipService.fulfillPromise(character.id, npc.id, match.promise_index);
     await keepPromise(character.campaign_id, npc.id, match.promise);
+    // Their word kept is something done for them (secretKeyService).
+    const { recordBond } = await import('./secretKeyService.js');
+    await recordBond({ campaignId: character.campaign_id, npcId: Number(npc.id), kind: 'favor', what: `Kept their word: ${match.promise}`, sessionId: context.sessionId ?? null }).catch((e) => console.error('[bond] a kept promise was not written down:', e.message));
     const fw = FULFILL_WEIGHTS[weight] || FULFILL_WEIGHTS.moderate;
     await npcRelationshipService.adjustDisposition(character.id, npc.id, fw.directDisposition, `Fulfilled a promise (${weight})`);
     await npcRelationshipService.adjustTrust(character.id, npc.id, fw.directTrust);

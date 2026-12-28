@@ -139,6 +139,11 @@ export async function advanceDays(n = 1, { campaignId = null, reason = null, cha
   const next = { day: cur.day + n, dayOfYear: rolled.day, year: rolled.year, hour: cur.hour };
   await writeClock(row, next);
   await mirrorToCharacters(campaignId, next);
+  // roleplaying-systems-review: every day has its weather, on the calendar.
+  if (campaignId != null) {
+    try { await (await import('./weatherService.js')).passDays(campaignId, cur, n); }
+    catch (e) { console.error('[scheduleService] the weather was not written on the calendar:', e.message); }
+  }
   // Situation clock: a step for each day that passes. A long rest ticks on its
   // own (restTimeService), so the midnight inside one is not counted twice.
   if (campaignId != null && reason !== 'rest_long') {

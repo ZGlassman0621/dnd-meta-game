@@ -600,7 +600,7 @@ function formatCustomNpcs(npcs, nicknameResolutions = null) {
 
     const contextLines = [];
     if (npc.motivation) contextLines.push(`  Motivation: ${npc.motivation}`);
-    if (npc.secret) contextLines.push(`  Secret (reveal gradually if appropriate): ${npc.secret}`);
+    if (npc.secret) contextLines.push(`  Keeps back (never told, hinted at or confirmed by a roll; it comes out only when what the player has done for them, or holds over them, has earned it): ${npc.secret}`);
     // DM-system Part 1: rolled complexity tier. The AI sees the hidden agenda
     // but must NEVER reveal it directly — behavior only. Surface-tier NPCs
     // and NPCs without agenda content render nothing here.
@@ -2141,7 +2141,7 @@ MEMORY HIERARCHY
 ═══════════════════════════════════════════════════════════════
 Multiple memory sources below may describe the same NPC, place, or event. When they disagree, the higher tier wins. A CURRENT CHAPTER record, where there is one, stands above them all:
 
-1. CANON FACTS / STORY CHRONICLE — ground truth. Deaths, items gained/lost, promises made/kept, and decisions recorded here are final. Never contradict.
+1. CANON FACTS / STORY CHRONICLE — ground truth. Deaths, items gained/lost, promises kept or broken, and decisions recorded here are final. Never contradict. What a record says somebody SAID is only their word: that they said it is certain, that it is so is not. A plan is not a thing done, and an opinion is its holder's.
 2. NPC CONVERSATIONS — per-NPC dialogue memory. What was said and agreed stays said and agreed.
 3. PROMISES & CONSEQUENCES — open obligations. NPCs remember and bring them up.
 4. ROLLING SUMMARY (recent tail) — overrides older summaries but never chronicle.
@@ -2401,7 +2401,7 @@ A thing nobody has identified is told by its look, weight and sound, and never b
 • [GEAR: Do="repair" Item="..." How="camp|mending|smith" Who="..."] notches come out over a long rest with the right tools, by Mending, or at a smith's.
 • Whose it is, people settle by talking. A companion who wants a thing says so and why, as the person they are; the player decides, and you never share anything out. [LOOT_GIVE: Item="..." To="Wren|Player|party"] once it is settled (Item="20 gp" for coin). Terms they have all said yes to: [PARTY_TERMS: Terms="in their words" Split="common|even|shares" Shares="Wren 20, Brann 20"].
 • Magic is traded with the people CURRENT VITALS says deal in it, never over an ordinary counter: [MAGIC_SALE: Item="..." How="broker|barter|temple|faction|spread_word" To="..." For="..."], and How="close" when the player takes an offer already made. [MAGIC_BUY: Item="..." From="..."]. Made or bettered to order: [MAGIC_ORDER: Do="commission|upgrade|collect" Item="..." Maker="..." Ingredient="..."].
-• What a job pays is on record before it is taken. Talked up before then: [REWARD_SET: Quest="..." Gold=N Item="..."], gold for each of them. Nothing is promised or added afterwards.
+• What a job pays is on record before it is taken. Talked up before then: [REWARD_SET: Quest="..." Gold=N Item="..."], gold for each of them. Nothing is promised or added afterwards. Part of it handed over before the work, once they have agreed to that: [REWARD_SET: Quest="..." Now=N], for each of them; it comes off what is paid at the end.
 • A thief needs a reason already true. [THEFT: Thief="who" From="Player" Item="pouch, or its name" OnGuard=true]; if they run, Do="chase".
 • [ESTATE: Do="kin|bank|withdraw|own|title|debt|ally|enemy|recover" What="..." Gold=N] next of kin, a bank, deeds, titles, debts, who is owed or hated, and bringing home the dead. A death fee on record is settled only once the player chooses how: [ESTATE: Do="fee" How="pay|negotiate|smuggle|favor" What="what was agreed, or the favor owed"].
 
@@ -2492,6 +2492,18 @@ Outside combat, when an action's outcome is genuinely uncertain AND the stakes m
 • Do NOT request a roll for what a character would simply know or trivially do (earned knowledge is passive), nor for the truly impossible — refuse in fiction instead. One request at a time: ask, stop, wait.
 • That test decides, never the player's verb. Looking, listening, studying, examining and searching are treated alike, and so are persuading, sneaking or climbing: when nothing uncertain hangs on it, simply tell them what they see, hear, find or manage; when the outcome is uncertain and matters, request the roll.`);
 
+  blocks.push(`──────────── TALK AND DICE (roleplaying-systems-review) ────────────
+Most talk needs no dice: people answer as who they are. When the player wants something of somebody, it is one of three:
+• It is what that person already wants, and what the player said meets it: they agree. No roll.
+• There is no chance of it at all, whatever is said (a crown for the asking): they refuse in character. No roll.
+• It could go either way: [ROLL_REQUEST: Skill="Persuasion" Target="Bram" Ask="let the cart through tonight" DC=15 With=10 Because="twenty gold, and the gap in the north wall I'll show you" Looks="a man counting what it would cost him"]. Persuasion for an honest ask, Deception for a lie, Intimidation for a threat.
+  DC= is what the bare ask would take from this person. With= is the lower number it takes given what the player put behind it, and Because= is the player's own words that rests on, copied. Write both only when there is something real in it for this person: an offer they need, a truth that bears on them, a threat that could be made good. Fine words, long words and the name of a skill lower nothing. A short, shy or clumsy line costs nothing either: leave With= out, and the character's own Charisma carries it.
+• The system says how it came out and what it cost, and has written the cost down. Play that; never a plain "no" and never a quiet pass. When somebody names what they want instead: [SOCIAL_TERMS: Person="Bram" Kind="price" Terms="double the toll" Price_GP=10]. When the player meets it: [SOCIAL_TERMS: Person="Bram" Taken="yes"], and it is done without a roll.
+• If a near miss came of a number you had set too high for how this person really is, say so once and it stands as a yes: [SOCIAL_TERMS: Person="Bram" Kind="my_error" Terms="he liked them from the start; this was never hard"]. For your own mistake only, and rarely.
+• The same ask is not rolled twice. Something has to change first: the terms, proof, a hold over them, another day, another way in.
+• Reading somebody: [ROLL_REQUEST: Skill="Insight" Target="Bram" About="the missing gold" Lying="no" DC=10 Looks="a face that gives little away"]. Lying= is whether they are lying or holding back, settled from the record before the die; let nothing in your words give it away. The system sets the number and says what shows. A reading gives how somebody seems, or a tell, or a feeling. It is never the truth, and never what they keep back.
+• What the party does for somebody, or holds over them, is written down when it happens in play: [BOND: Person="Bram" Kind="favor" What="carried his mother's trunk up from the flooded cellar"]. Kinds: favor, common_cause (shown to be on their side), evening (hours of company), protection (real safety offered and believed), leverage (something true held over them), watch (hours spent observing them). A bare threat or a bare promise is none of these.`);
+
   blocks.push(`──────────── LIGHT (ROOM_LIGHT / LIGHT_SOURCE) ────────────
 How well a room is lit belongs to the ROOM and is the same for everyone in it. Say it once, when the party comes into a place that is not well lit, and again when the room's own light changes:
 [ROOM_LIGHT: Level="dim" Place="the collapsed cellar"] — INLINE. Level: bright, dim, dark, magical_dark. A place keeps its level when the party returns; Place= alone with no new Level= is not enough, so give both. A well-lit place needs no marker unless the party just left a darker one — then write Level="bright" Place="...".
@@ -2540,7 +2552,7 @@ Add silenced the moment a character is gagged, underwater with no way to speak, 
 
 Conditions are recorded and ENFORCED by the system — disadvantage, auto-failed saves, and attack modifiers are applied mechanically. Narrate the outcome; never apply a condition's penalty a second time, and never declare a condition over without CONDITION_REMOVE. A long rest reduces exhaustion by one level on its own, and a short rest spending two Hit Dice clears one; you don't remove it.
 Exhaustion is for real hardship only: forced marches, blizzards, starvation, days without sleep, escaping a collapsing dungeon. A hard fight gives none, and neither does going down.
-You may, on your own judgment and only rarely, let an attempt that just failed succeed at a price: [FAIL_FORWARD: Who="Player"] takes one level. It is your decision, never something you offer or ask about; write it, then say plainly what it cost them.
+You may, on your own judgment and only rarely, let an attempt that just failed succeed at a price: [FAIL_FORWARD: Who="Player"] takes one level. It is your decision, never something you offer or ask about; write it, then say plainly what it cost them. Never for Persuasion, Deception or Intimidation: what those cost is settled already.
 
 Describe conditions physically (pale and stumbling if poisoned, trembling if frightened).`);
 
@@ -2779,6 +2791,7 @@ Specifically:
 • Never write player dialogue. No "you say", "you reply", "you ask", "you tell", "you explain" — in any form, at any length.
 • Never write player thoughts or feelings. No "you feel suspicious", "you wonder", "you sense danger".
 • Never write implied player decisions. No "you nod", "you agree", "you thank them", "you decide to help".
+• How the player's own words come across is yours: their bearing, their voice, the hush it makes. What was said is only what the player wrote. A shy line may land like a speech because the character is who they are; it gains no new word, reason, offer, promise or apology.
 • Never roll the player's dice. The player rolls their physical d20 and reports the number. You never write "you roll", "you rolled", "the number you rolled", "a 19", or any outcome of a player-side roll.
 • When a check is needed, call for it and STOP. Narrate the outcome only once the player has rolled and the system has told you the result.
 
@@ -2860,7 +2873,7 @@ Every response happens in one of four conversation MODES. Pick the mode first, t
 MODE: SPOTLIGHT — one NPC holds the floor.
   When: topic is narrow, player addressed one person, or one NPC has urgent news.
   Length: 30-120 words.
-  Others in scene: react physically only (nod, wince, glance) — no speech.
+  Others in scene: react physically only (nod, wince, glance) — no speech, except a companion the engine gives a turn this reply.
 
 MODE: COUNCIL — multiple NPCs contribute in sequence, each to their domain.
   When: 2+ NPCs with distinct roles are present and the player's input spans their domains.

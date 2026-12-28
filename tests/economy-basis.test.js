@@ -190,7 +190,10 @@ try {
     const open = await server.post(`/api/dm-session/${f.sessionId}/generate-merchant-inventory`, { merchantName: 'Orla', merchantType: 'general' });
     const rope = open.body.inventory.find((i) => i.name === 'Rope');
     check(S.itemCp(rope) === 100 && rope.basis === 'book', 'rope is the book\'s 1 gp');
-    const deal = await server.post(`/api/dm-session/${f.sessionId}/merchant-transaction`, { merchantId: open.body.merchantId, merchantName: 'Orla', bought: [{ name: 'Rope', quantity: 1, price_gp: rope.price_gp, price_sp: rope.price_sp, price_cp: rope.price_cp }], sold: [], haggleDiscountPercent: 10 });
+    // Agreed over the counter: the sale reads it from the record (roleplaying-systems-review).
+    const haggle = await dbGet('SELECT * FROM merchant_inventories WHERE id = ?', [open.body.merchantId]);
+    await (await import('../server/services/haggleRecordService.js')).recordHaggle({ characterId: f.characterId, merchant: haggle, skill: 'Persuasion', dc: 15, result: { success: true, total: 21, discountPercent: 10 } });
+    const deal = await server.post(`/api/dm-session/${f.sessionId}/merchant-transaction`, { merchantId: open.body.merchantId, merchantName: 'Orla', bought: [{ name: 'Rope', quantity: 1, price_gp: rope.price_gp, price_sp: rope.price_sp, price_cp: rope.price_cp }], sold: [] });
     const [row] = await f.log();
     check(deal.status === 200 && row?.kind === 'goods' && row.basis === 'book' && row.unit_cp === 100 && row.charged_cp === 90 && /haggling/.test(row.note), 'what the price rests on, and that haggling moved it');
     // The same shop, bought from in words.

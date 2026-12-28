@@ -151,7 +151,12 @@ import { newsDirective, settleLifeEvents } from '../services/lifeEventService.js
 import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
-import { handleSceneIntent, noteCheck, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
+import { handleSceneIntent, noteCheck, ripePress, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
+import { READING_NOTE, askRefused, forThePlayer, isReading, noteReading, readInsight, settleAsk } from '../services/socialCheckService.js'; // registers SOCIAL_TERMS
+import '../services/secretKeyService.js'; // registers BOND
+import { giveFloor } from '../services/companionFloorService.js';
+import { talkBlock } from '../services/conversationLogService.js'; // registers TALK_SETTLED
+import { spokenForPlayer, VOICE_NOTE, withoutTheirVoice } from '../services/playerVoiceGuard.js';
 import '../services/featMechanicsService.js'; // feat-addition-14: registers FEAT_USE + WINNING_WORDS
 import { subclassDirective, subclassLines } from '../services/arcanaSubclassService.js'; // arcana-subclasses: registers SUBCLASS_USE
 import { vestigePrompt } from '../services/vestigeService.js'; // and VESTIGE_MIND
@@ -608,13 +613,15 @@ router.get('/:sessionId', async (req, res) => {
     if (!session) {
       return res.status(404).json({ error: 'Session not found' });
     }
-    session.messages = safeParse(session.messages, []);
+    // The prompt, the DM's markers and what is pending (a number to beat, whether somebody
+    // lies) stay on the server, as on the page's own route (roleplaying-systems-review).
+    const messages = safeParse(session.messages, []);
+    for (const held of ['messages', 'transcript', 'play_log', 'session_config', 'rolling_summary']) delete session[held];
     if (session.rewards) session.rewards = safeParse(session.rewards, {});
     // Display copy for a reloaded session (marker-strip fix, 2026-11-23):
-    // the stored history keeps the DM's markers on purpose, so the client
-    // shows this copy instead, with markers stripped from the DM's turns.
-    // session.messages itself is unchanged.
-    session.display_messages = (Array.isArray(session.messages) ? session.messages : [])
+    // the stored history keeps the DM's markers on purpose, so this copy
+    // goes out instead, with markers stripped from the DM's turns.
+    session.display_messages = (Array.isArray(messages) ? messages : [])
       .filter((m) => m && m.role !== 'system')
       .map((m) => (m.role === 'assistant' ? { ...m, content: stripMarkers(m.content) } : m));
     res.json({ session });
@@ -1597,6 +1604,8 @@ function combatResultLines(handlerResults, playerName = null, fullName = null) {
     } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.lightUnseen) {
       lines.push(hr.result.line);
       notes.push('[SYSTEM NOTE - DO NOT RESPOND TO THIS]: The player cannot see in this light: that sight-based Perception check FAILED without a roll. Narrate darkness, not what is there.');
+    } else if (hr.schemaKey === 'ROLL_REQUEST' && (hr.result.socialRefused || hr.result.press) && !hr.result.success) {
+      if (hr.result.line) lines.push(hr.result.line.startsWith('⚙') ? hr.result.line : `⚙ ${hr.result.line}`);
     } else if (hr.schemaKey === 'ROLL_REQUEST' && hr.result.autoSuccess) {
       // The note rides the ROLL_REQUEST surfacing below; the player reads the line.
       lines.push(hr.result.line);
@@ -1838,6 +1847,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // the outcome is injected as a system fact further below. Best-effort:
     // a failure here must never cost the player their turn.
     let rollOutcome = null;
+    let wonOver = null; // who the player's own roll has just brought round, and to what
+    let readSpeaks = null; // Insight that told nothing: the engine says so itself, the same words for everybody
     let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
     let strikeOutcome = null; // a grapple or a shove the player rolled against
     let pendingEffectOutcome = null; // mechanical-reactions: a resolved countered cast, stated as an engine fact
@@ -1920,6 +1931,21 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
             // resurrect the just-cleared pending roll.
             const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
             if (fresh) session.session_config = fresh.session_config;
+            // roleplaying-systems-review: what an ask cost, or what a reading shows.
+            try {
+              if (rollOutcome.social) {
+                const s = await settleAsk({ sessionId: parseInt(sessionId), characterId: session.character_id, social: rollOutcome.social, outcome: rollOutcome });
+                rollOutcome.told = s.directive;
+                if (s.band === 'success') wonOver = { person: rollOutcome.social.person, ask: rollOutcome.social.ask };
+              } else if (rollOutcome.insight) {
+                const r = readInsight(rollOutcome.insight, rollOutcome);
+                await noteReading(parseInt(sessionId), rollOutcome.insight, r.band);
+                if (r.speaks) readSpeaks = r.speaks;
+                rollOutcome.told = r.directive || `The player tried to read ${rollOutcome.insight.name || 'them'}. Say of it exactly this, and nothing else about how they seem: "${r.speaks}"`;
+              }
+              const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+              if (fresh) session.session_config = fresh.session_config;
+            } catch (e) { console.error('[social] a roll at somebody was not settled:', e.message); }
             // Item 6: apply the pending effect, or the PC's repeat
             // save, on the reported roll. Best-effort: never costs
             // the player their turn.
@@ -2074,6 +2100,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       intentOutcome = await handleSceneIntent(sidN, session.character_id, sceneIntent);
       const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
       if (fresh) session.session_config = fresh.session_config;
+    }
+    // The same, asked in words of somebody who has cause to answer by now (roleplaying-systems-review).
+    if (!sceneIntent && !combatIntent && !rollOutcome && !intentOutcome && !engineFacts.length) {
+      const ripe = await ripePress({ sessionId: sidN, characterId: session.character_id, action }).catch((err) => { console.error('[secret] not looked at:', err.message); return null; });
+      const pressed = ripe ? await handleSceneIntent(sidN, session.character_id, ripe) : null;
+      if (pressed?.success) {
+        intentOutcome = pressed;
+        const fresh = await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]);
+        if (fresh) session.session_config = fresh.session_config;
+      }
     }
     const revealedNow = [...(intentOutcome?.factIds || [])];
     // Asked for dice, or refused: the DM gets no say in it this turn.
@@ -2504,6 +2540,8 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       else if (intentOutcome?.speaks) engineSpeaks = '';
       else if (nothingSettled && onlyEnds(action) && await isPlayersTurn(sidN)) engineSpeaks = '';
     }
+    // The low roll reads the same for honest and lying: no model writes a word round it.
+    if (readSpeaks && onlyDice && engineSpeaks == null && !afterDeath) engineSpeaks = readSpeaks;
     if (initiativeRes && engineSpeaks == null) engineLines.push(initiativeSaid(initiativeRes));
 
     const messages = safeParse(session.messages, []);
@@ -2840,7 +2878,9 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // from the facts and limits the engine gives it. What is locked stays fenced.
     let fence = null;
     let voiced = null;
-    if (scene && !revealedNow.length && !fightOn && !intentOutcome) {
+    // Reading somebody asks them nothing, so there is no question here for the engine to answer.
+    const reading = !!scene && !fightOn && !rollOutcome && !intentOutcome && isReading(action);
+    if (scene && !reading && !revealedNow.length && !fightOn && !intentOutcome) {
       // gameplay-fixes (Zach, 2026-12-26): a message may ask for several things. Each question is
       // judged by itself, and what the DM may tell of the message still goes to the DM.
       const judge = actionForLlm.startsWith(action) ? requestedTurn : protectedTurn;
@@ -2930,7 +2970,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         });
         if (carry.block) actionForLlm = `${actionForLlm}\n\n${carry.block}`;
       }
+      // roleplaying-systems-review: companions take their own turn in the talk.
+      const floor = fightOn || fenced || afterDeath || reading || revealedNow.length || intentOutcome ? null
+        : await giveFloor({ sessionId: sidN, characterId: session.character_id, campaignId: scene ? playCampaignId : null, scene, action: told })
+          .catch((err) => { console.error('[floor] no turn given (non-fatal):', err.message); return null; });
       if (scene) {
+        scene.floor = floor?.people || [];
         const note = fenced ? fence.directive : await sceneDirective(playCampaignId, scene);
         if (note) actionForLlm = `${actionForLlm}\n\n${note}`;
         if (openPart !== null) actionForLlm = `${actionForLlm}\n\n${fence.directive}`;
@@ -2938,6 +2983,12 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         if (news.text) actionForLlm = `${actionForLlm}\n\n${news.text}`;
         if (selfAsk) actionForLlm = `${actionForLlm}\n\n${selfStateDirective(selfAsk)}`;
       }
+      if (scene && !fenced) {
+        const talk = await talkBlock(playCampaignId, { voices: scene.voices, action: told }).catch((err) => { console.error('[talk] record not read (non-fatal):', err.message); return ''; });
+        if (talk) actionForLlm = `${actionForLlm}\n\n${talk}`;
+      }
+      if (floor) actionForLlm = `${actionForLlm}\n\n${floor.directive}`;
+      if (reading) actionForLlm = `${actionForLlm}\n\n${READING_NOTE}`;
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
       // returns { result: <continueSession return>, logId } so the marker
       // dispatch pass below can amend the row with markers_detected,
@@ -3096,6 +3147,45 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (last?.role === 'assistant') result.messages[result.messages.length - 1] = { ...last, content: begun.text };
         }
       } catch (err) { console.warn('[open-fight] failed (non-fatal):', err.message); }
+    }
+    // roleplaying-systems-review: a roll that cannot be asked for (no chance at all, asked already
+    // and nothing changed, a door with no key) is not asked for; and nobody speaks for the player's
+    // character but the player. The reply is written again, once.
+    if (engineSpeaks == null && !afterDeath && !fightOn && !fenced && result?.narrative) {
+      const again = async (note, purpose) => {
+        const system = messagesToSend.find((m) => m.role === 'system')?.content || '';
+        const shaped = shapePrompt(system, situation);
+        const redo = await wrapLlmCallWithId(
+          { character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN, prompt_builder: 'dmPromptBuilder', call_purpose: purpose,
+            system_prompt: shaped, user_message: `${actionForLlm}\n\n${note}`, conversation_history: messagesToSend.filter((m) => m.role !== 'system'), metadata: {} },
+          (chatOptions) => llm.continueSession(shaped, messagesToSend, `${actionForLlm}\n\n${note}`, 'dm', { ...chatOptions, sessionId, purpose: 'gameplay_turn' })
+        );
+        return String(redo.result?.response || '').trim();
+      };
+      const keep = (text) => {
+        result.narrative = text;
+        result.messages[result.messages.length - 1] = { role: 'assistant', content: text };
+      };
+      const lastWords = [...wholeHistory].reverse().find((m) => m.role === 'user' && !/^\[|^[\d\s,+]+$/.test(String(m.content || '')))?.content || '';
+      const theirWords = /^[\d\s,+]+$/.test(action) ? lastWords : action;
+      try {
+        const no = await askRefused({ sessionId: sidN, characterId: session.character_id, reply: result.narrative, action: theirWords });
+        if (no) {
+          const next = (await again(`${no}\n[SYSTEM: What you just wrote is thrown away: there is no roll here. Tell this moment again with the answer in it, in character, and end where the player can go on. No ROLL_REQUEST.]`, 'ask_refused')).replace(/\[ROLL_REQUEST\b[^\]]*\]/g, '').trim();
+          keep(next || result.narrative.replace(/\[ROLL_REQUEST\b[^\]]*\]/g, '').trim());
+          console.log(`[social] session ${sessionId}: a roll with nothing to roll for was told instead`);
+        }
+      } catch (err) { console.error('[social] could not check the roll asked for (non-fatal):', err.message); }
+      try {
+        const given = `${lastWords}\n${action}`;
+        const taken = spokenForPlayer(result.narrative, given);
+        if (taken.length) {
+          const next = await again(VOICE_NOTE(taken), 'player_voice').catch(() => '');
+          keep(withoutTheirVoice(next || result.narrative, given));
+          console.log(`[voice] session ${sessionId}: a reply spoke for the player's character and was written again`);
+          if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.player_voice', ?) WHERE id = ?", [taken.length, __aiLogId]).catch(() => {});
+        }
+      } catch (err) { console.error('[voice] the reply was not read for the player\'s voice (non-fatal):', err.message); }
     }
     // Q31, Q32: nobody comes to blows with people who could stop and talk until the dice say how
     // they feel. The reply is taken up again from there, and the player sees one story.
@@ -3833,7 +3923,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           // The rules of this moment only, as the first call had them.
           const shaped = shapePrompt(await refreshVitals(cleanPrompt || result.messages.find((m) => m.role === 'system')?.content || '', session.character_id, { sessionId: sidN }), situation);
           const prompt = leanPrompt ? applyLeanTransforms(shaped) : shaped;
-          const directive = wrong.length ? againDirective(wrong, tells) : tellDirective(tells);
+          const directive = wrong.length ? againDirective(wrong, tells, wonOver) : tellDirective(tells);
           const w = await wrapLlmCallWithId(
             {
               character_id: session.character_id, campaign_id: session.campaign_id, session_id: sidN,
@@ -4437,7 +4527,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // resolved from the player's reported dice at the top of this turn.
       rollRequests: pipelineResult.handlerResults
         .filter(hr => hr.ok && hr.schemaKey === 'ROLL_REQUEST' && hr.result?.success)
-        .map(hr => hr.result),
+        .map(hr => forThePlayer(hr.result)),
       // F5 surfacing: this turn's spell casts, with the Life (life) and
       // Wild Magic (wildMagic) hook results the cast returns — the
       // client/session-facing half of the surfacing; the DM-prompt half
@@ -4445,7 +4535,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       spellCasts: pipelineResult.handlerResults
         .filter(hr => hr.ok && hr.schemaKey === 'SPELL_CAST' && hr.result?.success)
         .map(hr => hr.result),
-      rollOutcome: rollOutcome || undefined,
+      rollOutcome: rollOutcome ? forThePlayer(rollOutcome) : undefined,
       // Combat-loop fix: the math panel (item 7), what to roll next, the
       // live turn order for the tracker (P5), and the NPC turns the engine ran.
       rollMath: rollMath.length ? rollMath : undefined,
@@ -4640,7 +4730,7 @@ router.post('/:sessionId/restock-merchant', requireSessionCampaign, async (req, 
 router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { merchantName, merchantId, bought, sold, haggleDiscountPercent } = req.body;
+    const { merchantName, merchantId, bought, sold } = req.body;
 
     // ---- Input validation (prevents negative/NaN sneaking into totals) ----
     const validateItems = (items, label) => {
@@ -4695,8 +4785,13 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
       totalSpentCp = Math.round(totalSpentCp * (1 - bulkDiscount));
     }
 
-    // M3: Apply haggle discount. Clamped to [0, 20] server-side.
-    const haggleDiscount = Math.max(0, Math.min(20, Number(haggleDiscountPercent) || 0)) / 100;
+    // M3: the haggled price, from the record of what was agreed and never from the page (haggleRecordService).
+    const { agreedDiscount, haggleStands, usedDiscount } = await import('../services/haggleRecordService.js');
+    const shop = merchantId ? await dbGet('SELECT id, campaign_id, merchant_name FROM merchant_inventories WHERE id = ?', [merchantId]) : null;
+    const standsAt = shop ? await haggleStands(character.id, shop) : null;
+    if (standsAt?.closed) return res.status(400).json({ error: standsAt.line });
+    const haggled = shop && totalBuyQty ? await agreedDiscount(character.id, shop, totalBuyQty) : { percent: 0, id: null };
+    const haggleDiscount = haggled.percent / 100;
     if (haggleDiscount > 0 && totalSpentCp > 0) {
       totalSpentCp = Math.round(totalSpentCp * (1 - haggleDiscount));
     }
@@ -4838,6 +4933,7 @@ router.post('/:sessionId/merchant-transaction', requireSessionCampaign, async (r
       }
       throw txErr;
     }
+    if (haggled.id) await usedDiscount(haggled.id);
 
     const { sceneOf, offBody, packOf } = await import('../services/lootLedgerService.js');
     const buyer = (bought || []).length ? await sceneOf(character.id) : null;

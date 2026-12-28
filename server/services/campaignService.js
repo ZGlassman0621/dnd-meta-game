@@ -108,7 +108,7 @@ export async function archiveCampaign(id) {
  */
 export const CAMPAIGN_OWNED = [
   'story_chronicles', 'campaign_chronicle_rollups', 'canon_facts', 'long_term_projects', 'character_notoriety',
-  'campaign_weather', 'world_clock', 'consequence_log', 'heard_intake', 'heard_facts', 'room_lights', 'lair_durability',
+  'campaign_weather', 'weather_days', 'world_clock', 'consequence_log', 'social_attempts', 'person_bonds', 'conversation_log', 'heard_intake', 'heard_facts', 'room_lights', 'lair_durability',
   'merchant_inventories', 'narrative_queue', 'journeys', 'base_threats', 'party_bases',
   'fact_knowers', 'campaign_facts', 'chapter_threads', 'open_threads', 'campaign_events', 'campaign_skeletons',
   'chapter_builds', 'spoken_promises', 'campaign_fill_log', 'campaign_secrets', 'campaign_flags',

@@ -148,19 +148,27 @@ function answersKind(player, quotes) {
 export const CAPTURE_RULES = `You read one exchange from a tabletop role-playing game and list what in it is worth remembering later.
 P is the player's line: in P, I / me / my mean the player character. R is the Dungeon Master's reply: in R, only words inside quotation marks are spoken aloud; everything else is narration.
 List a fact when:
-- P tells something that could matter later: a name, a family tie, a gift given or received, where something is hidden or kept, a fear, a liking, a vow, promise or plan, a debt, a place, a past event. Write "the player" for I / me / my. kind "said" if the player says it, "did" if the player tells something they did.
+- P tells something that could matter later: a name, a family tie, a gift given or received, where something is hidden or kept, a fear, a debt, a place, a past event. Write "the player" for I / me / my. kind "said" if the player says it, "did" if the player tells something they did.
 - someone listed under "May speak" says it aloud in R, inside quotation marks: kind "said". Write it as what they said ("Odile Marchbank says the bridge was burned"), never as a settled truth, using only their quoted words and, if they answer P's question, that question.
 - someone listed under "May speak" answers a yes-or-no question that P asked them with only a nod or a shake of the head, when that gesture is plainly meant as the answer AND fits how that person is described: kind "indicated", with "question" (P's question, word for word), "answer" ("yes" or "no") and "fits": true.
 Never list:
 - anything only the narration tells: what someone does, serves or looks like, the room, an expression;
 - a nod or gesture that only acknowledges, listens, greets or goes on working, that answers no yes-or-no question, or that the person's description makes unreliable;
 - anything from a reply that does not answer what P asked (asked the closing time, answered about the soup): nothing from it at all;
-- questions, jokes, greetings and small talk, passing actions (sitting, drinking, looking around, walking somewhere);
+- questions, jokes, teasing, toasts, greetings and small talk, what somebody eats, drinks or likes the taste of, passing actions (sitting, drinking, looking around, walking somewhere);
 - a person only repeating what the player already told them, saying they do not know something, or turning down something offered;
 - forms of address: the name or title someone is called by in a line ("…, Corrin Vale") is never part of a fact, and calling someone by a name is not a fact;
 - anything neither line says. Do not add, guess or explain. Keep names, numbers and places exactly as written.
 For each fact give "from" ("P" or "R"), "speaker" (for R: the name exactly as under May speak), "kind", "fact" (one plain sentence), "keys" (6 to 12 lowercase words someone might use later to ask about it without its exact words: what kind of thing it is, broader words, synonyms, nicknames), and "private": true only if the line says it was whispered, said aside or kept from others' hearing.
-Reply with JSON only, no prose: {"facts":[...]}. If nothing is worth keeping: {"facts":[]}.`;
+
+Five kinds of thing go in "kept" instead of "facts", and nothing else does:
+- "promise": somebody gives their word to do something, or an oath or a bargain is struck ("I'll see your sister safe", splitting what is found three ways);
+- "plan": what they have settled to do, that could be acted on (somewhere, somebody or some time in it: "tomorrow at midnight we go in by the docks"). Not an idea, a wish or what somebody is doing now;
+- "secret_shared": somebody tells something about themselves or others that they say, or plainly mean, is not to go further;
+- "backstory": a piece of the speaker's own past or true self, told to somebody (a real name, why they left home);
+- "opinion": what the speaker thinks of a particular person, named. Give "about" (whom) and "leaning": "for", "against" or "mixed".
+Each has "type" (one of the five) and the same "from", "speaker", "fact" and "private" as above. The same rules hold: only what the line says, a joke or a boast is none of these, and most talk has none.
+Reply with JSON only, no prose: {"facts":[...],"kept":[...]}. If nothing is worth keeping: {"facts":[],"kept":[]}.`;
 
 /**
  * The exchange as the capture call sees it. `people`: [{ name, about? }] present;
@@ -216,7 +224,7 @@ function grounding(fact, line, drop) {
 }
 
 /** Do two texts say the same thing, each holding most of the other's words? */
-function mutual(a, b) {
+export function mutual(a, b) {
   const x = words(a);
   const y = words(b);
   if (!x.size || !y.size) return false;
@@ -435,9 +443,11 @@ export async function captureTurn({ campaignId, sessionId, messages, turnIndex, 
 
   const people = [...scene.here.people, ...scene.here.company];
   const voices = scene.voices || [];
-  const about = await aboutOf(voices);
-  const speakers = people.filter((p) => voices.includes(p.npcId)).map((p) => ({ name: p.name, about: about.get(p.npcId) || '' }));
-  const content = exchangeText({ player, reply, people, addressed: speakers.map((s) => s.name), speakers });
+  // Companions who took their own turn spoke as well (companionFloorService).
+  const spoke = [...new Set([...voices, ...(scene.floor || []).map((p) => p.npcId)])];
+  const about = await aboutOf(spoke);
+  const speakers = people.filter((p) => spoke.includes(p.npcId)).map((p) => ({ name: p.name, about: about.get(p.npcId) || '' }));
+  const content = exchangeText({ player, reply, people, addressed: people.filter((p) => voices.includes(p.npcId)).map((p) => p.name), speakers });
   const t0 = Date.now();
   let text = '';
   let costUsd = 0;
@@ -455,16 +465,23 @@ export async function captureTurn({ campaignId, sessionId, messages, turnIndex, 
     return { ...nothing('failed'), latencyMs: Date.now() - t0 };
   }
   const latencyMs = Date.now() - t0;
-  const { proposals, unreadable } = parseCapture(text);
+  const { proposals: offered, unreadable } = parseCapture(text);
+  // roleplaying-systems-review: a promise, a plan, a confidence, a past, an opinion: each kept
+  // once, as its own kind (conversationLogService), and not again among what was heard.
+  const { parseKept, keepTalk } = await import('./conversationLogService.js');
+  const talk = parseKept(text);
+  const proposals = offered.filter((p) => !talk.some((k) => mutual(k.fact, p.fact)));
   const history = messages.slice(0, turnIndex).filter((m) => m?.role === 'assistant').map((m) => m.content);
   const boxes = await boxesSince(campaignId, eventsFrom);
   const { records, refused } = admit({ player, reply, people, voices, fenced, boxes, history }, proposals);
   const day = (await dbGet('SELECT current_day FROM world_clock WHERE campaign_id = ?', [campaignId]).catch(() => null))?.current_day ?? null;
   const stored = await storeRecords(campaignId, sessionId, turnIndex, line.content, records, day);
+  const keptNow = await keepTalk({ campaignId, sessionId, turnIndex, day, kept: talk, admitOne: (p) => admit({ player, reply, people, voices, fenced, boxes, history }, [p]).records[0] || null, voices, people })
+    .catch((e) => { console.error('[talk] what was said was not written down:', e.message); return 0; });
   const status = unreadable ? 'unreadable' : 'ok';
   await dbRun(`INSERT OR REPLACE INTO heard_intake (campaign_id, session_id, turn_index, status, proposed, admitted, refused_json, cost_usd, latency_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [campaignId, sessionId, turnIndex, status, proposals.length, stored, JSON.stringify(refused.map((r) => r.why)), costUsd, latencyMs]);
-  return { status, proposed: proposals.length, admitted: records.length, stored, refused, costUsd, latencyMs };
+  return { status, proposed: proposals.length, admitted: records.length, stored, refused, kept: keptNow, costUsd, latencyMs };
 }
 
 // ── Search words (the local model, started when the turn arrives) ──────────

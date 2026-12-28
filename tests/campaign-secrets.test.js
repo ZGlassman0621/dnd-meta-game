@@ -28,6 +28,7 @@ const P = await import('../server/services/campaignPayloadService.js');
 const C = await import('../server/services/campaignChapterService.js');
 const L = await import('../server/services/campaignLedgerService.js');
 const { openThreads, syncThreads } = await import('../server/services/campaignThreadService.js');
+const S = await import('../server/services/secretKeyService.js');
 const { buildCampaign, templateFill } = await import('../server/services/campaignBuildService.js');
 const { fillChapter } = await import('../server/services/campaignFillService.js');
 const { BREWERY } = await import('../server/data/campaignOutlines/brewery.js');
@@ -79,6 +80,14 @@ async function campaign(prefix, change) {
   f.block = (...names) => C.chapterPromptBlock(f.campaignId, { voices: names.map((n) => f.npc[n] ?? n) });
   f.learnPc = async (text) => K.learn(f.campaignId, await f.fact(text), ['pc'], 'told');
   return f;
+}
+// roleplaying-systems-review RQ6: a roll is only asked for once somebody's key has turned. Enough
+// of everything, on days of its own, turns any of them; `f.earn(name)` does it once more each call.
+let deeds = 0;
+async function earn(f, name) {
+  const npcId = f.npc[name];
+  for (const kind of ['favor', 'common_cause', 'protection', 'leverage']) await S.recordBond({ campaignId: f.campaignId, npcId, kind, what: `${kind} number ${++deeds} done for ${name} at the ${['mill', 'ford', 'gate', 'barn', 'well', 'loft'][deeds % 6]}`, day: 1 });
+  for (let i = 0; i < 3; i++) await S.recordBond({ campaignId: f.campaignId, npcId, kind: 'watch', what: `sat and watched, time ${++deeds}`, day: -deeds });
 }
 const leaks = (value) => CANARIES.filter((c) => JSON.stringify(value ?? '').toLowerCase().includes(c.toLowerCase()));
 const kill = (npcId) => dbRun("UPDATE npcs SET lifecycle_status = 'deceased' WHERE id = ?", [npcId]);
@@ -187,7 +196,7 @@ try {
     const here = await K.presence(f.campaignId);
     const word = (...names) => K.sceneDirective(f.campaignId, { voices: names.map((n) => f.npc[n]), here });
     const glow = await word('Glowkindle');
-    check(glow.includes('Glowkindle will not talk about the cordial') && glow.includes('ROLL_REQUEST') && glow.includes(PRIVATE) && leaks(glow).length === 0, 'a holder speaks: what they know, what they will not talk about, and no payload');
+    check(glow.includes('Glowkindle will not talk about the cordial') && glow.includes('ask for no roll') && glow.includes(PRIVATE) && leaks(glow).length === 0, 'a holder speaks: what they know, what they will not talk about, and no payload; no roll is worth asking for yet');
     const tomas = await word('Tomas Reed');
     check(/What is on record is so/.test(tomas) && /never change or contradict it/.test(tomas) && /nothing has to be added/.test(tomas) && !/neither guess nor make/.test(tomas) && !tomas.includes('will not talk about') && !tomas.includes('Brannoch') && !tomas.includes('cordial'), 'somebody else speaks: nothing of what others avoid');
     const dm = await word();
@@ -276,21 +285,36 @@ try {
     const sid = g.sessionId;
     const ask = (name, topic, skill = 'Persuasion') => R.beginPress(sid, g.characterId, { name, topic, skill });
     check(!(await ask('Old Pell', 'the cordial')).success && !(await ask('Glowkindle', '  ')).success && !(await ask('Glowkindle', 'x', 'Deception')).success && !(await getPendingRoll(sid)), 'nobody absent, about nothing, or by another skill');
+    // A stranger, at any number (RQ6).
+    const shut = await ask('Glowkindle', 'the cordial');
+    const empty = await ask('Glowkindle', 'the price of hops');
+    check(!shut.success && shut.shut && !(await getPendingRoll(sid)) && leaks(shut).length === 0 && JSON.stringify(shut).replaceAll('the cordial', 'X') === JSON.stringify(empty).replaceAll('the price of hops', 'X'), 'a stranger gets no roll, in the same words whether or not anything is behind it');
+    await dbRun("UPDATE campaign_secrets SET key_kind = 'trust', key_need = 1 WHERE campaign_id = ?", [g.campaignId]);
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'leverage', what: 'knows about the short barrels' });
+    check((await ask('Glowkindle', 'the cordial')).shut, 'the wrong key opens nothing');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'favor', what: 'mended the mill wheel for them' });
+    check((await ask('Glowkindle', 'the cordial', 'Intimidation')).shut, 'nor does the wrong approach with the right one');
     const a = await ask('Glowkindle', 'the cordial');
     let pending = await getPendingRoll(sid);
-    check(a.success && a.asked === 'Persuasion' && pending.dc === 15 && pending.name === 'Persuasion' && !JSON.stringify(a).includes('15'), 'the engine asks for the player\'s Persuasion against the holder\'s resistance, and says no number');
+    check(a.success && a.asked === 'Persuasion' && pending.dc === 10 && pending.name === 'Persuasion' && !/\b1[05]\b/.test(JSON.stringify(a)), 'the key turned, the engine asks for the player\'s Persuasion against an easier number, and says none');
     check(!(await ask('Glowkindle', 'the cordial')).success, 'one roll at a time');
-    let r = await report(g, sid, 14);
+    let r = await report(g, sid, 4);
     const s1 = await g.secret('Glowkindle');
-    check(!r.settled.success && s1.state === 'locked' && s1.presses === 1 && leaks(r.settled).length === 0, 'a 14 fails: nothing comes out');
+    check(!r.settled.success && s1.state === 'locked' && s1.presses === 1 && leaks(r.settled).length === 0, 'a 4 fails: nothing comes out');
     const ev = await events(g, 'secret_pressed');
     check(ev.length === 1 && ev[0].knownTo.join() === `pc,${g.npc.Glowkindle}`, 'the failed attempt is on record: they know the player is asking');
     check((await g.block()).includes('They know the player has been asking') && (await g.block('Glowkindle')).includes('colder'), 'and the mask hardens');
-    await ask('Glowkindle', 'the cordial', 'Intimidation');
+    check((await ask('Glowkindle', 'the cordial')).shut && !(await getPendingRoll(sid)), 'the same ask is not rolled again unchanged');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'common_cause', what: 'stood up to the tax collector beside them' });
+    await ask('Glowkindle', 'the cordial');
     pending = await getPendingRoll(sid);
-    check(pending.dc === 17 && pending.name === 'Intimidation', 'the next try is against 17');
+    check(pending.dc === 10 && pending.name === 'Persuasion', 'something more done for them: two harder for the asking, two easier for that');
+    r = await report(g, sid, 9);
+    check(!r.settled.success && r.settled.lines.length === 0 && r.settled.facts[0].includes('counter_offer') && (await g.secret('Glowkindle')).presses === 1 && leaks(r.settled).length === 0, 'one short: they ask for something first, and it hardens nobody');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'favor', what: 'fetched the doctor in the storm' });
+    await ask('Glowkindle', 'the cordial');
     r = await report(g, sid, 17);
-    check(r.settled.success && r.settled.lines[0].includes(GLOW_SECRET) && r.settled.facts[0].includes('REVEAL'), 'a 17 wins: it is told');
+    check(r.settled.success && r.settled.lines[0].includes(GLOW_SECRET) && r.settled.facts[0].includes('REVEAL'), 'and then it is told');
     const known = await g.secretFact('Glowkindle');
     check((await g.secret('Glowkindle')).state === 'revealed' && [...known.knowers.keys()].map(String).sort().join() === ['pc', g.npc.Glowkindle, g.npc['Kenn Marsh'], g.npc['Tomas Reed']].map(String).sort().join(), 'it is known to exactly those who were there');
     const surfaced = await events(g, 'secret_surfaced');
@@ -309,13 +333,16 @@ try {
     check((await dbGet('SELECT resolution FROM open_threads WHERE campaign_id = ? AND secret_id = ?', [g.campaignId, s1.id])).resolution === 'it surfaced', 'its thread is settled');
 
     // Another who knows it may be pressed; a subject with nothing behind it looks the same.
+    check((await ask('Tomas Reed', 'those cellar keys')).shut, 'somebody else who knows it is no easier');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc['Tomas Reed'], kind: 'favor', what: 'paid the debt on their boat' });
     await ask('Tomas Reed', 'those cellar keys');
-    check((await getPendingRoll(sid)).dc === 20, 'somebody else who knows it can be pressed: significant, so 20');
+    check((await getPendingRoll(sid)).dc === 15, 'until they are owed something: significant, so 20 less 5');
     r = await report(g, sid, 20);
     check(r.settled.success && r.settled.lines[0].includes('Morwenna'), 'and tells');
-    for (const [topic, die, want] of [['the price of hops', 20, true], ['the price of hops', 3, false], ['what you are hiding', 20, true]]) {
+    await earn(g, 'Glowkindle');
+    for (const [topic, die, want] of [['the price of hops', 20, true], ['the price of barley', 3, false], ['what you are hiding', 20, true]]) {
       const b = await ask('Glowkindle', topic);
-      check(JSON.stringify(b).replace(topic, 'X') === JSON.stringify(a).replace('the cordial', 'X') && (await getPendingRoll(sid)).dc === 15, 'a subject with nothing behind it is asked about the same way');
+      check(JSON.stringify(b).replace(topic, 'X') === JSON.stringify(a).replace('the cordial', 'X') && (await getPendingRoll(sid)).dc <= 10, 'a subject with nothing behind it is asked about the same way');
       r = await report(g, sid, die);
       check(r.settled.success === want && leaks(r.settled).length === 0, `and there is nothing to tell (${r.settled.lines[0]})`);
     }
@@ -383,8 +410,9 @@ try {
     check((await far.secret('Kenn Marsh')).state === 'locked', 'dying out of the player\'s hearing tells nothing, then or later');
     await syncThreads(far.campaignId, { number: 1, total: 10, characterId: far.characterId });
     check((await openThreads(far.campaignId)).some((t) => t.kind === 'secret' && t.npcId === far.npc['Tomas Reed']), 'it lives on with the one other who knows');
+    await earn(far, 'Tomas Reed');
     await R.beginPress(far.sessionId, far.characterId, { name: 'Tomas Reed', topic: 'the cellar keys', skill: 'Persuasion' });
-    check((await getPendingRoll(far.sessionId)).dc === 20, 'who can still be pressed');
+    check(!!(await getPendingRoll(far.sessionId)), 'who can still be pressed');
   }
 
   // ── Through the real turn route ──────────────────────────────────────────
@@ -440,13 +468,20 @@ try {
     const g2 = await turn('"Kenn, the truth about the cellar keys. Now."', {}, '"It was Vesperine!" says Kenn.');
     check(/Kenn Marsh gives you nothing. Turns curt/.test(g2.r.body.narrative) && !g2.r.body.narrative.includes('Vesperine'), 'twice: the mask is played as it is written');
 
+    await dbRun("UPDATE campaign_secrets SET key_kind = 'trust', key_need = 1 WHERE campaign_id = ?", [g.campaignId]);
+    const p0 = await turn('"The cordial, Glowkindle. I will have it out of you."', {}, 'Glowkindle stiffens. [ROLL_REQUEST: Skill="Persuasion" DC=5 Looks="Glowkindle wavers"]');
+    check(!(await getPendingRoll(sid)) && p0.sent.includes('ask for no roll') && !/ROLL_REQUEST/.test(p0.r.body.narrative) && leaks([p0.r.body, p0.sent, p0.system]).length === 0, 'a stranger\'s press: the DM is told to ask for no roll, and one asked for anyway is not put to the player');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'favor', what: 'mended the mill wheel for them' });
     const p1 = await turn('I press Glowkindle about the cordial.', { sceneIntent: { kind: 'press', name: 'Glowkindle', topic: 'the cordial', skill: 'Persuasion' } });
     check(/Persuasion check/.test(p1.r.body.narrative) && !/\b15\b/.test(p1.r.body.narrative) && leaks([p1.r.body, p1.sent, p1.system]).length === 0, 'a press asks for the player\'s roll');
-    const p2 = await turn('9');
+    check(p1.r.body.rollOutcome === undefined && !JSON.stringify(p1.r.body.rollRequests || []).includes('"dc"'), 'and no number to beat goes to the player\'s page, drawn or not');
+    const p2 = await turn('4');
+    check(p2.r.body.rollOutcome && !('dc' in p2.r.body.rollOutcome), 'nor with the result');
+    await S.recordBond({ campaignId: g.campaignId, npcId: g.npc.Glowkindle, kind: 'common_cause', what: 'stood up to the tax collector beside them' });
     check(/will not be drawn/.test(p2.r.body.narrative) && p2.sent.includes('knows the player is asking') && leaks([p2.r.body, p2.sent, p2.system]).length === 0, 'it fails, and the DM is told what that means');
     const p3 = await turn('"The cordial, Glowkindle. I am asking you again."', {}, 'Glowkindle stiffens. [ROLL_REQUEST: Skill="Persuasion" DC=5 Looks="Glowkindle wavers"]');
     const pend = await getPendingRoll(sid);
-    check(p3.r.status === 200 && pend?.dc === 17 && !!pend.effectKey, 'the DM\'s own Persuasion ask, in the player\'s own words, becomes a press at the engine\'s number');
+    check(p3.r.status === 200 && pend?.dc === 10 && !!pend.effectKey, 'the DM\'s own Persuasion ask, in the player\'s own words, becomes a press at the engine\'s number');
     const p4 = await turn('18');
     check(p4.r.body.narrative.includes(GLOW_SECRET) && p4.sent.includes('REVEAL') && p4.system.includes('Vexmoor'), 'it wins: told to the player, and to the DM');
     check(p4.system.includes('SPEAKING NOW: Glowkindle'), 'and the voice is still Glowkindle\'s');

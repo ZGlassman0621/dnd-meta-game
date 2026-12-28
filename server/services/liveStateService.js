@@ -107,6 +107,12 @@ export async function weatherBlock(character, weather) {
     const place = character.current_location || '';
     parts.push(formatWeatherForPrompt(weather, temp, time, calculateGearWarmth(character.inventory, character.equipment), hasShelter(place, character.inventory), place));
   } catch (e) { console.error('Error formatting weather context:', e); }
+  try {
+    const { calendarLine } = await import('./weatherService.js');
+    const { getClock } = await import('./scheduleService.js');
+    const past = weather.campaign_id ? await calendarLine(weather.campaign_id, (await getClock(weather.campaign_id)).day) : '';
+    if (past) parts.push(past);
+  } catch (e) { console.error('Error reading the weather of past days:', e.message); }
   try { parts.push(formatSurvivalForPrompt(character, weather, null)); }
   catch (e) { console.error('Error formatting survival context:', e); }
   return parts.length ? [WEATHER_OPEN, ...parts, WEATHER_CLOSE].join('\n') : '';

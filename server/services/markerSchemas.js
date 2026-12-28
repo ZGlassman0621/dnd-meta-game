@@ -749,8 +749,16 @@ export const MARKER_SCHEMAS = {
       DC: { type: 'number', required: true },
       Looks: { type: 'string', required: true },
       Actor: { type: 'string', required: false },
-      // Who an Intimidation check is aimed at (Dragon Aspect reads their CR).
+      // Who a check is aimed at: whoever is asked, lied to, threatened or read.
       Target: { type: 'string', required: false },
+      // roleplaying-systems-review: what is asked of them, what it takes given what the player
+      // put behind it, and the player's own words that rests on (socialCheckService).
+      Ask: { type: 'string', required: false },
+      With: { type: 'number', required: false },
+      Because: { type: 'string', required: false },
+      // Insight: what is being read, and whether they are holding back. Settled before the die.
+      About: { type: 'string', required: false },
+      Lying: { type: 'string', required: false },
       Advantage: { type: 'string', required: false },
       Disadvantage: { type: 'string', required: false },
       // Combat item 8: a hearing-tagged request auto-fails for a
@@ -1042,6 +1050,7 @@ PERCEPTION_PREROLL: {
     fields: {
       Quest: { type: 'string', required: true },
       Gold: { type: 'number', required: false },
+      Now: { type: 'number', required: false },
       Item: { type: 'string', required: false }
     }
   },
@@ -1695,6 +1704,35 @@ PERCEPTION_PREROLL: {
       For: { type: 'enum', enum: ['reroll', 'pass', 'stable'], required: true }
     }
   },
+  // roleplaying-systems-review: what somebody wants for what was asked, and whether they got it.
+  SOCIAL_TERMS: {
+    position: 'inline',
+    fields: {
+      Person: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['cost', 'counter_offer', 'price', 'favor', 'my_error'], required: false },
+      Terms: { type: 'string', required: false },
+      Price_GP: { type: 'number', required: false },
+      Taken: { type: 'string', required: false }
+    }
+  },
+  // A promise kept or broken, a plan carried out or given up (conversationLogService).
+  TALK_SETTLED: {
+    position: 'inline',
+    fields: {
+      Id: { type: 'int', required: true },
+      How: { type: 'enum', enum: ['kept', 'broken'], required: true }
+    }
+  },
+  // Something the party did for somebody, or holds over them (secretKeyService).
+  BOND: {
+    position: 'inline',
+    fields: {
+      Person: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['favor', 'common_cause', 'evening', 'protection', 'leverage', 'watch'], required: true },
+      What: { type: 'string', required: true }
+    }
+  },
+
   FAIL_FORWARD: {
     position: 'inline',
     fields: {

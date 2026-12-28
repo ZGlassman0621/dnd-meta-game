@@ -24,7 +24,9 @@
  * Skill validity:
  *   Persuasion   — classic haggling, friendly negotiation
  *   Deception    — convincing the merchant you're worth a discount you aren't
- *   Intimidation — leaning on them; cumulative disposition hit on failure
+ *   Intimidation — leaning on them
+ *
+ * What a failure does, and whether it may be tried again, is haggleRecordService's.
  */
 
 const DISPOSITION_DC = {
@@ -62,10 +64,9 @@ export function calculateHaggleDC({ disposition, prosperity, itemRarity } = {}) 
  * @param {number} [args.proficiencyBonus=0]
  * @param {boolean}[args.isProficient=true]
  * @param {number} [args.themeBonus=0]   — stackable flat bonus from themes
- * @param {number} [args.attemptNumber=1]— 1 = first, 2+ = repeat this visit
  * @param {string} [args.skill='Persuasion']
  * @returns {object} { success, roll, modifier, total, margin, discountPercent,
- *                     dispositionChange, critical, criticalFail }
+ *                     critical, criticalFail }
  */
 export function resolveHaggle(args) {
   const {
@@ -74,7 +75,6 @@ export function resolveHaggle(args) {
     proficiencyBonus = 0,
     isProficient = true,
     themeBonus = 0,
-    attemptNumber = 1,
     skill = 'Persuasion'
   } = args;
 
@@ -101,19 +101,6 @@ export function resolveHaggle(args) {
     else discountPercent = 5;
   }
 
-  // Disposition consequence on failure. First attempt = free try. Subsequent
-  // attempts during the same visit chip at the merchant's patience. Intimidation
-  // is always costly when it fails.
-  let dispositionChange = 0;
-  if (!success) {
-    if (skill === 'Intimidation') {
-      dispositionChange = -1 - Math.max(0, attemptNumber - 1);
-    } else if (attemptNumber > 1) {
-      dispositionChange = -1;
-    }
-    if (criticalFail) dispositionChange -= 1;
-  }
-
   return {
     success,
     roll: rollValue,
@@ -122,7 +109,6 @@ export function resolveHaggle(args) {
     dc,
     margin,
     discountPercent,
-    dispositionChange,
     critical,
     criticalFail,
     skill

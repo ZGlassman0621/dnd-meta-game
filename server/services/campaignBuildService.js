@@ -474,13 +474,15 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
   for (const slot of chapter.people) {
     const { secret, mask } = pieces.people.find((p) => p.slotId === slot.id);
     if (!secret) continue;
-    const { evidence, deathbed, confess } = extras.reveals[slot.id];
+    const { evidence, deathbed, confess, backup, plot, key } = extras.reveals[slot.id];
+    const inPlace = (e) => (e ? JSON.stringify(e.kind === 'place' ? { kind: 'place', place: placeIds[e.placeId], dc: e.dc } : e) : null);
     const secretId = await insert(
-      `INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json, mask_topic, mask_behavior, npc_id, evidence_json, confess_json, deathbed)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json, mask_topic, mask_behavior, npc_id, evidence_json, confess_json, deathbed, key_kind, key_need, plot, backup_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [campaignId, chapterId, slot.id, slot.agendaTier, JSON.stringify({ secret }), mask.topic, mask.behavior, npcIds[slot.id],
-        evidence ? JSON.stringify(evidence.kind === 'place' ? { kind: 'place', place: placeIds[evidence.placeId], dc: evidence.dc } : evidence) : null,
-        confess ? JSON.stringify({ kind: confess.kind, quest: questIds[confess.questId] }) : null, deathbed ? 1 : 0]);
+        inPlace(evidence),
+        confess ? JSON.stringify({ kind: confess.kind, quest: questIds[confess.questId] }) : null, deathbed ? 1 : 0,
+        key.kind, key.need, plot ? 1 : 0, inPlace(backup)]);
     const about = { ...base, on: 'person', id: npcIds[slot.id], name: nameOf(slot), secretId };
     await seedFact(exec, { ...about, kind: 'mask', audience: 'flagged', text: `Avoids the subject of ${mask.topic}. ${mask.behavior}`, knowers: [npcIds[slot.id]] });
     // Who knows it is written down here; what it is, is not.

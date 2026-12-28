@@ -227,13 +227,17 @@ export const ASKS_THE_DM = /^\s*(?:what |who |whom |where |when )?(?:do|did|have
  * than one could be meant, `unsure` is true and `voices` holds them all: the prompt is cut
  * to what every one of them knows, and nobody is picked.
  */
-export function spokenTo(action, here, { last = [], reply = '' } = {}) {
+export function spokenTo(action, here, { last = [], reply = '', floor = [] } = {}) {
   // engine-gaps: an ear to a door is said to nobody ("how many of them are down there").
   if (actsAlone(action, here)) return { voices: [], unsure: false };
   const around = [...(here.people || []), ...(here.company || [])];
   const direct = voicesIn(action, here, []);
   if (direct.length || !TALK.test(String(action || '')) || ASKS_THE_DM.test(String(action))) return { voices: direct, unsure: false };
-  const speaking = speakersIn(reply, here);
+  // roleplaying-systems-review: a companion who took their own turn joined in on the talk; it
+  // is still with whoever the player was talking to. Alone in the reply, they are the talk.
+  const all = speakersIn(reply, here);
+  const others = all.filter((s) => !floor.includes(s.npcId));
+  const speaking = others.length ? others : all;
   const still = last.filter((id) => around.some((p) => p.npcId === id));
   if (speaking.length === 1) return { voices: speaking[0].npcId === null ? [] : [speaking[0].npcId], unsure: false };
   if (!speaking.length) return { voices: still, unsure: false };
@@ -259,7 +263,9 @@ export function voicesIn(action, { people = [], company = [] }, last = []) {
   const addressed = all.filter((p) => {
     const names = [p.name, p.name.split(/\s+/)[0], p.nickname].filter(Boolean).map(escape).join('|');
     return new RegExp(`\\b(?:${SPEAK})s?\\s+(?:the\\s+|to\\s+)?(?:${names})\\b`, 'i').test(text)
-      || new RegExp(`(?:^|["“,.!?]\\s*)(?:${names})\\s*[,?!:]`, 'i').test(text);
+      || new RegExp(`(?:^|["“,.!?]\\s*)(?:${names})\\s*[,?!:]`, 'i').test(text)
+      // "The cordial, Glowkindle.": a name that closes what is said aloud is who it is said to.
+      || (text.match(QUOTED) || []).some((q) => new RegExp(`,\\s*(?:${names})\\s*(?:[.…]|["”]|$)`, 'i').test(q));
   });
   if (addressed.length) return addressed.map((p) => p.npcId);
   if (named.length) return named.map((p) => p.npcId);
@@ -356,7 +362,7 @@ export async function promptFacts(campaignId, { voices = [], here }) {
 /** Locked secrets' masks, by npc id: what each of these people visibly avoids. */
 export async function masksFor(campaignId, npcIds) {
   if (!npcIds.length) return [];
-  return dbAll(`SELECT s.id, s.npc_id, s.mask_topic, s.mask_behavior, s.presses, n.name FROM campaign_secrets s JOIN npcs n ON n.id = s.npc_id
+  return dbAll(`SELECT s.id, s.npc_id, s.mask_topic, s.mask_behavior, s.presses, s.tier, s.key_kind, s.key_need, n.name FROM campaign_secrets s JOIN npcs n ON n.id = s.npc_id
     WHERE s.campaign_id = ? AND s.state = 'locked' AND s.mask_topic IS NOT NULL AND s.npc_id IN (${npcIds.map(() => '?').join(', ')}) ORDER BY s.id`, [campaignId, ...npcIds]);
 }
 
@@ -370,7 +376,7 @@ export async function openScene(campaignId, sessionId, action) {
   const reply = (safeParse(row?.messages, []) || []).filter((m) => m?.role === 'assistant').at(-1)?.content || '';
   const last = cfg.sceneVoices && Number(cfg.sceneVoices.placeId) === here.placeId ? cfg.sceneVoices.npcIds : [];
   // character-voices (Zach, 2026-12-22): the DM's last reply says who is talking as well.
-  const { voices, unsure } = spokenTo(action, here, { last, reply });
+  const { voices, unsure } = spokenTo(action, here, { last, reply, floor: cfg.floor?.npcIds || [] });
   const keep = voices.length && !unsure ? voices : last;
   if (JSON.stringify(cfg.sceneVoices || null) !== JSON.stringify({ placeId: here.placeId, npcIds: keep })) {
     await dbRun("UPDATE dm_sessions SET session_config = json_set(COALESCE(session_config, '{}'), '$.sceneVoices', json(?)) WHERE id = ?", [JSON.stringify({ placeId: here.placeId, npcIds: keep }), sessionId]);
@@ -392,7 +398,7 @@ export const ADD_NEVER_CHANGE = 'They know what the chapter record gives them, w
  * live probe (2026-11-30): with no payload to leak, the model under pressure made one
  * up, and answered what it did not know. Rules far up a long prompt did not stop it.
  */
-export async function sceneDirective(campaignId, { voices, here, unsure = false, acting = false }) {
+export async function sceneDirective(campaignId, { voices, here, unsure = false, acting = false, floor = [] }) {
   const masks = await masksFor(campaignId, voices.length ? voices : here.ids);
   const shut = 'what lies behind it is not in your record and is not yours to decide';
   if (!voices.length && acting && masks.length) {
@@ -406,10 +412,18 @@ export async function sceneDirective(campaignId, { voices, here, unsure = false,
   const { learned } = await promptFacts(campaignId, { voices, here });
   const names = [...here.people, ...here.company].filter((p) => voices.includes(p.npcId)).map((p) => p.name).join(unsure ? ' or ' : ' and ');
   if (!names) return '';
-  const lines = [`[ENGINE, for this reply: ${names} may speak${unsure ? '; whom the player means is not plain, so let the scene settle it, or have somebody ask' : ''}. ${ADD_NEVER_CHANGE}`];
+  const lines = [`[ENGINE, for this reply: ${names} may speak${floor.length ? `, and after them ${floor.map((p) => p.name).join(' and ')} on a turn of their own` : ''}${unsure ? '; whom the player means is not plain, so let the scene settle it, or have somebody ask' : ''}. ${ADD_NEVER_CHANGE}`];
   if (learned.length) lines.push(`Only if the player asks about it, they may say what they know of this, in these names: ${learned.slice(-8).map((f) => `${f.subject}: ${f.text}`).join(' ')}`);
   if (masks.length) {
-    lines.push(`${masks.map((m) => `${m.name} will not talk about ${String(m.mask_topic).replace(/^\[template\]\s*/, '')}, or about anything they keep back`).join('; ')}. Asked, pressed, threatened, pitied or promised silence, they turn it aside, refuse, or leave, as their behavior in the record says. Show that; do not list what they leave unsaid. They confess nothing, not even a part or a hint: no name, number, place, deed, reason, or cause for shame or fear. You do not tell their thoughts: ${shut}. If the player is plainly working on them, write [ROLL_REQUEST: Skill="Persuasion" DC=15 Looks="what is at stake"] (or Skill="Intimidation") and stop there.`);
+    lines.push(`${masks.map((m) => `${m.name} will not talk about ${String(m.mask_topic).replace(/^\[template\]\s*/, '')}, or about anything they keep back`).join('; ')}. Asked, pressed, threatened, pitied or promised silence, they turn it aside, refuse, or leave, as their behavior in the record says. Show that; do not list what they leave unsaid. They confess nothing, not even a part or a hint: no name, number, place, deed, reason, or cause for shame or fear. You do not tell their thoughts: ${shut}.`);
+    // RQ6: whether a roll is worth asking for is the key's to say, and only this much of it is said.
+    const { loosened } = await import('./secretKeyService.js');
+    const gives = [];
+    for (const m of masks) if (here.chapter?.character_id && await loosened(campaignId, Number(here.chapter.character_id), Number(m.id))) gives.push(m);
+    const names2 = (list) => list.map((m) => m.name).join(' and ');
+    if (gives.length) lines.push(`${names2(gives)} ${gives.length > 1 ? 'have' : 'has'} begun to give on it, for what has passed between them and the player: let it show in how long they hesitate. If the player works on them about it, write [ROLL_REQUEST: Skill="Persuasion" Target="${gives[0].name}" DC=15 Looks="what is at stake"] (or Skill="Intimidation") and stop there.`);
+    const holds = masks.filter((m) => !gives.includes(m));
+    if (holds.length) lines.push(`However the player works on ${names2(holds)} about it, ask for no roll: no number would do it as things stand. Play the refusal.`);
   } else lines.push('They know nothing of what anybody else keeps back, and do not guess at it.');
   return `${lines.join(' ')}]`;
 }

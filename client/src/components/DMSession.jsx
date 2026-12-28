@@ -140,7 +140,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     haggleSkill, setHaggleSkill,
     haggleResult, setHaggleResult,
     hagglingInFlight, setHagglingInFlight,
-    haggleAttempts, setHaggleAttempts,
     haggleRoll, setHaggleRoll,
     haggleError, setHaggleError
   } = useMerchantShop();
@@ -1263,6 +1262,11 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     });
   };
 
+  // What the haggle takes off this cart: an agreed price, or a counter-offer the cart meets.
+  const cartCount = shopCart.buying.reduce((n, i) => n + i.quantity, 0);
+  const haggledOff = haggleResult?.success ? haggleResult.discountPercent
+    : haggleResult?.counterOffer && cartCount >= haggleResult.counterOffer.atLeast ? haggleResult.counterOffer.percent : 0;
+
   // M3: haggle against the current merchant. Uses the shopCart's most
   // expensive item's rarity (if known) as the rarity input, since that's
   // what drives the DC; realistic approximation when the cart has mixed
@@ -1295,7 +1299,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           companionId,
           skill: haggleSkill,
           itemRarity,
-          attemptNumber: haggleAttempts + 1,
           // The player's own d20 (audit W7); a companion's die is the engine's.
           ...(rollerType === 'character' ? { rollValue: Number(haggleRoll) } : {})
         })
@@ -1303,7 +1306,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'Haggle failed');
       setHaggleResult(data);
-      setHaggleAttempts(n => n + 1);
       setHaggleRoll('');
     } catch (e) {
       setHaggleError(e.message);
@@ -1324,9 +1326,7 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
           merchantId: merchantDbId,
           bought: shopCart.buying.map(i => ({ name: i.name, quantity: i.quantity, price_gp: i.price_gp, price_sp: i.price_sp, price_cp: i.price_cp })),
           sold: shopCart.selling.map(i => ({ name: i.name, quantity: i.quantity, price_gp: i.sell_price_gp, price_sp: i.sell_price_sp, price_cp: i.sell_price_cp })),
-          // M3: pass the discount% if the party successfully haggled this visit.
-          // Server clamps [0, 20] regardless.
-          haggleDiscountPercent: haggleResult?.success ? haggleResult.discountPercent : 0
+          // What was haggled is on record: the server takes it off the price itself.
         })
       });
       const data = await response.json();
@@ -1363,7 +1363,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       setShopCart({ buying: [], selling: [] });
       // Reset haggle state — the discount was single-use for this transaction
       setHaggleResult(null);
-      setHaggleAttempts(0);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -2285,13 +2284,13 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           Selling: {shopCart.selling.map(i => `${i.quantity}x ${i.name}`).join(', ')} = +{formatCopper(calculateSellTotal())}
                         </div>
                       )}
-                      {haggleResult?.success && haggleResult.discountPercent > 0 && (
+                      {haggledOff > 0 && (
                         <div style={{ color: 'var(--good)', fontSize: '0.8rem', marginBottom: '0.25rem' }}>
-                          Haggle discount ({haggleResult.skill}, {haggleResult.roller?.name}): -{haggleResult.discountPercent}%
+                          Haggle discount ({haggleResult.skill}, {haggleResult.roller?.name}): -{haggledOff}%
                         </div>
                       )}
                       <div style={{ color: netCostCp > 0 ? 'var(--gold)' : 'var(--good)', fontWeight: 'bold', marginTop: '0.5rem' }}>
-                        Net: {netCostCp > 0 ? `-${formatCopper(Math.round(netCostCp * (1 - (haggleResult?.success ? haggleResult.discountPercent : 0) / 100)))}` : netCostCp < 0 ? `+${formatCopper(-netCostCp)}` : '0 gp'}
+                        Net: {netCostCp > 0 ? `-${formatCopper(Math.round(netCostCp * (1 - haggledOff / 100)))}` : netCostCp < 0 ? `+${formatCopper(-netCostCp)}` : '0 gp'}
                       </div>
                     </div>
                   )}
@@ -2305,11 +2304,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                         <h4 style={{ margin: 0, color: 'var(--ink)', fontSize: '0.9rem' }}>Haggle</h4>
-                        {haggleAttempts > 0 && (
-                          <span style={{ color: 'var(--muted)', fontSize: '0.72rem' }}>
-                            Attempt {haggleAttempts + 1} — repeat failures hurt disposition
-                          </span>
-                        )}
                       </div>
 
                       <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.5rem' }}>
@@ -2381,15 +2375,10 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
                           border: `1px solid ${haggleResult.success ? 'var(--line)' : 'var(--line)'}`,
                           borderRadius: '4px'
                         }}>
-                          <strong>{haggleResult.success ? 'Success!' : 'Failed.'}</strong>{' '}
                           Rolled {haggleResult.roll} + {haggleResult.modifier} = {haggleResult.total}
                           {haggleResult.critical && ' (natural 20!)'}
                           {haggleResult.criticalFail && ' (natural 1!)'}
-                          {haggleResult.success
-                            ? ` → ${haggleResult.discountPercent}% off`
-                            : haggleResult.dispositionChange < 0
-                              ? ` → disposition ${haggleResult.dispositionChange}`
-                              : ' → no change'}
+                          {haggleResult.line ? `. ${haggleResult.line}` : ''}
                         </div>
                       )}
                     </div>

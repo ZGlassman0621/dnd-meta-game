@@ -6,7 +6,7 @@
  * All weather state is persisted in the campaign_weather table (one row per campaign).
  */
 
-import { dbGet, dbRun } from '../database.js';
+import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import {
@@ -207,7 +207,8 @@ export async function advanceWeather(campaignId, hoursAdvanced, currentGameDay, 
   const weather = await getWeather(campaignId);
 
   // Calculate elapsed hours since weather started
-  const daysSinceWeatherStart = currentGameDay - (weather.weather_started_game_day || currentGameDay);
+  // Days of the year: over New Year the later day has the smaller number.
+  const daysSinceWeatherStart = ((currentGameDay - (weather.weather_started_game_day || currentGameDay)) % 365 + 365) % 365;
   const hoursSinceStart = daysSinceWeatherStart * 24;
 
   // Check if duration has been exceeded
@@ -251,6 +252,54 @@ export async function advanceWeather(campaignId, hoursAdvanced, currentGameDay, 
   return { changed: false, current: weather };
 }
 
+
+// ============================================================
+// 3b. The weather by the calendar (roleplaying-systems-review RQ7, Zach 2026-12-28: "tied to
+//     the day (tied to the calendar) and should be logged that way rather than in
+//     conversational memory"). One row a day, by the campaign's own day count.
+// ============================================================
+
+/** Days of weather told to the DM beside today's. */
+export const DAYS_TOLD = 10;
+/** No more days than this are filled in at once; what lies further back was never spoken of. */
+const FILLED = 120;
+
+/** Put today's sky on the calendar. A day whose weather turns keeps both, in order. */
+export async function noteDay(campaignId, day, weather = null) {
+  if (!campaignId || day == null) return;
+  const w = weather || await getWeather(campaignId);
+  const had = await dbGet('SELECT weather_type FROM weather_days WHERE campaign_id = ? AND game_day = ?', [campaignId, day]);
+  if (!had) {
+    await dbRun('INSERT OR IGNORE INTO weather_days (campaign_id, game_day, weather_type, temperature_f, wind_speed) VALUES (?, ?, ?, ?, ?)', [campaignId, day, w.weather_type, w.temperature_f, w.wind_speed]);
+  } else if (had.weather_type !== w.weather_type) {
+    await dbRun('UPDATE weather_days SET then_type = ? WHERE campaign_id = ? AND game_day = ?', [w.weather_type, campaignId, day]);
+  }
+}
+
+/** Days have gone by (scheduleService): each gets the weather it had, whether the party moved or not. */
+export async function passDays(campaignId, from, days) {
+  await noteDay(campaignId, from.day);
+  const { advanceTime } = await import('../config/harptos.js');
+  for (let n = Math.max(1, days - FILLED + 1); n <= days; n++) {
+    const at = advanceTime(from.dayOfYear, from.year, n);
+    const { current } = await advanceWeather(campaignId, 24, at.day, getSeason(at.day));
+    await noteDay(campaignId, from.day + n, current);
+  }
+}
+
+const skyWords = (r) => `${String(r.weather_type).replace(/_/g, ' ')}${r.then_type ? `, then ${String(r.then_type).replace(/_/g, ' ')}` : ''}`;
+
+/** The weather of one day of the campaign, or null when the calendar has none for it. */
+export const weatherOf = (campaignId, day) => dbGet('SELECT * FROM weather_days WHERE campaign_id = ? AND game_day = ?', [campaignId, day]);
+
+/** The days just past, by the calendar, for the DM. '' with nothing on it. */
+export async function calendarLine(campaignId, today) {
+  if (!campaignId || today == null) return '';
+  await noteDay(campaignId, today);
+  const rows = await dbAll('SELECT * FROM weather_days WHERE campaign_id = ? AND game_day < ? AND game_day >= ? ORDER BY game_day DESC', [campaignId, today, today - DAYS_TOLD]);
+  if (!rows.length) return '';
+  return `WEATHER OF THE DAYS PAST, by the calendar: ${rows.map((r) => `${today - r.game_day === 1 ? 'yesterday' : `${today - r.game_day} days ago`}: ${skyWords(r)}`).join('; ')}. Whoever speaks of a day's weather speaks of this, whatever was said about it since.`;
+}
 
 // ============================================================
 // 4. getEffectiveTemperature — Stored temp + time-of-day modifier
@@ -657,7 +706,9 @@ registerMarkerHandler('WEATHER_CHANGE', async (parsed, context) => {
   const row = await dbGet('SELECT campaign_id, game_day FROM characters WHERE id = ?', [context.characterId]);
   if (!row?.campaign_id) return null;
   const durationHours = parsed.Duration_Hours || 24;
-  await setWeather(row.campaign_id, parsed.Type, durationHours, row.game_day || 1);
+  const now = await setWeather(row.campaign_id, parsed.Type, durationHours, row.game_day || 1);
+  const { getClock } = await import('./scheduleService.js');
+  await noteDay(row.campaign_id, (await getClock(row.campaign_id)).day, now);
   console.log(`🌦️ WEATHER_CHANGE: ${parsed.Type} for ${durationHours}h`);
   return { type: parsed.Type, duration_hours: durationHours };
 });

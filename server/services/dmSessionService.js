@@ -471,7 +471,7 @@ export function buildMemoryExtractionPrompt(existingMemories) {
   return `Analyze this session for CHARACTER PERSONALITY observations — things that reveal who this character IS as a person. Not what happened to them, but who they ARE.
 
 Extract ONLY observations about the player character's:
-- Personal preferences (food, drink, habits, comfort items, things they enjoy or dislike)
+- Personal preferences and habits that last and say something about them (not what they ate, drank or joked about this session)
 - Emotional tendencies (what makes them angry, sad, happy, nostalgic, uncomfortable)
 - Moral compass and values (what they refuse to do, what they champion)
 - Fears, phobias, or discomforts

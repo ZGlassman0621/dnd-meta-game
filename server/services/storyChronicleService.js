@@ -167,6 +167,8 @@ Respond in EXACTLY this JSON format (no markdown, no code fences):
 }
 
 Guidelines for canon_facts:
+- A canon fact is something that HAPPENED or that the narration shows is so. What somebody only SAID is their word, not a fact: leave it out, or write it as "X says that ...". A plan is "They mean to ...", never as done. An opinion is "X thinks ...". Something told in confidence is left out altogether
+- Leave out jokes, toasts, shared drinks and small talk
 - Extract 5-15 individual facts from this session
 - Deaths are ALWAYS "critical" importance
 - Promises/debts are ALWAYS "major" importance

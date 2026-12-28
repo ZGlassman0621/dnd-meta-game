@@ -595,7 +595,7 @@ async function speciesAdvantage(sessionId, kind, id, rollKind, name, against) {
 
 /** Create the pending roll for a PC [ROLL_REQUEST]. One at a time — a new
  *  request replaces an unresolved one (the DM re-asked; the fiction moved). */
-export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0, against = null }) {
+export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0, against = null, social = null, insight = null }) {
   const mod = await getPcCheckModifier(characterId, kind, name);
   if (!mod) return { success: false, reason: `unknown ${kind}: ${name}` };
   // Conditions: poisoned / frightened impose disadvantage (merged with
@@ -702,6 +702,9 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     // into the total at resolution like the subclass bonus.
     ...(featBonus ? { featBonus } : {}),
     ...(dieFloor ? { dieFloor } : {}),
+    // roleplaying-systems-review: who this is asked of, and what of them (socialCheckService).
+    ...(social ? { social } : {}),
+    ...(insight ? { insight } : {}),
     requestedAt: new Date().toISOString(),
     askedHour: await gameHour(sessionId)
   };
@@ -802,6 +805,7 @@ export async function resolveReportedRoll(sessionId, dice) {
            modifier: pending.modifier, penalty, subclassBonus, dice, ...res,
            ...(pending.reroll ? { rerolledFrom: pending.rerollFrom || null, reroll: pending.reroll } : {}),
            ...(contestResult ? { contest: contestResult } : {}),
+           ...(pending.social ? { social: pending.social } : {}), ...(pending.insight ? { insight: pending.insight } : {}),
            heroicInspiration };
 }
 
@@ -1134,6 +1138,11 @@ export function formatRollOutcomeBlock(o) {
   const modStr = o.modifier >= 0 ? `+${o.modifier}` : `${o.modifier}`;
   const penStr = o.penalty ? ` ${o.penalty}` : '';
   const diceStr = Array.isArray(o.dice) ? o.dice.join(', ') : o.dice;
+  // Asking something of somebody, or reading them, comes out by its own rules (socialCheckService).
+  if (o.told) {
+    return `\n\n══════════════ ROLL RESULT (system — this outcome is fact) ══════════════\n${o.told}\n` +
+      `═══════════════════════════════════════════════════════════════════════\n`;
+  }
   let verdict;
   switch (o.outcome) {
     case 'critical_success':
@@ -1476,20 +1485,33 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       // (campaign-secrets-knowledge): its number replaces the DM's.
       if (kind === 'skill') {
         const { pressFromCheck } = await import('./campaignRevealService.js');
-        const press = await pressFromCheck({ sessionId: context.sessionId, characterId: context.characterId, skill: name, playerAction: context.playerAction });
-        if (press) return { type: 'roll_request', success: press.success, pending: !!press.success, press: true, ...(press.success ? {} : { reason: press.lines[0] }) };
+        const press = await pressFromCheck({ sessionId: context.sessionId, characterId: context.characterId, skill: name, playerAction: context.playerAction, target: parsed?.Target });
+        if (press) return { type: 'roll_request', success: press.success, pending: !!press.success, press: true, ...(press.success ? {} : { reason: press.lines[0], line: press.lines[0], systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${press.facts[0] || press.lines[0]}` }) };
+      }
+      // roleplaying-systems-review: what was argued moves the number, and what was asked already
+      // is not rolled again. A fight is not a conversation: there a check is an ordinary one.
+      let asked = null; let read = null;
+      if (kind === 'skill' && !(await currentCheckEncounter(context.sessionId))) {
+        const { isInsight, openAsk, openInsight, socialSkill } = await import('./socialCheckService.js');
+        if (socialSkill(name)) {
+          asked = await openAsk({ sessionId: context.sessionId, characterId: context.characterId, skill: socialSkill(name), parsed, action: context.playerAction || '' });
+          if (asked?.refused) return { type: 'roll_request', success: false, socialRefused: true, reason: asked.note, line: asked.line, systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${asked.note}` };
+        } else if (isInsight(kind, name)) {
+          read = await openInsight({ sessionId: context.sessionId, characterId: context.characterId, parsed, action: context.playerAction || '' });
+          if (read?.refused) return { type: 'roll_request', success: false, socialRefused: true, reason: read.note, line: read.line, systemNote: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${read.note}` };
+        }
       }
       // Help for ability checks: a stored HELP_CHECK grants
       // advantage here and is spent on this roll — placed AFTER
       // the auto-fail branch above, so a roll that never happens
       // never spends the help.
-      let pcAdvantage = advantage;
-      let pcAdvantageReason = advantageReason;
+      let pcAdvantage = mergeAdvantageState(advantage, asked?.advantage || null);
+      let pcAdvantageReason = [advantageReason, asked?.advantageReason].filter(Boolean).join('; ') || null;
       if (kind !== 'save') {
         const help = await consumeCheckHelp(context, actor, true, kind, name);
         if (help) {
-          pcAdvantage = mergeAdvantageState(advantage, 'advantage');
-          pcAdvantageReason = [advantageReason, help.reason].filter(Boolean).join('; ');
+          pcAdvantage = mergeAdvantageState(pcAdvantage, 'advantage');
+          pcAdvantageReason = [pcAdvantageReason, help.reason].filter(Boolean).join('; ');
         }
       }
       // Dodge + Dexterity saves: a dodging creature rolls DEX saves
@@ -1534,8 +1556,8 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       }
       const r = await requestPcRoll({
         sessionId: context.sessionId, characterId: context.characterId,
-        kind, name, dc, looks: parsed?.Looks || null, advantage: pcAdvantage, advantageReason: pcAdvantageReason, featBonus,
-        against: parsed?.Against || null
+        kind, name, dc: asked?.dc ?? read?.dc ?? dc, looks: parsed?.Looks || null, advantage: pcAdvantage, advantageReason: pcAdvantageReason, featBonus,
+        against: parsed?.Against || null, social: asked?.social || null, insight: read?.insight || null
       });
       if (!r.success) return { type: 'roll_request', success: false, reason: r.reason };
       return { type: 'roll_request', success: true, pending: true, actor: 'Player',

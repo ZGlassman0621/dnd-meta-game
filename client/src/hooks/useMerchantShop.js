@@ -49,7 +49,6 @@ export function useMerchantShop() {
   const [haggleSkill, setHaggleSkill] = useState('Persuasion');
   const [haggleResult, setHaggleResult] = useState(null);
   const [hagglingInFlight, setHagglingInFlight] = useState(false);
-  const [haggleAttempts, setHaggleAttempts] = useState(0);
 
   return {
     pendingMerchantShop, setPendingMerchantShop,
@@ -71,6 +70,5 @@ export function useMerchantShop() {
     haggleSkill, setHaggleSkill,
     haggleResult, setHaggleResult,
     hagglingInFlight, setHagglingInFlight,
-    haggleAttempts, setHaggleAttempts
   };
 }
