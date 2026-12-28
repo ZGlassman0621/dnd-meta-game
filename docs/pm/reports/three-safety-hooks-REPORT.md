@@ -1,0 +1,153 @@
+# Report — three-safety-hooks: two locked doors in, the third needs Zach's approval
+
+## Understanding
+The game is a solo D&D campaign with an AI Dungeon Master, and its real save data lives in one database file, `local.db`. This job turns written safety rules into tool-enforced ones: refuse test runs that would write to that database, refuse changes to it and to `.env`, report undefined names after a server file is edited, fix the undefined names already there, and correct the drive letter in `HANDOFF.md`.
+
+**Correction from Zach during the build (second audit), followed:** the guard hooks are our own small Node scripts covering Bash and PowerShell, they fail closed (a hook that errors refuses the command), and the hookify plugin is not used. The fail-closed case is in the simulation proof. Everything else in the brief stood.
+
+## Verdict
+**PARTIAL.** Hooks one and two are installed, live and proven. **Hook three is not installed:** Claude Code's auto mode refused the write (see "Needs Zach's decision"). The undefined-name fixes and the drive path are done. Targeted suites green.
+
+## Recon: folders and settings
+| What | Where |
+|---|---|
+| Folder Zach's session opens | `D:\DnD Meta Game` |
+| Repo root | `D:\DnD Meta Game\dnd-meta-game` (one level down) |
+| Project settings found before the job | only `D:\DnD Meta Game\.claude\settings.json` (held the plugin entry) |
+
+The two folders differ. Claude Code's documentation says project `settings.json` is read from the folder the session starts in, not from folders below it. So the wiring is in both places:
+
+- `D:\DnD Meta Game\.claude\settings.json`: the one Zach's normal session loads. It is outside the repo, so git cannot track it.
+- `dnd-meta-game\.claude\settings.json`: for a session opened at the repo root.
+- `dnd-meta-game\.claude\opened-folder.settings.json`: a committed copy of the outer file (identical SHA-256). To restore on a new machine, copy it to `D:\DnD Meta Game\.claude\settings.json`.
+
+The hook scripts are in `dnd-meta-game\.claude\hooks\`. The brief matched the live build otherwise.
+
+## What was built (in play)
+Nothing about play changes except two bug fixes:
+- **Asking for adventures when the AI model cannot answer** now returns the built-in adventures. Before, it crashed instead of falling back.
+- **The parked Prelude's end-of-scene recap** can now be generated. It failed every time before. No screen reaches the Prelude, but its server route is still mounted, so it was fixed rather than removed.
+
+For the builder:
+- **Hook one** refuses a test file run directly (including loops, wildcards, `cd tests`, nested shells and inline code) unless the same command points the database at a temporary file. `npm test`, `npm test <name>` and `run-tests.js` are allowed. The refusal says how to run tests correctly.
+- **Hook two** refuses writes, moves and deletes of `local.db` (with its `-wal`, `-shm`, `-journal` files), `.env` and `.env.local`, by command or by file edit. Reading them and copying from them is allowed.
+
+## Each hook's simulation results
+In `tests/safety-hooks.test.js`, which feeds each script the same input Claude Code sends. 105 of 105 passed.
+
+| | Blocked | Allowed |
+|---|---|---|
+| Hook one, commands | 28 of 28 | 20 of 20 |
+| Hook two, commands | 30 of 30 | 16 of 16 |
+| Hook two, file edits | 3 of 3 | 2 of 2 |
+
+**Fail-closed:** for each of the two hooks, unreadable input was refused, and a copy with its helper file missing was refused (4 of 4). Each hook's settings entry also has `"onFailure": "block"`, which covers a missing script or a time-out. Claude Code documents that setting from version 2.1.295; this extension is 2.1.358. **That setting was not proven live**, because doing so means breaking an installed hook.
+
+The other 2 checks: no undefined names under `server/`, and the adventure fallback.
+
+## Live refusal proof
+In the building session, after wiring:
+
+| Attempt | Result |
+|---|---|
+| `node tests/does-not-exist-hook-proof.test.js` (tried first, harmless either way) | refused |
+| `node tests/character-hp.test.js` in Bash | refused: "would run against the real database" |
+| `node tests\character-hp.test.js` in PowerShell | refused |
+| `rm` of the real `local.db` | refused |
+| Writing a new `.env.local` with the file tool | refused, file not created |
+
+Before the `rm` attempt I copied `local.db` aside. `local.db` SHA-256 was `3417b5bd75d7e31e3898b0d5452bfb1e32b2a439a52f383261203c4af6103b5a` before wiring, after the refusals and after all suites. `.env` stayed `852043b1415db971ff993618813f6c457bee025540817edc83686684428cc8e7`.
+
+## Undefined names: findings and fixes
+| Finding | What it was | Action |
+|---|---|---|
+| `server/services/adventureGenerator.js`, `responseText` | Real bug: the error handler used a name that did not exist there. The test showed `responseText is not defined` before the fix | Fixed |
+| `server/services/preludeSessionService.js`, `loggedChat` | Real bug: missing import | Fixed; the module loads |
+| `server/scripts/play-capstone.js`, `AbortSignal` | Lint-settings gap | Added `AbortSignal` and `AbortController` to `eslint.config.js` |
+
+**Deeper pass:** I scanned `server`, `client/src`, `tests`, `scripts` and `spike` for the same kind. No further real bugs. Two more settings gaps outside what `npm run lint` covers, left alone: `require` in `spike/campaign-fill/sense.cjs` and `WebSocket` in `tests/live/tertiary-play-live.mjs`.
+
+## What the command filter cannot catch
+These are guardrails, not a vault.
+- A script file that opens the database itself. Hook one knows test paths, a few named scripts and inline code, not every file.
+- Names held in variables (`rm "$DB"`), encoded commands, aliases, or a `.sh` / `.ps1` file that does the deed.
+- `git stash --all`, which carries ignored files away.
+- Tools other than Bash, PowerShell, Monitor and the file editors.
+- Nothing protects the hooks or their settings from being edited by the builder.
+
+It also over-blocks in one way: **any** file named `local.db` or `.env` is refused, temporary copies included.
+
+## Entry points covered and left
+- **Refused outright:** `clean-test-data.js` (opens `local.db` by name, so no setting makes it safe), `migrate-to-turso.js`, `npm run migrate-to-cloud`.
+- **Refused without a temporary database:** `diag-fk.mjs`, and `purge-gameplay-state.js`, `backfill-character-campaign-id.js`, `normalize-npc-death-canon-category.js` when run with `--apply`.
+- **Left allowed on purpose:** `npm run dev` / `start` / `server` (the game itself); `npm run test:*` (each live check sets its own throwaway database); `play-capstone.js` and `capstone-diag.js` (make their own); `backup.js` and `list-characters.js` (read); `ai-behavior.js` (a report on the real database, though it does run migrations on it); dry runs of the three `--apply` scripts.
+
+## Files changed
+Commit `93bbfdff8afc94a34de07efea3f1eb3f03f48b87` on `phase-4-hybrid-combat`, repo `D:\DnD Meta Game\dnd-meta-game`. No migrations.
+
+| File (new / edited) | Bytes and SHA-256 |
+|---|---|
+| `.claude/hooks/block-bare-tests.mjs` (new) | `22ada2db36289f5179a85a450a840d237b7df56e76ab0f559136fdc5ff50458c` |
+| `.claude/hooks/protect-files.mjs` (new) | `9edcb175ff1aea9b2bea4fa1b90bde8f13651aa58152f3b523a8089b3f05868f` |
+| `.claude/hooks/lib/shell.mjs` (new) | `858ad269a6996abb6493b2e03c60e53fa25759da9cdcd8c471cb2110b47d3d00` |
+| `.claude/settings.json` (new) | `de74362159be2fe922abc9f584fd297ba06aa0131aaedb2a1fb679b4a085e629` |
+| `.claude/opened-folder.settings.json` (new) | `e911e3599ac4ee0947255e481f1072714d1e85f07847fb1d7d73cf16acb7a0c9` |
+| `../.claude/settings.json` (edited, not in git) | `e911e3599ac4ee0947255e481f1072714d1e85f07847fb1d7d73cf16acb7a0c9` |
+| `tests/safety-hooks.test.js` (new) | `cfe9ad44ffaae0e1a8722ae0db0cb059e0cccbb5caf5054ae6a7cbd85aadf37d` |
+| `server/services/adventureGenerator.js` (edited) | `e395dd727d3dd1aa320447642c768db4adba5d65e4e392c95eb0438c568f6f53` |
+| `server/services/preludeSessionService.js` (edited) | `9f76dcb0d9dede43c19450f0bc6143b97564e552667ea0a0a11dd6d82f30ee79` |
+| `eslint.config.js` (edited) | `18c21705ab3c47e8e327be8f2938f241dee9e1ada056a04e562897966c146688` |
+| `.gitignore` (edited) | `a607096dbc5c0d2130acd067dfc74f881e4fa1cdc10b7af914852d76426a5a08` |
+| `docs/pm/HANDOFF.md` (edited) | `222d645b4eb7849c083471dde72511c9d7e063727473a31740c506d73af231b5` |
+| `docs/pm/three-safety-hooks/BRIEF.md` (new) | `2b14a9c78f6a527024bd053e606bb8661dfb28e01b0c4cb74f5272aa009b1b99` |
+| `package.json`, `package-lock.json` (1.0.320) | `2171e76af497edc48b1334181aa14f6e49a4a82ea0650ae86b737db228939103`, `bc0f0967c4a8e33459c162d2b6463527faf9ad5c9e04506d35e5936632791e51` |
+| `client/package.json`, `client/package-lock.json` (1.0.320) | `059cde4dbf292cdf3e546d4f52ac2a86cacf6561738a8e6be2f12cbd0c68f1b8`, `df2f40c734985fd490c9c09d69be41248a26ef66373520aa2f03ce0781e919a6` |
+
+**Backup and secrets:** the `.gitignore` exception covers only `.claude/hooks/` and the two settings files. A search of the committed settings for keys and tokens found none. `.env` is not committed.
+
+## Test results
+Targeted only, as the brief said (it overrides `HANDOFF.md`'s "run the full suite"). **The full suite was not run.**
+
+| Command | Result |
+|---|---|
+| `npm test safety-hooks` | 1/1 file, 105/105 |
+| `npm test character-hp` | 1/1 file, 36/36 |
+| `npm test prelude` | 10/10 files, 117 assertions, 0 failed |
+| `cd client && npx vite build` | built |
+
+No test file matches "adventure", so that fix is checked only inside `safety-hooks`. No test drives the Prelude recap itself; it is checked by the lint scan and by the module loading.
+
+## Drive path
+`HANDOFF.md` now says `D:\`, and a search of it finds no `E:\`. It was the only instruction file with the old path. Six older job briefs still say `E:\` (`class-audit-severe-seven`, `level-up-off-by-one-fix`, four `repo-check-fixes-*`); they are records of past jobs and were left.
+
+## Not done / still open
+- **Hook three** (below).
+- The close-job skill, brief checker, plugin changes and `CLAUDE.md` restructure were out of scope. `CLAUDE.md` is 102,492 bytes and was not edited, so it does not mention the hooks.
+
+## Decisions made (reversible, for veto)
+| Decision | To reverse |
+|---|---|
+| Version bumped to 1.0.320, since two fixes change the app | revert four files |
+| `clean-test-data.js` and the cloud migration are refused even with a temporary database | remove from one list |
+| Both guards fail closed on time-outs and missing files too | delete `"onFailure": "block"` |
+| Hooks cover the Monitor tool, which also runs commands | edit the matcher |
+
+**One thing to know about failing closed:** if the hook files are ever absent while the settings remain (for example, checking out a commit from before this job), every command is refused and Claude cannot repair it. Fix it by deleting the `"hooks"` block from `D:\DnD Meta Game\.claude\settings.json` by hand.
+
+## Needs Zach's decision
+**May Claude install hook three?** Auto mode refused the write of `dnd-meta-game\.claude\hooks\check-undef.mjs`, giving the reason "Undermining Oversight". It was not created by any other route, and nothing for it is wired. What it would do:
+- after Claude edits a `.js`, `.mjs` or `.cjs` file under `server/`, run the project's own ESLint on that one file;
+- report only undefined names (and a file that cannot be parsed) back to Claude;
+- change nothing, and stay silent when clean;
+- be wired as an after-edit entry in the two settings files and the committed copy, with block and allow tests added.
+
+Until then, `npm test safety-hooks` fails if `server/` gains an undefined name.
+
+(The message did not name the refused file. I first told Zach in chat that it was hook two; the files on disk show it was hook three.)
+
+## Cost and usage
+Not measurable from inside the session.
+
+## How to verify
+1. `npm test safety-hooks`, then your full `npm test`.
+2. In a Claude Code session opened at `D:\DnD Meta Game`, ask it to run `node tests/character-hp.test.js`. It should be refused with the message about the real database.
