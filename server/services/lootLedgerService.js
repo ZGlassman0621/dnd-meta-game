@@ -80,7 +80,7 @@ export async function dealMagic({ tier, level = 1, campaignId = null, rarity = n
 
 const titled = (s) => String(s).replace(/(^|[\s/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/ (Of|The|And|From|To|With|Without|Into|Or) /g, (w) => w.toLowerCase());
 
-const LEVEL_SCROLL = /^Spell Scroll \((?:(Cantrip)|(\d))/i;
+const LEVEL_SCROLL = /^Spell Scroll \((?:(Cantrip)|(?:Level )?(\d))/i;
 /** A scroll named by its level alone: nobody has said, or settled, which spell it holds. */
 export const blankScroll = (item) => LEVEL_SCROLL.test(item?.name || '') && !item.spell;
 /**

@@ -127,13 +127,14 @@ group('(a) book size + copy cost');
   check(copyCostForSpellLevel(0) === null, 'copying a cantrip has no cost — null, the route refuses it');
   check(copyCostForSpellLevel(-1) === null && copyCostForSpellLevel('x') === null, 'copy cost of an invalid level is null');
   // Scroll-name parsing (2026-11-08, D1): the spell rides the row
-  // name, canonical form `Spell Scroll of <Spell>`.
-  check(parseScrollName('Spell Scroll of Fireball') === 'Fireball', 'parseScrollName reads the spell from the canonical scroll name');
+  // name, canonical form `Scroll of <Spell>`.
+  check(parseScrollName('Scroll of Fireball') === 'Fireball', 'parseScrollName reads the spell from the canonical scroll name');
   check(parseScrollName('spell scroll of fireball') === 'fireball', 'parseScrollName is case-insensitive on the prefix and keeps the row spelling');
-  check(parseScrollName('Spell Scroll of  Counterspell ') === 'Counterspell', 'parseScrollName trims the spell');
+  check(parseScrollName('Scroll of  Counterspell ') === 'Counterspell', 'parseScrollName trims the spell');
+  check(parseScrollName('Spell Scroll of Fireball') === 'Fireball', 'the longer name is read the same');
   check(parseScrollName('Spell Scroll (1st Level)') === null, 'a level-named scroll names no spell');
   check(parseScrollName('Spell Scroll') === null, 'a bare scroll names no spell');
-  check(parseScrollName('Spell Scroll of ') === null, 'a scroll naming nothing names no spell');
+  check(parseScrollName('Scroll of ') === null, 'a scroll naming nothing names no spell');
   check(parseScrollName(null) === null && parseScrollName(42) === null, 'parseScrollName of a non-string is null');
   // Wizard subclass read (D3): the wizard entry's subclass wins;
   // the row subclass fills in only when wizard is primary — a

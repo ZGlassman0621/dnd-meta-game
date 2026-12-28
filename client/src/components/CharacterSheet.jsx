@@ -1585,7 +1585,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
     return details ? spellLevelNumber(details.level) : null
   }
   // Scroll copying (2026-11-08): the wizard's own inventory rows
-  // named `Spell Scroll of <Spell>` — the spell rides the row name
+  // named `Scroll of <Spell>` — the spell rides the row name
   // (D1), so the picker lists rows, not catalog spells. A row is
   // offered only when its spell has a catalog level the sheet can
   // price (level >= 1 — cantrips cannot be copied), is not already
@@ -3265,7 +3265,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           }}>
                             <div style={{ fontWeight: '600', marginBottom: '0.5rem' }}>
                               Copy a spell
-                              <Tip text="Copy a spell into your book from a spellbook you come across or a spell scroll you carry, for 50 gold and 2 hours per spell level, spent when you confirm. The spell must be a Wizard spell, of a level you can cast, and not already in your book. Copying from a scroll consumes it. Choose a scroll that names its spell, such as Spell Scroll of Fireball; one marked only with a level, such as Spell Scroll (1st Level), holds no spell to copy. A Hedge Mage keeps the scroll (Nothing to Waste)." />
+                              <Tip text="Copy a spell into your book from a spellbook you come across or a spell scroll you carry, for 50 gold and 2 hours per spell level, spent when you confirm. The spell must be a Wizard spell, of a level you can cast, and not already in your book. Copying from a scroll consumes it. Choose a scroll that names its spell, such as Scroll of Fireball; one nobody has identified yet cannot be copied. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                             </div>
                             {!spellSlots && (
                               <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
@@ -3279,7 +3279,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   <Tip text="Copying from a scroll consumes it. The spell enters your book at the usual 50 gold and 2 hours per spell level. The scroll you choose decides the spell. A Hedge Mage keeps the scroll (Nothing to Waste)." />
                                 </div>
                                 {scrollCopyCandidates.length === 0 ? (
-                                  <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>Your scrolls hold no spell you can copy yet — a scroll named only by its level holds no spell, and a spell already in your book or above a level you can cast is not offered.</p>
+                                  <p style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>Your scrolls hold no spell you can copy yet — a scroll nobody has identified is not offered, and neither is a spell already in your book or above a level you can cast.</p>
                                 ) : scrollCopyCandidates.map((c, idx) => {
                                   const selected = copySelected?.scrollName === c.scrollName
                                   return (

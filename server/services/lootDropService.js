@@ -13,7 +13,7 @@ import { baseOf, plusOf } from '../data/lootLooks.js';
 import { artifactNamed } from '../data/arcanaItems.js';
 import { GIFT_CP, worthCp } from '../data/lootRules.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
-import { addItem, addSource, meant, norm, sceneOf, takeRows } from './lootLedgerService.js';
+import { addItem, addSource, itemNamed, meant, norm, sceneOf, takeRows } from './lootLedgerService.js';
 
 const COIN = /^\s*(?:an? |some |the )?(?:\d[\d,]*\s*)?(?:gold|silver|copper|platinum|electrum|gp|sp|cp|pp|coins?)(?:\s+(?:pieces?|coins?))?\s*$|\b(?:coin ?purse|pouch of (?:coins?|gold|silver|copper)|bag of (?:coins?|gold|silver))\b/i;
 /** Dear beyond any gift, and not all in the shops' own list. */
@@ -28,7 +28,8 @@ registerMarkerHandler('LOOT_DROP', async (parsed, context) => {
   const said = String(parsed.Item).trim();
   const source = parsed.Source ? String(parsed.Source).trim() : null;
   if (COIN.test(said)) return no(said, source, 'coin is never written in like this: it is found by LOOT_SEARCH, paid for a job on record, or changes hands by LOOT_GIVE');
-  const known = lookupItemByName(said);
+  // "Scroll of Fireball" is a spell scroll, and as magic as any; "Scroll of pedigree" is a scroll.
+  const known = itemNamed(said);
   if (artifactNamed(said)) return no(said, source, 'an artifact is nowhere but where the world has put it. Nobody has it');
   if (known?.magic || plusOf(said) || isMagicName(said)) return no(said, source, 'nothing magic is made up in a reply: it is found by LOOT_SEARCH, bought, ordered, or promised for a job. Nobody has it');
   if (source && GONE_THROUGH.test(source)) return no(said, source, `what ${source} holds is on record already and is found by LOOT_SEARCH, once they look`);

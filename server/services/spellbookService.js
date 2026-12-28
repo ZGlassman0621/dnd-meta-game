@@ -97,7 +97,9 @@ export function copyCostForSpellLevel(spellLevel) {
 }
 
 // Scroll copying (2026-11-08, D1): a scroll's spell rides its
-// inventory row NAME, canonical form `Spell Scroll of <Spell>`.
+// inventory row NAME. Every scroll in the game is `Scroll of <Spell>`
+// (Zach, 2026-12-28); the book's longer `Spell Scroll of <Spell>` is
+// read the same, for a name typed or written by hand.
 // parseScrollName returns the spell name in the row's spelling, or
 // null when the name carries no spell — a level-named scroll
 // (`Spell Scroll (1st Level)`) holds no spell, and neither does a
@@ -105,7 +107,7 @@ export function copyCostForSpellLevel(spellLevel) {
 // comparing it to the requested spell.
 export function parseScrollName(name) {
   if (typeof name !== 'string') return null;
-  const match = /^spell scroll of\s+(.+)$/i.exec(name.trim());
+  const match = /^(?:spell\s+)?scroll\s+of\s+(.+)$/i.exec(name.trim());
   if (!match) return null;
   const spell = match[1].trim();
   return spell === '' ? null : spell;

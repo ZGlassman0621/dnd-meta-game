@@ -287,7 +287,7 @@ export function copyableSpellCandidates({ spellsByLevel, slotLevels, bookNames, 
 
 // ---- spell scrolls (2026-11-08) ------------------------------------
 // A scroll's spell rides its inventory row NAME, canonical form
-// `Spell Scroll of <Spell>` (D1 — every grant path is name-based, so
+// `Scroll of <Spell>` (D1 — every grant path is name-based, so
 // the name IS the naming: no schema change, no grant-path change, no
 // merge-key change). The parse is case-insensitive on the fixed
 // prefix; the spell itself is returned as written (trimmed) and any
@@ -300,7 +300,7 @@ export function copyableSpellCandidates({ spellsByLevel, slotLevels, bookNames, 
 /** The spell a scroll row holds, or null when the name is not a spell scroll. */
 export function scrollSpellFromName(name) {
   if (typeof name !== 'string') return null
-  const m = name.trim().match(/^spell\s+scroll\s+of\s+(.+)$/i)
+  const m = name.trim().match(/^(?:spell\s+)?scroll\s+of\s+(.+)$/i)
   if (!m) return null
   const spell = m[1].trim()
   return spell || null

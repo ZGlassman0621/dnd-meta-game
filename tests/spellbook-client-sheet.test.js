@@ -333,41 +333,42 @@ group('(b) Copy candidates + Memorize options');
 
   // Scroll copying (2026-11-08): the real picker helpers — the
   // spell rides the inventory row NAME, canonical form
-  // `Spell Scroll of <Spell>` (D1). Level-named rows hold no spell.
-  check(helpers.scrollSpellFromName('Spell Scroll of Fireball') === 'Fireball',
+  // `Scroll of <Spell>` (D1). Level-named rows hold no spell.
+  check(helpers.scrollSpellFromName('Scroll of Fireball') === 'Fireball',
     'a canonical scroll row parses to its spell');
+  check(helpers.scrollSpellFromName('Spell Scroll of Fireball') === 'Fireball', 'the longer name is read the same');
   check(helpers.scrollSpellFromName('spell scroll of fireball') === 'fireball',
     'the scroll parse is case-insensitive on the fixed prefix and keeps the spell as written');
-  check(helpers.scrollSpellFromName('  Spell Scroll of   Misty Step  ') === 'Misty Step',
+  check(helpers.scrollSpellFromName('  Scroll of   Misty Step  ') === 'Misty Step',
     'the scroll parse trims the name and the spell');
   check(helpers.scrollSpellFromName('Spell Scroll (1st Level)') === null,
     'a level-named scroll holds no spell — it parses to null');
   check(helpers.scrollSpellFromName('Spell Scroll') === null,
     'a bare scroll name with no spell parses to null');
-  check(helpers.scrollSpellFromName('Spell Scroll of ') === null,
+  check(helpers.scrollSpellFromName('Scroll of ') === null,
     'a scroll named of nothing parses to null');
   check(helpers.scrollSpellFromName('Potion of Healing') === null,
     'a non-scroll row parses to null');
   check(helpers.scrollSpellFromName(null) === null && helpers.scrollSpellFromName(42) === null,
     'the scroll parse on a non-string is null, never a throw');
   const scrollRows = helpers.spellScrollRows([
-    { name: 'Spell Scroll of Fireball', quantity: 2 },
+    { name: 'Scroll of Fireball', quantity: 2 },
     { name: 'Spell Scroll (1st Level)', quantity: 1 },
     { name: 'Rope', quantity: 1 },
-    'Spell Scroll of Misty Step',
+    'Scroll of Misty Step',
     { name: 'spell scroll of SHIELD', quantity: 1 },
   ]);
   check(JSON.stringify(scrollRows) === JSON.stringify([
-    { name: 'Spell Scroll of Fireball', spell: 'Fireball', quantity: 2 },
-    { name: 'Spell Scroll of Misty Step', spell: 'Misty Step', quantity: 1 },
+    { name: 'Scroll of Fireball', spell: 'Fireball', quantity: 2 },
+    { name: 'Scroll of Misty Step', spell: 'Misty Step', quantity: 1 },
     { name: 'spell scroll of SHIELD', spell: 'SHIELD', quantity: 1 },
   ]), `scroll rows list with their spells, level-named and non-scroll rows left out (got ${JSON.stringify(scrollRows)})`);
   check(helpers.spellScrollRows(null).length === 0 && helpers.spellScrollRows('nope').length === 0,
     'scroll rows on a non-array inventory is an empty list, never a throw');
   check(JSON.stringify(helpers.spellScrollRows([
-    { name: 'Spell Scroll of Fireball', quantity: 1 },
-    { name: 'Spell Scroll of Fireball', quantity: 1 },
-  ]).map((r) => r.name)) === JSON.stringify(['Spell Scroll of Fireball', 'Spell Scroll of Fireball']),
+    { name: 'Scroll of Fireball', quantity: 1 },
+    { name: 'Scroll of Fireball', quantity: 1 },
+  ]).map((r) => r.name)) === JSON.stringify(['Scroll of Fireball', 'Scroll of Fireball']),
     'two rows with the same scroll name are both listed — the server matches by name');
   const opts = helpers.memorizeSwapOptions({
     prepared: ['magic missile', 'shield'],
@@ -602,8 +603,9 @@ group('(d) Sheet Spellbook section (static pins + real bundle)');
   check(sheetSrc.includes('From a found spellbook'), 'the sheet labels the found-book path beside the scroll picker');
   check(sheetSrc.includes('Your scrolls hold no spell you can copy yet'), 'the sheet says plainly when owned scrolls hold no copyable spell');
   check(!sheetSrc.includes('Scrolls cannot be copied yet'), 'the old Tip saying scrolls cannot be copied is gone');
-  check(sheetSrc.includes('Spell Scroll of Fireball'), 'the reworded Tip names the canonical scroll form');
-  check(sheetSrc.includes('Spell Scroll (1st Level)'), 'the reworded Tip says a level-named scroll holds no spell');
+  check(sheetSrc.includes('Scroll of Fireball'), 'the reworded Tip names the canonical scroll form');
+  check(!/Spell Scroll/.test(sheetSrc.replace(/^\s*\/\/.*$/gm, '')), 'the page calls every scroll by the one name');
+  check(sheetSrc.includes('nobody has identified'), 'the Tip says an unidentified scroll cannot be copied');
   check(sheetSrc.includes('Copying from a scroll consumes it'), 'the reworded Tip says a scroll copy consumes the scroll');
   check(sheetSrc.includes('Nothing to Waste'), 'the panel names the Hedge Mage exception');
   check(sheetSrc.includes("source: 'scroll'"), 'a scroll copy sends source: \'scroll\'');

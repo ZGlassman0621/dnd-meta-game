@@ -349,9 +349,11 @@ await group('One record: LOOT_DROP hands over ordinary things only', async () =>
   check(await no('50 gp', 'the mayor') && await no('Gold Pieces'), 'no coin');
   check(await no('Dagger', "the goblin's corpse") && await no('Dagger', 'the chest'), 'nothing a body or a chest would hold');
   check(await no('Plate Armor', 'the smith'), 'nothing worth a fortune');
+  check(await no('Scroll of Fireball', 'the innkeeper') && await no('Spell Scroll of Shield', 'the innkeeper'), 'a spell scroll is magic, and nobody hands one over in passing');
   const ok = await f.mark('LOOT_DROP', { Item: 'Brass Key', Source: 'the innkeeper' });
   check(ok.success !== false && (await pack(f)).length === 1, 'a brass key from the innkeeper');
   check(await no('Brass Key', 'the innkeeper') && (await pack(f))[0].quantity === 1, 'once');
+  check((await f.mark('LOOT_DROP', { Item: 'Scroll of pedigree', Source: 'a herald' })).success !== false, 'a scroll that holds no spell is an ordinary thing');
 });
 
 await group('At the table: a turn from the search to the telling', async () => {

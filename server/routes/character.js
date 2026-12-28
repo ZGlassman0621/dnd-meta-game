@@ -6098,8 +6098,8 @@ router.post('/:id/discard-item', async (req, res) => {
 // time without moving the world clock). `source` names the found
 // spellbook the spell is copied from — or the literal 'scroll', in
 // which case `scrollName` names the exact inventory row and the
-// spell rides the row name, canonical form `Spell Scroll of
-// <Spell>` (2026-11-08, D1/D4). The scroll is consumed in the same
+// spell rides the row name, `Scroll of <Spell>`
+// (2026-11-08, D1/D4). The scroll is consumed in the same
 // transaction as the book write, except for a Hedge Mage wizard of
 // 3rd level or higher, whose "Nothing to Waste" keeps it (D3). A
 // lost book cannot be copied into. The response reports the copy,
@@ -6149,7 +6149,7 @@ router.post('/:id/copy-spell', async (req, res) => {
       return res.status(400).json({ error: `gold_gp: copying ${copyName} (level ${copySpellLevel}) costs ${copyCost.gold} gp (50 gp per spell level), the character has ${copyGold} gp` });
     }
     // Scroll copies (2026-11-08, D1/D4): the spell rides the row
-    // name, canonical form `Spell Scroll of <Spell>`. The row is
+    // name, `Scroll of <Spell>`. The row is
     // re-read here — an exact case-insensitive match on the name the
     // client sent, never a partial lookup — the spell is parsed from
     // the ROW's name, and it must equal the requested spell
@@ -6160,9 +6160,10 @@ router.post('/:id/copy-spell', async (req, res) => {
     let copyScrollRowName = '';
     let copyScrollConsumed = false;
     let copyScrollKeptReason = null;
+    let copyScrollLootId = null;
     if (isScrollCopy) {
       if (typeof scrollName !== 'string' || !scrollName.trim()) {
-        return res.status(400).json({ error: 'scrollName is required — name the scroll in inventory to copy from (e.g. "Spell Scroll of Fireball")' });
+        return res.status(400).json({ error: 'scrollName is required — name the scroll in inventory to copy from (e.g. "Scroll of Fireball")' });
       }
       const copyInventoryRaw = safeParse(character.inventory, []);
       copyScrollInventory = Array.isArray(copyInventoryRaw) ? copyInventoryRaw : [];
@@ -6174,7 +6175,7 @@ router.post('/:id/copy-spell', async (req, res) => {
       copyScrollRowName = String((copyScrollRow && copyScrollRow.name) || copyScrollRow || '').trim();
       const copyScrollSpell = parseScrollName(copyScrollRowName);
       if (!copyScrollSpell) {
-        return res.status(400).json({ error: `scroll "${copyScrollRowName}" names no spell — copy from a scroll named "Spell Scroll of <Spell>" (a level-named scroll such as "Spell Scroll (1st Level)" holds no spell to copy)` });
+        return res.status(400).json({ error: `scroll "${copyScrollRowName}" names no spell — copy from a scroll named "Scroll of <Spell>"` });
       }
       if (canonicalizeSpellName(copyScrollSpell) !== copyCanon) {
         return res.status(400).json({ error: `scroll "${copyScrollRowName}" holds ${copyScrollSpell}, not ${copyName}` });
@@ -6220,6 +6221,7 @@ router.post('/:id/copy-spell', async (req, res) => {
         if (copyScrollInventory[copyScrollIndex].quantity > 1) {
           copyScrollInventory[copyScrollIndex].quantity -= 1;
         } else {
+          copyScrollLootId = copyScrollInventory[copyScrollIndex].loot_id ?? null;
           copyScrollInventory.splice(copyScrollIndex, 1);
         }
         copySets.push('inventory = ?');
@@ -6229,6 +6231,10 @@ router.post('/:id/copy-spell', async (req, res) => {
         sql: `UPDATE characters SET ${copySets.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         args: [...copyArgs, req.params.id]
       });
+      // The loot record knows it is used up, as it does for a scroll read aloud.
+      if (copyScrollLootId != null) {
+        await copyTx.execute({ sql: "UPDATE loot_items SET state = 'used' WHERE id = ?", args: [copyScrollLootId] });
+      }
       await copyTx.commit();
     } catch (txErr) {
       await copyTx.rollback();

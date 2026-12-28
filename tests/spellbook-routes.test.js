@@ -487,12 +487,12 @@ group('(f) multiclass into wizard');
 
   // An empty book fills from a scroll too (2026-11-08, job (b)):
   // the absent-seed wizard copies Magic Missile in from a
-  // 'Spell Scroll of Magic Missile' — book [] -> 1 spell, status
+  // 'Scroll of Magic Missile' — book [] -> 1 spell, status
   // stays intact, the scroll row is gone.
   await db.dbRun('UPDATE characters SET gold_gp = ?, inventory = ? WHERE id = ?',
-    [500, J([{ name: 'Spell Scroll of Magic Missile', quantity: 1, source: 'dm-grant' }]), clericAbsent]);
+    [500, J([{ name: 'Scroll of Magic Missile', quantity: 1, source: 'dm-grant' }]), clericAbsent]);
   const scrollFill = await req('POST', `/api/character/${clericAbsent}/copy-spell`, {
-    spellName: 'Magic Missile', source: 'scroll', scrollName: 'Spell Scroll of Magic Missile',
+    spellName: 'Magic Missile', source: 'scroll', scrollName: 'Scroll of Magic Missile',
   });
   check(scrollFill.status === 200, `an empty-book wizard copies a spell in from a scroll (got ${scrollFill.status}: ${errOf(scrollFill)})`);
   check(JSON.stringify(await readBook(clericAbsent)) === JSON.stringify(['Magic Missile']), 'the empty book grew [] -> 1 spell from the scroll');
@@ -580,7 +580,7 @@ group('(g) copy-spell');
     `copying as a non-wizard refuses (got ${clericCopy.status}: ${errOf(clericCopy)})`);
 
   // Scroll copies (2026-11-08, job (b), D1/D4): the spell rides
-  // the row name, canonical form `Spell Scroll of <Spell>`, and
+  // the row name, canonical form `Scroll of <Spell>`, and
   // the scroll is consumed in the same transaction as the book
   // write — same 50 gp + 2h per level as a found-book copy.
   async function giveScroll(id, name, quantity = 1) {
@@ -589,17 +589,17 @@ group('(g) copy-spell');
     assert.deepStrictEqual((await readInventory(id)).map((r) => r.name), [name], 'scroll seeded in inventory');
   }
   const scrollWiz = await copyWizard('WizCopyScroll');
-  await giveScroll(scrollWiz, 'Spell Scroll of Counterspell');
+  await giveScroll(scrollWiz, 'Scroll of Counterspell');
   const scrollHourBefore = await clockHour(scrollWiz);
   const scrollCopied = await req('POST', `/api/character/${scrollWiz}/copy-spell`, {
-    spellName: 'Counterspell', source: 'scroll', scrollName: 'Spell Scroll of Counterspell',
+    spellName: 'Counterspell', source: 'scroll', scrollName: 'Scroll of Counterspell',
   });
   check(scrollCopied.status === 200, `copying Counterspell from a scroll succeeds 200 (got ${scrollCopied.status}: ${errOf(scrollCopied)})`);
   check(scrollCopied.json?.copy?.goldSpent === 150 && scrollCopied.json?.copy?.goldRemaining === 350,
     `scroll copy reports 150 gp spent, 350 remaining (got ${JSON.stringify(scrollCopied.json?.copy)})`);
   check(scrollCopied.json?.copy?.hoursAdvanced === 6 && scrollCopied.json?.copy?.clockAdvanced === true,
     'scroll copy reports 6h advanced and the clock advanced');
-  check(scrollCopied.json?.copy?.scrollConsumed === true && scrollCopied.json?.copy?.scrollName === 'Spell Scroll of Counterspell',
+  check(scrollCopied.json?.copy?.scrollConsumed === true && scrollCopied.json?.copy?.scrollName === 'Scroll of Counterspell',
     'scroll copy reports the scroll consumed and names the row');
   check(Number((await readCharacter(scrollWiz)).gold_gp) === 350, 'scroll copy deducted gold in the DB (500 -> 350)');
   check((await readBook(scrollWiz)).includes('Counterspell') && (await readBook(scrollWiz)).length === 11,
@@ -607,36 +607,52 @@ group('(g) copy-spell');
   check(JSON.stringify(await readInventory(scrollWiz)) === JSON.stringify([]), 'the scroll row is gone after the copy');
   check((await clockHour(scrollWiz)) === (scrollHourBefore + 6) % 24,
     `the character's clock advanced 6h for the scroll copy (${scrollHourBefore} -> ${(scrollHourBefore + 6) % 24})`);
+  // A scroll the game itself hands out: named by the loot record, copied by that name, used up in both.
+  const L = await import(fromRepo('server/services/lootLedgerService.js'));
+  const finder = await copyWizard('WizCopyFound');
+  const found = await L.addItem({ campaignId: null, characterId: finder, kind: 'magic', item: L.scrollOf('counterspell') });
+  await L.takeRows(finder, [found]);
+  const [unknown] = await readInventory(finder);
+  check(!/counterspell/i.test(unknown.name), `an unidentified scroll does not say its spell (${unknown.name})`);
+  const blind = await req('POST', `/api/character/${finder}/copy-spell`, { spellName: 'Counterspell', source: 'scroll', scrollName: unknown.name });
+  check(blind.status === 400 && !/counterspell/i.test(errOf(blind)) && Number((await readCharacter(finder)).gold_gp) === 500, `and cannot be copied, nor told by the refusal (${errOf(blind)})`);
+  await db.dbRun('UPDATE loot_items SET known = 1 WHERE id = ?', [found]);
+  await L.savePack(finder, [L.packEntry(await L.lootRow(found))]);
+  const [known] = await readInventory(finder);
+  check(known.name === 'Scroll of Counterspell', `identified, it is Scroll of Counterspell (${known.name})`);
+  const kept = await req('POST', `/api/character/${finder}/copy-spell`, { spellName: 'Counterspell', source: 'scroll', scrollName: known.name });
+  check(kept.status === 200 && (await readBook(finder)).includes('Counterspell'), `a found scroll copies into the book (${kept.status}: ${errOf(kept)})`);
+  check((await readInventory(finder)).length === 0 && (await L.lootRow(found)).state === 'used', 'and is used up, in the pack and on the loot record');
   // A quantity-2 scroll row decrements to 1, not to 0.
   const scrollQty2 = await copyWizard('WizCopyScrollQty2');
-  await giveScroll(scrollQty2, 'Spell Scroll of Dispel Magic', 2);
+  await giveScroll(scrollQty2, 'Scroll of Dispel Magic', 2);
   const qty2Copy = await req('POST', `/api/character/${scrollQty2}/copy-spell`, {
-    spellName: 'Dispel Magic', source: 'scroll', scrollName: 'Spell Scroll of Dispel Magic',
+    spellName: 'Dispel Magic', source: 'scroll', scrollName: 'Scroll of Dispel Magic',
   });
   check(qty2Copy.status === 200, `copying from a quantity-2 scroll succeeds (got ${qty2Copy.status}: ${errOf(qty2Copy)})`);
   check((await readBook(scrollQty2)).includes('Dispel Magic'), 'the quantity-2 scroll copy landed in the book');
   const qty2Inv = await readInventory(scrollQty2);
-  check(qty2Inv.length === 1 && qty2Inv[0].name === 'Spell Scroll of Dispel Magic' && qty2Inv[0].quantity === 1,
+  check(qty2Inv.length === 1 && qty2Inv[0].name === 'Scroll of Dispel Magic' && qty2Inv[0].quantity === 1,
     `the quantity-2 scroll row decremented to 1 (got ${JSON.stringify(qty2Inv)})`);
   // The scroll-name match is exact but case-insensitive (D4).
   const scrollCase = await copyWizard('WizCopyScrollCase');
-  await giveScroll(scrollCase, 'Spell Scroll of Dispel Magic');
+  await giveScroll(scrollCase, 'Scroll of Dispel Magic');
   const caseCopy = await req('POST', `/api/character/${scrollCase}/copy-spell`, {
-    spellName: 'Dispel Magic', source: 'scroll', scrollName: 'SPELL SCROLL OF DISPEL MAGIC',
+    spellName: 'Dispel Magic', source: 'scroll', scrollName: 'SCROLL OF DISPEL MAGIC',
   });
   check(caseCopy.status === 200, `a differently-cased scrollName still matches the row (got ${caseCopy.status}: ${errOf(caseCopy)})`);
   check(JSON.stringify(await readInventory(scrollCase)) === JSON.stringify([]), 'the case-insensitive scroll copy consumed the row');
   // Scroll refusals: each leaves gold, the book, AND the scroll untouched.
   const scrollRefusals = [
-    { name: 'WizCopyScrollDupe', scroll: 'Spell Scroll of Fireball', body: { spellName: 'Fireball', source: 'scroll', scrollName: 'Spell Scroll of Fireball' }, match: 'already in the spellbook', label: 'a spell already in the book' },
-    { name: 'WizCopyScrollPoor', gold: 10, scroll: 'Spell Scroll of Dispel Magic', body: { spellName: 'Dispel Magic', source: 'scroll', scrollName: 'Spell Scroll of Dispel Magic' }, match: 'gold_gp', label: 'gold short' },
-    { name: 'WizCopyScrollCure', scroll: 'Spell Scroll of Cure Wounds', body: { spellName: 'Cure Wounds', source: 'scroll', scrollName: 'Spell Scroll of Cure Wounds' }, match: 'Cure Wounds', label: 'a non-wizard spell' },
-    { name: 'WizCopyScrollWish', scroll: 'Spell Scroll of Wish', body: { spellName: 'Wish', source: 'scroll', scrollName: 'Spell Scroll of Wish' }, match: 'Wish', label: 'an uncastable-level spell (L9 at wizard L5)' },
-    { name: 'WizCopyScrollCantrip', scroll: 'Spell Scroll of Fire Bolt', body: { spellName: 'Fire Bolt', source: 'scroll', scrollName: 'Spell Scroll of Fire Bolt' }, match: 'cantrip', label: 'a cantrip' },
-    { name: 'WizCopyScrollNoRow', scroll: null, body: { spellName: 'Counterspell', source: 'scroll', scrollName: 'Spell Scroll of Counterspell' }, match: 'not in the character', label: 'a missing scroll row' },
-    { name: 'WizCopyScrollNoName', scroll: 'Spell Scroll of Counterspell', body: { spellName: 'Counterspell', source: 'scroll' }, match: 'scrollName is required', label: 'a missing scrollName' },
+    { name: 'WizCopyScrollDupe', scroll: 'Scroll of Fireball', body: { spellName: 'Fireball', source: 'scroll', scrollName: 'Scroll of Fireball' }, match: 'already in the spellbook', label: 'a spell already in the book' },
+    { name: 'WizCopyScrollPoor', gold: 10, scroll: 'Scroll of Dispel Magic', body: { spellName: 'Dispel Magic', source: 'scroll', scrollName: 'Scroll of Dispel Magic' }, match: 'gold_gp', label: 'gold short' },
+    { name: 'WizCopyScrollCure', scroll: 'Scroll of Cure Wounds', body: { spellName: 'Cure Wounds', source: 'scroll', scrollName: 'Scroll of Cure Wounds' }, match: 'Cure Wounds', label: 'a non-wizard spell' },
+    { name: 'WizCopyScrollWish', scroll: 'Scroll of Wish', body: { spellName: 'Wish', source: 'scroll', scrollName: 'Scroll of Wish' }, match: 'Wish', label: 'an uncastable-level spell (L9 at wizard L5)' },
+    { name: 'WizCopyScrollCantrip', scroll: 'Scroll of Fire Bolt', body: { spellName: 'Fire Bolt', source: 'scroll', scrollName: 'Scroll of Fire Bolt' }, match: 'cantrip', label: 'a cantrip' },
+    { name: 'WizCopyScrollNoRow', scroll: null, body: { spellName: 'Counterspell', source: 'scroll', scrollName: 'Scroll of Counterspell' }, match: 'not in the character', label: 'a missing scroll row' },
+    { name: 'WizCopyScrollNoName', scroll: 'Scroll of Counterspell', body: { spellName: 'Counterspell', source: 'scroll' }, match: 'scrollName is required', label: 'a missing scrollName' },
     { name: 'WizCopyScrollLevel', scroll: 'Spell Scroll (1st Level)', body: { spellName: 'Counterspell', source: 'scroll', scrollName: 'Spell Scroll (1st Level)' }, match: 'names no spell', label: 'a level-named scroll (no spell)' },
-    { name: 'WizCopyScrollMismatch', scroll: 'Spell Scroll of Lightning Bolt', body: { spellName: 'Counterspell', source: 'scroll', scrollName: 'Spell Scroll of Lightning Bolt' }, match: 'holds Lightning Bolt, not Counterspell', label: 'a scroll holding a different spell' },
+    { name: 'WizCopyScrollMismatch', scroll: 'Scroll of Lightning Bolt', body: { spellName: 'Counterspell', source: 'scroll', scrollName: 'Scroll of Lightning Bolt' }, match: 'holds Lightning Bolt, not Counterspell', label: 'a scroll holding a different spell' },
   ];
   for (const c of scrollRefusals) {
     const id = await copyWizard(c.name, c.gold ?? 500);
@@ -660,16 +676,16 @@ group('(g) copy-spell');
   });
   await seedStoredPrepared(hedge, COUNTED_8);
   await db.dbRun('UPDATE characters SET gold_gp = ? WHERE id = ?', [500, hedge]);
-  await giveScroll(hedge, 'Spell Scroll of Counterspell');
+  await giveScroll(hedge, 'Scroll of Counterspell');
   const hedgeCopy = await req('POST', `/api/character/${hedge}/copy-spell`, {
-    spellName: 'Counterspell', source: 'scroll', scrollName: 'Spell Scroll of Counterspell',
+    spellName: 'Counterspell', source: 'scroll', scrollName: 'Scroll of Counterspell',
   });
   check(hedgeCopy.status === 200, `a Hedge Mage copies from a scroll (got ${hedgeCopy.status}: ${errOf(hedgeCopy)})`);
   check(hedgeCopy.json?.copy?.scrollConsumed === false && hedgeCopy.json?.copy?.scrollKeptReason === 'hedge-mage',
     `the Hedge Mage copy reports the scroll kept (got ${JSON.stringify(hedgeCopy.json?.copy)})`);
   check((await readBook(hedge)).includes('Counterspell'), 'the Hedge Mage copy still landed in the book');
   check(Number((await readCharacter(hedge)).gold_gp) === 350, 'the Hedge Mage copy still charged 150 gp');
-  check(JSON.stringify(await readInventory(hedge)) === JSON.stringify([{ name: 'Spell Scroll of Counterspell', quantity: 1, source: 'dm-grant' }]),
+  check(JSON.stringify(await readInventory(hedge)) === JSON.stringify([{ name: 'Scroll of Counterspell', quantity: 1, source: 'dm-grant' }]),
     'the Hedge Mage scroll row is still there after the copy');
   const hedgeYoung = await makeCharacter({
     name: 'WizCopyHedge2', cls: 'wizard', level: 2, subclass: 'hedge_mage', intScores: INT3_SCORES,
@@ -677,9 +693,9 @@ group('(g) copy-spell');
   });
   await seedStoredPrepared(hedgeYoung, COUNTED_4);
   await db.dbRun('UPDATE characters SET gold_gp = ? WHERE id = ?', [500, hedgeYoung]);
-  await giveScroll(hedgeYoung, 'Spell Scroll of Grease');
+  await giveScroll(hedgeYoung, 'Scroll of Grease');
   const youngCopy = await req('POST', `/api/character/${hedgeYoung}/copy-spell`, {
-    spellName: 'Grease', source: 'scroll', scrollName: 'Spell Scroll of Grease',
+    spellName: 'Grease', source: 'scroll', scrollName: 'Scroll of Grease',
   });
   check(youngCopy.status === 200, `a 2nd-level Hedge Mage copies from a scroll (got ${youngCopy.status}: ${errOf(youngCopy)})`);
   check(youngCopy.json?.copy?.scrollConsumed === true, 'the under-3rd Hedge Mage copy reports the scroll consumed');
@@ -693,20 +709,20 @@ group('(g) copy-spell');
   async function multiHedge(name, wizardEntry, rowSubclass) {
     const id = await makeCharacter({ name, cls: 'cleric', level: 3, intScores: INT3_SCORES });
     await db.dbRun('UPDATE characters SET class_levels = ?, level = ?, subclass = ?, known_spells = ?, prepared_spells = ?, gold_gp = ?, inventory = ? WHERE id = ?',
-      [J([{ class: 'cleric', level: 3 }, wizardEntry]), 6, rowSubclass, J(['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Thunderwave']), J(['Cure Wounds']), 500, J([{ name: 'Spell Scroll of Misty Step', quantity: 1, source: 'dm-grant' }]), id]);
+      [J([{ class: 'cleric', level: 3 }, wizardEntry]), 6, rowSubclass, J(['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Thunderwave']), J(['Cure Wounds']), 500, J([{ name: 'Scroll of Misty Step', quantity: 1, source: 'dm-grant' }]), id]);
     return id;
   }
   const multiKeep = await multiHedge('WizCopyMultiHedge', { class: 'wizard', level: 3, subclass: 'hedge_mage' }, null);
   const multiKeepCopy = await req('POST', `/api/character/${multiKeep}/copy-spell`, {
-    spellName: 'Misty Step', source: 'scroll', scrollName: 'Spell Scroll of Misty Step',
+    spellName: 'Misty Step', source: 'scroll', scrollName: 'Scroll of Misty Step',
   });
   check(multiKeepCopy.status === 200, `a multiclass Hedge Mage copies from a scroll (got ${multiKeepCopy.status}: ${errOf(multiKeepCopy)})`);
   check(multiKeepCopy.json?.copy?.scrollConsumed === false, 'the multiclass Hedge Mage keeps the scroll (subclass read from the wizard entry)');
-  check(JSON.stringify(await readInventory(multiKeep)) === JSON.stringify([{ name: 'Spell Scroll of Misty Step', quantity: 1, source: 'dm-grant' }]),
+  check(JSON.stringify(await readInventory(multiKeep)) === JSON.stringify([{ name: 'Scroll of Misty Step', quantity: 1, source: 'dm-grant' }]),
     'the multiclass Hedge Mage scroll row is still there');
   const multiTrap = await multiHedge('WizCopyMultiTrap', { class: 'wizard', level: 3 }, 'hedge_mage');
   const multiTrapCopy = await req('POST', `/api/character/${multiTrap}/copy-spell`, {
-    spellName: 'Misty Step', source: 'scroll', scrollName: 'Spell Scroll of Misty Step',
+    spellName: 'Misty Step', source: 'scroll', scrollName: 'Scroll of Misty Step',
   });
   check(multiTrapCopy.status === 200, `the row-subclass trap copy succeeds (got ${multiTrapCopy.status}: ${errOf(multiTrapCopy)})`);
   check(multiTrapCopy.json?.copy?.scrollConsumed === true, 'a hedge_mage in the ROW subclass column does not keep the scroll when the primary is not a wizard');
