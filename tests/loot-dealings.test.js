@@ -7,6 +7,7 @@ import { dbAll, dbGet, dbRun, L, lootOf, P, pack, world } from './helpers/lootWo
 import { lookupItemByName } from '../server/data/merchantLootTables.js';
 import { gearEffect, wearOf } from '../server/data/gearMarks.js';
 import { craftOf, upgradeCost } from '../server/data/lootRules.js';
+import { isGeneric, magicCatalogue } from '../server/data/magicItemFacts.js';
 
 const J = JSON.stringify;
 const { applyPendingLoot } = await svc('lootRollService');
@@ -93,10 +94,8 @@ await group('LQ6. Swaps, temples, houses, and word put about', async () => {
   const w = JSON.parse(b.stock_json).find((s) => s.rarity === 'uncommon' && s.name !== 'Boots of Elvenkind');
   const cloak = (await has(f, 'Cloak of Protection')).loot_id;
   const swap = await f.mark('MAGIC_SALE', { Item: 'Cloak of Protection and Bracers of Archery', How: 'barter', For: w.name, To: b.name });
-  // The shelf is dealt at random. A level-named scroll is a scroll of one spell once it is in the pack,
-  // and the dealer may have a Cloak of Protection of their own: the one given is known by its id.
-  const asked = /^Spell Scroll/.test(w.name) ? /^Scroll of /.test(swap.got) : swap.got === w.name;
-  check(swap.success && swap.paidCp === 0 && asked && await has(f, swap.got) && !(await pack(f)).some((i) => i.loot_id === cloak), `two for one: ${swap.fact || swap.reason}`);
+  // The shelf is dealt at random, and may hold a Cloak of Protection of the dealer's own: the one given is known by its id.
+  check(swap.success && swap.paidCp === 0 && swap.got === w.name && await has(f, w.name) && !(await pack(f)).some((i) => i.loot_id === cloak), `two for one: ${swap.fact || swap.reason}`);
   await own(f, 'Flame Tongue');
   const robbed = await f.mark('MAGIC_SALE', { Item: 'Flame Tongue', How: 'temple', For: 'Potion of Healing' });
   check(robbed.success === false && await has(f, 'Flame Tongue'), `a fair trade or none: ${robbed.reason}`);
@@ -127,6 +126,57 @@ await group('LQ6. Swaps, temples, houses, and word put about', async () => {
   await give(f, 5000);
   const buy = await f.mark('MAGIC_BUY', { Item: stock[0].name });
   check(buy.success && await has(f, buy.got), buy.fact);
+});
+
+await group('Whoever offers a thing knows what it is, and that is what is handed over', async () => {
+  await fresh();
+  const f = await world({ level: 6, places: CITY, planned: true });
+  await give(f, 5000);
+  // With every named thing already in somebody's hands, a shelf is potions, scrolls and plain +1 arms.
+  for (const i of magicCatalogue().filter((x) => !isGeneric(x))) await L.claimUnique(i.name, null, 'test');
+  let shelf; let line; let unnamed = 0;
+  for (let n = 0; n < 200 && !shelf; n++) {
+    await dbRun('DELETE FROM magic_dealers WHERE campaign_id = ?', [f.campaignId]);
+    line = (await T.dealerLines(f.characterId)).find((l) => /archmage/.test(l));
+    if (/Spell Scroll \(/.test(line)) unnamed++;
+    shelf = JSON.parse((await dbGet("SELECT stock_json FROM magic_dealers WHERE campaign_id = ? AND kind = 'broker'", [f.campaignId])).stock_json).find((s) => s.spell);
+  }
+  check(unnamed === 0 && shelf?.name === `Scroll of ${shelf.spell}` && line.includes(`${shelf.name}, `), `the DM is told the spell: ${line}`);
+  const other = shelf.spell === 'Shield' ? 'Scroll of Sleep' : 'Scroll of Shield';
+  const g0 = await gold(f);
+  check((await f.mark('MAGIC_BUY', { Item: other })).got !== other && !(await has(f, other)), 'a spell they do not have is not sold');
+  check((await gold(f)) === g0, 'and nothing is paid for it');
+  const buy = await f.mark('MAGIC_BUY', { Item: shelf.name });
+  check(buy.success && buy.got === shelf.name && (await L.lootRow((await has(f, shelf.name)).loot_id)).data.spell === shelf.spell, `what was offered is what is handed over: ${buy.fact}`);
+
+  await dbRun("UPDATE magic_dealers SET stock_json = ? WHERE campaign_id = ? AND kind = 'broker'", [J([{ name: 'Tramontane Armor', base: 'Breastplate', rarity: 'very_rare', value_cp: 1000, quantity: 1 }]), f.campaignId]);
+  check((await T.dealerLines(f.characterId)).some((l) => /Tramontane Armor \(Breastplate\)/.test(l)), 'armor that may be of several kinds is of one, and the DM is told which');
+  await f.mark('MAGIC_BUY', { Item: 'Tramontane Armor' });
+  check((await has(f, 'Tramontane Armor'))?.base === 'Breastplate', 'and it is that one');
+
+  await own(f, 'Flame Tongue');
+  const vague = await f.mark('MAGIC_SALE', { Item: 'Flame Tongue', How: 'temple', For: 'Spell Scroll (5th Level)' });
+  check(vague.success === false && /which/.test(vague.reason) && !!(await has(f, 'Flame Tongue')), `a temple is asked for a spell, not a level: ${vague.reason}`);
+  const g1 = await gold(f);
+  const blank = await f.mark('MAGIC_ORDER', { Do: 'commission', Item: 'Spell Scroll (1st Level)', Maker: 'Hesper' });
+  check(blank.success === false && /which/.test(blank.reason) && (await gold(f)) === g1, 'so is a scribe, and nothing is paid until it is named');
+  await f.mark('MAGIC_ORDER', { Do: 'commission', Item: 'Scroll of Shield', Maker: 'Hesper' });
+  check((await T.orderLines(f.characterId)).some((l) => /making a Scroll of Shield/.test(l)), 'work in hand is told by its spell');
+  await day(f, 60);
+  check((await f.mark('MAGIC_ORDER', { Do: 'collect', Item: 'Scroll of Shield' })).got === 'Scroll of Shield', 'and fetched by it');
+
+  const [sold] = await T.onlyOnce([{ name: 'Spell Scroll (1st Level)', price_gp: 75, quantity: 2 }], f.campaignId);
+  const [got] = await T.bring(await L.sceneOf(f.characterId), sold);
+  check(/^Scroll of /.test(sold.name) && sold.quantity === 2 && got.name === sold.name, `an older shop names its scrolls too: ${sold.name}`);
+
+  await dbRun("UPDATE chapter_quests SET reward_items_json = ? WHERE id = ?", [J(['Spell Scroll (2nd Level)']), f.quest]);
+  const chapter = await dbGet('SELECT * FROM campaign_chapters WHERE id = ?', [f.chapterId]);
+  await PT.claimRewards(chapter, 6);
+  const quest = await dbGet('SELECT * FROM chapter_quests WHERE id = ?', [f.quest]);
+  const [promised] = JSON.parse(quest.reward_items_json);
+  await PT.payReward(quest, chapter);
+  check(/^Scroll of /.test(promised) && !!(await has(f, promised)), `a scroll promised for a job is the one paid: ${promised}`);
+  await fresh();
 });
 
 await group('LQ8, LQ9. Shared by talk, written down, and kept to', async () => {

@@ -80,6 +80,29 @@ export async function dealMagic({ tier, level = 1, campaignId = null, rarity = n
 
 const titled = (s) => String(s).replace(/(^|[\s/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/ (Of|The|And|From|To|With|Without|Into|Or) /g, (w) => w.toLowerCase());
 
+const LEVEL_SCROLL = /^Spell Scroll \((?:(Cantrip)|(\d))/i;
+/** A scroll named by its level alone: nobody has said, or settled, which spell it holds. */
+export const blankScroll = (item) => LEVEL_SCROLL.test(item?.name || '') && !item.spell;
+/**
+ * What a thing is, settled before anybody is told of it: a scroll holds some one spell of its level, and
+ * armor that may be of several kinds is one of them. Whoever offers a thing knows it, so the DM has to.
+ */
+export function settleKind(item) {
+  const lvl = blankScroll(item) && LEVEL_SCROLL.exec(item.name);
+  if (lvl) return { ...item, spell: titled(pick(Object.keys(SPELL_CATALOG).filter((k) => SPELL_CATALOG[k].level === (lvl[1] ? 0 : Number(lvl[2]))).sort(), 'which spell the scroll holds')) };
+  return item.bases && !item.base ? { ...item, base: pick(item.bases, 'which armor it is') } : item;
+}
+/** What it is called once that is settled. */
+export const calledBy = (item) => (item.spell && LEVEL_SCROLL.test(item.name) ? `Scroll of ${item.spell}` : item.name);
+/** The scroll that holds a spell, or null when there is no such spell. */
+export function scrollOf(spell) {
+  const s = SPELL_CATALOG[norm(spell)];
+  const base = s && lookupItemByName(s.level ? `Spell Scroll (${s.level}${['st', 'nd', 'rd'][s.level - 1] || 'th'} Level)` : 'Spell Scroll (Cantrip)');
+  return base ? { ...base, spell: titled(norm(spell)) } : null;
+}
+/** A catalogue row by its name, "Scroll of Shield" included. */
+export const itemNamed = (said) => lookupItemByName(said) || scrollOf(/scroll of (.+)/i.exec(said || '')?.[1]);
+
 // ── Rows ───────────────────────────────────────────────────────────────────
 export async function addSource({ campaignId, characterId, place = null, kind, name, carrier = null, planned = false, tier = 1, detail = {}, day = null }) {
   const r = await dbRun('INSERT INTO loot_sources (campaign_id, character_id, place, place_id, kind, name, carrier, planned, tier, detail_json, made_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -89,11 +112,10 @@ export async function addSource({ campaignId, characterId, place = null, kind, n
 /** item: a catalogue row or { name, value_cp }. A magic item is written with its look; anything else is seen for what it is. */
 export async function addItem({ campaignId, characterId, sourceId = null, kind, item, quantity = 1, hidden = false, state = 'placed', data = {}, taken = [] }) {
   const magic = kind === 'magic';
-  // A scroll holds some one spell of its level from the moment it exists.
-  const lvl = /^Spell Scroll \((?:(Cantrip)|(\d))/i.exec(item.name);
-  if (lvl && !data.spell) data = { ...data, spell: titled(pick(Object.keys(SPELL_CATALOG).filter((k) => SPELL_CATALOG[k].level === (lvl[1] ? 0 : Number(lvl[2]))).sort(), 'which spell the scroll holds')) };
-  // Armor that may be of several kinds is one of them from the moment it exists.
-  if (item.bases && !data.base) data = { ...data, base: pick(item.bases, 'which armor it is') };
+  // A scroll holds some one spell, and armor is of some one kind, from the moment it exists.
+  const is = settleKind({ ...item, spell: data.spell || item.spell, base: data.base || item.base });
+  if (LEVEL_SCROLL.test(item.name)) data = { ...data, spell: is.spell };
+  if (item.bases) data = { ...data, base: is.base };
   // The common red healing draught is sold in every town, and known on sight.
   const known = !magic || norm(item.name) === 'potion of healing';
   const look = known ? item.name : lookOf(data.base ? { ...item, base: data.base } : item, taken);

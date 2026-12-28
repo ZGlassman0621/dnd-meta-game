@@ -17,7 +17,7 @@ import { plusOf } from '../data/lootLooks.js';
 import { artifactNamed, isArtifact } from '../data/arcanaItems.js';
 import { kindUnder, isMagicGear } from '../data/gearMarks.js';
 import { BROKER_SHARE, craftOf, perkFor, PERKS, PLUS_RARITY, PURSES, RARITIES, RARITY_FROM, SALE, saleOffer, SHADY_AT, tierOf, upgradeCost, VESTIGE, worthCp } from '../data/lootRules.js';
-import { addItem, chance, claimUnique, dealMagic, lootRow, meant, moveCoin, norm, packOf, receiveCoin, removeFromPack, saveData, sceneOf, takeRows, truthOf } from './lootLedgerService.js';
+import { addItem, blankScroll, calledBy, chance, claimUnique, dealMagic, itemNamed, lootRow, meant, moveCoin, norm, packOf, receiveCoin, removeFromPack, saveData, sceneOf, scrollOf, settleKind, takeRows, truthOf } from './lootLedgerService.js';
 import { check, fighting, no, settles } from './lootRollService.js';
 import { coinWords, HERBALIST_SELLS } from './campaignBuilder/serviceRules.js';
 
@@ -48,6 +48,10 @@ function kindsAt(scene, at) {
   return [...(at.rank === 'city' ? ['broker', 'fence', 'faction', ...(tierOf(scene.level) >= 3 ? ['planar'] : [])] : []),
     ...(['city', 'town'].includes(at.rank) || at.offers.healer ? ['temple'] : []), ...(collectorHere(scene) ? ['collector'] : [])];
 }
+/** What is settled about a thing on a shelf, kept with it so that it is the same thing when it is handed over. */
+const kindOf = (item) => ({ ...(item.spell ? { spell: item.spell } : {}), ...(item.bases && item.base ? { base: item.base } : {}) });
+/** Something a dealer takes, as it goes on their shelf. */
+const shelved = (l) => ({ name: l.entry.name, rarity: l.truth.rarity, value_cp: l.truth.value_cp, quantity: 1, ...kindOf({ ...l.truth.cat, base: l.truth.row?.data?.base, spell: l.truth.row?.data?.spell }) });
 async function dealerOf(scene, at, kind) {
   // The one who travels is one person, wherever they are met.
   const roams = kind === 'collector' || kind === 'planar';
@@ -57,8 +61,10 @@ async function dealerOf(scene, at, kind) {
   let name; do { name = `${pick(FIRST, 'a dealer')} ${pick(LAST, 'a dealer')}`; } while (taken.has(name) && taken.size < 100);
   const stock = [];
   for (const rarity of DEALERS[kind].stock) {
-    const item = await dealMagic({ tier: tierOf(scene.level), level: 20, campaignId: scene.campaignId, rarity, fits: (i) => !stock.some((s) => s.name === i.name), how: `kept by ${name}` });
-    if (item) stock.push({ name: item.cursed ? item.appears_as : item.name, ...(item.cursed ? { true_name: item.name } : {}), rarity, value_cp: worthCp(item), quantity: 1 });
+    const dealt = await dealMagic({ tier: tierOf(scene.level), level: 20, campaignId: scene.campaignId, rarity, fits: (i) => !stock.some((s) => s.name === i.name), how: `kept by ${name}` });
+    // They know what they have: which spell a scroll holds is settled as it goes on the shelf, not as it is paid for.
+    const item = dealt && settleKind(dealt);
+    if (item) stock.push({ name: item.cursed ? item.appears_as : calledBy(item), ...(item.cursed ? { true_name: item.name } : {}), ...kindOf(item), rarity, value_cp: worthCp(item), quantity: 1 });
   }
   const r = await dbRun('INSERT INTO magic_dealers (campaign_id, kind, name, place, place_id, purse_cp, stock_json, met_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [scene.campaignId, kind, name, roams ? null : at.place, roams ? null : at.placeId, PURSES[kind] * 100, JSON.stringify(stock), scene.day]);
@@ -95,7 +101,7 @@ export async function dealerLines(characterId) {
   for (const kind of kindsAt(scene, at)) {
     const d = await dealerOf(scene, at, kind);
     const pays = PAYS_COIN.has(kind) ? await bids(characterId, d) : [];
-    out.push(`${d.name}, ${DEALERS[kind].says}${pays.length ? `, who gives half of what a thing is worth and not a coin more: ${pays.join('; ')}` : ''}${d.stock.length ? `, and has: ${d.stock.map((s) => `${s.name}, ${coinWords(s.value_cp)}`).join('; ')}` : ''}`);
+    out.push(`${d.name}, ${DEALERS[kind].says}${pays.length ? `, who gives half of what a thing is worth and not a coin more: ${pays.join('; ')}` : ''}${d.stock.length ? `, and has: ${d.stock.map((s) => `${s.name}${s.base ? ` (${s.base})` : ''}, ${coinWords(s.value_cp)}`).join('; ')}` : ''}`);
   }
   const made = makerLine(scene, at);
   if (made) out.push(made);
@@ -155,6 +161,7 @@ async function paidTo(characterId, entries, cp) {
   return s.held ? `, and it is the party's until it is agreed how to split it (${s.why})` : s.to.length > 1 ? `, shared as agreed: ${s.to.map((t) => `${coinWords(t.cp)} to ${t.name === 'player' ? 'the player' : t.name}`).join(', ')}` : ', to the player';
 }
 const TEMPLE_GOODS = /potion|scroll|elixir/i;
+const WHICH_SPELL = 'a scroll holds one spell, and nobody has said which; once the spell is named it can be done, and nothing has changed hands yet';
 const FAVORS = { deed: 'property', stronghold: 'property', house: 'property', land: 'property', influence: 'ally', favor: 'ally', favour: 'ally', title: 'title' };
 
 registerHandler('MAGIC_SALE', async (parsed, context) => {
@@ -188,7 +195,7 @@ registerHandler('MAGIC_SALE', async (parsed, context) => {
   if (parsed.How === 'broker') {
     if (!(await pays(d, credit))) return no(`${d.name} would want it, and has not ${coinWords(credit)} to give for it`);
     await gone('sold');
-    d.stock.push(...o.list.map((l) => ({ name: l.entry.name, rarity: l.truth.rarity, value_cp: l.truth.value_cp, quantity: 1 }))); await setStock(d);
+    d.stock.push(...o.list.map(shelved)); await setStock(d);
     const to = await paidTo(context.characterId, o.list.map((l) => l.entry), credit);
     return ok({ soldCp: credit, dealer: d.name, fact: `${d.name}, ${DEALERS[d.kind].says}, buys the ${names} for ${coinWords(credit)}, paid on the spot${to}. It is half what such a thing is worth, as such people pay.` });
   }
@@ -199,7 +206,7 @@ registerHandler('MAGIC_SALE', async (parsed, context) => {
     const more = even ? 0 : Math.max(0, w.value_cp - credit);
     if (more && !(await moveCoin('characters', context.characterId, -more))) return no(`${d.name} would take the ${names} and ${coinWords(more)} besides for the ${w.name}, and the player does not have it`);
     await gone('sold');
-    d.stock = [...d.stock.filter((s) => s !== w), ...o.list.map((l) => ({ name: l.entry.name, rarity: l.truth.rarity, value_cp: l.truth.value_cp, quantity: 1 }))];
+    d.stock = [...d.stock.filter((s) => s !== w), ...o.list.map(shelved)];
     await setStock(d); if (more) await earns(d, more);
     const [got] = await bring(scene, w);
     return ok({ got: got.name, paidCp: more, dealer: d.name, fact: `${d.name} takes the ${names}${more ? ` and ${coinWords(more)}, paid already,` : ''} and gives the ${got.name} for ${o.list.length > 1 ? 'them' : 'it'}. It is in the pack.` });
@@ -211,8 +218,9 @@ registerHandler('MAGIC_SALE', async (parsed, context) => {
       await asset(scene, 'ally', `${at.place || 'The'} temple: one raising of the dead, owed for the ${names}`, credit);
       return ok({ dealer: d.name, fact: f });
     }
-    const item = lookupItemByName(parsed.For) || (/scroll of (.+)/i.test(parsed.For || '') ? scrollOf(/scroll of (.+)/i.exec(parsed.For)[1]) : null);
+    const item = itemNamed(parsed.For);
     if (!item || !TEMPLE_GOODS.test(item.name)) return no('a temple gives potions, scrolls or the raising of the dead for such things, and nothing else');
+    if (blankScroll(item)) return no(WHICH_SPELL);
     const each = worthCp(item);
     const n = Math.floor(credit / each);
     if (!n) return no(`the ${names} would not cover a ${item.name}`);
@@ -230,7 +238,6 @@ registerHandler('MAGIC_SALE', async (parsed, context) => {
   await asset(scene, kind, `${parsed.For} from ${d.name}, for the ${names}`, credit);
   return ok({ dealer: d.name, fact: `${d.name} takes the ${names}. In return: ${parsed.For}. It is on record as theirs, and holds.` });
 });
-const scrollOf = (spell) => { const key = Object.keys(SPELL_CATALOG).find((k) => k === norm(spell)); if (!key) return null; const l = SPELL_CATALOG[key].level; const base = lookupItemByName(l ? `Spell Scroll (${l}${['st', 'nd', 'rd'][l - 1] || 'th'} Level)` : 'Spell Scroll (Cantrip)'); return base && { ...base, spell }; };
 async function asset(scene, kind, name, value) {
   await dbRun('INSERT INTO estate_assets (campaign_id, character_id, kind, name, value_cp, since_day) VALUES (?, ?, ?, ?, ?, ?)', [scene.campaignId, scene.pc.id, kind, name, value, scene.day]);
 }
@@ -239,7 +246,7 @@ export async function bring(scene, shelfItem, count = 1) {
   const real = (shelfItem.spell && scrollOf(shelfItem.spell)) || lookupItemByName(shelfItem.true_name || shelfItem.name) || { name: shelfItem.name };
   const cursed = !!shelfItem.true_name;
   const id = await addItem({ campaignId: scene.campaignId, characterId: scene.pc.id, kind: real.magic || shelfItem.rarity && shelfItem.value_cp || plusOf(real.name) ? 'magic' : 'gear', quantity: count,
-    item: { ...real, name: cursed || shelfItem.spell ? real.name : shelfItem.name, rarity: real.rarity || shelfItem.rarity, ...(cursed ? { cursed: true, appears_as: shelfItem.name } : {}), value_cp: shelfItem.value_cp || worthCp(real) }, data: { ...(shelfItem.story ? { story: shelfItem.story } : {}), ...(shelfItem.spell ? { spell: shelfItem.spell } : {}) } });
+    item: { ...real, name: cursed || shelfItem.spell ? real.name : shelfItem.name, rarity: real.rarity || shelfItem.rarity, ...(cursed ? { cursed: true, appears_as: shelfItem.name } : {}), value_cp: shelfItem.value_cp || worthCp(real) }, data: { ...(shelfItem.story ? { story: shelfItem.story } : {}), ...(shelfItem.spell ? { spell: shelfItem.spell } : {}), ...(real.bases && shelfItem.base ? { base: shelfItem.base } : {}) } });
   await dbRun('UPDATE loot_items SET known = 1 WHERE id = ?', [id]);
   return takeRows(scene.pc.id, [id]);
 }
@@ -330,9 +337,11 @@ registerHandler('MAGIC_ORDER', async (parsed, context) => {
     await order(scene, at, { kind: 'upgrade', what: `+${from + 1} ${base}`, maker, price: cost.gp * 100, ingredient: ing.name, days: cost.days, data: { perks, rarity: cost.rarity, owner: entry.owner || null } });
     return ok({ days: cost.days, paidCp: cost.gp * 100, fact: `${maker} takes the ${entry.name}, the ${ing.name} and ${cost.gp} gp, paid already. It will be a +${from + 1} ${base} in ${cost.days} days, and is not theirs to use until then.` });
   }
-  const known = lookupItemByName(parsed.Item) || (/scroll of (.+)/i.test(parsed.Item) ? scrollOf(/scroll of (.+)/i.exec(parsed.Item)[1]) : null);
+  const known = itemNamed(parsed.Item);
   const plus = plusOf(parsed.Item);
-  const item = known || (plus && kindUnder({ name: parsed.Item }) ? { name: `+${plus} ${kindUnder({ name: parsed.Item })}`, magic: true, rarity: PLUS_RARITY[plus] } : null);
+  const made = known || (plus && kindUnder({ name: parsed.Item }) ? { name: `+${plus} ${kindUnder({ name: parsed.Item })}`, magic: true, rarity: PLUS_RARITY[plus] } : null);
+  if (blankScroll(made)) return no(WHICH_SPELL);
+  const item = made && settleKind(made);
   if (!item?.magic || item.cursed) return no(item ? 'an ordinary thing is ordered at its shop (MERCHANT_COMMISSION)' : `no craftsman has a formula for ${parsed.Item}`);
   const c = craftOf(item.rarity, CONSUMABLE.test(item.name));
   if (at.rolled && at.rank !== 'city' && (c.gp > 200 || item.rarity === 'rare')) return no('nobody in a place this size can make that; a master in a city could');
@@ -347,21 +356,23 @@ registerHandler('MAGIC_ORDER', async (parsed, context) => {
   if (!(await moveCoin('characters', context.characterId, -c.gp * 100))) return no(`${maker} asks ${c.gp} gp, and the player does not have it`);
   if (!isGeneric(item)) await claimUnique(item.name, scene.campaignId, `made by ${maker}`);
   if (ing) await removeFromPack(context.characterId, ing.name, 1, 'used');
-  await order(scene, at, { kind: 'commission', what: item.name, maker, price: c.gp * 100, ingredient: ing?.name || null, days: c.days, data: { rarity: item.rarity, ...(item.spell ? { spell: item.spell } : {}) } });
-  return ok({ days: c.days, paidCp: c.gp * 100, fact: `${maker} will make it: ${item.spell ? `a scroll of ${item.spell}` : item.name}, for ${c.gp} gp, paid already${ing ? `, with the ${ing.name} they brought` : ''}. It will be ready in ${c.days} days.` });
+  await order(scene, at, { kind: 'commission', what: item.name, maker, price: c.gp * 100, ingredient: ing?.name || null, days: c.days, data: { rarity: item.rarity, ...kindOf(item) } });
+  return ok({ days: c.days, paidCp: c.gp * 100, fact: `${maker} will make it: ${item.spell ? `a scroll of ${item.spell}` : item.name}${item.bases ? ` (${item.base})` : ''}, for ${c.gp} gp, paid already${ing ? `, with the ${ing.name} they brought` : ''}. It will be ready in ${c.days} days.` });
 });
 const order = (scene, at, o) => dbRun('INSERT INTO loot_orders (campaign_id, character_id, kind, what, maker, place, price_cp, ingredient, days, ready_day, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   [scene.campaignId, scene.pc.id, o.kind, o.what, o.maker, at.place, o.price, o.ingredient, o.days, scene.day + o.days, JSON.stringify(o.data)]);
+/** What is on order, by the name the player ordered it under. */
+const orderName = (o) => calledBy({ name: o.what, spell: safeParse(o.data_json, {})?.spell });
 async function collect(scene, context, parsed, at) {
   const rows = await dbAll("SELECT * FROM loot_orders WHERE character_id = ? AND state = 'making' ORDER BY ready_day", [scene.pc.id]);
-  const o = meant(rows.map((r) => ({ ...r, name: r.what })), parsed.Item) || (rows.length === 1 ? rows[0] : null);
+  const o = meant(rows.map((r) => ({ ...r, name: orderName(r) })), parsed.Item) || (rows.length === 1 ? rows[0] : null);
   if (!o) return no(`no ${parsed.Item} is on order`);
   if (at.rolled && o.place && norm(o.place) !== norm(at.place)) return no(`it is being made in ${o.place}, and they are not there`);
   if (scene.day < o.ready_day) return no(`it is not finished: ${o.ready_day - scene.day} more days`);
   if (!Number((await dbRun("UPDATE loot_orders SET state = 'collected' WHERE id = ? AND state = 'making'", [o.id])).changes)) return no('it has been fetched already');
   const d = safeParse(o.data_json, {});
   const known = lookupItemByName(o.what) || { name: o.what, magic: true };
-  const id = await addItem({ campaignId: scene.campaignId, characterId: scene.pc.id, kind: 'magic', item: { ...known, name: o.what, rarity: d.rarity, value_cp: worthCp({ magic: true, rarity: d.rarity }) }, data: { ...(d.perks?.length ? { perks: d.perks } : {}), ...(d.spell ? { spell: d.spell } : {}) } });
+  const id = await addItem({ campaignId: scene.campaignId, characterId: scene.pc.id, kind: 'magic', item: { ...known, name: o.what, rarity: d.rarity, value_cp: worthCp({ magic: true, rarity: d.rarity }) }, data: { ...(d.perks?.length ? { perks: d.perks } : {}), ...(d.spell ? { spell: d.spell } : {}), ...(d.base ? { base: d.base } : {}) } });
   await dbRun('UPDATE loot_items SET known = 1 WHERE id = ?', [id]);
   const [got] = await takeRows(scene.pc.id, [id], { owner: d.owner || null });
   const marks = (d.perks || []).map((p) => PERKS[p].says);
@@ -423,10 +434,13 @@ export async function restPowers(characterId, sessionId = null) {
 // ── Shelves (LQ10, LQ16, LQ21) ─────────────────────────────────────────────
 const d = (n, s, reason) => roll(s, n, { reason }).total;
 const onSale = (item, quantity, more = {}) => ({ name: item.name, price_gp: item.price_gp || 0, price_sp: item.price_sp || 0, price_cp: item.price_cp || 0, basis: item.basis, source: item.source, category: item.category, description: item.description || '', quantity, rarity: item.rarity, ...more });
+/** A shop knows which spell its scroll holds, and says so. */
+const named = (i) => { const it = settleKind(i); return { ...it, name: calledBy(it) }; };
 /** A named thing is on one shelf in the world or on none. */
 export async function onlyOnce(inventory, campaignId, held = []) {
   const out = [];
-  for (const i of inventory) {
+  for (const on of inventory) {
+    const i = blankScroll(on) ? named(on) : on;
     const item = lookupItemByName(i.true_name || i.name);
     if (i.cursed && !CURSES[i.true_name]) continue;
     if (!item?.magic || isGeneric(item) || held.some((h) => norm(h.name) === norm(i.name))) { out.push(i); continue; }
@@ -467,7 +481,7 @@ export async function magicShelf(inventory, { type, size, campaignId, sole = fal
 export async function orderLines(characterId) {
   const scene = await sceneOf(characterId);
   const out = [];
-  for (const o of await dbAll("SELECT * FROM loot_orders WHERE character_id = ? AND state = 'making' ORDER BY ready_day", [characterId])) out.push(`${o.maker}${o.place ? ` in ${o.place}` : ''} is making ${/^[+\d]/.test(o.what) ? 'a ' : ''}${o.what}: ${scene.day >= o.ready_day ? 'ready to be fetched (MAGIC_ORDER Do="collect")' : `ready in ${o.ready_day - scene.day} days`}.`);
+  for (const o of await dbAll("SELECT * FROM loot_orders WHERE character_id = ? AND state = 'making' ORDER BY ready_day", [characterId])) out.push(`${o.maker}${o.place ? ` in ${o.place}` : ''} is making ${/^[+\d]|^Spell Scroll/.test(o.what) ? 'a ' : ''}${orderName(o)}: ${scene.day >= o.ready_day ? 'ready to be fetched (MAGIC_ORDER Do="collect")' : `ready in ${o.ready_day - scene.day} days`}.`);
   const b = scene.campaignId && await dbGet("SELECT * FROM magic_dealers WHERE campaign_id = ? AND kind = 'buyer' ORDER BY id DESC LIMIT 1", [scene.campaignId]);
   const offer = safeParse(b?.stock_json, [])[0];
   if (offer) out.push(`${b.name} offers ${coinWords(offer.cp)} for the ${offer.offer}, and waits for an answer.`);

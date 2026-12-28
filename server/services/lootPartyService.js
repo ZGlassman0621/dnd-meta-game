@@ -6,11 +6,10 @@
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
-import { lookupItemByName } from '../data/merchantLootTables.js';
 import { isGeneric } from '../data/magicItemFacts.js';
 import { plusOf } from '../data/lootLooks.js';
 import { AGREE_EVERY, HAGGLE_MOST, RARITIES, tierOf } from '../data/lootRules.js';
-import { addItem, agreementOf, claimUnique, COIN_CP, companionsOf, dealMagic, meant, moveCoin, norm, offBody, packOf, receiveCoin, savePack, sceneOf, shareOut, takeRows } from './lootLedgerService.js';
+import { addItem, agreementOf, blankScroll, calledBy, claimUnique, COIN_CP, companionsOf, dealMagic, itemNamed, meant, moveCoin, norm, offBody, packOf, receiveCoin, savePack, sceneOf, settleKind, shareOut, takeRows } from './lootLedgerService.js';
 import { doer, no } from './lootRollService.js';
 import { coinWords } from './campaignBuilder/serviceRules.js';
 
@@ -101,6 +100,8 @@ export async function partyLines(characterId) {
 }
 
 // ── What a job pays (LQ13) ─────────────────────────────────────────────────
+/** Whoever promises a scroll knows its spell: it is named as it is promised, not as it is paid. */
+const named = (said) => { const it = itemNamed(said); return it && (blankScroll(it) ? settleKind(it) : it); };
 export const rewardWords = (q) => { const items = safeParse(q.reward_items_json, []); return [Number(q.reward_gold_each) ? `${q.reward_gold_each} gp for each of them` : '', ...items].filter(Boolean).join(', ') || 'nothing but thanks'; };
 registerHandler('REWARD_SET', async (parsed, context) => {
   if (!context?.characterId) return null;
@@ -116,13 +117,13 @@ registerHandler('REWARD_SET', async (parsed, context) => {
   if (gold > most) return no(`they cannot go above ${most} gp for each: it is all they have`);
   const items = safeParse(q.reward_items_json, []);
   if (parsed.Item) {
-    const it = lookupItemByName(parsed.Item);
+    const it = named(parsed.Item);
     if (!it || it.cursed) return no(`they have no ${parsed.Item} to offer`);
     if (RARITIES.indexOf(it.rarity || 'common') > Math.max(0, RARITIES.indexOf(q.reward_tier))) return no(`a ${it.name} is far more than this job is worth to anybody`);
-    if (items.some((x) => norm(x) === norm(it.name))) return no('that is part of it already');
+    if (items.some((x) => norm(x) === norm(calledBy(it)))) return no('that is part of it already');
     if (items.length >= 2) return no('they have put everything they can on the table');
     if (it.magic && !isGeneric(it) && !(await claimUnique(it.name, scene.campaignId, `promised for ${q.title}`))) return no(`there is only one ${it.name} in the world, and they do not have it`);
-    items.push(it.name);
+    items.push(calledBy(it));
   }
   await dbRun('UPDATE chapter_quests SET reward_gold_each = ?, reward_items_json = ?, reward_gold_first = COALESCE(reward_gold_first, ?) WHERE id = ? AND state = \'offered\'', [gold, JSON.stringify(items), base, q.id]);
   return ok({ quest: q.title, fact: `What ${q.title} pays is settled, if they take it: ${rewardWords({ reward_gold_each: gold, reward_items_json: JSON.stringify(items) })}.` });
@@ -134,10 +135,11 @@ export async function claimRewards(chapter, level) {
     const items = safeParse(q.reward_items_json, []);
     let changed = false;
     for (let i = 0; i < items.length; i++) {
-      const it = lookupItemByName(items[i]);
+      const it = named(items[i]);
+      if (it?.spell && calledBy(it) !== items[i]) { items[i] = calledBy(it); changed = true; }
       if (!it?.magic || isGeneric(it) || await claimUnique(it.name, chapter.campaign_id, `promised for ${q.title}`)) continue;
       const other = await dealMagic({ tier: tierOf(level), level: 20, campaignId: chapter.campaign_id, rarity: it.rarity, cursed: false, how: `promised for ${q.title}` });
-      if (other) { items[i] = other.name; changed = true; }
+      if (other) { items[i] = calledBy(settleKind(other)); changed = true; }
     }
     if (changed) await dbRun('UPDATE chapter_quests SET reward_items_json = ? WHERE id = ?', [JSON.stringify(items), q.id]);
   }
@@ -149,7 +151,7 @@ export async function payReward(quest, chapter) {
   const share = gold ? await receiveCoin(chapter.character_id, gold * 100) : null;
   const items = safeParse(quest.reward_items_json, []);
   for (const name of items) {
-    const it = lookupItemByName(name) || { name };
+    const it = itemNamed(name) || { name };
     const id = await addItem({ campaignId: chapter.campaign_id, characterId: chapter.character_id, kind: it.magic || plusOf(name) ? 'magic' : 'gear', item: it });
     // Whoever promised it said what it was.
     await dbRun('UPDATE loot_items SET known = 1 WHERE id = ?', [id]);
