@@ -6,7 +6,8 @@
  *      node server/scripts/backfill-character-campaign-id.js --apply    (writes)
  *
  * DELIBERATELY NOT A MIGRATION. `characters.campaign_id` is not set on the
- * default creation path (see CLAUDE.md, "Known structural debt"), so orphans
+ * default creation path (see docs/pm/architecture/turn-and-session.md,
+ * "Known structural debt"), so orphans
  * are an ongoing production of a live bug, not a one-time schema event. A
  * migration runs once per database and is then recorded forever; this needs to
  * be re-runnable on demand, and it needs a human reading its dry run before it

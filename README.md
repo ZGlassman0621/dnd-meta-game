@@ -6,20 +6,22 @@ The server owns the rules: hit points, death saves, spell slots, rests, gear, XP
 
 ## Status: building the MVP
 
-The MVP is a self-contained one-shot test campaign, **Embervale**, covering core play: create a character, play, leave and come back, loot, XP, levelling, quests, companions, roleplay, combat, story, and the world remembering what happened.
+The MVP is one adventure, the brewery chapter ***A Most Potent Brew***, covering core play: create a character, play, leave and come back, loot, XP, levelling, quests, companions, roleplay, combat, story, and the world remembering what happened.
 
 Out of MVP scope, even where code exists: the prologue (Prelude), full downtime, fortress/domain management, Mythic progression, and legacy characters.
 
-What's in the build today, counted from the code:
+What's in the build, counted from the code on 2026-12-28:
 - A six-stage character creator for the 2024 rules
-- **583 spells**, **23 classes**, **181 subclasses**
+- **610 spells**, **23 classes**, **188 subclasses**
 - **29 species**, 11 of them available to player characters now
-- **21 themes**, replacing backgrounds
+- **31 themes**, replacing backgrounds
 - **210 ancestry feats** in 14 lists
 
 ## The AI model
 
-The whole game runs on **gemma4:12b, offline through [Ollama](https://ollama.com) on your own PC**. The DM, summaries, the memory between sessions, and every generator all use it. No API key or internet connection is needed. Each AI job (DM, summary, extraction, generation) can be pointed at a different local model with one setting. See [LLM_SETUP.md](LLM_SETUP.md).
+The Dungeon Master speaks with **Kimi K3.1 Pro** (Moonshot, online), which also writes new content. It needs an API key and an internet connection, and each call costs money; the game meters the spend.
+
+**gemma4:12b, offline through [Ollama](https://ollama.com) on your own PC**, does the other AI jobs (summaries, the memory between sessions, building chapters) and stands in when Kimi can't be used. With no key, the whole game runs on it. See [LLM_SETUP.md](LLM_SETUP.md).
 
 ## Running it on the PC
 
@@ -35,7 +37,7 @@ You need Node.js, npm and Ollama.
    ```bash
    npm run install-all
    ```
-3. Pull the model (gemma4:12b is the default, so no settings are needed):
+3. Pull the fallback model. For the main voice, set `MOONSHOT_API_KEY` in your user environment, never in a file that is committed:
    ```bash
    ollama pull gemma4:12b
    cp .env.example .env    # optional settings; see LLM_SETUP.md
@@ -55,7 +57,7 @@ npm test                 # the full suite, against a throwaway database
 npm test <name>          # one file, e.g. npm test character-hp
 ```
 
-The suite never touches the real database or the real model (`server/scripts/run-tests.js` redirects both). It runs green on Windows; the runner names any file it had to treat specially there. The model's acceptance check, the secret-holding leak test, runs on its own against Ollama: `npm run test:leak`.
+The suite never touches the real database or the real model (`server/scripts/run-tests.js` redirects both). It runs green on Windows; the runner names any file it had to treat specially there. The checks that call a real model run on their own (`npm run test:*`), and some cost money: see **Testing** in [turn-and-session.md](docs/pm/architecture/turn-and-session.md).
 
 ## Scripts
 
@@ -76,7 +78,8 @@ The suite never touches the real database or the real model (`server/scripts/run
 
 | Document | What it is |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | Technical reference for builders: architecture, rules, feature flags |
+| [CLAUDE.md](CLAUDE.md) | Rules and traps for builders |
+| [docs/pm/architecture/](docs/pm/architecture/) | How each system works |
 | [LLM_SETUP.md](LLM_SETUP.md) | How the AI model is configured |
 | [docs/pm/HANDOFF.md](docs/pm/HANDOFF.md) | How work moves between the project manager and the builder |
 | `docs/pm/reports/` | One report per finished job: the record of what was built |

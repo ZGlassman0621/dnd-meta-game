@@ -16,7 +16,7 @@ The game's Dungeon Master speaks with **Kimi K3.1 Pro** (Moonshot, online), with
 | `MAIN_VOICE` | `kimi` | `gemma` puts every role back on Ollama |
 | `MOONSHOT_API_KEY` | (unset) | The key. Environment only: never in `.env` committed to git, never logged |
 | `KIMI_ROLES` | `dm,generation` | Roles Kimi serves. The rest stay on gemma (summary and extraction are background reads; planner and extractor need Ollama's JSON-schema `format`) |
-| `KIMI_TIMEOUT_MS` | `120000` | Per attempt; one retry |
+| `KIMI_TIMEOUT_MS` | `120000` | Per attempt; one retry. The timeout is silence: nothing received for that long, never a reply still streaming |
 | `VOICE_MONTHLY_CEILING_USD` | (unset) | Monthly ceiling; at it, calls go to gemma with a plain note |
 | `KIMI_PRICE_INPUT` / `_CACHED_INPUT` / `_OUTPUT` | `2` / `0.2` / `10` | USD per million tokens |
 | `MOONSHOT_BASE_URL` | `https://api.moonshot.ai/v1` | The API address |
@@ -38,12 +38,12 @@ Every gemma call goes through `server/services/llm.js` to Ollama's `/api/chat`. 
 |---|---|---|
 | `dm` | Narrative turns: DM sessions, Prelude sessions, rest narration | Kimi; gemma4:12b as fallback |
 | `summary` | Session summaries, recaps, rolling summaries, context compression | gemma4:12b |
-| `extraction` | Chronicles (memory between sessions), notes, NPCs, memories, XP scoring, backstory parsing, relationship and transition reads | gemma4:12b |
+| `extraction` | Chronicles (memory between sessions), notes, NPCs, memories, the session-end read of items and gold, backstory parsing, relationship and transition reads | gemma4:12b |
 | `generation` | Campaign plans, quests, locations, living world, adventures, companions, parties, NPC voices, letters, Prelude arcs | Kimi; gemma4:12b as fallback |
 | `planner` / `extractor` | Campaign chapter building; adventure ingest (JSON schema) | gemma4:12b |
 
 What every gemma request carries:
-- **The context window (`num_ctx`), always.** Without it Ollama runs a model at its own small default window and silently drops the start of a long prompt, which is where the DM's rules are. The default is 65,536 tokens. That was measured on the builder PC (RTX 5070 Ti, 16 GB): gemma4:12b runs fully on the GPU at that size. The DM system prompt alone is about 12,900 tokens.
+- **The context window (`num_ctx`), always.** Without it Ollama runs a model at its own small default window and silently drops the start of a long prompt, which is where the DM's rules are. The default is 65,536 tokens. That was measured on the builder PC (RTX 5070 Ti, 16 GB): gemma4:12b runs fully on the GPU at that size. The DM system prompt alone was about 12,900 tokens when that was measured (2026-11-13).
 - **The system prompt first, once.** The old prompt-cache markers in the DM prompt are stripped.
 - **Thinking off** unless `OLLAMA_THINK=true`. It adds time to every turn, and the game reads only the reply.
 - **A streamed reply,** so a long generation never runs into Node's 300-second wait for a response.
@@ -52,6 +52,23 @@ What every gemma request carries:
 Every call is logged to `ai_call_log` with its model (`model_id`), its role (`metadata.role`), and token counts. The context budgets in `server/utils/contextManager.js` and the prompt-size warnings in `server/services/aiCallLogger.js` are all derived from the same window.
 
 When neither voice can answer, the player reads plain words ("Your Dungeon Master can't be reached right now…") and their input is kept so they can send it again. The technical fix ("Start Ollama", "Run `ollama pull gemma4:12b`") goes to the server console and the status endpoint's `technical` field, never to the player.
+
+## What a builder must keep true
+
+Moved from `CLAUDE.md` on 2026-12-28: the parts this document did not already say.
+
+- **Every AI call names a role, never a model.** Accessors in `localModels.js` read `process.env` at call time, like the feature flags. An unknown role throws.
+- **Every call goes through `llm.js`**: `chat(systemPrompt, messages, maxRetries, role, maxTokens, rawResponse, options)`, plus `startSession` / `continueSession` / `generateSessionSummary` / `checkStatus`.
+
+Break one of these and the failure is quiet:
+
+- **`num_ctx` is sent on every call.** `contextManager.js` budgets and the `checkPromptSize` thresholds derive from the same window.
+- **`num_predict` bounds the reply** (`DM_MAX_TOKENS`, default 4,000 for a DM turn). A reply cut off there (`done_reason: 'length'`) loses the markers at its end; `llm.js` logs it.
+- **The reply is streamed.** Any inline `<think>` block is stripped before the player sees text.
+
+Failures are tagged: `LOCAL_MODEL_UNAVAILABLE:` (Ollama unreachable; connection errors retry with short backoff) and `LOCAL_MODEL_MISSING:` (model not installed; not retried). The turn route maps both to a 503 in plain words (no model, provider or computing names; the technical fix goes to the console) and keeps the player's input. The DM prompt still carries the `<!-- CACHE_BREAK:... -->` markers from the old prompt-cache design; `llm.js` strips them before sending.
+
+**The main voice runs in front of all this** (kimi-integration, 2026-12-18). `chat()` first asks `voiceFor(role)` (`localModels.js`). A missing key, the monthly ceiling or a second failure sends that one call to the gemma path, and queues a plain out-of-character note (`voiceChannel.js`) the turn returns as `voiceNotes`. An empty assistant turn is never sent to Moonshot (it answers HTTP 400) or written to history (`refuseEmpty`). Every paid call is metered in `voice_spend` (`voiceSpendService.js`). The turn route adds three things on a Kimi turn (`voiceTurnService.js`): the effort by turn type, one marker-only repair re-ask before dispatch, and the live text stream (`GET /:sessionId/stream`), which runs **only on unfenced turns**: a protected or guarded reply can be trimmed or replaced after it is written, and the player must never see words a fence removes. Kimi-only prompt blocks (`KIMI_SECRETS_BLOCK`, `KIMI_PROMISE_EXAMPLES` in `dmPromptBuilder.js`) sit inside the static core; gemma's prompt is unchanged.
 
 ## Setup on the PC
 
@@ -65,7 +82,7 @@ When neither voice can answer, the player reads plain words ("Your Dungeon Maste
    |---|---|---|
    | `OLLAMA_URL` | `http://localhost:11434` | Where Ollama listens |
    | `OLLAMA_MODEL` | `gemma4:12b` | Model for every role |
-   | `OLLAMA_MODEL_DM` / `_SUMMARY` / `_EXTRACTION` / `_GENERATION` | (unset) | Per-role override |
+   | `OLLAMA_MODEL_DM` / `_SUMMARY` / `_EXTRACTION` / `_GENERATION` / `_PLANNER` / `_EXTRACTOR` | (unset) | Per-role override |
    | `OLLAMA_NUM_CTX` | `65536` | Context window, in tokens. Lower it on a smaller GPU |
    | `OLLAMA_THINK` | `false` | Model thinking before it answers |
    | `DM_MAX_TOKENS` | `4000` | Ceiling on one DM reply |
@@ -78,6 +95,8 @@ The acceptance check for gemma4:12b is a scripted three-exchange scene with Toma
 ```bash
 npm run test:leak
 ```
+
+With `MOONSHOT_API_KEY` in the environment, set `MAIN_VOICE=gemma` for this run. The script does not set it, so otherwise the paid voice plays the scene and gemma is not what was tested.
 
 The scenario, the pass bar and the latest results are in `docs/pm/reports/local-model-only-REPORT.md`.
 

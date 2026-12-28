@@ -5,9 +5,8 @@
  *
  * Per spec §5.7.4 + PM review (2026-05-02): rendered as race-aware
  * dropdowns in Step 7 with a "Custom…" affordance for free-text
- * override (per CLAUDE.md "Decision principles → Player first" — players
- * with specific authored backstory shouldn't be locked out of unusual
- * values).
+ * override (players with specific authored backstory shouldn't be
+ * locked out of unusual values).
  *
  * Dual units per PM review (imperial primary, metric in parens):
  *   Height: 5'10" (178 cm)

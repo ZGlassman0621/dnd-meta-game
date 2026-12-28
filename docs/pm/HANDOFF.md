@@ -8,6 +8,7 @@
 - Repo: the PC copy is the only working copy (`D:\DnD Meta Game\dnd-meta-game`), live branch `phase-4-hybrid-combat` (main is stale since June 2026 — never use it). The Mac copy is not a working copy and is not used (Zach, 2026-11-13).
 - Briefs: `docs/pm/<job-slug>/BRIEF.md` (PM writes). Reports: all in one folder, `docs/pm/reports/<job-slug>-REPORT.md` (Claude Code writes), so Zach knows exactly which file to carry back (Zach, 2026-11-12).
 - This handoff doc: `docs/pm/HANDOFF.md` in the repo (copy in Muse's workspace as `claude-code-handoff.md`).
+- System detail: `docs/pm/architecture/`. `CLAUDE.md` holds the rules and traps, and a table of which doc to read before changing which system. Read `CLAUDE.md`, and the docs your job touches, before editing. A brief names the docs its job needs.
 - The PM's live state note stays in Muse's workspace (`current-build-state.md`). Each brief carries the settled decisions its job needs — do not go hunting for them elsewhere.
 
 ---
@@ -17,7 +18,7 @@
 1. **PM writes the brief** (`docs/pm/<job-slug>/BRIEF.md`) and gives the file to Zach. Zach hands it to Claude Code on the PC. Nothing is built until the brief exists.
 2. **Claude Code pulls the latest on the live branch first** (`git pull origin phase-4-hybrid-combat`), so it builds on the newest code. Then it reads the brief + this handoff doc, then the files the brief names. If the brief is unclear or contradicts the live build, stop and say so in the report — do not guess past it.
 3. **Claude Code implements** on the live branch, in small targeted edits (see §4).
-4. **Claude Code runs the full test suite itself** (`npm test` in the repo on the PC) and iterates until it is green — or until it hits a genuine blocker, which it reports instead of working around.
+4. **Claude Code runs the targeted suites for the job** (`npm test <name>`, plus `cd client && npx vite build` when the client is touched) and iterates until they are green — or until it hits a genuine blocker, which it reports instead of working around. It does not run the full suite; that is Zach's gate (step 7) (Zach, 2026-12-28).
 5. **Claude Code writes the report** (`docs/pm/reports/<job-slug>-REPORT.md`) in the format in §3, and pushes the work to GitHub.
 6. **Zach carries the report back to Muse.** The PM reads it, verifies it against the brief, and tells Zach what's next and when to run the gate.
 7. **Zach runs the gate** (his full `npm test` on the PC, plus :5173 checks). Green closes the job. Red goes back to step 1 with a fix brief.
@@ -35,7 +36,7 @@ Every brief has these sections, in this order. A brief missing any of them is in
 - **What to build.** Gameplay terms first, then the technical shape. File list where known. What "done" looks like in play.
 - **What NOT to touch / out of scope.** Named explicitly. Sibling systems, deferred items, and anything Zach parked.
 - **Acceptance criteria.** Observable in play AND in tests. Numbers where they exist (suite counts, assertion counts, exact values from the book).
-- **Verification.** Run the full `npm test` yourself. What green means for this job. What to do on red (fix, don't work around).
+- **Verification.** Which targeted suites to run. What green means for this job. What to do on red (fix, don't work around). The full `npm test` is Zach's gate.
 - **Decisions already made.** Rulings that settle what would otherwise be a judgment call, with who decided and when. Nothing here is re-decided by the builder.
 - **What the report must contain.** The §3 format, plus anything job-specific the PM needs back.
 
@@ -47,7 +48,7 @@ Every report has these sections, in this order. Zach hands this report to the PM
 - **Verdict, one line:** BUILT + GREEN / BUILT + RED / PARTIAL / BLOCKED.
 - **Files changed.** Every file, with path and size. New vs edited. Migrations numbered.
 - **What was built, in gameplay terms.** What the player experiences now. No technical shape as the headline.
-- **Test results.** Full `npm test` output summary: files green/total, assertions passed/failed. Per-suite counts for the suites the job touched. If anything is red, the exact failure and what it means.
+- **Test results.** The targeted suites run, with per-suite counts: assertions passed/failed. Say plainly that the full suite was not run; it is Zach's gate. If anything is red, the exact failure and what it means.
 - **Cost and usage.** This session's estimated cost and the usage remaining against the $30/month cap, if you can measure it. (Cap: Claude Code Pro plan, $30/month — Zach 2026-11-11.)
 - **What was NOT done / still open.** Named, with why. Never silently drop an item from the brief.
 - **Decisions made inside the brief's latitude.** Each one stated as a reversible call with its reversal cost, flagged for Zach's veto at the gate.
@@ -60,6 +61,12 @@ Every report has these sections, in this order. Zach hands this report to the PM
 
 These are lessons paid for in failed gates. Follow them on every job.
 
+- **The real database: throwaway databases only.** `local.db` is the real game.
+  - **Never run a test file bare** (`node tests/<file>.test.js`). With no `TURSO_DATABASE_URL` set it opens `local.db` and writes into it. Run suites with `npm test <name>` or `node server/scripts/run-tests.js <name>`, which make their own throwaway database.
+  - Any other test, live check or script that touches a database sets `TURSO_DATABASE_URL` to a temp file **in the same command**, and `sha256sum local.db` must match before and after.
+  - **Never remove the redirect** in `server/scripts/run-tests.js`. It is what makes `npm test` safe.
+  - **Three hooks enforce this** (`.claude/hooks/`): one refuses bare test runs, one refuses writes to `local.db` and `.env`, one reports undefined names after a `server/` edit. **They do not catch everything**, so the rule stands without them. If a hook blocks real work, stop and report; never work around it.
+  - Why: on 2026-12-22 about 30 suites run bare wrote test rows into the real database and lost spend records and backups for good (`docs/pm/reports/db-swap-REPORT.md`).
 - **Migrations:** write through the runner's transaction only — `up(db)` + `db.execute(...)`. Never import `dbAll`/`dbRun` inside a migration (it escapes the transaction onto another connection and deadlocks).
 - **`node --check` proves syntax only.** Static-check every named import against the target module's actual `export` lines. Named-import link errors surface only at module load.
 - **Test raw INSERTs must list EVERY NOT NULL column with no default.** The insert helper fills them automatically; hand-written SQL does not.
@@ -102,7 +109,7 @@ Stop. Write in the report (`docs/pm/reports/<job-slug>-REPORT.md`): what blocks 
 <Observable in play + in tests. Numbers where they exist.>
 
 ## Verification
-<Run the full npm test yourself. What green means here.>
+<Which targeted suites to run. What green means here. Zach runs the full npm test.>
 
 ## Decisions already made
 <Rulings with who/when. Not re-decided by the builder.>
@@ -129,8 +136,8 @@ Stop. Write in the report (`docs/pm/reports/<job-slug>-REPORT.md`): what blocks 
 <What the player experiences now.>
 
 ## Test results
-<Full npm test summary: files green/total, assertions passed/failed.
-Per-suite counts for touched suites. Exact failures, if any.>
+<Targeted suites run, with per-suite counts: assertions passed/failed.
+Exact failures, if any. The full npm test is Zach's gate.>
 
 ## Not done / still open
 <Named, with why.>

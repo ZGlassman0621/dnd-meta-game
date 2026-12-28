@@ -32,8 +32,7 @@
  * data convention, not a schema change — the column is TEXT and accepts
  * any string. The transition service flips `'prelude'` → `'ready_for_primary'`
  * and the existing creator's submit handler flips `'ready_for_primary'`
- * → `'active'`. CLAUDE.md will be updated separately to document the
- * three-state shape.
+ * → `'active'`.
  */
 
 export async function up(db) {

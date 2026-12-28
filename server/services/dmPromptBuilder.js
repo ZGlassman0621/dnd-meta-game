@@ -1449,7 +1449,7 @@ export function formatProgression(progression) {
       }
     } else {
       // Emit the tier bonuses the character currently qualifies for based on their level.
-      // Mythic tiers: T1=L5, T2=L10, T3=L15, T4=L20 per CLAUDE.md
+      // Mythic tiers: T1=L5, T2=L10, T3=L15, T4=L20 per MYTHIC_THEME_AMPLIFICATIONS.md
       const level = progression.character?.level || 1;
       const tiers = [
         { t: 1, min: 5, text: m.t1_bonus },
@@ -3065,9 +3065,10 @@ export { SKILL_ABILITY_MAP, computeSkillModifiers, computePassivePerception };
 // resolution. See the Phase 4 ruling, Decision 1 (Option B — binding numbers).
 //
 // `parsePlayerDiceInput` and `formatPlayerDiceDirective` are a pair and are
-// kept adjacent on purpose. CLAUDE.md's "marker lists drift by hand" note is
-// about exactly this failure: a validator in one file and the prompt text it
-// guards in another drift until the bounds no longer match the wording.
+// kept adjacent on purpose. The "marker lists drift by hand" note in
+// docs/pm/architecture/turn-and-session.md is about exactly this failure: a
+// validator in one file and the prompt text it guards in another drift until the
+// bounds no longer match the wording.
 
 /** Attack rolls are d20 + modifiers. Generous ceiling, but not unbounded. */
 const MAX_ATTACK_ROLL = 100;

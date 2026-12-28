@@ -163,7 +163,6 @@ export const FEATURE_FLAGS = {
   get HOMEBREW_REACTION_ROLL() { return flag('FF_HOMEBREW_REACTION_ROLL', true); },
   /** Running from a fight is a chase in initiative order. Off, one contested check. */
   get HOMEBREW_CHASE() { return flag('FF_HOMEBREW_CHASE', true); },
-  /** A level of exhaustion on every drop to 0 hit points. */
   /** A level of exhaustion buys a reroll, stops the bleeding, or turns a natural 1 into a pass. */
   get HOMEBREW_EXHAUSTION_COIN() { return flag('FF_HOMEBREW_EXHAUSTION_COIN', true); },
   /** An action in a fight: spend a Hit Die and heal. */

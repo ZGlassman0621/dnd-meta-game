@@ -1,0 +1,46 @@
+# The loop and rewards
+
+Session 0, the meeting, hooks and errands between sessions, experience and loot.
+
+Moved word for word from `CLAUDE.md` on 2026-12-28 (`docs/pm/reports/claude-md-slim-REPORT.md`). Rules and traps are in `CLAUDE.md`; system detail is added here, not there.
+
+## The loop around a session (gameplay-systems-review, 2026-12-26)
+
+Creator → Session 0 → meeting before play → play → after the session → meeting before play. `nextStep` (`tableTalkService.js`) says which comes next, `playLoopService.js` is what the loop adds to a turn, and the Play page follows it (`SessionSetup.jsx`). `/start` and `/resume` do not themselves check that a meeting was held: they use one that was. Screens: `BeforePlay.jsx` (both talks), `SessionRewards.jsx` (after the session); routes: `server/routes/tableTalk.js` (`/api/table`). Tables: migration 145. Every number here (hours, turns, chances) is a default awaiting Zach, named as a constant at the top of its service.
+
+- **Session 0 and the meeting** (`tableTalkService.js`): out-of-character talk on the main voice, given only what the player knows (`tableFacts`); it never sees the DM's play prompt. What is agreed is a `table_agreements` row and binds from now on. Every reply goes through `fit` (`outOfStoryVoice.js`): no difficulty, no machinery, no locked secret. "Sounds good" ends it at any point.
+- **Session 0 asks only what the creator did not** (`creatorAnswers`, `heroStoryService.js`); its answers are `hero_story` rows. Threads they leave open come up later, one at a time (`hookForSession`).
+- **There is no Prelude** (Zach, 2026-12-26): the one that was played is deleted; migration 145's `played_preludes` table and the `'prelude'` source of a `hero_story` row stay, unused.
+- **No retcons** (Zach): a session with a player's word in it cannot be put away or deleted, days cannot be taken back, and a slip of the engine's is corrected by an event that says so (`record_corrected`).
+- **Jobs do not wait** (`hookLifeService.js`, `hook_lives`): the voice judges each offer once (nature, days, two or three endings, a named other band), the engine rolls which comes true and when. An ending is recorded before anybody hears it and reaches the player only through a person who could know. Nothing on the page says it ended until then.
+- **Errands** (`errandService.js`, `[ERRAND]`) take time, come back with what was bought or a reason, and are told by the DM. **Roads of more than a day** (`journeyService.js`) are lived a day at a time unless the player asks to hurry. **One long rest in 24 hours** (`restTimeService.js`).
+- **After the session** (`afterSessionService.js`): read from the record, never from a model. The journal is kept word for word, handed to the next meeting as the player's own view, and is never a world fact.
+- **In play the player hears only the DM**: a place entered or a job settled is told to the DM as fact, never printed over the story. A check nobody answered lapses once eight hours have passed (`lapseOldRoll`).
+- **The player's dice are the player's**: every die, Wild Magic's and a level's hit die included, is asked for. Only the banked Perception die is hidden.
+
+Tests: `gameplay-loop`, `gameplay-loop-client`. Live scenes: `tests/helpers/liveLoop.js`, which refuses any database outside a `live-throwaway` folder.
+
+## Experience (experience-systems-review, 2026-12-24)
+
+Earned in play, written down when it happens, paid once at session end.
+
+- **The log.** `session_accomplishments` (`experienceLogService.js`, migration 144): one row per deed with its difficulty and value. The engine writes what it sees itself: fights and retreats (`finishFight`), quests (`setQuestState`, `completeQuest`), secrets, traps made safe, adventures between sessions. The rest the DM proposes with `[ACCOMPLISHED: ...]` and the record judges it: evidence, once per deed, how high each kind may go. Nothing in the log pays.
+- **The one payment** is `payExperience` (`xpService.js`), one transaction with the `session_end_runs` mark. A failure pays nobody and is retried at the next start (`retryHeldXpAwards`). **Never write `characters.experience` or `companions.companion_experience` as a reward anywhere else**: quests, achievements, downtime, activities and kills give none.
+- **Values** are `config/experienceBenchmarks.js` (2014 DMG p. 82, also the dungeon builder's budget), each character's own row, in full, never divided. Companions: `active` 1, `away` 0.5, `absent` 0.2, as they stood when it happened. New companions join one level behind (`joiningLevel`).
+- **Levels.** Session end records that one is owed and raises nothing; `takenLevel` (class levels) against `earnedLevel` (experience, capped at 20) says so.
+- **Read-back** (`experienceTellService.js`): the DM's telling is shown only if every number in it is the account's; otherwise the plain account. `withoutAwards` takes "you gain 50 XP" out of a turn's reply.
+- **Heroic Inspiration** awards are in `inspiration_awards` with their reason, once per reason a session.
+
+## Loot (loot-systems-review, 2026-12-24)
+
+Zach's rulings LQ1 to LQ23 are in `docs/pm/loot-systems-review/BRIEF.md`; every number is in `server/data/lootRules.js`, marked where it is a proposal. What holds it together:
+
+- **One ledger.** `loot_sources` (a body, chest, room, hoard) hold `loot_items`; `lootLedgerService.js` is the only way a find reaches a pack or a purse (`takeRows`, `receiveCoin`), so nothing is paid twice. `[LOOT_DROP]` is only for ordinary things somebody hands over.
+- **The pack holds the look, not the name.** Until a thing is identified, `characters.inventory` has only `{ name: <look>, identified: false, loot_id }`; the real name is in the ledger row and goes to neither the DM nor the page. A cursed thing identifies as what it passes for, and shows itself when it bites (`magicItemDiscoveryService.js`; the five curses dealt are in `magicItemFacts.js`).
+- **The DM guesses.** From a look alone it has said the right name. While the party carries an unknown thing the reply does not stream, and `tellFindsService.withoutGuesses` swaps any name nobody gave the DM for the look. `notSo` has a reply written again when the engine refused what it told.
+- **Planned, then found.** `lootPlanService.planLoot` deals a chapter's treasure once: the boss's, the lair's, the job's, two or three small rewards held back, one clue. `[LOOT_SEARCH]` (`lootSearchService.js`) moves the clock, settles traps and locks, and writes the find; the finds go to the DM in a second call the same turn (`tellFindsService.js`), because the first reply was written before anybody knew them. A hoard over 1,000 coins a head stays until `[LOOT_TAKE]` says how it is carried.
+- **Rolls the player owes** go through `lootRollService.js`: `check(...)` asks, `settles(kind, fn)` answers; the DC is never said.
+- **Whose it is** (`lootPartyService.js`): coin is `characters.party_cp` until `[PARTY_TERMS]` settles it; a companion's thing has `owner`. The engine never divides by a rule of its own.
+- **Afterwards**: `lootTradeService.js` (dealers, sales, commissions, upgrades, things that grow), `durabilityService.js` (notches; `[GEAR]`), `theftService.js`, `estateService.js` (bank, deeds, next of kin, the heir, and the death fee: a tenth of banked money and deeds, claimed by a named official and sealed until `[ESTATE Do="fee"]` settles it; carried things are never taxed; `docs/pm/loot-death-tax/BRIEF.md`). `gearMarks.gearEffect` is the one place a magic bonus or a notch becomes a number.
+- **Named things are one of a kind in the world for good** (`loot_uniques`); generic ones (`isGeneric`) are not.
+- Suites: `loot-found`, `loot-dealings`. Live scenes: `node tests/live/loot-review-live.mjs`.

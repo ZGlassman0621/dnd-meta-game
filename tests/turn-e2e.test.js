@@ -1,9 +1,8 @@
 /**
  * End-to-end turn-loop tests over the stubbed-LLM harness.
  *
- * This is the test CLAUDE.md called "the highest-value testing work
- * outstanding": `POST /:sessionId/message` driven through a real HTTP request,
- * against a real database, with only the model transport (Ollama) replaced. No
+ * `POST /:sessionId/message` driven through a real HTTP request, against a
+ * real database, with only the model transport (Ollama) replaced. No
  * billed API calls, and no source-text assertions — every claim here is about
  * observed behaviour.
  *

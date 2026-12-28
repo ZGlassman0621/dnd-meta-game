@@ -292,7 +292,7 @@ The garrison contribution is capped at +10 — even a 100-strength garrison adds
 
 #### §1.5 Recapture window
 
-CLAUDE.md says 14 days — verified at [raidConfig.js:87](server/config/raidConfig.js#L87): `RECAPTURE_WINDOW_DAYS = 14`. Set on outcome=captured at [baseThreatService.js:230-233](server/services/baseThreatService.js#L230).
+14 days, at [raidConfig.js:87](server/config/raidConfig.js#L87): `RECAPTURE_WINDOW_DAYS = 14`. Set on outcome=captured at [baseThreatService.js:230-233](server/services/baseThreatService.js#L230).
 
 **What fires when missed:** `expireStaleCapturedBases` runs in the living-world tick and routes through the `BASE_RECAPTURE_EXPIRE_THRESHOLD_CONSUMER` ([baseThreatService.js:559-602](server/services/baseThreatService.js#L559)):
 
@@ -348,7 +348,7 @@ The vulnerability multipliers and target preferences are *modulators of selectio
 
 #### §1.8 Per-intensity sketches
 
-Working name: `kingdom_intensity`. PM may rename — see CLAUDE.md naming nudge.
+Working name: `kingdom_intensity`. PM may rename.
 
 - **Off:** `generateThreatsForCampaign` short-circuits and returns `{ generated: [], checked: 0 }` immediately. Existing approaching/defending threats: PM call. Two reasonable shapes — (a) freeze in place (don't auto-resolve, don't escalate; player can still engage manually) or (b) auto-resolve all approaching threats as `repelled` to clear pressure cleanly. (a) is more honest; (b) is more humane. Neither is hard to implement. Recapture window expiry: also freeze. The dial is on the *threat pipeline*, not the *world*. Existing `RAID_CAPABLE_EVENTS` world events stay active (they're just narrative content at this point).
 
@@ -572,7 +572,7 @@ Decay rates ([notorietyService.js:14-16](server/services/notorietyService.js#L14
 
 Long-term projects are character-driven downtime tasks (research, training, networking, etc.) **not fortress construction**. There is no construction project tied to a specific base. Building construction goes through `partyBaseService.advanceBuildingConstruction` ([partyBaseService.js:291-325](server/services/partyBaseService.js#L291)) which is hour-based, not project-segment-based.
 
-The two systems share the BitD-clock framing in CLAUDE.md docs but are mechanically unrelated. `longTermProjectService` has nothing for a kingdom dial.
+The two systems share a BitD-clock framing but are mechanically unrelated. `longTermProjectService` has nothing for a kingdom dial.
 
 #### §4.5 Marker handlers — BASE_DEFENSE_RESULT and any other kingdom-relevant
 

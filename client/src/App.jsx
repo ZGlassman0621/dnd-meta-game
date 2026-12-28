@@ -216,7 +216,8 @@ function App() {
     setCharacters(prev => [character, ...prev.filter(c => c.id !== character.id)])
     setSelectedCharacter(character)
     // A brand-new character has no campaign, and play requires one (S1,
-    // 2026-11-17; CLAUDE.md "Play requires a campaign"). Campaign setup is the
+    // 2026-11-17; "Play requires a campaign" in
+    // docs/pm/architecture/turn-and-session.md). Campaign setup is the
     // next screen — and now the required path: Play stays closed until the
     // character joins a campaign.
     setPendingCampaignSetup(true)

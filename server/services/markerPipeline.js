@@ -1,8 +1,8 @@
 /**
  * Marker pipeline — validation and dispatch for AI-emitted markers.
  *
- * This is THE marker pipeline. All ~26 handled marker schemas dispatch through
- * `processResponseMarkers` below; each handler is registered by the service
+ * This is THE marker pipeline. Every handled marker schema (167 on
+ * 2026-12-28) dispatches through `processResponseMarkers` below; each handler is registered by the service
  * that owns its side effect, at that service's module load. A handler service
  * must therefore be imported for side effect in `routes/dmSession.js` or it
  * silently never runs.
@@ -17,7 +17,7 @@
  * describing a moment in time reads as a description of the present.
  *
  * What is genuinely still true:
- *   • `markerSchemas.js` defines ~50 schemas; a schema with no handler is a
+ *   • `markerSchemas.js` defines 183 schemas (2026-12-28); one with no handler is a
  *     legitimate end state, because validation alone feeds the correction loop.
  *   • `ruleVerifiers.js` stays a parallel sibling — text-pattern detection with
  *     no schema. The two are combined only at the last mile, in
@@ -25,7 +25,8 @@
  *   • Handler errors are CONTAINED: they land in `handlerResults` as
  *     `{ok:false}` and never throw. That is why marker dispatch must not be
  *     wrapped in a transaction — a rolled-back turn would surface as a 200 with
- *     a saved narrative and no effects. See CLAUDE.md, "The turn loop".
+ *     a saved narrative and no effects. See docs/pm/architecture/turn-and-session.md,
+ *     "The turn loop".
  *
  * Public API:
  *   registerHandler(schemaKey, handler)

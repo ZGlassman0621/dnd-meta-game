@@ -2,7 +2,7 @@
 
 Companions are NPCs who travel with the player character. Mechanically, they are full 5e D&D mirrors of the PC — every system that exists for the player exists for them too, with one exception: carried inventory and gold are pooled at the party level. Narratively, they are the characters who *should* outlive any single quest, accumulating opinions, mood, secrets, and a personal arc that intersects with the campaign rather than orbiting it.
 
-This doc explains the design intent. For engineering detail (file paths, schema, marker syntax), see CLAUDE.md and the linked services.
+This doc explains the design intent. For engineering detail (file paths, schema, marker syntax), see `docs/pm/architecture/` and the linked services.
 
 ---
 
