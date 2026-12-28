@@ -49,8 +49,8 @@ await group('The blocks, against the page', async () => {
 await group('What the pages settle, and what they do not', async () => {
   const censure = BESTIARY_ENTRIES.venger.legendaryActions[0].damage[0];
   check(!BESTIARY_ENTRIES.venger.unconfirmed && censure.dice === '4d6' && censure.type === 'Psychic', 'Booming Censure is 4d6 Psychic (Zach, 2026-12-27)');
-  const doubt = Object.entries(BESTIARY_ENTRIES).filter(([, e]) => e.unconfirmed);
-  check(doubt.length === 1 && doubt[0][0] === 'groundling slayer' && /Constitution save/.test(doubt[0][1].unconfirmed[0]), 'only the Slayer\'s Constitution save is in doubt');
+  check(['groundling grunt', 'groundling stalker', 'groundling slayer'].every((k) => BESTIARY_ENTRIES[k].saves.con === 4), 'the Slayer\'s Constitution save is +4, like the other two (Zach, 2026-12-28)');
+  check(Object.values(BESTIARY_ENTRIES).every((e) => !e.unconfirmed), 'nothing is left in doubt');
   const sk = BESTIARY_ENTRIES['illusionist archmage'].skills;
   check(!('history' in sk) && sk.arcana === 15 && sk.stealth === 8 && BESTIARY_ENTRIES['evoker archmage'].skills.history === 10, 'the Illusionist\'s page lists no History');
   check(BESTIARY_ENTRIES.darkenbeast.origins.length === 6, 'the six origins of a darkenbeast');

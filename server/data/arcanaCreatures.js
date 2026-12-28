@@ -183,11 +183,10 @@ export const ARCANA_CREATURES = {
     more: [{ name: 'Heavy Crossbow', kind: 'ranged', attackBonus: 5, range: '100/400 ft.', damage: [hit('2d10+3', 'Piercing')], text: '' }],
   }),
   'groundling slayer': groundling('Slayer', {
-    cr: '3', xp: 700, ac: 15, hp: 58, hitDice: '9d8+18', speed: '30 ft., burrow 20 ft.', initiative: 5, abilities: { str: 17, dex: 16, con: 15, int: 10, wis: 13, cha: 8 }, saves: { dex: 5 }, skills: { perception: 3, stealth: 7, survival: 3 },
+    cr: '3', xp: 700, ac: 15, hp: 58, hitDice: '9d8+18', speed: '30 ft., burrow 20 ft.', initiative: 5, abilities: { str: 17, dex: 16, con: 15, int: 10, wis: 13, cha: 8 }, saves: { dex: 5, con: 4 }, skills: { perception: 3, stealth: 7, survival: 3 },
     senses: 'Darkvision 120 ft., Passive Perception 13', claw: '2d8+3',
     actions: [{ name: 'Multiattack', kind: 'multiattack', text: 'The groundling makes two attacks, using Claw or Dagger in any combination.' }],
     more: [{ name: 'Dagger', kind: 'melee', attackBonus: 5, reach: '5 ft.', range: '20/60 ft.', damage: [hit('1d4+3', 'Piercing'), hit('2d6', 'Poison')], text: 'Melee or ranged; it carries six.' }],
-    unconfirmed: ['Constitution save: cut off in the photograph of p. 144. +2, the plain modifier, is used; the Grunt and the Stalker both print a proficient save, which here would be +4. A new photograph of the page settles it.'],
   }),
   'living thunderwave': living('Thunderwave', {
     cr: '1', xp: 200, size: 'Medium', hp: 30, hitDice: '4d8+12', initiative: 1, abilities: { str: 10, dex: 13, con: 16, int: 3, wis: 6, cha: 6 }, senses: 'Blindsight 60 ft., Passive Perception 8',

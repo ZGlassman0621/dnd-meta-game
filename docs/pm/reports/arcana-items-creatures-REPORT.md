@@ -163,7 +163,7 @@ No money spent and no paid model calls.
 9. A Living Spell's burst cannot be countered. The page calls it a replicated effect, not a casting.
 10. Only the three printed Living Spells turn up at random. The rest appear when an adventure or the DM names them.
 11. Marshal Undead helps every Undead on the Necromancer's side, where the page says those it chooses.
-12. The Groundling Slayer's Constitution save is +2 (question 2).
+12. The Groundling Slayer's Constitution save was +2 for want of a readable page. Settled as +4 by Zach on 2026-12-28.
 13. The Pantograph's diamond dust is checked the same way as Greater Restoration's.
 
 Each is a small change in one place.
@@ -171,7 +171,8 @@ Each is a small change in one place.
 ## Needs Zach's decision
 
 1. **Where and when does each artifact lie?** Until you say, neither can be found. Each needs a place, a span of years, and a level of 17 or more. Queen Ehlissa's Nightingale comes from Greyhawk, so it also needs a reason to be in the Realms.
-2. **What is the Groundling Slayer's Constitution save on page 144?** The photograph cuts it off. The extract gives +2, which is what the game uses, but the other two Groundlings are proficient in that save, which would make it +4.
+
+Answered on 2026-12-28: the Groundling Slayer's Constitution save is **+4**. The game uses it from version 1.0.318, a small commit after this report's; the hashes below are those of 1.0.317.
 
 ## How to verify
 
