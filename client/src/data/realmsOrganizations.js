@@ -30,5 +30,19 @@ export const themeThere = (theme, year) => !theme?.organization || organizationT
 /** The themes to offer. `held` is the theme a finished character already has: it stays theirs. */
 export const themesIn = (themes, year, held = null) => (themes || []).filter((t) => t.id === held || themeThere(t, year))
 
+const naming = (o) => new RegExp(`(^|[^\\p{L}\\p{N}])${o.name.replace(/^the /, '').replace(/ /g, '\\s+')}($|[^\\p{L}\\p{N}])`, 'iu')
+
+/**
+ * The first organization a written answer names that is not there in that year, or ''.
+ * `already` is what a finished character has on file: a name in it stays theirs.
+ */
+export function organizationNotThere(text, year, already = '') {
+  const said = String(text || '')
+  return ORGANIZATIONS.find((o) => !organizationThere(o.id, year) && naming(o).test(said) && !naming(o).test(String(already || '')))?.name || ''
+}
+
+/** The plain words for a group nobody has heard of. */
+export const unheardOfGroup = (name) => `No one has heard of ${name}. Leave it out of your organizations, or describe your group another way.`
+
 /** The plain words for a past nobody could have had. */
 export const nobodyTaught = (theme) => `No one has heard of ${byId.get(theme?.organization)?.name || 'those teachers'}. Choose another theme.`

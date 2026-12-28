@@ -24,11 +24,13 @@ export function enemyAttackSaid(r, playerName) {
   const hp = r.hpResult || {};
   const bits = [`${cap(r.enemyName)} hits ${them}${r.isCrit ? ', a savage critical blow,' : ''} for ${r.damage} damage${r.resisted?.result ? ` (${r.resisted.result} to ${r.resisted.damageType})` : ''}.`];
   if (hp.relentlessEndurance) bits.push(pc ? 'You should have dropped, and you refuse to: you stay up at 1 hit point.' : `${them} should have dropped, and stays up at 1 hit point.`);
+  else if (hp.showWentOn) bits.push(pc ? 'You should have dropped. The show goes on: you stay up at 1 hit point, and are gone from sight.' : `${them} should have dropped, stays up at 1 hit point, and is gone from sight.`);
   else if (hp.knockedOut) bits.push(`${pc ? 'You are' : `${cap(them)} is`} knocked out, not killed: ${stop(hp.reason)}.`);
   else if (hp.died || hp.dead) bits.push(pc ? (hp.deathSaveFailuresAdded ? 'You were already dying, and that ends it. You are dead.' : 'You are dead.') : `${them} is dead.`);
   else if (hp.deathSaveFailuresAdded) bits.push(`${pc ? 'You are' : `${cap(them)} is`} already down: that counts as ${hp.deathSaveFailuresAdded === 1 ? 'a failed death save' : `${hp.deathSaveFailuresAdded} failed death saves`}.`);
   else if (hp.currentHp === 0) bits.push(pc ? 'You go down.' : `${them} goes down.`);
   else bits.push(hpText(pc ? 'You' : them, hp).trim());
+  if (hp.warpedFlesh) bits.push(`${pc ? 'Your' : `${cap(them)}'s`} changed flesh answers: ${hp.warpedFlesh} temporary hit points.`);
   return bits.filter(Boolean).join(' ');
 }
 

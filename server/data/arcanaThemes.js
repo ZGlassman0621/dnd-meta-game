@@ -5,13 +5,16 @@
  * What differs from the other themes, because the book differs:
  *   - each teaches a tool and has a kit or 50 GP of its own (client/src/data/themePicks.js reads
  *     tool_proficiency, creation_picks, starting_kit, starting_coin)
- *   - none has theme abilities, at level 1 or later: the book gives none and none is made up
+ *   - the book gives them no theme abilities; the four each has are homebrew, approved by Zach,
+ *     and live apart in arcanaThemeAbilities.js
  *   - nine name the `organization` they were taught by (client/src/data/realmsOrganizations.js), and
  *     are offered only in years when it exists. Taught there, not a member: no text may say so.
  *
  * ability_score_increase is FROZEN like every other theme's (see the header of themes.js). The
  * book lists three abilities; the +2 and the +1 among them are this game's choice.
  */
+import { ARCANA_ABILITIES } from './arcanaThemeAbilities.js';
+
 const SOURCE = 'Arcana Unleashed (2026)';
 
 const ARTISAN = [
@@ -38,7 +41,7 @@ const gearAsk = (words) => ({
 
 const theme = (t) => ({
   ...t, source: SOURCE, starting_coin: COIN,
-  creation_choice_label: null, creation_choice_options: null, abilities: [],
+  creation_choice_label: null, creation_choice_options: null, abilities: ARCANA_ABILITIES[t.id],
 });
 
 export const ARCANA_THEMES = [

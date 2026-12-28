@@ -442,7 +442,7 @@ export function enemyAttackResultText(r, playerName = null) {
     (r.hit ? `; damage ${r.damageDice || ''}${Array.isArray(r.damageRolls) && r.damageRolls.length ? ` [${r.damageRolls.join(', ')}]` : ''} = ${r.damage}` : '');
   return {
     line: [enemyAttackSaid(r, playerName), r.opening].filter(Boolean).join(' ') || null,
-    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${r.hpResult?.knockedOut ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}`,
+    note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: ${r.enemyName} attacked ${target}: rolled ${r.totalToHit} vs AC ${r.targetAc} — ${r.hit ? `${r.isCrit ? 'critical hit' : 'hit'} for ${r.damage} damage` : 'miss'}.${hpAfter}${r.hpResult?.knockedOut ? ` THE PLAYER IS KNOCKED OUT, stable at 0 HP, not dying: ${r.hpResult.reason}.` : ''}${r.hpResult?.relentlessEndurance ? ` Relentless Endurance: ${target} stays up at 1 HP.` : ''}${r.hpResult?.showWentOn ? ` The Show Must Go On: ${target} stays up at 1 HP and is Invisible until the end of their next turn.` : ''}${r.hpResult?.warpedFlesh ? ` Warped Flesh: ${target} gains ${r.hpResult.warpedFlesh} temporary HP, and Advantage on their next attack.` : ''}`,
     math,
   };
 }

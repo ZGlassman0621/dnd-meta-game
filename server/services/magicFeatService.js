@@ -17,6 +17,7 @@ import { playerSlotMax, companionSlotMax } from './spellSlotService.js';
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { ARCANA_FEATS } from '../data/arcanaFeats.js';
+import { heldThemeAbilities, themeAfterFight, themeFamiliarHp } from './themeAbilityService.js';
 import { normalizeFeatName } from '../data/featRegistry.js';
 import { SPELL_DATA_ENTRIES } from '../data/spellCatalogData.js';
 import { lookupSpell, spellMaterial, materialIsEnforced } from '../data/spellCatalog.js';
@@ -57,6 +58,13 @@ export async function heldMagicFeats(kind, id) {
   }
   const feats = held.map((h) => ({ h, def: BY_NAME.get(normalizeFeatName(h.name)) || BY_NAME.get(normalizeFeatName(h.key)) })).filter((x) => x.def)
     .map(({ h, def }) => ({ key: def.key, name: def.name, def, choices: safeParse(h.choices, h.choices) || {}, ability: ABILITY[low(h.ability)] || low(h.ability) || null }));
+  // A theme ability that casts is held here too, so a free cast of one is counted, waived
+  // and refused exactly as a feat's is (themeAbilityService.js).
+  for (const a of await heldThemeAbilities(kind, id)) {
+    if (!a.rule.spells) continue;
+    const key = `theme_${a.themeId}_${a.tier}`;
+    feats.push({ key, name: a.name, theme: true, def: { key, name: a.name, magic: a.rule.spells }, choices: { spellcasting_ability: a.rule.spellAbility }, ability: a.rule.spellAbility });
+  }
   if (!feats.length) return null;
   const level = Number(kind === 'player' ? row.level : row.companion_level) || 1;
   return {
@@ -91,7 +99,8 @@ export function featSpells(f) {
   for (const x of f.feats) {
     const m = x.def.magic || {};
     const ability = abilityIn(x.choices);
-    const mine = { feat: x.name, key: `mf_${x.key}`, ability };
+    const mine = { feat: x.name, key: `mf_${x.key}`, ability, ...(x.theme ? { theme: true } : {}) };
+    if (m.atWill) push({ ...mine, name: m.atWill.spell, level: m.atWill.level, atWill: true });
     for (const c of grantedCantrips(x.key, x.choices)) push({ ...mine, name: c, level: 0 });
     if (m.prepared) for (const [lvl, name] of Object.entries(m.prepared)) if (Number(lvl) <= top) push({ ...mine, name, level: Number(lvl), ability: null });
     if (x.key === 'warlike_familiar') mine.ability = abilityIn(feat(f, 'familiar_friend')?.choices);
@@ -203,10 +212,11 @@ const BONDS = ['elemental_familiar', 'otherworldly_familiar'];
 /** What the feats make of a familiar as it arrives: { extraHp, bonds: { feat key: type } }. */
 export async function familiarGifts(kind, id) {
   const f = await heldMagicFeats(kind, id);
-  if (!f) return { extraHp: 0, bonds: {} };
+  const past = await themeFamiliarHp(kind, id);
+  if (!f) return { extraHp: past, bonds: {} };
   const { getClassResources } = await import('./classFeatureService.js');
   const bonds = (await getClassResources(kind, id))?.resources?.familiarBonds || {};
-  return { extraHp: feat(f, 'familiar_friend') ? 2 * f.level : 0, bonds: Object.fromEntries(BONDS.filter((k) => feat(f, k) && bonds[k]).map((k) => [k, bonds[k]])) };
+  return { extraHp: past + (feat(f, 'familiar_friend') ? 2 * f.level : 0), bonds: Object.fromEntries(BONDS.filter((k) => feat(f, k) && bonds[k]).map((k) => [k, bonds[k]])) };
 }
 async function chooseBonds(sessionId, f, words) {
   const said = low(words).split(/[^a-z]+/);
@@ -269,6 +279,10 @@ export async function castExemption(kind, id, spell, level, { free = false } = {
   const slotsLeft = slotsAt(f, Number(level));
   const own = featSpells(f).find((s) => same(s.name, spell) && (s.atWill || s.max));
   const base = Number(lookupSpell(spell)?.level) || 0;
+  // "Without components": a theme's such cast waives the voice and hands as well.
+  if (own?.theme && own.bare && Number(level) <= base) {
+    return (free || slotsLeft <= 0) && await usedOf(kind, id, own.key) < own.max ? { all: true, source: own.feat } : null;
+  }
   if (own?.bare && Number(level) <= base) {
     if (own.atWill) return { all: true, unseen: true, source: own.feat };
     if ((free || slotsLeft <= 0) && await usedOf(kind, id, own.key) < own.max) return { material: true, source: own.feat };
@@ -1090,6 +1104,7 @@ export async function featsOnInitiative(characterId) {
 }
 /** The fight is over: what was opened or stored for its next moment closes. */
 export async function featsAfterFight(sessionId) {
+  await themeAfterFight(sessionId);
   const cfg = await readCfg(sessionId);
   const mine = ['featOpen', 'featSpeed', 'prescience', 'fueledTurn', 'portalTurn', 'sneakyCast', 'lastFailedSave', 'lastPlayerCast'].filter((k) => k in cfg);
   if (!mine.length) return;
@@ -1274,7 +1289,7 @@ export async function featMagicFor(characterId) {
   const f = await heldMagicFeats('player', characterId);
   if (!f) return { spells: [], uses: [], pending: [] };
   const spells = [];
-  for (const s of featSpells(f)) spells.push({ name: s.name, level: s.level, feat: s.feat, ability: s.ability ? NAMES[s.ability] : null, ...(s.atWill ? { atWill: true } : s.max ? { max: s.max, left: Math.max(0, s.max - await usedOf('player', f.id, s.key)) } : {}) });
+  for (const s of featSpells(f)) spells.push({ name: s.name, level: s.level, feat: s.feat, ability: s.ability ? NAMES[s.ability] : null, ...(s.theme ? { past: true } : {}), ...(s.atWill ? { atWill: true } : s.max ? { max: s.max, left: Math.max(0, s.max - await usedOf('player', f.id, s.key)) } : {}) });
   const uses = [];
   for (const x of f.feats) if (x.def.magic?.uses) uses.push({ feat: x.name, ...await featUsesLeft(f, x) });
   return { spells, uses, pending: await pendingFeatPicks(characterId) };
@@ -1287,7 +1302,7 @@ export async function magicFeatLines(characterId) {
   const { formatFeatStateLines, originFeatRows } = await import('./featMechanicsService.js');
   const lines = formatFeatStateLines({ feats: [] }, await originFeatRows(characterId));
   const known = spells.filter((s) => s.level > 0);
-  if (known.length) lines.push(`Always prepared by feats: ${known.map((s) => `${s.name} (level ${s.level}${s.atWill ? ', at will without a slot' : s.max ? `, free casts ${s.left}/${s.max}` : ''})`).join(', ')}. A free cast is Free="true" on the SPELL_CAST.`);
+  if (known.length) lines.push(`Always prepared by feats and past training: ${known.map((s) => `${s.name} (level ${s.level}${s.atWill ? ', at will without a slot' : s.max ? `, free casts ${s.left}/${s.max}` : ''})`).join(', ')}. A free cast is Free="true" on the SPELL_CAST.`);
   if (uses.length) lines.push(`Feat uses left: ${uses.map((u) => `${u.feat} ${u.left}/${u.max}`).join(', ')}`);
   return lines;
 }

@@ -54,6 +54,7 @@ import { renderFeatEffectsForPrompt } from '../data/featRegistry.js';
 import { martialPromptLines } from '../data/martialFeatMechanics.js';
 import { parseInvocations, formatInvocationsForPrompt } from './warlockInvocationService.js';
 import { formatFeatStateLines, hasFeatIn } from './featMechanicsService.js'; // feat-addition-14
+import { themeAbilityNotes } from './themeAbilityService.js';
 import { buildSubclassPromptSection } from './subclassService.js';
 import { buildAgendaPromptBlock } from './npcComplexityService.js';
 import { buildProfessionPromptLine } from './npcProfessionService.js';
@@ -795,6 +796,7 @@ export function formatCompanionProgressionLines(progression) {
       if (!u.ability_name) continue;
       parts.push(`    - L${u.tier} ${u.ability_name}: ${u.ability_description}`);
       if (u.mechanics) parts.push(`      Mechanics: ${u.mechanics}`);
+      for (const note of themeAbilityNotes(progression.theme.theme_id, u.tier)) parts.push(`      ${note}`);
     }
   }
 
@@ -1377,6 +1379,7 @@ export function formatProgression(progression) {
       if (u.mechanics) {
         parts.push(`  Mechanics: ${u.mechanics}`);
       }
+      for (const note of themeAbilityNotes(progression.theme.theme_id, u.tier)) parts.push(`  ${note}`);
     }
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { organizationNotThere, unheardOfGroup } from '../../data/realmsOrganizations.js'
 import Tip from './Tooltip.jsx'
 import { glossaryFor } from './glossary.js'
 import classesData from '../../data/classes.json'
@@ -382,6 +383,10 @@ export function validateReview(state, ctx = {}) {
       NEEDED_SHORT[n] || `Choose: ${n.charAt(0).toLowerCase()}${n.slice(1)}.`)
   }
 
+  // Gear & Story: a group that is not there yet.
+  const group = originPlaces ? organizationNotThere(state.organizations, originPlaces.year, originPlaces.held?.organizations) : ''
+  if (group) push(4, 'organizations', unheardOfGroup(group), 'Change your organizations.')
+
   // Stage 2 — class, subclass at level 1, fighting style where offered.
   const cls = classRecordFor(state.classId)
   if (!state.classId) {
@@ -535,6 +540,7 @@ export function stageForServerError(message) {
   // Creation-solidification (2026-11-12): the species extra-language
   // pick lives on Stage 1 (its message says "language").
   if (/extra language/.test(m)) return 0
+  if (/^organizations/.test(m)) return 4
   // The theme's feat and its picks are asked on the Past screen.
   if (/^originfeat/.test(m)) return 2
   // Soldier's own picks are asked on Gear & Story.

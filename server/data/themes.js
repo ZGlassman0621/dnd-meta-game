@@ -2,7 +2,8 @@
  * Theme Seed Data
  *
  * The 21 Theme definitions with per-tier abilities (L1/L5/L11/L17), sourced
- * from THEME_DESIGNS.md, and the ten of arcanaThemes.js, which have none:
+ * from THEME_DESIGNS.md, and the ten of arcanaThemes.js, whose abilities are
+ * in arcanaThemeAbilities.js:
  * 31 in all. Loaded by the seed runner on startup.
  *
  * Structure:

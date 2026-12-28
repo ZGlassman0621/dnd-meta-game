@@ -67,7 +67,7 @@ for (const t of ARCANA_THEMES) {
   check(t.origin_feat === feat && f?.key === feat && f.category === 'origin' && feats[feat]?.category === 'Origin' && feats[feat].benefits.length > 0, `${t.id}: its feat is ${feat}, an origin feat both catalogs know`)
   check(`${t.signature_skill_1}, ${t.signature_skill_2}` === skills, `${t.id}: ${skills}`)
   check((t.tool_proficiency || null) === tool && (tool || t.creation_picks.some(a => a.key === 'tool')), `${t.id}: ${tool || 'a tool of their choice'}`)
-  check(t.starting_kit.gold === gold && t.starting_coin === 50 && t.abilities.length === 0 && t.source === 'Arcana Unleashed (2026)', `${t.id}: ${gold} GP with the kit, 50 GP without, and no made-up abilities`)
+  check(t.starting_kit.gold === gold && t.starting_coin === 50 && t.abilities.length === 4 && t.source === 'Arcana Unleashed (2026)', `${t.id}: ${gold} GP with the kit, 50 GP without, and four abilities`)
   for (const pick of [{}, { tool: "Smith's Tools" }, { tool: 'Dice Set', gaming_set: 'Playing Card Set' }]) {
     if (themePickProblems(t, { familiar_name: 'Pip', ...pick, gear: 'kit' }).some(p => p.why === 'unknown')) continue
     for (const i of themeGear(t, { ...pick, gear: 'kit' }).items) check(chapterEntry(i.name) && i.quantity > 0, `${t.id}: ${i.name} is a thing the shops know`)

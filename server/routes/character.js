@@ -98,7 +98,7 @@ import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { ancestryFeatRefusal, offeredAncestryFeats } from '../services/ancestryFeatRulesService.js';
 import { parsePicks, resolveTheme } from '../services/themeService.js';
-import { campaignYear, originPlaceErrors, originPlacesFor, recordOriginPlaces, themeErrors } from '../services/originPlaceService.js';
+import { campaignYear, organizationErrors, originPlaceErrors, originPlacesFor, recordOriginPlaces, themeErrors } from '../services/originPlaceService.js';
 import { keptPicks, themeGear, themePickProblems, themeTool, withGear } from '../../client/src/data/themePicks.js';
 import { THEME_GOLD_MODIFIERS } from '../data/themeGoldModifiers.js';
 import { ARMOR_DATA, CLASS_CASTING_ABILITY, featCombatFields, handWeapon } from '../services/combatStatsService.js';
@@ -2724,6 +2724,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
     year, stored
   ));
   errors.push(...themeErrors(theme, year, stored));
+  errors.push(...organizationErrors(merged.organizations, year, row));
 
   // --- 7. Origin feat (theme slot) + versatile slot. ---
   if (!forgoOn) {
@@ -3736,6 +3737,8 @@ router.post('/', async (req, res) => {
     // Nobody is taught by people who are not there yet (arcana-backgrounds).
     const [themeRefusal] = themeErrors(resolveTheme(theme_id), await campaignYear(campaign_id));
     if (themeRefusal) return validationError(res, themeRefusal);
+    const [groupRefusal] = organizationErrors(organizations, await campaignYear(campaign_id));
+    if (groupRefusal) return validationError(res, groupRefusal);
 
     // Species trait picks (migration 126), judged against the stored species.
     const speciesPicksPost = validateSpeciesChoices(
@@ -4048,6 +4051,11 @@ router.put('/:id', async (req, res) => {
       const stored = await storedTheme(req.params.id);
       const [themeRefusal] = themeErrors(resolveTheme(req.body.theme_id), await campaignYear(stored.row?.campaign_id), stored);
       if (themeRefusal) return validationError(res, themeRefusal);
+    }
+    if (req.body.organizations) {
+      const { row } = await storedTheme(req.params.id);
+      const [groupRefusal] = organizationErrors(req.body.organizations, await campaignYear(row?.campaign_id), row);
+      if (groupRefusal) return validationError(res, groupRefusal);
     }
 
 

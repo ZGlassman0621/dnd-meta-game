@@ -11,7 +11,7 @@ import Stage5GearStory from './Stage5GearStory.jsx'
 import Stage6ReviewCommit from './Stage6ReviewCommit.jsx'
 import { validateStage1 } from './stage1Validation.js'
 import { featCantrips } from '../../data/featMagic.js'
-import { themeThere } from '../../data/realmsOrganizations.js'
+import { organizationNotThere, themeThere, unheardOfGroup } from '../../data/realmsOrganizations.js'
 import { NO_THEME, isMagicInitiateOriginFeat, mergeRehydratedPatch, rehydrateFromServerCharacter, saveStage1Progress, saveStage1LocalDraft, loadStage1LocalDraft, buildStage1ProgressBody, resolveOpeningDraft } from './stage1Persistence.js'
 import { fetchMixedAncestryTables, versatileThemeConflict, energyAffinityCantrip, isMixedAncestry, themeFeatHeld } from './mixedAncestry.js'
 import { isStaleThemePathChoice } from './themeLocation.js'
@@ -436,6 +436,12 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
       // attempted, with the fix (change the pick at Stage 1).
       // Both Versatile slots are judged (R2-5): the standalone human
       // pick AND the Mixed Ancestry trait pick.
+      // A group nobody has heard of yet is said here, before the save refuses it.
+      const group = originPlaces ? organizationNotThere(state.organizations, originPlaces.year, originPlaces.held?.organizations) : ''
+      if (group) {
+        setSaveError(unheardOfGroup(group))
+        return
+      }
       if (step === 2) {
         const conflict = versatileThemeConflict(state.versatileFeat, state.originFeat)
           || versatileThemeConflict(state.mixedAncestry?.versatileFeat, state.originFeat)
@@ -553,7 +559,7 @@ export default function CreatorNextShell({ onExit, resumeCharacterId = null, onC
             <Stage4AbilitiesSkillsSpells state={state} set={setState} themes={themes} speciesEntry={speciesEntry} view={view} onView={showView} />
           )}
           {step === 4 && (
-            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} speciesEntries={species} isEdit={mode === 'edit'} />
+            <Stage5GearStory state={state} set={setState} themes={themes} speciesEntry={speciesEntry} originPlaces={originPlaces} speciesEntries={species} isEdit={mode === 'edit'} />
           )}
           {step === 5 && (
             <Stage6ReviewCommit

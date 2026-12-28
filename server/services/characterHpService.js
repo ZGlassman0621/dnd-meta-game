@@ -112,6 +112,23 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
       relentless = true;
     }
   }
+  // Arcana theme abilities (themeAbilityService.js).
+  let showWentOn = false;
+  if (droppedToZero) {
+    const { tryShowMustGoOn } = await import('./themeAbilityService.js');
+    if (await tryShowMustGoOn('player', characterId)) {
+      await dbRun('UPDATE characters SET current_hp = 1 WHERE id = ?', [characterId]);
+      after.current_hp = 1;
+      droppedToZero = false;
+      showWentOn = true;
+    }
+  }
+  let warped = 0;
+  if (d < 0 && after.current_hp < before.current_hp) {
+    const { themeWarpedFlesh } = await import('./themeAbilityService.js');
+    warped = await themeWarpedFlesh('player', characterId, after.current_hp, after.max_hp);
+    if (warped) after.temp_hp = Math.max(after.temp_hp || 0, warped);
+  }
   const roseAboveZero = before.current_hp === 0 && after.current_hp > 0;
 
   // S2: damage while already at 0 HP. Only damage that got past temp HP counts.
@@ -197,6 +214,8 @@ export async function applyHpChange(characterId, delta, reason = null, { crit = 
     previousTempHp: before.temp_hp || 0,
     droppedToZero,
     ...(relentless ? { relentlessEndurance: true } : {}),
+    ...(showWentOn ? { showWentOn: true } : {}),
+    ...(warped ? { warpedFlesh: warped } : {}),
     ...(caught ? { stable: true, caughtBy: caught.spell } : {}),
     roseAboveZero,
     isUnconscious: droppedToZero ? true : roseAboveZero ? false : Boolean(before.is_unconscious),
@@ -279,6 +298,11 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
     const { tryRelentlessEndurance } = await import('./speciesTraitService.js');
     if (await tryRelentlessEndurance('companion', companionId)) { nextHp = 1; droppedToZero = false; relentless = true; }
   }
+  let showWentOn = false;
+  if (droppedToZero) {
+    const { tryShowMustGoOn } = await import('./themeAbilityService.js');
+    if (await tryShowMustGoOn('companion', companionId)) { nextHp = 1; droppedToZero = false; showWentOn = true; }
+  }
   let successes = row.death_save_successes || 0;
   let failures = row.death_save_failures || 0;
   let atZero = null;
@@ -304,12 +328,20 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
   if (atZero?.dead) await (await import('./companionDeathService.js')).stampCompanionDeath(companionId);
   const caught = droppedToZero ? await duelCatch('companion', companionId) : null;
   if (!droppedToZero && nextHp < hp) await wokenByHurt('companion', companionId);
+  let warped = 0;
+  if (nextHp < hp) {
+    const { themeWarpedFlesh } = await import('./themeAbilityService.js');
+    const max = (await dbGet('SELECT companion_max_hp AS max FROM companions WHERE id = ?', [companionId]))?.max;
+    warped = await themeWarpedFlesh('companion', companionId, nextHp, max);
+  }
   return {
     applied: hp - nextHp,
     previousHp: hp,
     currentHp: nextHp,
-    tempHp: nextTemp,
+    tempHp: warped ? Math.max(nextTemp, warped) : nextTemp,
     droppedToZero,
+    ...(showWentOn ? { showWentOn: true } : {}),
+    ...(warped ? { warpedFlesh: warped } : {}),
     ...(caught ? { stable: true, caughtBy: caught.spell } : {}),
     ...(relentless ? { relentlessEndurance: true } : {}),
     ...(atZero ? { deathSaveFailuresAdded: atZero.added, deathSaveFailures: failures, deathSaveSuccesses: successes, crit: !!crit, dead: atZero.dead, ...(atZero.stabilisationCleared ? { stabilisationCleared: true } : {}) } : {}),

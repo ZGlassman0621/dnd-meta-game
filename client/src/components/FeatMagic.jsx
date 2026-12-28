@@ -53,7 +53,7 @@ export default function FeatMagic({ characterId, version, onChanged }) {
   if (!error && !spells.length && !uses.length && !pending.length) return null
   return (
     <section className="sheet-section">
-      <h3>Feat Magic</h3>
+      <h3>{spells.some(s => s.past) ? 'Magic of your past and feats' : 'Feat Magic'}</h3>
       {error && <p role="alert">{error}</p>}
       {pending.map(p => <OwedPicks key={p.feat} owed={p} onChoose={choose} />)}
       <ul className="traits-list">

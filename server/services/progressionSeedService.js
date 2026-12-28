@@ -2,7 +2,7 @@
  * Progression Seed Runner
  *
  * Loads all static progression reference data into the database on startup:
- * - themes + theme_abilities (31 themes; 21 of them have 4 tier abilities each)
+ * - themes + theme_abilities (31 themes, 4 tier abilities each)
  * - ancestry_feats (195 feats across 13 lists)
  * - team_tactics (20 tactics)
  * - subclass_theme_synergies (50 resonant pairings)
@@ -18,6 +18,7 @@
  */
 
 import { THEMES } from '../data/themes.js';
+import { backfillArcanaUnlocks } from './themeAbilityService.js';
 import { ANCESTRY_FEATS } from '../data/ancestryFeats.js';
 import { TEAM_TACTICS } from '../data/teamTactics.js';
 import { SUBCLASS_THEME_SYNERGIES } from '../data/subclassThemeSynergies.js';
@@ -31,6 +32,7 @@ export async function seedProgressionData(db) {
   const results = {};
   results.themes = await seedThemes(db);
   results.theme_abilities = await seedThemeAbilities(db);
+  results.arcana_unlocks = await backfillArcanaUnlocks(db);
   results.ancestry_feats = await seedAncestryFeats(db);
   results.team_tactics = await seedTeamTactics(db);
   results.subclass_theme_synergies = await seedSubclassThemeSynergies(db);

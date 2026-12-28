@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { organizationNotThere, unheardOfGroup } from '../../data/realmsOrganizations.js'
 import Tip from './Tooltip.jsx'
 import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
 import { gearWords, themeGear } from '../../data/themePicks.js'
@@ -514,7 +515,8 @@ const STORY_QUESTIONS = [
   ['other_notes', 'Other notes'],
 ]
 
-export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null, speciesEntries = null, isEdit = false }) {
+export default function Stage5GearStory({ state, set, themes = null, speciesEntry = null, speciesEntries = null, originPlaces = null, isEdit = false }) {
+  const unknownGroup = originPlaces ? organizationNotThere(state.organizations, originPlaces.year, originPlaces.held?.organizations) : ''
   const classId = state.classId || ''
   const cls = classesData[classId] || null
   const className = cls?.name || (classId ? classId : '')
@@ -1186,6 +1188,7 @@ export default function Stage5GearStory({ state, set, themes = null, speciesEntr
       </div>
       <div hidden={!showQuestion('organizations')}>
       {textField('organizations', 'Organizations', 'The groups you belong to: a guild, a temple, an order, a crew. Optional; you can change it later.', true)}
+      {unknownGroup && <div className="cr-error" role="alert">{unheardOfGroup(unknownGroup)}</div>}
       </div>
       <div hidden={!showQuestion('allies')}>
       {textField('allies', 'Allies', 'The people on your side: friends, patrons, and those who owe you a favor. Optional; you can change it later.', true)}

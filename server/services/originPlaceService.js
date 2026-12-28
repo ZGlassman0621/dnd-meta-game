@@ -7,7 +7,7 @@
 import { dbGet, dbRun } from '../database.js';
 import { BREWERY } from '../data/campaignOutlines/brewery.js';
 import { placeNotThere, placeOnceNamed, unheardOf } from '../../client/src/data/realmsPlaces.js';
-import { nobodyTaught, themeThere } from '../../client/src/data/realmsOrganizations.js';
+import { nobodyTaught, organizationNotThere, themeThere, unheardOfGroup } from '../../client/src/data/realmsOrganizations.js';
 import { picksRealmsPlace } from '../../client/src/data/originSettings.js';
 import { getActiveCampaigns } from './campaignService.js';
 import { isFinishedCharacter } from './creationLockService.js';
@@ -50,8 +50,10 @@ function heldPlaces(row, themeId, pathChoice) {
 export async function originPlacesFor({ characterId = null, userId = null } = {}) {
   const row = characterId == null ? null : await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
   if (!row) return { year: await campaignYear((await getActiveCampaigns(userId))[0]?.id), held: null };
+  const organizations = isFinishedCharacter(row) ? row.organizations ?? null : null;
   const theme = await dbGet('SELECT theme_id, path_choice FROM character_themes WHERE character_id = ?', [row.id]);
-  return { year: await campaignYear(row.campaign_id), held: heldPlaces(row, theme?.theme_id, theme?.path_choice) };
+  const held = heldPlaces(row, theme?.theme_id, theme?.path_choice);
+  return { year: await campaignYear(row.campaign_id), held: held && { ...held, organizations } };
 }
 
 /**
@@ -76,6 +78,16 @@ export function originPlaceErrors(answer, year, stored = {}) {
 export function themeErrors(theme, year, stored = {}) {
   if (!theme || themeThere(theme, year) || heldPlaces(stored.row, stored.themeId)?.theme === theme.id) return [];
   return [`themeId: ${nobodyTaught(theme)}`];
+}
+
+/**
+ * The errors for an Organizations answer that names one not there yet. Only the listed
+ * names are judged; anything else the player writes is theirs, and nothing is cut.
+ * `row` is the character as stored: what a finished one already has is never refused.
+ */
+export function organizationErrors(text, year, row = null) {
+  const unknown = organizationNotThere(text, year, row && isFinishedCharacter(row) ? row.organizations : '');
+  return unknown ? [`organizations: ${unheardOfGroup(unknown)}`] : [];
 }
 
 /** Write the lasting identity beside each stored name. Read from the rows, never from a request. */

@@ -51,6 +51,13 @@ export async function advanceTurn(sessionId, encounterSeq) {
       }
     } catch (e) { console.error('[combatTurn] martial feat turn hook failed:', e.message); }
   }
+  // A theme ability's vanishing ends with its holder's turn.
+  if (newState) {
+    try {
+      const { themeTurnTick } = await import('./themeAbilityService.js');
+      await themeTurnTick(sessionId, encounterSeq, state.currentTurn);
+    } catch (e) { console.error('[combatTurn] theme ability turn hook failed:', e.message); }
+  }
   // Q27: the round count is the clock on every spell somebody holds.
   if (newState) {
     try {
