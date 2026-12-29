@@ -10,7 +10,7 @@ This is a solo D&D 2024 game: one player character, an AI Dungeon Master, and an
 
 - Branch `phase-4-hybrid-combat`, `D:\DnD Meta Game\dnd-meta-game`. Build commit `2b2e7809014a911787a4d98ea3a170c6d445d6a9`; this report is the commit after it.
 - Version **1.0.330**. One migration: **153**.
-- **20 of the 24 can be met now.** Four are in the world but wait, because the game does not have their subclass. One of the 20, Kaelen, uses a stand-in subclass that needs Zach's yes or no.
+- **20 of the 24 can be met now.** Four are in the world but wait, because the game does not have their subclass. One of the 20, Kaelen, uses a stand-in subclass.
 - **The source audit was not available.** `one-of-each-companions-audit-2026-12-29.md` was not attached, and I did not find it on this computer or by title in Google Drive. I worked from the two books and the two images.
 
 ## What was built, in play
@@ -90,7 +90,7 @@ The tieflings' inborn spells and fire resistance went with the species.
 | Person | Book | Game |
 |---|---|---|
 | Rosemary | Brute | Battle Master, as ruled |
-| Kaelen | Drakewarden | **Beast Master as a stand-in. Needs Zach's yes or no.** Aerrax still runs the book's drake numbers |
+| Kaelen | Drakewarden | **Beast Master as a stand-in**, left in place by Zach. Aerrax still runs the book's drake numbers |
 | Aelindra, Conleth, T'hyil, Peshiri | Bladesinging, School of Evocation, Way of the Sun Soul, Way of the Kensei | The same subclasses under the game's names: Bladesinger, Evoker, Warrior of the Sun Soul, Warrior of the Kensei |
 
 **Slips in the books and images**
@@ -183,11 +183,13 @@ No paid model calls. In play, the DM's prompt grows only when one of them is the
 
 The whole system can be switched off with `FF_SEEDED_PEOPLE=false`.
 
-## Needs Zach's decision
+## Zach's answers (2026-12-29)
 
-1. Is Beast Master acceptable for Kaelen until Drakewarden is built, or should Kaelen wait like the other four?
-2. Is 20 in 100 per chapter the right chance of crossing one of them?
-3. May a level 1 hero be joined by one of them at level 3?
+Nothing is left open, and no code changed.
+
+1. **Beast Master for Kaelen, or wait?** Does not matter for now: these characters will not be seen in the MVP. The stand-in stays as built.
+2. **Is 20 in 100 per chapter the right chance?** Yes.
+3. **May one of them join a level 1 hero at level 3?** Yes.
 
 ## Verification evidence
 
