@@ -11,8 +11,9 @@
 // the place changed.
 //
 // WHERE THE DATES COME FROM: Zach's era table (docs/pm/creator-era-gating/
-// BRIEF.md) and nothing else. Never add a remembered date. Where the table does
-// not settle a boundary, `unsettled` says so and what was chosen.
+// BRIEF.md) and, for Mulhorand, Unther, Evermeet and the cities added since,
+// the sources listed in docs/pm/reports/creator-regions-cities-REPORT.md.
+// Never add a remembered date. Where neither settles a boundary, `unsettled` says so and what was chosen.
 // Three rules made the choices:
 //   - A range ("10th to 11th century", "926/937") starts at its END: a place is
 //     offered once it is certain to be there.
@@ -34,6 +35,7 @@ const LATER_AGE = 1492
 
 const undated = (what) => `The table gives no year for ${what}; the older description starts at 1492.`
 
+// A city's `regions` are the region ids it is listed under for someone from there.
 export const REALMS_REGIONS = [
   { id: 'aglarond', spans: [
     { from: 1065, to: LATER_AGE, name: 'Aglarond', description: 'A forested peninsula kingdom of half-elves on the Sea of Fallen Stars.' },
@@ -59,7 +61,8 @@ export const REALMS_REGIONS = [
   ] },
   { id: 'cormanthor', spans: [
     { from: -4000, to: 261, name: 'Cormanthor', description: 'The great elven empire of the eastern forest, ruled by its Coronal from a shining capital grown among the trees. Few who are not elves are welcome there.' },
-    { from: 261, to: LATER_AGE, name: 'Cormanthor', description: 'The ancient elven forest, and in it Myth Drannor — the greatest elven city ever built.' },
+    { from: 261, to: 714, name: 'Cormanthor', description: 'The ancient elven forest, and in it Myth Drannor — the greatest elven city ever built.' },
+    { from: 714, to: LATER_AGE, name: 'Cormanthor', description: 'The ancient elven forest, and in it the broken towers of Myth Drannor — once the greatest elven city ever built.' },
     { from: LATER_AGE, to: null, name: 'Cormanthor', description: 'The ancient elven forest, home to the ruins of Myth Drannor — the greatest elven city ever built, and its most haunted.', unsettled: undated('the fall of Myth Drannor') },
   ] },
   { id: 'cormyr', spans: [
@@ -76,6 +79,10 @@ export const REALMS_REGIONS = [
   ] },
   { id: 'dragon-coast', spans: [
     { from: -349, to: null, name: 'Dragon Coast', description: 'A stretch of lawless port towns on the Sea of Fallen Stars, run by merchant lords, pirates, and thieves’ guilds.', unsettled: 'The table gives its first two towns (Westgate -349, Starmantle -29) and no year for the coast’s name: Westgate’s is used.' },
+  ] },
+  { id: 'evermeet', spans: [
+    { from: -9000, to: 1385, name: 'Evermeet', description: 'A green island far out in the western ocean, the refuge and crown of the elves, where few who are not their kin are ever welcomed.', unsettled: 'Sources disagree on when elves settled the island (-9800, -9000) and put its making earlier still: -9000 is used.' },
+    { from: 1487, to: null, name: 'Evermeet', description: 'A green island far out in the western ocean, the refuge and crown of the elves, lately returned to the world.', unsettled: 'Out of the world from 1385; the 1487 return rests on one source.' },
   ] },
   { id: 'great-dale', spans: [
     { from: -255, to: null, name: 'Great Dale', description: 'A vast, sparsely settled land of nomads and forest tribes east of the Moonsea, where the old ways still hold.' },
@@ -125,6 +132,10 @@ export const REALMS_REGIONS = [
     { from: -11000, to: -9800, name: 'Moonshae Isles', description: 'Foggy islands off the Sword Coast, sacred to the Earthmother, where the fey of Sarifal keep the old woods.', unsettled: 'Sarifal’s year is approximate (c. -11000).' },
     { from: -9800, to: LATER_AGE, name: 'Moonshae Isles', description: 'Foggy islands off the Sword Coast, sacred to the Earthmother, where the fey of Sarifal and the elves of Synnoria keep the old woods.', unsettled: 'Synnoria’s year is approximate (c. -9800).' },
     { from: LATER_AGE, to: null, name: 'Moonshae Isles', description: 'Foggy islands off the Sword Coast where the Earthmother is worshipped, the Ffolk live simply, and the Northmen raid.', unsettled: undated('the coming of the Ffolk and the Northmen') },
+  ] },
+  { id: 'mulhorand', spans: [
+    { from: -2135, to: 1385, name: 'Mulhorand', description: 'An old kingdom of river fields and desert on the eastern shore of the Alamber Sea, where god-kings walk among their people and priests govern beneath them.' },
+    { from: 1487, to: null, name: 'Mulhorand', description: 'A kingdom beside the Alamber Sea, won back by its own people, where the old gods are honored openly and no one may be held as a slave.' },
   ] },
   { id: 'narfell', spans: [
     { from: -970, to: -150, name: 'Narfell', description: 'A cold eastern empire of demon-summoners, feared by all its neighbors, and the bitter rival of Raumathar.' },
@@ -184,6 +195,10 @@ export const REALMS_REGIONS = [
   { id: 'underdark', spans: [
     { from: null, to: null, name: 'Underdark', description: 'The lightless world below — drow cities, duergar holds, mind flayers, and caverns so deep no map reaches them.' },
   ] },
+  { id: 'unther', spans: [
+    { from: -2087, to: 1385, name: 'Unther', description: 'A proud old kingdom of walled cities and watered fields on the shores of the Alamber Sea, ruled by god-kings and their priests.' },
+    { from: 1487, to: null, name: 'Unther', description: 'A kingdom of walled cities on the shores of the Alamber Sea, lately come home and fighting to hold what was once its own.', unsettled: 'The 1487 return rests on one source dating it to the last days of 1486.' },
+  ] },
   { id: 'vaasa', spans: [
     { from: 1038, to: LATER_AGE, name: 'Vaasa', description: 'A cold, grim land of monsters under the edge of the Great Glacier.', unsettled: 'The year the ice drew back is approximate (c. 1038).' },
     { from: LATER_AGE, to: null, name: 'Vaasa', description: 'A cold, grim land of ruins and monsters north of Damara, where the Witch-King’s shadow still lies heavy.', unsettled: undated('the Witch-King') },
@@ -210,40 +225,107 @@ export const REALMS_REGIONS = [
 
 // Home cities, for a past in a city's watch or on its streets.
 export const REALMS_CITIES = [
-  { id: 'waterdeep', spans: [
+  { id: 'waterdeep', regions: ['sword-coast', 'north'], spans: [
     { from: 882, to: 1032, name: 'Nimoar\'s Hold', description: 'A timber hold above a fine deep harbor, held by Nimoar’s people against everything that wants it. Its watch is whoever is awake with a spear, and you learned young which noises in the dark matter.' },
     { from: 1032, to: null, name: 'Waterdeep', description: 'The City of Splendors — cosmopolitan, wealthy, and layered with political intrigue. The Waterdhavian Watch is disciplined, heavily regulated, and famous for its uniformed patrols through districts whose laws each twist a little differently.' },
   ] },
-  { id: 'baldurs-gate', spans: [
+  { id: 'baldurs-gate', regions: ['western-heartlands', 'sword-coast'], spans: [
     { from: 1100, to: LATER_AGE, name: 'Baldur\'s Gate', description: 'A sprawling port city divided between the wealthy Upper City and the rougher Lower City below, where a harsh, pragmatic peace is kept among dockhands, sellswords, and traders.', unsettled: 'The table says c. 9th to 11th century: the end of that range is used. Gray Harbor, the village before it, has no years at all and is never offered.' },
     { from: LATER_AGE, to: null, name: 'Baldur\'s Gate', description: 'A sprawling port city divided between the wealthy Upper City and the rougher Lower City below. The Flaming Fist — mercenary company and de facto law — keeps a harsh, pragmatic peace among dockhands, sellswords, and Gondian priests.', unsettled: undated('the Flaming Fist') },
   ] },
-  { id: 'neverwinter', spans: [
+  { id: 'neverwinter', regions: ['sword-coast', 'north'], spans: [
     { from: 87, to: LATER_AGE, name: 'Neverwinter', description: 'The jewel of the Sword Coast, a port kept warm by hot springs through the worst of the northern winter. Its guard walks well-kept streets and knows the craftsfolk by name.' },
     { from: LATER_AGE, to: null, name: 'Neverwinter', description: 'Rebuilt jewel of the Sword Coast, warmed by hot springs and scarred by cataclysm. The Neverwinter Guard walks streets still pocked with old damage, and half the city remembers when there was no law at all.', unsettled: undated('Neverwinter’s cataclysm') },
   ] },
-  { id: 'luskan', spans: [
+  { id: 'luskan', regions: ['sword-coast', 'north'], spans: [
     { from: -2103, to: 1302, name: 'Illusk', description: 'An old walled port at the mouth of a cold northern river, with little but wilderness for neighbors. Its folk are fishers, traders, and stubborn survivors, and those who keep the peace watch the wilds beyond the wall as closely as the streets within. You learned early to listen for the warning bell.' },
     { from: 1302, to: null, name: 'Luskan', description: 'A lawless northern pirate haven run by the five High Captains. "Watch" here is whatever a High Captain says it is — their thugs in surcoats, more protection racket than peacekeeping. You survived by knowing which crew to never cross.' },
   ] },
-  { id: 'silverymoon', spans: [
+  { id: 'silverymoon', regions: ['north', 'silver-marches'], spans: [
     { from: 637, to: null, name: 'Silverymoon', description: 'The Gem of the North — a city of scholars, bards, and diverse kin walking one peaceful street. The Knights in Silver guard Silverymoon with courtesy and blade alike, and their watchposts double as study halls.' },
   ] },
-  { id: 'mithral-hall', spans: [
+  { id: 'mithral-hall', regions: ['north', 'spine-of-the-world'], spans: [
     { from: null, to: null, name: 'Mithral Hall', description: 'The great dwarven hold under the Spine of the World. Its watch is a clan-warrior rotation — axe and shield, stone-trained ears, and a keen sense for which disturbance is a drunk cousin and which is something worse coming up from below.', unsettled: 'No founding year, and none for its abandonment after Shimmergloom (only the reclaiming, 1356): it is offered in every year until the abandonment is dated.' },
   ] },
-  { id: 'candlekeep', spans: [
+  { id: 'candlekeep', regions: ['sword-coast', 'western-heartlands'], spans: [
     { from: -200, to: null, name: 'Candlekeep', description: 'The fortified library-city atop the cliffs of the Sea of Swords. The Watchers who guard it are part librarian, part warrior-monk — the rules are strict, the books irreplaceable, and every visitor is scrutinized.', unsettled: 'The founding year is approximate (c. -200).' },
   ] },
-  { id: 'menzoberranzan', spans: [
+  { id: 'menzoberranzan', regions: ['underdark'], spans: [
     { from: -3917, to: null, name: 'Menzoberranzan', description: 'The great drow city deep in the Underdark. House-bound patrols keep a brittle, cruel peace under Lolth\'s priestesses; "law" bends to whichever noble is rising. You learned to read politics before you learned to walk.' },
   ] },
-  { id: 'calimport', spans: [
+  { id: 'calimport', regions: ['calimshan'], spans: [
     { from: -7800, to: null, name: 'Calimport', description: 'Sun-baked jewel of the southern coast — merchant palaces and labyrinthine slums side by side. The Pasha\'s watch is bought and sold like any other commodity; enforcement depends entirely on who you offended and how wealthy their family is.' },
   ] },
-  { id: 'athkatla', spans: [
+  { id: 'athkatla', regions: ['amn'], spans: [
     { from: 100, to: LATER_AGE, name: 'Athkatla', description: 'The City of Coin, a busy port where everything has its price and crime is only one more thing to be taxed. You learned that gold rewrites most laws before sunrise.', unsettled: 'The founding year is approximate (c. 100).' },
     { from: LATER_AGE, to: null, name: 'Athkatla', description: 'The City of Coin, heart of Amn. Every guard wears a Cowled Wizard\'s invisible leash — magic is licensed, crime is taxed, and the Council of Six hears all. You learned that gold rewrites most laws before sunrise.', unsettled: undated('the Cowled Wizards or the Council of Six') },
+  ] },
+  { id: 'xinlenal', regions: ['anauroch'], spans: [
+    { from: -2954, to: -339, name: 'Xinlenal', description: 'The first of Netheril’s cities to rise into the sky: towers and workshops on an upturned mountain, where the arcanists’ art is oldest.', unsettled: 'Sources give -2993 and -2954: the later is used.' },
+  ] },
+  { id: 'thultanthar', regions: ['anauroch'], spans: [
+    { from: -1471, to: -339, name: 'Thultanthar', description: 'A flying city of Netheril, its towers set on an upturned mountain, home to proud arcanists who study the magic of shadow.', unsettled: 'One source gives the founding, -1471; others are vaguer.' },
+    { from: 1372, to: 1487, name: 'Shade', description: 'A city of shadow-touched Netherese on its upturned mountain, come back to the world from the plane of shadow.' },
+  ] },
+  { id: 'eileanar', regions: ['anauroch'], spans: [
+    { from: -674, to: -339, name: 'Eileanar', description: 'The flying city of the archwizard Karsus, full of laboratories, great libraries and a museum of magic.', unsettled: 'One source gives -674; Karsus’s birth year is itself disputed.' },
+  ] },
+  { id: 'seventon', regions: ['anauroch'], spans: [
+    { from: -3859, to: -339, name: 'Seventon', description: 'One of Netheril’s oldest towns, where the first alliance of villages was struck, and a quieter place than the cities that fly.', unsettled: 'The town’s later fate is stated nowhere found. Ends with Netheril (-339).' },
+  ] },
+  { id: 'citadel-adbar', regions: ['north'], spans: [
+    { from: -370, to: -272, name: 'Citadel Adbar', description: 'A dwarven citadel still being raised among the northern mountains, its halls and forges spreading as the diggers work.' },
+    { from: -272, to: null, name: 'Citadel Adbar', description: 'The great citadel of the dwarves in the far north, ringed with defenses, its forges never cold.' },
+  ] },
+  { id: 'naarkolyth', regions: ['vilhon-reach'], spans: [
+    { from: -5750, to: -255, name: 'Naarkolyth', description: 'The capital of Jhaamdath, first of its sword cities, where disciplines of the mind are prized as highly as the blade.' },
+  ] },
+  { id: 'myth-drannor', regions: ['cormanthor'], spans: [
+    { from: -3983, to: 261, name: 'Cormanthor', description: 'The shining heart of the elven empire, a city of great trees and graceful spires where the Coronal holds court. Others come only by leave.' },
+    { from: 261, to: 714, name: 'Myth Drannor', description: 'The City of Song, wrapped in a great mythal, where elves, humans, dwarves and others live and study side by side.' },
+    { from: 1374, to: 1487, name: 'Myth Drannor', description: 'The City of Song, retaken by the elves and slowly rising again among its own ruins, under watchful guard.', unsettled: 'Ruin from 714 until retaken in 1374; devastated again in 1487.' },
+  ] },
+  { id: 'memnon', regions: ['calimshan'], spans: [
+    { from: -360, to: null, name: 'Memnon', description: 'A great walled city of Calimshan, named for an efreeti lord of old, crowded with traders and caravans.', unsettled: 'Ancient, but no source gives the city’s founding year. Offered from -360, the year the brief lists it.' },
+  ] },
+  { id: 'tashluta', regions: ['tashalar'], spans: [
+    { from: -553, to: null, name: 'Tashluta', description: 'The chief port of the Tashalar, hot and crowded, where merchant families deal in wine and spice.', unsettled: 'Sources give -583 and -553: the later is used.' },
+  ] },
+  { id: 'mezro', regions: ['chult'], spans: [
+    { from: -2637, to: 1385, name: 'Mezro', description: 'The holy city of the jungle god Ubtao, deep in Chult, watched over by his chosen guardians.', unsettled: 'Hidden from outsiders from about 863, still lived in; gone in 1385.' },
+  ] },
+  { id: 'skuld', regions: ['mulhorand'], spans: [
+    { from: -2135, to: 1385, name: 'Skuld', description: 'The capital of Mulhorand, a city of temples, monuments and the palaces of its god-king.' },
+  ] },
+  { id: 'gheldaneth', regions: ['mulhorand'], spans: [
+    { from: -2130, to: 1385, name: 'Gheldaneth', description: 'A great Mulhorandi port of temples and palaces, sacred to Thoth and full of scholars and scribes.', unsettled: 'One campaign guide gives the founding, -2130.' },
+    { from: 1385, to: null, name: 'Gheldaneth', description: 'An old port whose palaces and temples lie half drowned, picked over by treasure hunters.' },
+  ] },
+  { id: 'delhumide', regions: ['mulhorand'], spans: [
+    { from: -360, to: 922, name: 'Delhumide', description: 'The chief city of Mulhorand’s northern province, set among cold highlands beside a great lake.', unsettled: 'Sources conflict on the founding (about -1500, about -1000, -97). Offered from -360, the year the brief lists it. Ends with the Red Wizards’ rising (922).' },
+  ] },
+  { id: 'unthalass', regions: ['unther'], spans: [
+    { from: -2087, to: 1385, name: 'Unthalass', description: 'The capital of Unther, a sprawling city of stepped temples and crowded streets on the Alamber Sea.' },
+  ] },
+  { id: 'bildoobaris', regions: ['narfell'], spans: [
+    { from: -970, to: -150, name: 'Bildoobaris', description: 'A gathering place of the Nar beneath Mount Nar, where the tribes come to feast, trade and settle quarrels.', unsettled: 'No source gives its founding: it follows Narfell, as the brief says.' },
+  ] },
+  { id: 'winterkeep', regions: ['hordelands'], spans: [
+    { from: -900, to: -150, name: 'Winterkeep', description: 'The capital of Raumathar, a fortified city of battle-wizards out on the cold eastern steppe.' },
+  ] },
+  { id: 'ched-nasad', regions: ['underdark'], spans: [
+    { from: -3843, to: 1372, name: 'Ched Nasad', description: 'A drow city hung on great webs across a deep chasm, ruled by feuding noble houses.', unsettled: 'Partly resettled after its fall in 1372, with no year given: not offered again.' },
+  ] },
+  { id: 'gracklstugh', regions: ['underdark'], spans: [
+    { from: -3717, to: null, name: 'Gracklstugh', description: 'The City of Blades, a duergar city of forges on the shore of the Darklake, where the hammering never stops.' },
+  ] },
+  { id: 'leuthilspar', regions: ['evermeet'], spans: [
+    { from: -360, to: 1385, name: 'Leuthilspar', description: 'The capital of Evermeet, a city of graceful spires and gardens, the heart of elven life on the island.', unsettled: 'No source gives a founding year. Offered from -360, the year the brief lists it.' },
+    { from: 1487, to: null, name: 'Leuthilspar', description: 'The capital of Evermeet, a city of graceful spires and gardens, the heart of elven life on the island.', unsettled: 'Out of the world from 1385; the 1487 return rests on one source.' },
+  ] },
+  { id: 'sambar', regions: ['lantan'], spans: [
+    { from: -360, to: 1385, name: 'Sambar', description: 'The chief city of Lantan, a busy island port of workshops and tinkerers on a narrow strait.', unsettled: 'No source gives a founding year. Offered from -360, the year the brief lists it.' },
+    { from: 1487, to: null, name: 'Sambar', description: 'The chief city of Lantan, a busy island port of workshops and tinkerers on a narrow strait.', unsettled: 'Lost to the world from 1385; the 1487 return is read from the island’s, on one source.' },
   ] },
 ]
 
@@ -253,12 +335,12 @@ const ALL_PLACES = [...REALMS_REGIONS, ...REALMS_CITIES]
 const inSpan = (span, year) => (span.from == null || year >= span.from) && (span.to == null || year < span.to)
 
 // The places of one kind ('region' or 'city') that stand in a year, under the
-// names they carry then: [{ id, name, description }], alphabetical.
+// names they carry then: [{ id, name, description }] (cities also `regions`), alphabetical.
 export function placesIn(kind, year = DEFAULT_CAMPAIGN_YEAR) {
   return (PLACES[kind] || [])
-    .map(place => ({ id: place.id, span: place.spans.find(s => inSpan(s, year)) }))
+    .map(place => ({ id: place.id, regions: place.regions, span: place.spans.find(s => inSpan(s, year)) }))
     .filter(p => p.span)
-    .map(({ id, span }) => ({ id, name: span.name, description: span.description }))
+    .map(({ id, regions, span }) => ({ id, name: span.name, description: span.description, ...(regions ? { regions } : {}) }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -284,17 +366,26 @@ export function placeNotThere(text, year = DEFAULT_CAMPAIGN_YEAR) {
     || new RegExp(`(^|[^\\p{L}\\p{N}])${n}($|[^\\p{L}\\p{N}])`, 'u').test(said)) || ''
 }
 
-// The listed place that carries a name in any year, or null. No two places ever
-// share a name, so a name alone gives the lasting identity: Illusk and Luskan
-// are both 'luskan'.
-export function placeOnceNamed(text) {
+// The listed place that carries a name in any year, or null. No two places of one
+// kind ever share a name, so a name and a kind give the lasting identity: Illusk
+// and Luskan are both 'luskan'. Cormanthor is both a region and a city, so say
+// which is meant; with no kind, the region answers first.
+export function placeOnceNamed(text, kind) {
   const wanted = key(text)
   if (!wanted) return null
-  for (const place of ALL_PLACES) {
+  for (const place of PLACES[kind] || ALL_PLACES) {
     const span = place.spans.find(s => key(s.name) === wanted)
     if (span) return { id: place.id, name: span.name, description: span.description }
   }
   return null
+}
+
+// The cities of a year with those of one region (by the name the player picked)
+// set first: { near, far }.
+export function citiesByRegion(year, regionName) {
+  const id = placeOnceNamed(regionName, 'region')?.id
+  const cities = placesIn('city', year)
+  return { near: cities.filter(c => c.regions?.includes(id)), far: cities.filter(c => !c.regions?.includes(id)) }
 }
 
 // The plain words for a place nobody has heard of.

@@ -5,6 +5,7 @@ import { glossaryFor } from './glossary.js'
 import spellsData from '../../data/spells.json' with { type: 'json' }
 import { THEME_GOLD_MODIFIERS } from '../../data/themeGoldModifiers.js'
 import ThemePathChoices, { pathChoicesOnGear } from './ThemePathChoices.jsx'
+import { themeLocationOptions } from './themeLocation.js'
 import { resolveChoiceOptions, isHeldOption } from './choiceOptions.js'
 import OptionCardList from './OptionCardList.jsx'
 import { toolDescription } from '../../data/references.js'
@@ -281,7 +282,10 @@ export default function Stage3PastPath({ state, set, themes = null, speciesEntry
   const update = (patch) => set({ ...state, ...patch })
   const pickTheme = (id) => {
     const next = themeList?.find(t => t.id === id) || null
-    update({ ...NO_THEME, themeId: id, originFeat: next ? featKeyOf(next) : '' })
+    // A theme that asks for a home city starts on the one already named, if it is listed.
+    const named = next?.creation_choice_place === 'city'
+      && themeLocationOptions(next, state, originPlaces).options.some(o => o.value === state.homeCity)
+    update({ ...NO_THEME, themeId: id, originFeat: next ? featKeyOf(next) : '', ...(named ? { themePathChoice: state.homeCity } : {}) })
   }
   const setFeatChoice = (key, value) => update({
     originFeatChoices: { ...(state.originFeatChoices || {}), [key]: value }

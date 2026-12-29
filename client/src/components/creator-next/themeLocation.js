@@ -17,7 +17,7 @@
  * on the list when the years have moved past its name.
  */
 import { picksRealmsPlace, regionsForSetting, withHeld } from '../../data/originSettings.js'
-import { placesIn } from '../../data/realmsPlaces.js'
+import { citiesByRegion, placesIn } from '../../data/realmsPlaces.js'
 import { isOutsideFR, resolveOriginSetting } from './speciesAdapter.js'
 
 export function themeLocationOptions(theme, state, originPlaces = null) {
@@ -28,8 +28,14 @@ export function themeLocationOptions(theme, state, originPlaces = null) {
   const originSetting = resolveOriginSetting(state?.origin_setting, state?.origin_setting_custom)
   const kind = theme.creation_choice_place
   const inRealms = picksRealmsPlace(originSetting, kind)
+  // Cities of the region the character is from come first.
+  const listed = () => {
+    if (kind !== 'city') return placesIn(kind, originPlaces?.year)
+    const { near, far } = citiesByRegion(originPlaces?.year, state?.origin_region)
+    return [...near, ...far]
+  }
   const places = inRealms
-    ? withHeld(placesIn(kind, originPlaces?.year), originPlaces?.held?.location)
+    ? withHeld(listed(), originPlaces?.held?.location)
     : regionsForSetting(originSetting)
   return {
     options: places.map(p => ({ value: p.name, label: p.name, description: p.description || '' })),

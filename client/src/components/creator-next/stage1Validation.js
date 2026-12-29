@@ -70,9 +70,11 @@ export function validateStage1(state, { featListAvailable = true, mixedTables = 
     needed.push('Origin setting')
   } else if (isOutsideFR(originSetting) && !(state.origin_explanation || '').trim()) {
     blocking.push('Origin explanation is required when your origin is outside the Forgotten Realms — say how you came to be in the Realms.')
-  } else if (!isOutsideFR(originSetting) && originPlaces && state.origin_region !== originPlaces.held?.region) {
-    const unknown = placeNotThere(state.origin_region, originPlaces.year)
-    if (unknown) blocking.push(unheardOf(unknown))
+  } else if (!isOutsideFR(originSetting) && originPlaces) {
+    for (const [text, kept] of [[state.origin_region, originPlaces.held?.region], [state.homeCity, originPlaces.held?.homeCity]]) {
+      const unknown = text === kept ? '' : placeNotThere(text, originPlaces.year)
+      if (unknown) blocking.push(unheardOf(unknown))
+    }
   }
   if (!state.origin_region?.trim()) needed.push('Origin region')
   if (!state.first_name?.trim()) needed.push('First name')

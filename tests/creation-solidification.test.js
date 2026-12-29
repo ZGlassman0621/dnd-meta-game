@@ -181,7 +181,7 @@ group('(1) theme choices: labelled lines, snapshot, DM prompt, stale clear');
     check(themeLocationOptions(t, { origin_setting: 'Eberron' }).label === 'Home Region', `${id} under Eberron reads Home Region`);
     check(themeLocationOptions(t, { origin_setting: '' }).options.length === 0, `${id} with no origin yet offers nothing`);
   }
-  check(themeLocationOptions(cityTheme, frState, LATE).options.length === 10, 'city_watch under FR still shows its own 10 cities');
+  check(themeLocationOptions(cityTheme, frState, LATE).options.length === 17, 'city_watch under FR still shows its own 17 cities');
 }
 
 // Species-level innate spells must reach the creator, or granted cantrips are dropped from the final list.

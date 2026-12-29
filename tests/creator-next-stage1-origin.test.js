@@ -116,7 +116,7 @@ for (const s of ORIGIN_SETTINGS) {
   ok(list.every(r => r.description && r.description.trim().length > 10), `${s} regions all have descriptions`);
 }
 ok(totalRegions >= 200, `plenty of regions across settings (${totalRegions})`);
-ok(regionsForSetting('Forgotten Realms', 1501).length === 46, 'all 46 FR regions stand in 1501');
+ok(regionsForSetting('Forgotten Realms', 1501).length === 49, 'all 49 FR regions stand in 1501');
 for (const r of ['Sword Coast', 'Dalelands', 'Cormyr', 'Amn', 'Calimshan', 'Chult', 'Underdark', 'Silver Marches', 'Moonsea', 'Icewind Dale', 'Thay', 'Rashemen']) {
   ok(regionsForSetting('Forgotten Realms', 1501).map(e => e.name).includes(r), `FR region list in 1501 includes ${r}`);
 }

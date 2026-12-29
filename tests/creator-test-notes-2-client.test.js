@@ -371,7 +371,7 @@ group('R2-11(b)-(g) generic path choice, origin regions, Soldier second field');
   const eberron = regionsForSetting('Eberron');
   ok(eberron.length === 22, `Eberron carries ${eberron.length} regions (derived from originSettings.js)`);
   ok(eberron.every(r => typeof r.name === 'string' && typeof r.description === 'string' && r.description.length > 0), 'every Eberron region carries a name + description');
-  ok(regionsForSetting('Forgotten Realms', 1501).length === 46, 'the Realms carry 46 regions in 1501 (derived)');
+  ok(regionsForSetting('Forgotten Realms', 1501).length === 49, 'the Realms carry 49 regions in 1501 (derived)');
   ok(regionsForSetting('No Such Setting').length === 0, 'an unknown setting resolves to no regions (never invented)');
   // The real gate (no logic re-implemented): a non-FR origin IS
   // outside the Realms, an FR origin is not, an unset origin is.

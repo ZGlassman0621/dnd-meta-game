@@ -165,6 +165,8 @@ export function buildStage1ProgressBody(state, themes = null) {
   if (originSetting) body.origin_setting = originSetting
   if (state.origin_region) body.origin_region = state.origin_region
   if (state.origin_explanation) body.origin_explanation = state.origin_explanation
+  // Sent empty too, so that taking the city away is saved. Only the Realms have one.
+  if (originSetting) body.home_city = originSetting === 'Forgotten Realms' ? state.homeCity || '' : ''
   // Stage 3 (Past & Path) fields ride the progress body too — NOT kept
   // out the way class/subclass are in saveStage1Progress. The shell's
   // blank-save guard measures this body, and a theme-only draft must
@@ -341,7 +343,7 @@ export function blankStage1State() {
     versatileFeat: '', versatileFeatChoices: {},
     // Picks a species trait asks for (data/speciesChoices.js).
     speciesChoices: {},
-    origin_setting: '', origin_setting_custom: '', origin_region: '', origin_explanation: '',
+    origin_setting: '', origin_setting_custom: '', origin_region: '', origin_explanation: '', homeCity: '',
     // Stage 2 (Class & Calling) — starts empty, never silently defaulted.
     // knownCantrips is the FINAL cantrip list (class picks + granted +
     // species-choice picks, spell KEYS like known_spells) — Stage 2
@@ -593,6 +595,7 @@ export function rehydrateStateFromServerRow(row, progression, speciesEntries = n
     if (row.origin_setting) patch.origin_setting = row.origin_setting
     if (row.origin_region) patch.origin_region = row.origin_region
     if (row.origin_explanation) patch.origin_explanation = row.origin_explanation
+    if (row.home_city) patch.homeCity = row.home_city
     if (row.class) patch.classId = String(row.class).trim().toLowerCase().replace(/[\s_]+/g, '-')
     if (row.subclass) patch.subclassName = row.subclass
     // Stage 2 picks: the fighting style is a plain string column; the

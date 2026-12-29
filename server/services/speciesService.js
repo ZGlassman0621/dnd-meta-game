@@ -269,9 +269,10 @@ export function formatSpeciesLine(race, subrace, size) {
  * rows predate the origin system — silence, not invention).
  * Returns '' when no line applies.
  */
-export function formatOriginLine(originSetting, originRegion, originExplanation, race) {
+export function formatOriginLine(originSetting, originRegion, originExplanation, race, homeCity) {
   const setting = String(originSetting || '').trim();
-  const region = String(originRegion || '').trim();
+  const city = String(homeCity || '').trim();
+  const region = [String(originRegion || '').trim(), city && `home city: ${city}`].filter(Boolean).join(', ');
   const explanation = String(originExplanation || '').trim();
   if (setting && explanation) {
     return `Origin: ${setting}${region ? ` — ${region}` : ''} — ${explanation}`;

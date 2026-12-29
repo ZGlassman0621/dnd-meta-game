@@ -158,7 +158,8 @@ function featNameOf(theme) {
 /** "Origin: <setting> — <region> — <explanation>", dropping empty parts. */
 export function formatOriginLine(state) {
   const setting = resolveOriginSetting(state.origin_setting, state.origin_setting_custom)
-  const parts = [setting, (state.origin_region || '').trim(), (state.origin_explanation || '').trim()].filter(Boolean)
+  const city = setting === 'Forgotten Realms' ? (state.homeCity || '').trim() : ''
+  const parts = [setting, (state.origin_region || '').trim(), city, (state.origin_explanation || '').trim()].filter(Boolean)
   return parts.length ? `Origin: ${parts.join(' — ')}` : 'Origin: not picked yet'
 }
 

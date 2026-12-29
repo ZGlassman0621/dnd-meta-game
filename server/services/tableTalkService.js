@@ -41,7 +41,7 @@ export function creatorAnswers(c) {
   const all = {
     'Backstory': c.backstory, 'Personality': c.personality_traits, 'Ideals': c.ideals, 'Bonds': c.bonds, 'Flaws': c.flaws,
     'Organizations': c.organizations, 'Allies': c.allies, 'Enemies': c.enemies, 'Other notes': c.other_notes, 'Faith': c.faith,
-    'Where they are from': c.origin_region, 'Background': c.background,
+    'Where they are from': [c.home_city, c.origin_region].filter(Boolean).join(', '), 'Background': c.background,
   };
   return Object.fromEntries(Object.entries(all).filter(([, v]) => String(v || '').trim()));
 }

@@ -2724,7 +2724,7 @@ export async function validateCreatorNextStage6(merged = {}, ctx = {}) {
   const year = await campaignYear(row?.campaign_id);
   const stored = { row, themeId: ctx.themeId, pathChoice: ctx.themePathChoice };
   errors.push(...originPlaceErrors(
-    { originSetting, originRegion, theme, pathChoice: merged.theme_path_choice ?? merged.themePathChoice ?? null },
+    { originSetting, originRegion, homeCity: merged.home_city ?? null, theme, pathChoice: merged.theme_path_choice ?? merged.themePathChoice ?? null },
     year, stored
   ));
   errors.push(...themeErrors(theme, year, stored));
@@ -3539,6 +3539,7 @@ router.post('/', async (req, res) => {
       // rather than a placeholder-count-sensitive INSERT edit).
       origin_setting = null,
       origin_region = null,
+      home_city = null,
       origin_explanation = null,
       // Creation-solidification item 5 (migration 114).
       subclass_origin_explanation = null,
@@ -3831,6 +3832,7 @@ router.post('/', async (req, res) => {
     const originValues = [];
     if (origin_setting != null) { originUpdates.push('origin_setting = ?'); originValues.push(origin_setting); }
     if (origin_region != null) { originUpdates.push('origin_region = ?'); originValues.push(origin_region); }
+    if (home_city != null) { originUpdates.push('home_city = ?'); originValues.push(home_city || null); }
     if (origin_explanation != null) { originUpdates.push('origin_explanation = ?'); originValues.push(origin_explanation); }
     if (subclass_origin_explanation != null) { originUpdates.push('subclass_origin_explanation = ?'); originValues.push(subclass_origin_explanation); }
     if (originUpdates.length > 0) {
@@ -5077,7 +5079,7 @@ router.put('/:id', async (req, res) => {
       'physical_build',
       // Creator-next Stage 1 (migration 105) — origin facts, so Stage 1
       // draft PUTs persist instead of being silently dropped.
-      'origin_setting', 'origin_region', 'origin_explanation',
+      'origin_setting', 'origin_region', 'origin_explanation', 'home_city',
       // Migration 114 — subclass_origin_explanation. Stored but unused:
       // no subclass needs an origin explanation (Zach, 2026-11-12). The
       // column and its plumbing are kept for the queued calling question.
@@ -5313,7 +5315,7 @@ router.put('/:id', async (req, res) => {
     if (hasThemePersist) {
       await persistThemeSelection(req.params.id, req.body.theme_id, req.body.theme_path_choice ?? null, req.body.level ?? 1, req.body.theme_path_data ?? req.body.themePathData);
     }
-    if (hasThemePersist || req.body.origin_setting !== undefined || req.body.origin_region !== undefined) {
+    if (hasThemePersist || req.body.origin_setting !== undefined || req.body.origin_region !== undefined || req.body.home_city !== undefined) {
       await recordOriginPlaces(req.params.id);
     }
     if (hasOriginFeatPersist) {
@@ -5432,7 +5434,7 @@ function buildCommitMergedBody(row, stage4Ctx, effectiveMixed, body, forgoOn, mi
     'known_spells', 'prepared_spells', 'known_cantrips',
     'ability_scores', 'expertise', 'fighting_style',
     'distinguishing_features',
-    'origin_setting', 'origin_region', 'origin_explanation',
+    'origin_setting', 'origin_region', 'origin_explanation', 'home_city',
     'subclass_origin_explanation',
   ];
   for (const f of rowFields) {
@@ -5642,7 +5644,7 @@ router.post('/:id/commit', async (req, res) => {
       'eye_color', 'hair_color', 'skin_color', 'physical_build',
       'personality_traits', 'ideals', 'bonds', 'flaws',
       'organizations', 'allies', 'enemies', 'backstory', 'other_notes',
-      'avatar', 'origin_setting', 'origin_region', 'origin_explanation',
+      'avatar', 'origin_setting', 'origin_region', 'origin_explanation', 'home_city',
       'subclass_origin_explanation',
       'distinguishing_features',
     ];

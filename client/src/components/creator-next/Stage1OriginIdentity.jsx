@@ -11,7 +11,8 @@ import { dragonTraitText, innateFor, mixedTraitSpells, mixedTraitText, sizeText,
 import TraitNotes from './TraitNotes.jsx'
 import { genderOptions, normalizeGender } from '../../data/genders.js'
 import SpeciesChoicePickers from './SpeciesChoicePickers.jsx'
-import { ARRIVAL_OPTIONS, ORIGIN_SETTINGS, OTHER_ARRIVAL_VALUE, OTHER_REGION_VALUE, OTHER_SETTING_VALUE, isListedArrival, isListedRegion, regionDescription, regionFieldMode, regionsForSetting, settingDescription } from '../../data/originSettings.js'
+import { ARRIVAL_OPTIONS, ORIGIN_SETTINGS, OTHER_ARRIVAL_VALUE, OTHER_REGION_VALUE, OTHER_SETTING_VALUE, isListedArrival, isListedRegion, regionDescription, regionFieldMode, regionsForSetting, settingDescription, withHeld } from '../../data/originSettings.js'
+import { citiesByRegion } from '../../data/realmsPlaces.js'
 import { validateStage1 } from './stage1Validation.js'
 import { choiceCountOf, heldValuesForChoice, isHeldOption, normalizeChoiceValues, resolveChoiceOptions } from './choiceOptions.js'
 import SpellPickRow from './SpellPickRow.jsx'
@@ -349,6 +350,17 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
   // clear it when the player picks a listed value or a new setting.
   const [regionOtherOpen, setRegionOtherOpen] = useState(false)
   const showRegionCustomInput = regionMode === 'dropdown' && (regionOtherOpen || regionIsCustom)
+
+  // A home city: anyone from the Realms may name one, and need not. Those of
+  // the region picked above are listed first.
+  const inRealms = originSetting === 'Forgotten Realms'
+  const cities = citiesByRegion(originPlaces?.year, state.origin_region)
+  const listedCities = withHeld([...cities.near, ...cities.far], originPlaces?.held?.homeCity)
+  const otherCities = listedCities.filter(c => !cities.near.some(n => n.name === c.name))
+  const selectedCity = listedCities.find(c => c.name === state.homeCity) || null
+  const [cityOtherOpen, setCityOtherOpen] = useState(false)
+  const showCityCustomInput = cityOtherOpen || (!!state.homeCity && !selectedCity)
+  const cityOption = (c) => <option key={c.name} value={c.name}>{c.name}</option>
 
   // Arrival dropdown (outside-FR only): the explanation is picked
   // from the curated list, or typed through Other. FR-born characters
@@ -1110,6 +1122,48 @@ export default function Stage1OriginIdentity({ state, set, mode, payload, specie
             />
           )}
         </Field>
+
+        {inRealms && (
+        <Field
+          label="Home city"
+          help={showCityCustomInput ? 'Typed exactly as you write it — the DM reads this and treats it as a real place.' : 'If a city is home to you, name it. Leave it empty if none is.'}
+        >
+          <select
+            className="select"
+            aria-label="Home city"
+            value={showCityCustomInput ? OTHER_REGION_VALUE : (state.homeCity || '')}
+            onChange={e => {
+              const other = e.target.value === OTHER_REGION_VALUE
+              setCityOtherOpen(other)
+              set({ ...state, homeCity: other ? '' : e.target.value })
+            }}
+          >
+            <option value="">No city</option>
+            {cities.near.length > 0 ? (
+              <>
+                <optgroup label="Close to home">{cities.near.map(cityOption)}</optgroup>
+                <optgroup label="Elsewhere">{otherCities.map(cityOption)}</optgroup>
+              </>
+            ) : listedCities.map(cityOption)}
+            <option value={OTHER_REGION_VALUE}>Other… (type your own)</option>
+          </select>
+          {selectedCity && !showCityCustomInput && (
+            <div className="help" style={{ fontStyle: 'normal', color: 'var(--ink-2)' }}>{selectedCity.description}</div>
+          )}
+          {showCityCustomInput && (
+            <input
+              type="text"
+              className="input"
+              aria-label="Your home city"
+              style={{ marginTop: 8 }}
+              value={state.homeCity || ''}
+              onChange={e => set({ ...state, homeCity: e.target.value })}
+              maxLength={96}
+              placeholder="e.g. a river town with a stone bridge"
+            />
+          )}
+        </Field>
+        )}
 
         {outsideFR && (
         <Field

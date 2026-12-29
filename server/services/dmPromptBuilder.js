@@ -337,8 +337,8 @@ function formatCharacterInfo(character, label = 'PLAYER CHARACTER', year = null,
     formatSpeciesTraitLine(character)
       ? `- ${formatSpeciesTraitLine(character)}`
       : null,
-    formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)
-      ? `- ${formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race)}`
+    formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race, character.home_city)
+      ? `- ${formatOriginLine(character.origin_setting, character.origin_region, character.origin_explanation, character.race, character.home_city)}`
       : null,
     `- Class: ${character.class}${character.subclass ? ` (${character.subclass})` : ''}`,
     `- Level: ${character.level}`,

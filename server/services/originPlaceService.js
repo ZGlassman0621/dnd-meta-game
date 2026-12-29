@@ -38,6 +38,7 @@ function heldPlaces(row, themeId, pathChoice) {
   if (!isFinishedCharacter(row)) return null;
   return {
     region: row.origin_setting === REALMS ? row.origin_region ?? null : null,
+    homeCity: row.origin_setting === REALMS ? row.home_city ?? null : null,
     location: realmsPlaceKind(resolveTheme(themeId), row.origin_setting) ? pathChoice ?? null : null,
     theme: themeId ?? null,
   };
@@ -59,7 +60,7 @@ export async function originPlacesFor({ characterId = null, userId = null } = {}
 /**
  * The commit's check: errors for a home that names a listed place with no such
  * name in that year. Free text passes unless it names one.
- *   answer  { originSetting, originRegion, theme, pathChoice }
+ *   answer  { originSetting, originRegion, homeCity, theme, pathChoice }
  *   stored  { row, themeId, pathChoice } as it was before this commit
  */
 export function originPlaceErrors(answer, year, stored = {}) {
@@ -69,7 +70,10 @@ export function originPlaceErrors(answer, year, stored = {}) {
     const unknown = text === kept ? '' : placeNotThere(text, year);
     if (unknown) errors.push(`${field}: ${unheardOf(unknown)}`);
   };
-  if (String(answer.originSetting || '').trim() === REALMS) check('originRegion', answer.originRegion, held?.region);
+  if (String(answer.originSetting || '').trim() === REALMS) {
+    check('originRegion', answer.originRegion, held?.region);
+    check('homeCity', answer.homeCity, held?.homeCity);
+  }
   if (realmsPlaceKind(answer.theme, answer.originSetting)) check('themePathChoice', answer.pathChoice, held?.location);
   return errors;
 }
@@ -92,12 +96,13 @@ export function organizationErrors(text, year, row = null) {
 
 /** Write the lasting identity beside each stored name. Read from the rows, never from a request. */
 export async function recordOriginPlaces(characterId) {
-  const row = await dbGet('SELECT origin_setting, origin_region FROM characters WHERE id = ?', [characterId]);
+  const row = await dbGet('SELECT origin_setting, origin_region, home_city FROM characters WHERE id = ?', [characterId]);
   if (!row) return;
-  const region = row.origin_setting === REALMS ? placeOnceNamed(row.origin_region) : null;
-  await dbRun('UPDATE characters SET origin_region_place_id = ? WHERE id = ?', [region?.id ?? null, characterId]);
+  const region = row.origin_setting === REALMS ? placeOnceNamed(row.origin_region, 'region') : null;
+  const city = row.origin_setting === REALMS ? placeOnceNamed(row.home_city, 'city') : null;
+  await dbRun('UPDATE characters SET origin_region_place_id = ?, home_city_place_id = ? WHERE id = ?', [region?.id ?? null, city?.id ?? null, characterId]);
   const theme = await dbGet('SELECT theme_id, path_choice FROM character_themes WHERE character_id = ?', [characterId]);
   if (!theme) return;
-  const location = realmsPlaceKind(resolveTheme(theme.theme_id), row.origin_setting) ? placeOnceNamed(theme.path_choice) : null;
+  const location = realmsPlaceKind(resolveTheme(theme.theme_id), row.origin_setting) ? placeOnceNamed(theme.path_choice, realmsPlaceKind(resolveTheme(theme.theme_id), row.origin_setting)) : null;
   await dbRun('UPDATE character_themes SET path_place_id = ? WHERE character_id = ?', [location?.id ?? null, characterId]);
 }

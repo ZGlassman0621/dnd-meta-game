@@ -4,13 +4,14 @@
 import assert from 'node:assert'
 import express from 'express'
 import db, { initDatabase, dbGet, dbRun } from '../server/database.js'
-import { DEFAULT_CAMPAIGN_YEAR, REALMS_CITIES, REALMS_REGIONS, placeNamed, placeNotThere, placeOnceNamed, placesIn } from '../client/src/data/realmsPlaces.js'
+import { DEFAULT_CAMPAIGN_YEAR, REALMS_CITIES, REALMS_REGIONS, citiesByRegion, placeNamed, placeNotThere, placeOnceNamed, placesIn } from '../client/src/data/realmsPlaces.js'
 import { regionsForSetting } from '../client/src/data/originSettings.js'
 import { isStaleThemePathChoice, themeLocationOptions } from '../client/src/components/creator-next/themeLocation.js'
 import { validateStage1 } from '../client/src/components/creator-next/stage1Validation.js'
 import { blankStage1State } from '../client/src/components/creator-next/stage1Persistence.js'
 import { BREWERY } from '../server/data/campaignOutlines/brewery.js'
 import { resolveTheme, toClientShape } from '../server/services/themeService.js'
+import { formatOriginLine } from '../server/services/speciesService.js'
 import { campaignYear, originPlacesFor } from '../server/services/originPlaceService.js'
 import { mountClient } from './helpers/clientHarness.js'
 
@@ -26,17 +27,19 @@ const NO_CITY_YET = ['Waterdeep', "Baldur's Gate", 'Neverwinter', 'Luskan', 'Sil
 
 group('What is offered when play starts')
 check(DEFAULT_CAMPAIGN_YEAR === BREWERY.year && BREWERY.year === START, 'a new campaign opens in -360, and both sides say so')
-check(REALMS_REGIONS.length === 46 && REALMS_CITIES.length === 10, '46 regions and 10 cities are listed')
-check(same(names('city', START), ['Calimport', 'Illusk', 'Menzoberranzan', 'Mithral Hall']), `four home cities (${names('city', START).join(', ')})`)
-check(same(names('region', START), ['Calimshan', 'Chult', 'Cormanthor', 'Great Glacier', 'High Forest', 'Jhaamdath', 'Kara-Tur', 'Lake of Steam', 'Lantan', 'Maztica', 'Moonshae Isles', 'Narfell', 'Netheril', 'North', 'Rashemen', 'Raumathar', 'Ride', 'Shaar', 'Spine of the World', 'Sword Coast', 'Tashalar', 'Thinguth', 'Underdark', 'Vast', 'Western Heartlands', 'Zakhara']),
-  `26 regions under the names of the time (${names('region', START).join(', ')})`)
+check(REALMS_REGIONS.length === 49 && REALMS_CITIES.length === 30, '49 regions and 30 cities are listed')
+const FIRST_CITIES = ['Bildoobaris', 'Calimport', 'Ched Nasad', 'Citadel Adbar', 'Cormanthor', 'Delhumide', 'Eileanar', 'Gheldaneth', 'Gracklstugh', 'Illusk', 'Leuthilspar', 'Memnon', 'Menzoberranzan', 'Mezro', 'Mithral Hall', 'Naarkolyth', 'Sambar', 'Seventon', 'Skuld', 'Tashluta', 'Thultanthar', 'Unthalass', 'Winterkeep', 'Xinlenal']
+check(same(names('city', START), FIRST_CITIES), `24 home cities (${names('city', START).join(', ')})`)
+check(same(names('region', START), ['Calimshan', 'Chult', 'Cormanthor', 'Evermeet', 'Mulhorand', 'Unther', 'Great Glacier', 'High Forest', 'Jhaamdath', 'Kara-Tur', 'Lake of Steam', 'Lantan', 'Maztica', 'Moonshae Isles', 'Narfell', 'Netheril', 'North', 'Rashemen', 'Raumathar', 'Ride', 'Shaar', 'Spine of the World', 'Sword Coast', 'Tashalar', 'Thinguth', 'Underdark', 'Vast', 'Western Heartlands', 'Zakhara']),
+  `29 regions under the names of the time (${names('region', START).join(', ')})`)
 for (const n of [...NOT_YET, ...NO_CITY_YET, 'Anauroch', 'Vilhon Reach', 'Hordelands', 'Thindol']) {
   check(!names('region', START).includes(n) && !names('city', START).includes(n) && placeNotThere(n, START) === n, `${n} is not there yet`)
 }
 
 group('As the years pass')
-check(names('city', 1501).length === 10 && [...NO_CITY_YET, 'Calimport', 'Menzoberranzan', 'Mithral Hall'].every(n => names('city', 1501).includes(n)), 'all ten cities under their later names in 1501')
-check(names('region', 1501).length === 46 && [...NOT_YET, 'Anauroch', 'Vilhon Reach', 'Hordelands', 'Thindol', 'Cormanthor'].every(n => names('region', 1501).includes(n)), 'all 46 regions under their later names in 1501')
+const LATE_CITIES = [...NO_CITY_YET, 'Calimport', 'Menzoberranzan', 'Mithral Hall', 'Citadel Adbar', 'Gheldaneth', 'Gracklstugh', 'Leuthilspar', 'Memnon', 'Sambar', 'Tashluta']
+check(same(names('city', 1501), LATE_CITIES), `the cities of 1501 (${names('city', 1501).join(', ')})`)
+check(names('region', 1501).length === 49 && [...NOT_YET, 'Anauroch', 'Vilhon Reach', 'Hordelands', 'Thindol', 'Cormanthor'].every(n => names('region', 1501).includes(n)), 'all 46 regions under their later names in 1501')
 check(/Myth Drannor/.test(placeNamed('Cormanthor', 1501).description) && !/Myth Drannor/.test(placeNamed('Cormanthor', START).description), 'Myth Drannor is spoken of only once it bears the name')
 const at = (id, year) => { const p = [...REALMS_REGIONS, ...REALMS_CITIES].find(x => x.id === id); return [...placesIn('region', year), ...placesIn('city', year)].find(x => x.id === p.id)?.name ?? null }
 for (const [id, year, name] of [
@@ -44,20 +47,30 @@ for (const [id, year, name] of [
   ['luskan', -2104, null], ['luskan', -2103, 'Illusk'], ['luskan', 1301, 'Illusk'], ['luskan', 1302, 'Luskan'],
   ['waterdeep', 881, null], ['waterdeep', 882, "Nimoar's Hold"], ['waterdeep', 1031, "Nimoar's Hold"], ['waterdeep', 1032, 'Waterdeep'],
   ['vilhon-reach', -256, 'Jhaamdath'], ['vilhon-reach', -255, 'Vilhon Reach'], ['hordelands', -151, 'Raumathar'], ['hordelands', -150, 'Hordelands'],
+  ['mulhorand', -2136, null], ['mulhorand', -2135, 'Mulhorand'], ['mulhorand', 1385, null], ['mulhorand', 1487, 'Mulhorand'],
+  ['unther', -2088, null], ['unther', -2087, 'Unther'], ['unther', 1385, null], ['unther', 1487, 'Unther'],
+  ['evermeet', -9001, null], ['evermeet', -9000, 'Evermeet'], ['evermeet', 1385, null], ['evermeet', 1487, 'Evermeet'],
+  ['thultanthar', -340, 'Thultanthar'], ['thultanthar', -339, null], ['thultanthar', 1371, null], ['thultanthar', 1372, 'Shade'], ['thultanthar', 1487, null],
+  ['myth-drannor', 260, 'Cormanthor'], ['myth-drannor', 261, 'Myth Drannor'], ['myth-drannor', 714, null], ['myth-drannor', 1374, 'Myth Drannor'],
+  ['bildoobaris', -151, 'Bildoobaris'], ['bildoobaris', -150, null], ['winterkeep', -151, 'Winterkeep'], ['winterkeep', -150, null],
+  ['citadel-adbar', -371, null], ['citadel-adbar', -370, 'Citadel Adbar'], ['skuld', 1385, null], ['ched-nasad', 1372, null],
   ['dragon-coast', -350, null], ['dragon-coast', -349, 'Dragon Coast'], ['silver-marches', 1370, null], ['silver-marches', 1371, 'Silver Marches'],
 ]) check(at(id, year) === name, `${id} in ${year} is ${name} (got ${at(id, year)})`)
 
 group('The data holds together')
 const all = [...REALMS_REGIONS, ...REALMS_CITIES]
-check(new Set(all.map(p => p.id)).size === 56, 'every place has its own identity')
+check(new Set(all.map(p => p.id)).size === 79, 'every place has its own identity')
+const regionIds = new Set(REALMS_REGIONS.map(p => p.id))
+for (const c of REALMS_CITIES) check(c.regions?.length && c.regions.every(r => regionIds.has(r)), `${c.id} is listed under regions that exist (${c.regions})`)
 const owner = new Map()
 for (const p of all) {
   p.spans.forEach((s, i) => {
     const next = p.spans[i + 1]
     check(s.from == null ? i === 0 : Number.isInteger(s.from), `${p.id}: only a first span may have no known beginning`)
     check(s.to == null ? !next : Number.isInteger(s.to) && (s.from == null || s.from < s.to) && (!next || next.from >= s.to), `${p.id}: spans are in order and never overlap`)
-    check(!owner.has(s.name) || owner.get(s.name) === p.id, `${s.name} belongs to one place`)
-    owner.set(s.name, p.id)
+    const named = `${p.regions ? 'city' : 'region'}:${s.name}`
+    check(!owner.has(named) || owner.get(named) === p.id, `${s.name} belongs to one place of its kind`)
+    owner.set(named, p.id)
     check(!/\bDR\b|\bera\b|\beras\b|\bages?\b|\byears?\b|\bcentur|\bcampaign\b|\bplayer\b|\d/i.test(s.description), `${p.id}: no years and no talk of eras (${s.description})`)
   })
 }
@@ -77,6 +90,16 @@ for (const [said, year, found] of [
   ['a great dale under the hills', START, ''], ['A fishing village north of Illusk', START, ''], ['Tamnhold', START, ''], ['', START, ''], [null, START, ''],
 ]) check(placeNotThere(said, year) === found, `"${said}" in ${year} → "${found}" (got "${placeNotThere(said, year)}")`)
 check(placeOnceNamed('Illusk').id === 'luskan' && placeOnceNamed('Luskan').id === 'luskan', 'Illusk and Luskan are one place')
+check(placeOnceNamed('Cormanthor').id === 'cormanthor' && placeOnceNamed('Cormanthor', 'city').id === 'myth-drannor', 'Cormanthor the realm and Cormanthor the city are told apart')
+check(placeOnceNamed('Shade', 'city').id === 'thultanthar' && placeNotThere('Shade', START) === 'Shade', 'Shade is Thultanthar, and not yet')
+
+group('Cities by where the character is from')
+const near = (region, year = START) => citiesByRegion(year, region).near.map(c => c.name)
+check(same(near('Mulhorand'), ['Delhumide', 'Gheldaneth', 'Skuld']), `Mulhorand's cities (${near('Mulhorand')})`)
+check(same(near('Netheril'), ['Eileanar', 'Seventon', 'Thultanthar', 'Xinlenal']), `Netheril's cities (${near('Netheril')})`)
+check(near('a village of my own').length === 0 && citiesByRegion(START, '').far.length === 24, 'a home of the player’s own orders nothing')
+check(formatOriginLine('Forgotten Realms', 'Calimshan', '', 'human', 'Memnon') === 'Origin: Forgotten Realms — Calimshan, home city: Memnon', 'the DM is told the city')
+check(formatOriginLine('Forgotten Realms', 'Calimshan', '', 'human') === 'Origin: Forgotten Realms — Calimshan', 'and nothing when none is named')
 
 group('The creator’s own rules')
 const watch = toClientShape(resolveTheme('city_watch')), hermit = toClientShape(resolveTheme('hermit'))
@@ -90,6 +113,10 @@ check(regionsForSetting('Forgotten Realms', START, 'Amn').some(r => r.name === '
 const blocked = (region, places, setting = 'Forgotten Realms') => validateStage1({ ...blankStage1State(), origin_setting: setting, origin_region: region, origin_explanation: 'x' }, { originPlaces: places }).blocking
 check(blocked('Waterdeep', now).length === 1 && !/\d|\bera\b|year/i.test(blocked('Waterdeep', now)[0]), `a typed Waterdeep is stopped in plain words (${blocked('Waterdeep', now)[0]})`)
 check(!blocked('Waterdeep', later).length && !blocked('a village by the sea', now).length && !blocked('Waterdeep', now, 'My World').length, 'a home that is there, one of the player’s own, and one from another world all pass')
+const cityBlocked = (homeCity, places) => validateStage1({ ...blankStage1State(), ...realms, origin_region: 'Sword Coast', homeCity }, { originPlaces: places }).blocking
+check(cityBlocked('Waterdeep', now).length === 1 && !cityBlocked('Illusk', now).length && !cityBlocked('', now).length && !cityBlocked('a river town', now).length, 'the home city is judged the same way, and need not be named')
+check(!cityBlocked('Waterdeep', { year: START, held: { homeCity: 'Waterdeep' } }).length, 'and one already held is left alone')
+check(themeLocationOptions(watch, { ...realms, origin_region: 'Mulhorand' }, now).options.slice(0, 3).map(o => o.value).join() === 'Delhumide,Gheldaneth,Skuld', 'the watch is offered home’s cities first')
 check(!blocked('Waterdeep', { year: START, held: { region: 'Waterdeep' } }).length && !blocked('Waterdeep', null).length, 'so does the one a finished character has, and nothing is judged before the year is known')
 
 // ── The server ───────────────────────────────────────────────────────────
@@ -194,6 +221,34 @@ group('Create character, when play starts')
   check((await stored(own.id)).origin_region_place_id === 'chult', 'a save that changes the home changes the identity with it')
 }
 
+group('A home city for anyone')
+{
+  const cityOf = async (id) => dbGet('SELECT home_city, home_city_place_id FROM characters WHERE id = ?', [id])
+  const one = await make(cleric('hermit', { origin_region: 'Calimshan' }))
+  for (const home_city of ['Waterdeep', 'the alleys of Luskan', 'Shade']) {
+    const r = await one.commit({ theme_path_choice: 'High Forest', home_city })
+    check(r.status === 400 && r.json.error.includes('homeCity: No one has heard of'), `${home_city} is refused (${r.status}: ${r.json?.error})`)
+  }
+  const done = await one.commit({ theme_path_choice: 'High Forest', home_city: 'Memnon' })
+  const row = await cityOf(one.id)
+  check(done.status === 200 && row.home_city === 'Memnon' && row.home_city_place_id === 'memnon', `a hermit from Memnon is created (${done.status}: ${done.json?.error} ${JSON.stringify(row)})`)
+  check((await call('GET', `/origin-places?character_id=${one.id}`)).json.held.homeCity === 'Memnon', 'and the creator is told')
+  await call('PUT', `/${one.id}`, { home_city: '' })
+  const cleared = await cityOf(one.id)
+  check(!cleared.home_city && cleared.home_city_place_id === null, `taking the city away is saved (${JSON.stringify(cleared)})`)
+
+  const none = await make(cleric('hermit'))
+  check((await none.commit({ theme_path_choice: 'High Forest' })).status === 200, 'no city is needed')
+  const own = await make(cleric('hermit', { home_city: 'Tamnford' }))
+  check((await own.commit({ theme_path_choice: 'High Forest' })).status === 200 && (await cityOf(own.id)).home_city === 'Tamnford' && (await cityOf(own.id)).home_city_place_id === null, 'a typed city is kept')
+  const elf = await make(cleric('urchin', { home_city: 'Cormanthor' }))
+  const elfDone = await elf.commit({ theme_path_choice: 'Cormanthor' })
+  check(elfDone.status === 200 && (await cityOf(elf.id)).home_city_place_id === 'myth-drannor' && (await stored(elf.id)).path_place_id === 'myth-drannor', `the city Cormanthor is kept as the city (${elfDone.status}: ${elfDone.json?.error})`)
+  const watchless = await make(cleric('city_watch', { home_city: 'Skuld' }))
+  const refused = await watchless.commit()
+  check(refused.status === 400 && /themePathChoice: .*requires/.test(refused.json.error), 'City Watch still asks for its own city')
+}
+
 group('Create character, long after')
 {
   const urchin = await make(cleric('urchin', { origin_region: 'Amn' }), modern)
@@ -234,6 +289,27 @@ for (const [places, expected] of [[now, names('city', START)], [later, names('ci
   await page.sees('Home City')
   const tiles = [...page.document.querySelectorAll('[data-value]')].map(b => b.dataset.value)
   check(same(tiles, expected), `home cities on screen: ${tiles.join(', ')}`)
+  page.close()
+}
+
+group('The home city on screen')
+{
+  const page = await mountClient('components/creator-next/CreatorNextShell.jsx', { onExit() {} }, ({ path }) => (
+    path.startsWith('/api/character/origin-places') ? { year: START, held: null } : { status: 404, body: {} }))
+  await page.until(() => page.sent('GET', 'origin-places').length)
+  await page.click('Forgotten Realms')
+  const region = await page.until(() => [...page.document.querySelectorAll('select')].find(s => /Choose a region/.test(s.textContent)))
+  const city = await page.until(() => page.document.querySelector('select[aria-label="Home city"]'))
+  const offered = () => [...city.options].map(o => o.value).filter(v => v && v !== '__other__')
+  check(await page.until(() => same(offered(), names('city', START))), `every city of the time is offered (${offered().length})`)
+  page.type(region, 'Mulhorand')
+  check(await page.until(() => city.querySelector('optgroup[label="Close to home"]')?.querySelectorAll('option').length === 3) && offered().length === 24, 'those of home come first, and none is lost')
+  page.type(city, 'Skuld')
+  check(await page.sees(placeNamed('Skuld', START).description), 'with what the place is')
+  page.type(city, '__other__')
+  const input = await page.until(() => page.document.querySelector('input[aria-label="Your home city"]'))
+  page.type(input, 'Silverymoon')
+  check(await page.sees('No one has heard of a place called Silverymoon'), 'a typed city that is not there is answered at once')
   page.close()
 }
 
