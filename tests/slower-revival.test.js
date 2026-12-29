@@ -230,8 +230,15 @@ try {
   await group('Nobody left, and a fight still running', async () => {
     const alone = await party({ companions: [] })
     check((await alone.die()).body.characterDead.includes(FINAL), 'a hero who dies alone gets the ending at once')
+    // A companion at 0 hit points rolls a death save every message, and a natural 20 puts them on their feet: the die is set.
     const down = await party({ companions: [{ companion_current_hp: 0 }] })
+    fix(0.5)
     check((await down.die()).body.characterDead.includes(FINAL), 'so does one whose companions are all down')
+    const up = await party({ companions: [{ companion_current_hp: 0 }] })
+    fix(0.999)
+    const rose = await up.die()
+    check(rose.body.goesOn === true && !rose.body.characterDead.includes(FINAL) && (await up.company[0].row()).companion_current_hp === 1, 'but not if one of them rolls a natural 20 and gets up in that moment')
+    Math.random = dice
     const f = await party()
     const { initializeTurnOrder } = await import('../server/services/combatTurnService.js')
     const { ledgerKeyForPlayer, ledgerKeyForCompanion } = await import('../server/services/turnLedgerService.js')

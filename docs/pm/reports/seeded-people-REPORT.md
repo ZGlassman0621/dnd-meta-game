@@ -6,7 +6,7 @@ This is a solo D&D 2024 game: one player character, an AI Dungeon Master, and an
 
 ## Verdict
 
-**BUILT + GREEN** on the builder's run of the touched suites. The full suite was not run: Zach's `npm test` is the gate. Nobody has played this in the browser yet.
+**BUILT + GREEN** on the builder's run of the touched suites. Zach's full run had one failure, older than this job and since fixed (see Test results). Nobody has played this in the browser yet.
 
 - Branch `phase-4-hybrid-combat`, `D:\DnD Meta Game\dnd-meta-game`. Build commit `2b2e7809014a911787a4d98ea3a170c6d445d6a9`; this report is the commit after it.
 - Version **1.0.330**. One migration: **153**.
@@ -155,6 +155,8 @@ What did not go cleanly:
 - **The people are switched off in the test runner**, so that a 20% chance does not make other suites pass one day and fail the next. The new suite switches them on. I also ran campaign-secrets and campaign-play-slice with them on, and both passed.
 - **Lint:** no errors in any file this job touched. The project as a whole still reports 88 errors in other files.
 - **No client build:** no client code changed.
+
+**Zach's full run (2026-12-29): 365 of 366 files green, 35,050 checks passed, 1 failed.** The failure was in `slower-revival`, "so does one whose companions are all down". It is older than this job: the commit before it fails the same check now and then (1 run in 14). A fallen companion rolls a death save every message, and a natural 20 puts them back on their feet, so the hero's story rightly goes on. The game was right and the test left the die to chance. The test now sets the die, and checks the natural 20 as well: 80 of 80. The full suite has not been run again since.
 
 ## Cost and usage
 
