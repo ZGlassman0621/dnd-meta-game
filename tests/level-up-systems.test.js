@@ -67,6 +67,24 @@ await group('2. A new class: the abilities for it, in both', async () => {
     const each = groups.every((g) => M.prerequisiteGaps({ scores: { ...scores, ...Object.fromEntries(g.split('|').map((a) => [a, 12])) }, held: [], newClass: c }).length === 1);
     check(!M.prerequisiteGaps({ scores, held: [], newClass: c }).length && each && (c !== 'fighter' || !M.prerequisiteGaps({ scores: { ...none, dex: 13 }, held: [], newClass: c }).length), `${c}: ${groups.join(' and ')} 13`);
   }
+  // Zach's table for the third-party classes (2026-12-29): every set of scores that is enough, and what the page says.
+  const ruled = {
+    blood_hunter: ['str+int dex+int', 'Strength or Dexterity 13 and Intelligence 13'], pugilist: ['str', 'Strength 13'],
+    magus: ['str+int dex+int', 'Strength or Dexterity 13 and Intelligence 13'], warlord: ['str+int str+cha dex+int dex+cha', 'Strength or Dexterity 13 and Intelligence or Charisma 13'],
+    warden: ['str+wis str+con', 'Strength 13 and Wisdom or Constitution 13'], scholar: ['int', 'Intelligence 13'],
+    duelist: ['dex', 'Dexterity 13'], spellshot: ['dex+int', 'Dexterity 13 and Intelligence 13'],
+  };
+  const abilities = Object.keys(all);
+  for (const [c, [enough, words]] of Object.entries(ruled)) {
+    const ways = enough.split(' ').map((w) => w.split('+'));
+    let right = M.prerequisiteWords(c) === words;
+    for (let bits = 0; bits < 64; bits++) { // every mix of 13s and 12s
+      const high = abilities.filter((_, i) => bits & (1 << i));
+      const open = !M.prerequisiteGaps({ scores: { ...none, ...Object.fromEntries(high.map((a) => [a, 13])) }, held: [], newClass: c }).length;
+      if (open !== ways.some((w) => w.every((a) => high.includes(a)))) right = false;
+    }
+    check(right, `${c}: ${words}`);
+  }
   const f = await at({ scores: { str: 16, dex: 12 } });
   const no = await level(f.characterId, { selectedClass: 'Rogue', rollValue: 5 });
   check(no.status === 422 && /Dexterity 13/.test(no.body.error) && /Tamsin|TEST/.test(no.body.error) && Number((await f.pc()).level) === 1, `the new class's own (${no.body.error})`);

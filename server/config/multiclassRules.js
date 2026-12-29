@@ -1,6 +1,6 @@
 /**
  * What it takes to add a class (level-up-systems-review LQ3; Zach, 2026-12-29, who took back the
- * November 8 removal). The 2024 book's rule: a score of 13 in the primary ability of the new class
+ * November 8 removal). The 2024 book's rule: a score of 13 in what the table below asks of the new class
  * AND of every class already held. The in-fiction half of the rule is classBasisService.js.
  *
  * Each entry is a list of groups; one ability of every group has to reach 13.
@@ -17,14 +17,13 @@ export const MULTICLASS_PREREQUISITES = Object.freeze({
   artificer: [['int']],
   // The class's own book, as recorded when the table was removed.
   blackguard: [['str'], ['cha']],
-  // HOMEBREW and third-party books that print no multiclass line in our records: the book's general
-  // rule on the primary abilities the class carries in classes.json. AWAITING ZACH.
-  blood_hunter: [['str', 'dex'], ['int']], duelist: [['str', 'dex']], pugilist: [['str'], ['con']],
-  scholar: [['int']], spellshot: [['dex'], ['int']], warden: [['str'], ['con']], warlord: [['cha']],
-  magus: [['str', 'dex']],
+  // Third-party classes with no multiclass line in our records: Zach's table, ruled 2026-12-29. These are
+  // not always the primaryAbility in classes.json, which still drives the creator. Blood Hunter is
+  // Intelligence only because the Wisdom variant is not built (server/data/subclasses/blood_hunter.js).
+  blood_hunter: [['str', 'dex'], ['int']], duelist: [['dex']], pugilist: [['str']],
+  scholar: [['int']], spellshot: [['dex'], ['int']], warden: [['str'], ['wis', 'con']],
+  warlord: [['str', 'dex'], ['int', 'cha']], magus: [['str', 'dex'], ['int']],
 });
-/** Read from the general rule, not from a printed line: the page and the report say so. */
-export const BY_GENERAL_RULE = Object.freeze(['blood_hunter', 'duelist', 'pugilist', 'scholar', 'spellshot', 'warden', 'warlord', 'magus']);
 
 export const ABILITY_NAMES = Object.freeze({ str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' });
 export const classKey = (name) => String(name || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
