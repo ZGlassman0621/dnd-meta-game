@@ -25,8 +25,9 @@
  *     the session clock passes the hour (restTimeService.advanceClockForSession).
  * Refusals spend nothing.
  *
- * The Medicine-check path (no kit, DC 10) keeps its check; since
- * stabilize-recovery-alignment it leaves the same stable state and starts
+ * With no kit, or a spent one, the same marker is a Wisdom (Medicine) check,
+ * DC 10 (companions-systems-review): the player rolls their own, the engine
+ * rolls a companion's. It leaves the same stable state and starts
  * the same 1d4 recovery (startStableRecovery), as do three death-save successes.
  */
 import { dbGet, dbRun, dbAll } from '../database.js';
@@ -176,7 +177,7 @@ async function setRecoverAt(kind, id, at) {
  * stabilize-recovery-alignment (2026-11-27; 2024 PHB, book rule, no flag):
  * every stable creature regains 1 HP after 1d4 hours — not only a
  * kit-stabilized one. Called by the two non-kit routes to stable: the
- * Medicine check (companion route) and three successful death saves
+ * Medicine check and three successful death saves
  * (the player's rollDeathSave, the companion death-save route). The caller
  * has already written the stable state (successes 3 at 0 HP).
  *   - companion: the engine rolls the d4 (the DM's creature);
@@ -310,13 +311,22 @@ export async function useHealersKit({ characterId, sessionId = null, user: userR
   const inv = safeParse(pc?.inventory, []);
   const spent = spendKitUse(Array.isArray(inv) ? inv : []);
   if (!spent.ok) {
-    return spent.reason === 'spent'
-      ? refuse("the party's Healer's Kit has no uses left — it is spent", { refusal: 'kit_spent' })
-      : refuse("the party has no Healer's Kit", { refusal: 'no_kit' });
+    if (!sessionId) return refuse(spent.reason === 'spent' ? "the party's Healer's Kit has no uses left — it is spent" : "the party has no Healer's Kit", { refusal: spent.reason === 'spent' ? 'kit_spent' : 'no_kit' });
+    const { firstAid } = await import('./companionBodyService.js');
+    return firstAid({ characterId, sessionId, user, target });
   }
   await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify(spent.inventory), characterId]);
+  const recovery = await makeStable(target, { characterId, sessionId });
 
-  // Stabilize: still 0 HP and unconscious; the saves stop.
+  return {
+    type: 'healers_kit', success: true,
+    user: user.name, userKind: user.kind, target: target.name, targetKind: target.kind,
+    usesLeft: spent.usesLeft, totalUsesLeft: spent.totalLeft, recovery,
+  };
+}
+
+/** Stable: still at 0 HP and unconscious, and the saves stop. Returns the recovery. */
+export async function makeStable(target, { characterId, sessionId = null }) {
   const clock = await clockFor(characterId);
   const now = absoluteHour(clock);
   let recovery;
@@ -341,12 +351,7 @@ export async function useHealersKit({ characterId, sessionId = null, user: userR
       [now + d, target.id]);
     recovery = { die: RECOVERY_DIE, hours: d };
   }
-
-  return {
-    type: 'healers_kit', success: true,
-    user: user.name, userKind: user.kind, target: target.name, targetKind: target.kind,
-    usesLeft: spent.usesLeft, totalUsesLeft: spent.totalLeft, recovery,
-  };
+  return recovery;
 }
 
 /**
@@ -379,6 +384,8 @@ export async function dyingPartyCue(characterId) {
 /** Player-facing line + DM note for a HEALERS_KIT result. */
 export function healersKitResultText(r, playerName = null) {
   if (!r) return null;
+  // No kit: hands and a Medicine check. What came of it is said without the number it needed.
+  if (r.check) return { line: r.pending ? null : `⚙ ${r.said}`, note: `[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${r.fact}` };
   if (r.success === false) {
     return {
       line: `⚙ Healer's Kit not used: ${r.reason}.`,

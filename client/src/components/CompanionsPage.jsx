@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import CompanionSheet from './CompanionSheet'
-import PartyBuilder from './PartyBuilder'
 
 // XP thresholds for each level (same as character progression)
 const XP_THRESHOLDS = [
@@ -8,19 +7,11 @@ const XP_THRESHOLDS = [
   85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000
 ]
 
-function CompanionsPage({ character, onCharacterUpdated }) {
+function CompanionsPage({ character }) {
   const [companions, setCompanions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [selectedCompanion, setSelectedCompanion] = useState(null)
-  const [showPartyBuilder, setShowPartyBuilder] = useState(false)
-  const [showRecruitModal, setShowRecruitModal] = useState(false)
-  const [availableNpcs, setAvailableNpcs] = useState([])
-  const [npcToRecruit, setNpcToRecruit] = useState(null)
-
-  const campaignConfig = character.campaign_config
-    ? JSON.parse(character.campaign_config)
-    : {}
 
   useEffect(() => {
     if (character?.id) {
@@ -43,50 +34,8 @@ function CompanionsPage({ character, onCharacterUpdated }) {
     }
   }
 
-  const fetchAvailableNpcs = async () => {
-    try {
-      const response = await fetch(`/api/companion/available/${character.id}`)
-      if (!response.ok) throw new Error('Failed to fetch available NPCs')
-      const data = await response.json()
-      setAvailableNpcs(data)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  const handleDismiss = async (companionId) => {
-    if (!confirm('Are you sure you want to dismiss this companion?')) return
-
-    try {
-      const response = await fetch(`/api/companion/${companionId}/dismiss`, {
-        method: 'POST'
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to dismiss companion')
-      }
-
-      await fetchCompanions()
-      setSelectedCompanion(null)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
   const handleCompanionUpdate = async () => {
     await fetchCompanions()
-  }
-
-  const handlePartyMemberCreated = async () => {
-    setShowPartyBuilder(false)
-    setNpcToRecruit(null)
-    await fetchCompanions()
-  }
-
-  const openRecruitModal = async () => {
-    await fetchAvailableNpcs()
-    setShowRecruitModal(true)
   }
 
   // Calculate XP progress for a companion
@@ -109,13 +58,6 @@ function CompanionsPage({ character, onCharacterUpdated }) {
   }
 
   const activeCompanions = companions.filter(c => c.status === 'active')
-  const MAX_PARTY_SIZE = 12
-  const canAddMore = activeCompanions.length < MAX_PARTY_SIZE
-
-  // Determine if "Create Party Member" should be shown based on campaign type
-  const showCreateButton = !campaignConfig ||
-    !['saga', 'ongoing'].includes(campaignConfig.campaign_length)
-
   if (loading) {
     return (
       <div style={{ padding: '2rem', textAlign: 'center' }}>
@@ -136,28 +78,8 @@ function CompanionsPage({ character, onCharacterUpdated }) {
         <div>
           <h2 style={{ color: '#9b59b6', margin: 0 }}>Companions</h2>
           <p style={{ color: '#888', margin: '0.25rem 0 0 0', fontSize: '0.9rem' }}>
-            Party Members: {activeCompanions.length} / {MAX_PARTY_SIZE}
+            {activeCompanions.length === 1 ? 'One travels with you' : activeCompanions.length ? `${activeCompanions.length} travel with you` : 'Nobody travels with you yet'}
           </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {showCreateButton && (
-            <button
-              className="button"
-              onClick={() => setShowPartyBuilder(true)}
-              disabled={!canAddMore}
-              title={!canAddMore ? `Your party is full (${MAX_PARTY_SIZE})` : ''}
-            >
-              + Create Party Member
-            </button>
-          )}
-          <button
-            className="button button-secondary"
-            onClick={openRecruitModal}
-            disabled={!canAddMore}
-            title={!canAddMore ? `Your party is full (${MAX_PARTY_SIZE})` : ''}
-          >
-            + Recruit NPC
-          </button>
         </div>
       </div>
 
@@ -184,7 +106,7 @@ function CompanionsPage({ character, onCharacterUpdated }) {
           textAlign: 'center'
         }}>
           <p style={{ color: '#888', fontSize: '1rem', margin: 0 }}>
-            No companions yet. Recruit NPCs during your adventures or create custom party members!
+            Nobody travels with you yet. Ask somebody you meet, and see what they say.
           </p>
         </div>
       ) : (
@@ -209,118 +131,10 @@ function CompanionsPage({ character, onCharacterUpdated }) {
         <CompanionSheet
           companion={selectedCompanion}
           onClose={() => setSelectedCompanion(null)}
-          onDismiss={() => handleDismiss(selectedCompanion.id)}
           onUpdate={handleCompanionUpdate}
         />
       )}
 
-      {/* Recruit Modal */}
-      {showRecruitModal && (
-        <div className="modal-overlay" onClick={() => setShowRecruitModal(false)}>
-          <div
-            className="modal-content"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: '500px', maxHeight: '80vh', overflowY: 'auto' }}
-          >
-            <h2 style={{ color: '#9b59b6', marginBottom: '0.5rem' }}>Recruit Companion</h2>
-            <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              Select an NPC to recruit. You'll customize their class, abilities, and other details.
-            </p>
-
-            {availableNpcs.length === 0 ? (
-              <p style={{ color: '#888' }}>
-                No NPCs are available for recruitment. NPCs must be marked as "Companion Available"
-                in the NPC manager to appear here.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {availableNpcs.map(npc => (
-                  <div
-                    key={npc.id}
-                    onClick={() => {
-                      setNpcToRecruit(npc)
-                      setShowRecruitModal(false)
-                      setShowPartyBuilder(true)
-                    }}
-                    style={{
-                      background: 'rgba(52, 152, 219, 0.1)',
-                      border: '1px solid #3498db',
-                      borderRadius: '8px',
-                      padding: '0.75rem',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(52, 152, 219, 0.2)'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(52, 152, 219, 0.1)'}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                      {npc.avatar ? (
-                        <img
-                          src={npc.avatar}
-                          alt={npc.name}
-                          style={{
-                            width: '50px',
-                            height: '50px',
-                            borderRadius: '8px',
-                            objectFit: 'cover'
-                          }}
-                        />
-                      ) : (
-                        <div style={{
-                          width: '50px',
-                          height: '50px',
-                          borderRadius: '8px',
-                          background: 'rgba(255, 255, 255, 0.1)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '1.5rem',
-                          color: 'rgba(255, 255, 255, 0.4)'
-                        }}>
-                          ?
-                        </div>
-                      )}
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 'bold', color: '#fff' }}>
-                          {npc.name}
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: '#888' }}>
-                          {npc.race} {npc.occupation && `- ${npc.occupation}`}
-                        </div>
-                      </div>
-                      <div style={{ color: '#3498db', fontSize: '0.8rem' }}>
-                        Select
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <button
-              className="button button-secondary"
-              onClick={() => setShowRecruitModal(false)}
-              style={{ marginTop: '1rem', width: '100%' }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Party Builder Modal */}
-      {showPartyBuilder && (
-        <PartyBuilder
-          characterId={character.id}
-          joiningLevel={Math.max(1, (character.level || 1) - 1)}
-          prefillFromNpc={npcToRecruit}
-          onComplete={handlePartyMemberCreated}
-          onCancel={() => {
-            setShowPartyBuilder(false)
-            setNpcToRecruit(null)
-          }}
-        />
-      )}
     </div>
   )
 }
@@ -476,19 +290,6 @@ function CompanionCard({ companion, xpProgress, onClick }) {
         </div>
       )}
 
-      {/* Non-class based companions just show basic info */}
-      {!isClassBased && (
-        <div style={{
-          background: 'rgba(241, 196, 15, 0.1)',
-          border: '1px solid #f1c40f',
-          borderRadius: '8px',
-          padding: '0.5rem',
-          fontSize: '0.8rem',
-          color: '#f1c40f'
-        }}>
-          NPC Companion - Convert to class-based for full progression
-        </div>
-      )}
     </div>
   )
 }

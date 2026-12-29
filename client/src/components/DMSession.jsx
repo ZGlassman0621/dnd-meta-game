@@ -92,9 +92,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
   const [gameDate, setGameDate] = useState(null);
   const [spellSlots, setSpellSlots] = useState({ max: {}, used: {} });
 
-  // Recruitment state
-  const [pendingRecruitment, setPendingRecruitment] = useState(null);
-  const [recruitmentLoading, setRecruitmentLoading] = useState(false);
 
 
   // Inventory panel state
@@ -785,11 +782,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
         setMessages(prev => [...prev, ...data.voiceNotes.map((content) => ({ type: 'ooc-note', content }))]);
       }
 
-      // Check for recruitment detection
-      if (data.recruitment?.detected) {
-        setPendingRecruitment(data.recruitment);
-      }
-
       // Track loot drops gained this session
       if (data.lootDrops?.length > 0) {
         setItemsGainedThisSession(prev => [...prev, ...data.lootDrops.map(d => d.item)]);
@@ -923,47 +915,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
     } catch (err) {
       console.error('Failed to discard item:', err);
     }
-  };
-
-  const confirmRecruitment = async (progressionType = 'npc_stats', companionClass = null) => {
-    if (!pendingRecruitment?.npc?.id) return;
-
-    setRecruitmentLoading(true);
-    try {
-      const response = await fetch('/api/companion/recruit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          npc_id: pendingRecruitment.npc.id,
-          recruited_by_character_id: character.id,
-          recruited_session_id: activeSession.id,
-          progression_type: progressionType,
-          companion_class: companionClass
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to recruit companion');
-      }
-
-      // Show success message in chat
-      setMessages(prev => [...prev, {
-        type: 'narrative',
-        content: `*${pendingRecruitment.npc.name} has joined your party as a permanent companion!*`
-      }]);
-
-      setPendingRecruitment(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setRecruitmentLoading(false);
-    }
-  };
-
-  const dismissRecruitment = () => {
-    setPendingRecruitment(null);
   };
 
   const [showEndOptions, setShowEndOptions] = useState(false);
@@ -1861,125 +1812,6 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
               <button className="modal-cancel-btn" onClick={() => setShowEndOptions(false)} disabled={isLoading}>
                 Keep playing
               </button>
-            </div>
-          </div>
-        )}
-
-        {/* Recruitment Confirmation Modal */}
-        {pendingRecruitment && (
-          <div className="modal-overlay" onClick={dismissRecruitment}>
-            <div className="recruitment-modal" onClick={(e) => e.stopPropagation()} style={{
-              background: 'var(--panel)',
-              borderRadius: '12px',
-              padding: '1.5rem',
-              maxWidth: '450px',
-              width: '90%',
-              border: '1px solid var(--line)',
-              boxShadow: 'none'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-                {pendingRecruitment.npc?.avatar ? (
-                  <img
-                    src={pendingRecruitment.npc.avatar}
-                    alt={pendingRecruitment.npc.name}
-                    style={{
-                      width: '60px',
-                      height: '60px',
-                      borderRadius: '50%',
-                      objectFit: 'cover',
-                      border: '2px solid var(--magic)'
-                    }}
-                  />
-                ) : (
-                  <div style={{
-                    width: '60px',
-                    height: '60px',
-                    borderRadius: '50%',
-                    background: 'var(--ink)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--bg)',
-                    fontSize: '1.5rem'
-                  }}>
-                    {(pendingRecruitment.npc?.name || pendingRecruitment.npcName || '?').charAt(0)}
-                  </div>
-                )}
-                <div>
-                  <h3 style={{ margin: 0, color: 'var(--ink)' }}>New Companion?</h3>
-                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem' }}>
-                    <strong>{pendingRecruitment.npc?.name || pendingRecruitment.npcName}</strong>
-                    {pendingRecruitment.npc?.race && ` • ${pendingRecruitment.npc.race}`}
-                    {pendingRecruitment.npc?.occupation && ` • ${pendingRecruitment.npc.occupation}`}
-                  </p>
-                </div>
-              </div>
-
-              <p style={{
-                background: 'var(--panel)',
-                padding: '0.75rem',
-                borderRadius: '8px',
-                fontSize: '0.9rem',
-                margin: '1rem 0'
-              }}>
-                {pendingRecruitment.npcNotFound
-                  ? `"${pendingRecruitment.npcName}" agreed to join you, but they're not in your NPC database yet. You can add them as a companion manually later.`
-                  : `${pendingRecruitment.npc?.name} has agreed to join your party! Would you like to add them as a permanent companion?`
-                }
-              </p>
-
-              {!pendingRecruitment.npcNotFound && (
-                <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1rem' }}>
-                  <button
-                    onClick={() => confirmRecruitment('npc_stats')}
-                    disabled={recruitmentLoading}
-                    style={{
-                      flex: 1,
-                      padding: '0.75rem',
-                      borderRadius: '8px',
-                      border: 'none',
-                      background: 'var(--ink)',
-                      color: 'var(--bg)',
-                      cursor: recruitmentLoading ? 'wait' : 'pointer',
-                      fontWeight: 'bold'
-                    }}
-                  >
-                    {recruitmentLoading ? 'Adding...' : 'Add Companion'}
-                  </button>
-                  <button
-                    onClick={dismissRecruitment}
-                    disabled={recruitmentLoading}
-                    style={{
-                      padding: '0.75rem 1.25rem',
-                      borderRadius: '8px',
-                      border: '1px solid var(--line)',
-                      background: 'transparent',
-                      color: 'inherit',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Not Now
-                  </button>
-                </div>
-              )}
-
-              {pendingRecruitment.npcNotFound && (
-                <button
-                  onClick={dismissRecruitment}
-                  style={{
-                    width: '100%',
-                    padding: '0.75rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--line)',
-                    background: 'transparent',
-                    color: 'inherit',
-                    cursor: 'pointer',
-                    marginTop: '0.5rem'
-                  }}
-                >
-                  Got It
-                </button>
-              )}
             </div>
           </div>
         )}

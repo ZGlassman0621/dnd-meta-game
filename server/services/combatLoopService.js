@@ -342,6 +342,14 @@ export async function combatantCanAct(sessionId, entry) {
   return true;
 }
 
+/** The id of the companion whose turn this is, when they are dying in this fight; else null. */
+async function dyingTurn(sessionId, entry) {
+  if (entry?.type !== 'companion') return null;
+  const row = await dbGet(`SELECT c.id FROM companions c JOIN npcs n ON n.id = c.npc_id JOIN dm_sessions s ON s.character_id = c.recruited_by_character_id
+    WHERE s.id = ? AND LOWER(n.name) = LOWER(?) AND c.status = 'active' AND c.companion_current_hp <= 0 AND COALESCE(c.death_save_successes, 0) < 3 AND COALESCE(c.death_save_failures, 0) < 3 ORDER BY c.id DESC LIMIT 1`, [sessionId, entry.name]);
+  return row ? Number(row.id) : null;
+}
+
 export async function activeEnemyCount(sessionId, encounterSeq) {
   const row = await dbGet(
     "SELECT COUNT(*) AS n FROM combat_enemies WHERE session_id = ? AND encounter_seq = ? AND status = 'active' AND (current_hp IS NULL OR current_hp > 0)",
@@ -364,7 +372,7 @@ export function npcTurnDirective(entry, state, playerName, cue = null) {
   const who = entry.name;
   const player = playerName || 'Player';
   const markerHint = (entry.type === 'companion' || entry.type === 'ally')
-    ? `for an attack emit [ATTACK: Attacker="${who}" Target="<enemy name>"] (the engine rolls and resolves a companion's attack at once); to stabilize an ally at 0 HP with a Healer's Kit (no check), emit [HEALERS_KIT: User="${who}" Target="<ally name>"]`
+    ? `for an attack emit [ATTACK: Attacker="${who}" Target="<enemy name>"] (the engine rolls and resolves a companion's attack at once); to stabilize an ally at 0 HP with a Healer's Kit, or with bare hands when there is none, emit [HEALERS_KIT: User="${who}" Target="<ally name>"]`
     : `for an attack emit [ENEMY_ATTACK: Enemy="${who}" Target="${player}"] (or whoever ${who} would go for as Target); for a spell, [ENEMY_CAST: …]; if ${who} runs off, [ENEMY_FLEE: Enemy="${who}"]; if ${who} gives up, [ENEMY_SURRENDER: Enemy="${who}"]; if ${who}'s side takes a deal, a bribe or a truce the party offered, [COMBAT_SETTLE: Terms="what was agreed"] (every enemy still standing stands down)`;
   return `[SYSTEM — COMBAT TURN (round ${state.round}): It is ${who}'s turn. You control ${who}: choose what ${who} does now — attack, move, cast, flee, talk, anything that fits the fight. ` +
     `Write one to three sentences describing ${who}'s action and ${markerHint}. ` +
@@ -375,7 +383,7 @@ export function npcTurnDirective(entry, state, playerName, cue = null) {
     (entry.type === 'companion' ? ` Open with one sentence of the fight as ${who} sees it: who is closest, what is in reach, what there is to stand behind. If ${player} called something out to ${who}, ${who} decides as themselves whether to do it, and how; ${who} may also ask ${player} what to do, if that is like them, and still acts.` : '') +
     // healers-kit-stabilize (live probe): who is dying now, and the kit's uses — an offer, the DM chooses.
     ((entry.type === 'companion' || entry.type === 'ally') && cue?.dying?.length
-      ? ` Right now ${cue.dying.join(' and ')} ${cue.dying.length === 1 ? 'is' : 'are'} at 0 HP and DYING (death saves running).${cue.kitUses > 0 ? ` The party carries a Healer's Kit (${cue.kitUses} use${cue.kitUses === 1 ? '' : 's'} left): ${who} can kneel and stabilize ${cue.dying.length === 1 ? 'them' : 'one of them'} this turn with no check — [HEALERS_KIT: User="${who}" Target="${cue.dying[0]}"].` : ''}`
+      ? ` Right now ${cue.dying.join(' and ')} ${cue.dying.length === 1 ? 'is' : 'are'} at 0 HP and DYING (death saves running).${cue.kitUses > 0 ? ` The party carries a Healer's Kit (${cue.kitUses} use${cue.kitUses === 1 ? '' : 's'} left): ${who} can kneel and stabilize ${cue.dying.length === 1 ? 'them' : 'one of them'} this turn with no check — [HEALERS_KIT: User="${who}" Target="${cue.dying[0]}"].` : ` There is no kit; ${who} can still kneel and try to stop the bleeding, and the engine rolls it — [HEALERS_KIT: User="${who}" Target="${cue.dying[0]}"].`}`
       : '') +
     ']';
 }
@@ -537,6 +545,15 @@ export async function runNpcTurns({ sessionId, encounterSeq, playerTurnDone, pla
     const entry = state.currentTurn;
     if (acted.has(String(entry.name).toLowerCase())) {
       acted.delete(String(entry.name).toLowerCase());
+    } else if (await dyingTurn(sessionId, entry)) {
+      // A companion at 0 hit points: their turn is the death save, and the engine's to roll.
+      const { rollCompanionDeathSave, companionSaveSaid, companionSaveNote } = await import('./companionDeathService.js');
+      const save = await rollCompanionDeathSave(await dyingTurn(sessionId, entry), { sessionId }).catch((e) => { console.error('[combatLoop] death save failed:', e.message); return null; });
+      if (save) {
+        const turn = { combatant: entry, directive: companionSaveNote(save), raw: '', plain: companionSaveSaid(save), handlerResults: [{ schemaKey: 'COMPANION_DEATH_SAVE', ok: true, result: { ...save, note: companionSaveNote(save) } }] };
+        turns.push(turn);
+        if (told) await told(turn);
+      }
     } else if (await combatantCanAct(sessionId, entry)) {
       // HOMEBREW HB-CHASE: running is the engine's to work out. A turn it uses up needs no DM.
       const { character_id: heroId } = await dbGet('SELECT character_id FROM dm_sessions WHERE id = ?', [sessionId]);

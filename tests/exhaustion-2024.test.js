@@ -275,8 +275,8 @@ group('8. Exhaustion 6 kills: PC, companion, enemy');
   const killC = await cs.addCondition('companion', doomedId, 'exhaustion_6');
   assert(killC.lethal === true, 'companion exhaustion_6 add returns lethal');
   const deadComp = await dbGet('SELECT companion_current_hp, status FROM companions WHERE id = ?', [doomedId]);
-  assert(deadComp.status === 'dead' && deadComp.companion_current_hp === 0,
-    'companion exhaustion death records status dead + 0 HP');
+  assert(deadComp.status === 'deceased' && deadComp.companion_current_hp === 0,
+    'companion exhaustion death records status deceased + 0 HP');
 
   const goblins = await es.createEncounterEnemies(sessionId, 4, [
     { name: 'Goblin', maxHp: 30, armorClass: 15, attackBonus: 4, damageDice: '1d6+2', dexMod: 2 }

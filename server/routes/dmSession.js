@@ -47,6 +47,15 @@ import '../services/theftService.js';
 import '../services/estateService.js';
 import { purseNote } from '../services/lootFactsService.js';
 import { applyPendingLoot } from '../services/lootRollService.js';
+// companions-systems-review: each registers its marker handlers at module load.
+import { askDirective, askUnanswered } from '../services/recruitmentService.js';
+import { departureRefused, lapseTerms, signDirective, withoutDepartures } from '../services/companionStayService.js';
+import { LEAK_NOTE, noteConfided, readForGoals, withoutGoals } from '../services/companionGoalService.js';
+import { adviceUnmarked, levelDirective, noteLevelTold, settleCompanionLevels } from '../services/companionLevelService.js';
+import '../services/tieService.js';
+import '../services/companionBodyService.js';
+import { companyOf } from '../services/companyRecordService.js';
+import { companionSaveNote, companionSaveSaid, savesOutsideFight } from '../services/companionDeathService.js';
 import { againDirective, carriesUnknown, notSo, plainTell, refusedInFight, settleAgain, settleTell, tellDirective, tellsOf, withoutGuesses } from '../services/tellFindsService.js';
 // SC-6.4d: recordPlayerDefenseOutcome no longer imported — BASE_DEFENSE_RESULT
 // handler in baseThreatService.js owns the call. Loading the module fires
@@ -207,7 +216,7 @@ import { stripMarkers } from '../services/markerStrip.js';
 import { getPartyConditions } from '../services/conditionService.js';
 import { ensureCompanionSheet } from '../services/companionSheetService.js';
 import {
-  parseNpcJoinMarker, detectDowntime, detectRecruitment,
+  detectDowntime,
   // SC-6.4a–d (v1.0.150–153) moved every marker detect-function to a
   // markerPipeline handler (combatMarkerService, mythicService,
   // baseThreatService, survivalService, weatherService, craftingService,
@@ -652,6 +661,12 @@ router.post('/start', async (req, res) => {
     const dead = await deadCharacter(characterId);
     if (dead) return res.status(409).json(deadCharacterBody(dead));
 
+    // The page names the people it wants; what they want and hide is read here, never sent to it.
+    if (Array.isArray(customNpcs) && customNpcs.length) {
+      const ids = customNpcs.map((n) => Number(n?.id)).filter(Boolean);
+      customNpcs = ids.length ? await dbAll(`SELECT * FROM npcs WHERE id IN (${ids.map(() => '?').join(',')})`, ids) : [];
+    }
+
     // Check for existing active or paused DM session
     const existingSession = await dbGet(`
       SELECT id FROM dm_sessions
@@ -715,6 +730,10 @@ router.post('/start', async (req, res) => {
     if (heldXp.some(r => r.status === 'complete')) {
       Object.assign(character, await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]));
     }
+
+    // Whoever has a level coming takes it, by their own choice; a condition whose day has passed is broken (companions-systems-review).
+    await settleCompanionLevels(character.id).catch((e) => console.error('[company] levels were not settled (non-fatal):', e.message));
+    await lapseTerms(character.id).catch((e) => console.error('[company] conditions were not looked at (non-fatal):', e.message));
 
     // Get active companions for this character
     const companions = await dbAll(`
@@ -1541,6 +1560,15 @@ async function synthesizePlayerAttack(sessionId, characterId, action) {
   return { marker, target: target.name, handlerResults: pr.handlerResults || [] };
 }
 
+/** A reply told in a fight, with what no reply may tell taken out: a companion gone for good, or what one wants. */
+async function withoutCompanySecrets(characterId, reply, action) {
+  try {
+    const kept = withoutDepartures(reply, await companyOf(characterId));
+    const { leaks } = await readForGoals(characterId, kept, { action });
+    return (leaks.length ? withoutGoals(kept, leaks) : kept) || reply;
+  } catch (err) { console.error('[company] a reply in a fight was not read (non-fatal):', err.message); return reply; }
+}
+
 /** A handler result that ends the fight: an accepted COMBAT_END or a settlement (combat resolution). */
 function endsFight(hr) {
   if (!hr?.ok || !hr.result) return false;
@@ -1556,7 +1584,7 @@ function combatResultLines(handlerResults, playerName = null, fullName = null) {
   const all = (handlerResults || []).flatMap((hr) => [hr, ...(hr?.result?.opportunities || []), ...(hr?.result?.summoned ? [{ schemaKey: 'SUMMON', ok: true, parsed: {}, result: hr.result.summoned }] : [])]);
   for (const hr of all) {
     if (!hr?.ok || !hr.result) continue;
-    if (hr.schemaKey === 'REACTION_NOTE') { notes.push(hr.result.note); continue; }
+    if (hr.schemaKey === 'REACTION_NOTE' || hr.schemaKey === 'COMPANION_DEATH_SAVE') { notes.push(hr.result.note); continue; }
     if (hr.result.held) {
       // mechanical-reactions: paused for the player's reaction choice.
       notes.push('[SYSTEM NOTE - DO NOT RESPOND TO THIS]: That action is PAUSED: the player is being asked whether to use a reaction. Do not narrate its outcome; the engine resolves it after the player answers.');
@@ -1673,7 +1701,7 @@ function combatResultLines(handlerResults, playerName = null, fullName = null) {
       if (told.length) notes.push(`[SYSTEM NOTE - DO NOT RESPOND TO THIS]: engine fact, binding: ${told.join(' ')}`);
     } else if (hr.schemaKey === 'HEALERS_KIT') {
       const t = healersKitResultText(hr.result, playerName);
-      if (t) { lines.push(t.line); notes.push(t.note); }
+      if (t) { if (t.line) lines.push(t.line); notes.push(t.note); }
     }
   }
   return { lines, notes, math };
@@ -2017,6 +2045,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     const rollMath = [];
     const engineLines = [];
     const engineFacts = [];
+    const companionSaves = []; // death saves the engine rolled for companions dying outside a fight
     if (perceptionBankNote) engineLines.push(perceptionBankNote);
     if (luckLine) engineLines.push(luckLine);
     if (spendLine) {
@@ -2611,7 +2640,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       // Vitals first — the DM must see current HP before composing the turn. This block is the
       // only place the prompt states them.
       try {
-        suffix += await vitalsBlock(session.character_id, { sessionId: parseInt(sessionId) });
+        suffix += await vitalsBlock(session.character_id, { sessionId: parseInt(sessionId), voices: scene?.voices });
       } catch (e) {
         // A vitals read must never cost the player their turn.
         console.error('[live-state] vitals failed (non-fatal):', e.message);
@@ -2991,6 +3020,19 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         if (talk) actionForLlm = `${actionForLlm}\n\n${talk}`;
       }
       if (floor) actionForLlm = `${actionForLlm}\n\n${floor.directive}`;
+      // companions-systems-review: somebody is asked along; else whatever is wrong shows, or somebody has grown. One at a time.
+      if (!fightOn && !fenced && !afterDeath && !reading && !intentOutcome) {
+        try {
+          const asked = await askDirective({ characterId: session.character_id, sessionId: sidN, action: told, scene });
+          const company = asked || (revealedNow.length ? '' : await signDirective(session.character_id, sidN, scene?.voices) || await levelDirective(session.character_id, sidN));
+          if (company) actionForLlm = `${actionForLlm}\n\n${company}`;
+          for (const save of await savesOutsideFight(session.character_id, sidN)) {
+            companionSaves.push(save);
+            actionForLlm = `${actionForLlm}\n\n${companionSaveNote(save)}`;
+            engineFacts.push(companionSaveNote(save));
+          }
+        } catch (err) { console.error('[company] nothing was said to the DM of the company (non-fatal):', err.message); }
+      }
       if (reading) actionForLlm = `${actionForLlm}\n\n${READING_NOTE}`;
       // Phase 4a SC-4a.1 — wrap with the call logger. wrapLlmCallWithId
       // returns { result: <continueSession return>, logId } so the marker
@@ -3179,6 +3221,26 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           console.log(`[social] session ${sessionId}: a roll with nothing to roll for was told instead`);
         }
       } catch (err) { console.error('[social] could not check the roll asked for (non-fatal):', err.message); }
+      // companions-systems-review: nobody leaves unwarned, and nobody's own goal is told for them.
+      try {
+        const held = await departureRefused({ characterId: session.character_id, sessionId: sidN, reply: result.narrative, action: theirWords });
+        if (held) {
+          const next = await again(`${held}\n[SYSTEM: What you just wrote is thrown away. Tell this moment again with that true, in character, and end where the player can go on.]`, 'departure_refused').catch(() => '');
+          const still = !next || await departureRefused({ characterId: session.character_id, sessionId: sidN, reply: next, action: theirWords });
+          keep(still ? withoutDepartures((next || result.narrative).replace(/\[COMPANION_LEAVES\b[^\]]*\]/gi, ''), await companyOf(session.character_id)) || result.narrative : next);
+          console.log(`[company] session ${sessionId}: a departure the record does not bear was told again`);
+        }
+      } catch (err) { console.error('[company] the reply was not read for a departure (non-fatal):', err.message); }
+      try {
+        const read = await readForGoals(session.character_id, result.narrative, { action: theirWords });
+        if (read.leaks.length) {
+          const next = await again(LEAK_NOTE([...new Set(read.leaks.map((l) => l.name))]), 'goal_leak').catch(() => '');
+          const after = next ? await readForGoals(session.character_id, next, { action: theirWords }) : read;
+          keep(after.leaks.length ? withoutGoals(next || result.narrative, after.leaks) : next);
+          console.log(`[company] session ${sessionId}: narration gave away what somebody wants and was written again`);
+          if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.goal_leak', ?) WHERE id = ?", [read.leaks.length, __aiLogId]).catch(() => {});
+        }
+      } catch (err) { console.error('[company] the reply was not read for what somebody wants (non-fatal):', err.message); }
       try {
         const given = `${lastWords}\n${action}`;
         const taken = spokenForPlayer(result.narrative, given);
@@ -3189,6 +3251,14 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           if (__aiLogId != null) await dbRun("UPDATE ai_call_log SET metadata = json_set(COALESCE(metadata, '{}'), '$.player_voice', ?) WHERE id = ?", [taken.length, __aiLogId]).catch(() => {});
         }
       } catch (err) { console.error('[voice] the reply was not read for the player\'s voice (non-fatal):', err.message); }
+    }
+    // In a fight there is no writing a reply again: what may not be told is taken out.
+    if (fightOn && engineSpeaks == null && result?.narrative) {
+      const clean = await withoutCompanySecrets(session.character_id, result.narrative, action);
+      if (clean !== result.narrative) {
+        result.narrative = clean;
+        result.messages[result.messages.length - 1] = { role: 'assistant', content: clean };
+      }
     }
     // Q31, Q32: nobody comes to blows with people who could stop and talk until the dice say how
     // they feel. The reply is taken up again from there, and the player sees one story.
@@ -3350,6 +3420,18 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     } catch (err) {
       console.error('[markerPipeline] dispatch failed (non-fatal):', err.message);
     }
+
+    // companions-systems-review: what the words that stand have taught the player, and an asking the DM left hanging.
+    try {
+      if (!afterDeath) {
+        const unanswered = await askUnanswered({ characterId: session.character_id, sessionId: sidN, handlerResults: pipelineResult.handlerResults, action });
+        if (unanswered) pipelineResult.handlerResults.push(unanswered);
+        const { confided } = await readForGoals(session.character_id, result.narrative || '');
+        if (confided.length) await noteConfided(session.character_id, confided);
+        await noteLevelTold(session.character_id, sidN, result.narrative);
+        await adviceUnmarked({ characterId: session.character_id, sessionId: sidN, action, handlerResults: pipelineResult.handlerResults, voices: scene?.voices });
+      }
+    } catch (err) { console.error('[company] the company\'s record was not kept up (non-fatal):', err.message); }
 
     // Combat-loop fix P1: on the player's turn, an attack the DM narrated
     // without an ATTACK marker opens one, so the engine asks for the d20
@@ -3638,97 +3720,6 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // Check for downtime activity in the player action
     const downtimeDetected = detectDowntime(action);
 
-    // Check for recruitment in the response
-    const recruitment = detectRecruitment(result.narrative, action);
-
-    // If recruitment detected, try to find or create the NPC in the database
-    let recruitmentData = null;
-    if (recruitment) {
-      // Look for an NPC with this name who is available as a companion
-      let npc = await dbGet(`
-        SELECT id, name, nickname, race, gender, occupation, avatar
-        FROM npcs
-        WHERE (name LIKE ? OR nickname LIKE ?)
-        AND campaign_availability IN ('available', 'companion')
-        ORDER BY
-          CASE WHEN name = ? THEN 1 WHEN nickname = ? THEN 2 ELSE 3 END
-        LIMIT 1
-      `, [`%${recruitment.npcName}%`, `%${recruitment.npcName}%`, recruitment.npcName, recruitment.npcName]);
-
-      // If NPC not found but we have structured data from the marker, create them
-      if (!npc && recruitment.npcData) {
-        const npcData = recruitment.npcData;
-        // Parse personality traits
-        let personality1 = null;
-        let personality2 = null;
-        if (npcData.personality) {
-          const traits = npcData.personality.split(',').map(t => t.trim());
-          personality1 = traits[0] || null;
-          personality2 = traits[1] || null;
-        }
-
-        // Create the NPC in the database
-        const insertResult = await dbRun(`
-          INSERT INTO npcs (
-            name, race, gender, occupation,
-            personality_trait_1, personality_trait_2,
-            relationship_to_party, campaign_availability,
-            background_notes
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, [
-          npcData.name,
-          npcData.race || 'Human',
-          npcData.gender || null,
-          npcData.occupation || null,
-          personality1,
-          personality2,
-          'ally',
-          'companion',
-          npcData.reason ? `Reason for joining: ${npcData.reason}. First encountered in session #${sessionId}.` : `First encountered in session #${sessionId}`
-        ]);
-
-        // World ID (item 3, Tier 0): best-effort at creation.
-        try { await assignWorldId('npcs', insertResult.lastInsertRowid); } catch (e) { console.error('[dmSession] world ID assignment failed:', e.message); }
-        // Fetch the newly created NPC
-        npc = await dbGet('SELECT id, name, nickname, race, gender, occupation, avatar FROM npcs WHERE id = ?', [insertResult.lastInsertRowid]);
-      }
-
-      if (npc) {
-        // Check if already a companion for this character
-        const existingCompanion = await dbGet(`
-          SELECT id FROM companions
-          WHERE npc_id = ? AND recruited_by_character_id = ? AND status = 'active'
-        `, [npc.id, session.character_id]);
-
-        if (!existingCompanion) {
-          recruitmentData = {
-            detected: true,
-            npc: {
-              id: npc.id,
-              name: npc.name,
-              nickname: npc.nickname,
-              race: npc.race,
-              gender: npc.gender,
-              occupation: npc.occupation,
-              avatar: npc.avatar
-            },
-            sessionId: parseInt(sessionId),
-            characterId: session.character_id,
-            wasCreated: !!(recruitment.npcData) // Flag if this was a newly created NPC
-          };
-        }
-      } else {
-        // NPC not in database and no structured data - offer to create them manually
-        recruitmentData = {
-          detected: true,
-          npcName: recruitment.npcName,
-          npcNotFound: true,
-          sessionId: parseInt(sessionId),
-          characterId: session.character_id
-        };
-      }
-    }
-
     // SC-6.4b: MERCHANT_SHOP detection + console log moved into the
     // handler in merchantService.js (orchestrates ADD_ITEM coupling
     // internally). Inline block deleted; the handlerResults extraction
@@ -3749,6 +3740,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       .replace(/\[(?:ATTACK RESULTS?|INITIATIVE|DEATH SAVE|CONCENTRATION|SECOND WIND|COMBAT TURN(?: STATE)?|SPELL EFFECT|ROLL RESULT)\b[^\]\n]*\]\s*/gi, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+    if (companionSaves.length) cleanNarrative += `\n\n${companionSaves.map(companionSaveSaid).join('\n')}`;
 
     // Structural #9: Fiction-marker reconciliation (strict both directions).
     // If narration claims damage without a marker, auto-apply it.
@@ -3931,7 +3923,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         try {
           const history = result.messages.filter((m) => m.role !== 'system');
           // The rules of this moment only, as the first call had them.
-          const shaped = shapePrompt(await refreshVitals(cleanPrompt || result.messages.find((m) => m.role === 'system')?.content || '', session.character_id, { sessionId: sidN }), situation);
+          const shaped = shapePrompt(await refreshVitals(cleanPrompt || result.messages.find((m) => m.role === 'system')?.content || '', session.character_id, { sessionId: sidN, voices: scene?.voices }), situation);
           const prompt = leanPrompt ? applyLeanTransforms(shaped) : shaped;
           const directive = wrong.length ? againDirective(wrong, tells, wonOver) : tellDirective(tells);
           const w = await wrapLlmCallWithId(
@@ -3974,15 +3966,16 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         // Each acts on what they know: a person of the chapter or a companion on theirs, anybody else on what is public.
         let sysPrompt = fullPrompt;
         let history = npcHistory;
+        let voices = null;
         if (rowCampaign) {
           const around = await presence(playCampaignId);
           const name = String(combatant?.name || '').toLowerCase();
-          const voices = [[...around.people, ...around.company].find((p) => p.name.toLowerCase() === name)?.npcId ?? 0];
+          voices = [[...around.people, ...around.company].find((p) => p.name.toLowerCase() === name)?.npcId ?? 0];
           sysPrompt = await refreshChapterBlock(fullPrompt, playCampaignId, { voices });
           history = await heardBy(playCampaignId, npcHistory, voices);
         }
         // Blows have landed since the player's turn began: whoever acts now sees the hit points as they are.
-        sysPrompt = await refreshVitals(sysPrompt, session.character_id, { sessionId: sidN });
+        sysPrompt = await refreshVitals(sysPrompt, session.character_id, { sessionId: sidN, voices });
         // A boss fight thinks harder on every turn of it (voiceTurnService).
         let npcVoice = null;
         const npcEffort = voiceFor('dm') === 'kimi' ? await turnEffort({ action: '', sessionId: sidN, encounterSeq: loopSeq }) : null;
@@ -4006,6 +3999,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
           catch (err) { console.warn('[marker-repair] NPC turn failed (non-fatal):', err.message); }
         }
         if (reviver) reply = withRevivifyMarker(reply, reviver);
+        reply = await withoutCompanySecrets(session.character_id, reply, action);
         reply = await withoutGuesses(reply, { characterId: session.character_id, given: `${history.map((m) => m.content).join('\n')}\n${directive}` }).catch(() => reply);
         // A fight's turns are kept once they are settled and true (`told`, below).
         if (combatant?.afterDeath) npcHistory.push({ role: 'user', content: directive }, { role: 'assistant', content: reply });
@@ -4511,7 +4505,6 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     res.json({
       narrative: cleanNarrative,
       messageCount: result.messages.length,
-      recruitment: recruitmentData,
       downtime: downtimeDetected,
       merchantShop: merchantShop,
       lootDrops: [...lootDropResults, ...pipelineResult.handlerResults.flatMap((hr) => (hr?.ok && hr.result?.type === 'loot' && Array.isArray(hr.result.items) ? hr.result.items : []))].filter(Boolean),

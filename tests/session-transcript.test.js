@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { dbRun, dbGet } from '../server/database.js';
+import { dbRun, dbGet, initDatabase } from '../server/database.js';
 import {
   initTranscript,
   appendToTranscript,
@@ -37,6 +37,7 @@ async function deleteTestSession(sessionId) {
 }
 
 console.log('\n=== sessionTranscript helpers ===\n');
+await initDatabase(); // so that it runs by itself, not only after a suite that made the tables
 
 await test('initTranscript with empty session writes a clean array', async () => {
   const id = await createTestSession();

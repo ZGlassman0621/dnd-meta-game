@@ -270,7 +270,7 @@ export async function addCondition(kind, id, rawKey, meta = null) {
         await dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, is_dead = 1 WHERE id = ?', [id]);
       } else if (kind === 'companion') {
         await dbRun('UPDATE companions SET companion_current_hp = 0, status = ? WHERE id = ?', ['dead', id]);
-        await (await import('./companionDeathService.js')).stampCompanionDeath(id);
+        await (await import('./companionDeathService.js')).stampCompanionDeath(id, { cause: 'exhaustion' });
       } else if (kind === 'enemy') {
         await dbRun('UPDATE combat_enemies SET current_hp = 0, status = ? WHERE id = ?', ['dead', id]);
       }

@@ -76,7 +76,7 @@ await group('1. A removed screen cannot be loaded', async () => {
   for (const gone of [
     'BackstoryParserPage', 'CampaignPlanPage', 'PlayerJournalPage', 'Downtime', 'MetaGameDashboard', 'AdventureManager', 'AdventureHistory',
     'MythicProgressionPage', 'PartyBasePage', 'NPCGenerator', 'FactionsPage', 'WorldEventsPage', 'TravelPage', 'NPCRelationshipsPage',
-    'LivingWorldPage', 'QuestsPage', 'LocationsPage', 'CompanionBackstoryPage', 'NarrativeQueuePage', 'CommissionsPanel',
+    'LivingWorldPage', 'QuestsPage', 'LocationsPage', 'CompanionBackstoryPage', 'CompanionEditor', 'PartyBuilder', 'NarrativeQueuePage', 'CommissionsPanel',
     'NicknameManagerPanel', 'MerchantRelationshipsPanel', 'AdventureLibrary', 'PreludeSession', 'PreludeArcPreview', 'GenerationControlsPage', 'CharacterSettings',
   ]) check(!loaded.has(`${gone}.jsx`), `${gone} is not in the app`)
   for (const kept of ['HomeFlow', 'CharacterSheet', 'LevelUpPage', 'CompanionsPage', 'CampaignsPage', 'DMSession', 'SettingsOverlay', 'CharacterActions']) {

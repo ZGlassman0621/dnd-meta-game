@@ -91,7 +91,9 @@ export async function getCharacterRelationshipsWithNpcs(characterId) {
     SELECT r.*, n.name as npc_name, n.race as npc_race, n.occupation as npc_occupation,
            n.current_location as npc_location, n.avatar as npc_avatar,
            n.voice as npc_voice, n.personality_trait_1 as npc_personality,
-           n.mannerism as npc_mannerism, n.motivation as npc_motivation,
+           n.mannerism as npc_mannerism,
+           -- What a companion wants is a goal on record, told to the DM with who knows it.
+           CASE WHEN EXISTS (SELECT 1 FROM companion_goals g WHERE g.npc_id = n.id) THEN NULL ELSE n.motivation END as npc_motivation,
            n.distinguishing_features as npc_appearance,
            n.enrichment_level as npc_enrichment_level,
            n.lifecycle_status as npc_lifecycle_status
@@ -577,6 +579,8 @@ export async function breakPromise(characterId, npcId, promiseIndex, reason = nu
     `, [JSON.stringify(promises), rel.id]);
 
     // Weight-aware effects are now handled by the caller (consequenceService)
+    const { strainFromPromise } = await import('./companionStayService.js');
+    await strainFromPromise(characterId, npcId, promises[promiseIndex].promise || promises[promiseIndex].text || reason, promiseWeight).catch((e) => console.error('[company] a broken promise was not weighed (non-fatal):', e.message));
   }
 
   return { rel: await getRelationshipById(rel.id), weight: promiseWeight };

@@ -7,6 +7,7 @@
  *   quests       the open jobs as the player could know them, and those they heard the end of
  *   carried      what matters in the pack; a thing nobody knows is given by its look alone
  *   level        what is owed. It is taken on the level-up page, not here
+ *   company      who joined, left, died or grew, and what the player learned of them (companionViewService)
  *   time away    does any time pass before the next session? The player's to say, once
  *   journal      the player's own words. Encouraged, never needed
  */
@@ -21,6 +22,7 @@ import { getClock } from './scheduleService.js';
 import { dayToDate } from '../config/harptos.js';
 import { writeJournal } from './heroStoryService.js';
 import { spendDays } from './tableTalkService.js';
+import { companyOfSession } from './companionViewService.js';
 
 const list = (map) => [...map.values()].map((i) => ({ name: i.name, quantity: i.quantity }));
 
@@ -75,6 +77,7 @@ export async function afterSession(sessionId) {
     quests: { open: quests, ended: pc.campaign_id ? await endedSince(pc.campaign_id, from) : [] },
     carried: await carried(pc.id),
     level: rewards.account ? { owed: rewards.account.levelOwed || null, companions: (rewards.account.companions || []).filter((c) => c.levelOwed).map((c) => ({ id: c.id, name: c.name, level: c.levelOwed })) } : { owed: null, companions: [] },
+    company: await companyOfSession(session),
     timeAway: rewards.timeAway || null,
     journal: journal ? { id: Number(journal.id), words: journal.words } : null,
   };

@@ -244,7 +244,10 @@ export async function returnToLife(sessionId, characterId, spell, target) {
   for (const gone of ['unconscious', ...spell.cures]) await removeCondition(kind, id, gone);
   if (spell.ordeal) await setOrdeal(kind, id, spell.ordeal);
   await endAttunement(kind, id);
-  if (kind === 'companion') await returnNpcFromDeath(target.npcId, characterId, { cause: spell.name, sessionId });
+  if (kind === 'companion') {
+    await returnNpcFromDeath(target.npcId, characterId, { cause: spell.name, sessionId });
+    await (await import('./companionBodyService.js')).companionReturned(id);
+  }
   if (kind !== 'player' || !sessionId) return;
   const cfg = await readCfg(sessionId);
   delete cfg.death;

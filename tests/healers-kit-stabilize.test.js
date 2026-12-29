@@ -20,7 +20,6 @@
  *    stabilize-recovery-alignment it leaves the kit's stable state).
  * Run: npm test healers-kit
  */
-import express from 'express';
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js';
 import {
   spendKitUse, kitUsesLeft, kitTotalUses, isHealersKit, useHealersKit, absoluteHour,
@@ -36,7 +35,6 @@ import { initializeTurnOrder } from '../server/services/combatTurnService.js';
 import { createEncounterEnemies } from '../server/services/enemyCombatService.js';
 import { npcTurnDirective, setPendingDeathSave } from '../server/services/combatLoopService.js';
 import { getClock } from '../server/services/scheduleService.js';
-import companionRouter from '../server/routes/companion.js';
 import fs from 'node:fs';
 
 let passed = 0;
@@ -318,35 +316,34 @@ try {
   }
 
   // =========================================================================
-  group('8. The Medicine-check route is unchanged; a kit-stable companion makes no death saves');
+  group('8. With no kit: bare hands and a Medicine check');
   {
-    const app = express();
-    app.use(express.json());
-    app.use('/api/companion', companionRouter);
-    const server = await new Promise((res) => { const s = app.listen(0, () => res(s)); });
-    const base = `http://127.0.0.1:${server.address().port}/api/companion`;
-    try {
-      const hero = await pc('Hero Med');
-      const c1 = await companion('TEST_HK Med One', hero, { hp: 0, s: 1, f: 2 });
-      const r = await fetch(`${base}/${c1}/stabilize`, { method: 'POST' });
-      const body = await r.json();
-      const st = await compState(c1);
-      // stabilize-recovery-alignment (2026-11-27): this pinned the old 0/0
-      // reset — the mismatch that job removed. Medicine now leaves the
-      // kit's stable state (successes 3); its recovery is covered in
-      // tests/stabilize-recovery-alignment.test.js.
-      check(r.status === 200 && body.stabilized === true && body.successes === 3 && body.failures === 0 && st.s === 3 && st.f === 0, 'Medicine stabilize (DC 10 made by the caller): stable, successes 3, failures 0 — the kit\'s state');
-      const c2 = await companion('TEST_HK Med Two', hero, { hp: 4 });
-      const r2 = await fetch(`${base}/${c2}/stabilize`, { method: 'POST' });
-      check(r2.status === 400, 'Medicine stabilize on a companion above 0 HP still refuses');
-      const c3 = await companion('TEST_HK Kit Stable', hero, { hp: 0, s: 3 });
-      const r3 = await fetch(`${base}/${c3}/death-save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roll: 5 }) });
-      check(r3.status === 400 && (await compState(c3)).s === 3, 'a death save for a kit-stable companion is refused; the stable state holds');
-      const c4 = await companion('TEST_HK Dying', hero, { hp: 0, s: 1 });
-      const r4 = await fetch(`${base}/${c4}/death-save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outcome: 'success' }) });
-      check(r4.status === 200 && (await r4.json()).successes === 2, 'a dying companion\'s death save still records as before');
-    } finally {
-      await new Promise((res) => server.close(res));
+    const { rollCompanionDeathSave } = await import('../server/services/companionDeathService.js');
+    const { applyPendingLoot } = await import('../server/services/lootRollService.js');
+    const camp = await campaign('Med');
+    const hero = await pc('Hero Med', { campaignId: camp, inventory: [] });
+    const sid = await session(hero, camp);
+    const down = await companion('TEST_HK Dell', hero, { hp: 0, s: 1, f: 2 });
+    await companion('TEST_HK Mara', hero, { hp: 10 });
+    const cfg = async () => JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sid])).session_config || '{}');
+    const kneel = (user) => useHealersKit({ characterId: hero, sessionId: sid, user, target: 'TEST_HK Dell' });
+    forceDie(1, 20);
+    const miss = await kneel('TEST_HK Mara');
+    restoreDice();
+    check(miss.check && !miss.stable && (await compState(down)).f === 2 && /does not stop/.test(miss.said), "a companion's hands, rolled by the engine: failed, and they are dying still");
+    forceDie(20, 20);
+    const hit = await kneel('TEST_HK Mara');
+    restoreDice();
+    check(hit.stable && (await compState(down)).s === 3 && (await compState(down)).f === 0, 'made: stable, as a kit leaves them');
+    check(!/\b10\b|DC/.test(healersKitResultText(hit).line + healersKitResultText(miss).line), 'the player is not told the number it needed');
+    check(await rollCompanionDeathSave(down, { die: 5 }) === null, 'and there are no more death saves');
+    for (const [die, stable] of [[9, false], [10, true]]) {
+      await dbRun('UPDATE companions SET death_save_successes = 0, death_save_failures = 1, stable_recover_at = NULL WHERE id = ?', [down]);
+      const asked = await kneel('Player');
+      const c = await cfg();
+      check(asked.pending && c.pendingRoll?.effectKey === c.pendingLoot?.key && (await compState(down)).s === 0, 'the player is asked for their own roll, and nothing is settled');
+      const r = await applyPendingLoot(sid, hero, c.pendingLoot.key, { outcome: die >= 10 ? 'success' : 'failure', takenDie: die, total: die });
+      check(!!r.stable === stable && ((await compState(down)).s === 3) === stable, `their ${die}: ${stable ? 'stable' : 'dying still'}`);
     }
   }
 } catch (e) {

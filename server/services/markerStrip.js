@@ -9,8 +9,7 @@
  *
  * Fences (all deliberate):
  *  - Schema names only. Never a bare-bracket catch-all: narration can
- *    carry bracketed text the player must see — "[OOC: Would you like to
- *    formally recruit …?]" is taught to the DM for companion recruitment,
+ *    carry bracketed text the player must see, such as an "[OOC: …]" aside,
  *    and a catch-all like the Prelude's /\[[A-Z][A-Z_]{2,}…\]/ would eat it.
  *  - With or without a payload: [COMBAT_END] as well as [SET_ROOM: …].
  *  - Case-insensitive, as the old list was.

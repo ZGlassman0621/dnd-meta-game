@@ -332,9 +332,11 @@ const SCENES = {
   },
   async death(r) {
     await r.build({ hp: 12 });
-    const c = await must('POST', '/companion/create-party-member', { recruited_by_character_id: r.characterId, name: 'Maren Holt', race: 'Human', gender: 'female', companion_class: 'fighter', level: 1, background: 'Soldier',
-      personality_trait_1: 'Steady, and says little.', motivation: 'She served beside Edric and trusts him.', relationship_to_party: 'Edric\'s friend from his soldiering days', ability_scores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 10 }, armor_class: 16 });
-    r.notes.push(`Maren Holt joined through the party page's own request (companion ${c.companion.id}).`);
+    // Maren was on the road with Edric before play began: a person on record, who joins the one way anybody does.
+    const { joinCompany } = await import('../../server/services/recruitmentService.js');
+    const maren = Number((await dbRun("INSERT INTO npcs (name, race, gender, occupation, background_notes, personality_trait_1, motivation, relationship_to_party, ability_scores) VALUES ('Maren Holt', 'Human', 'female', 'Soldier', 'Edric''s friend from soldiering days.', 'Steady, and says little.', 'She served beside Edric and trusts him.', 'ally', ?)", [JSON.stringify({ str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 })])).lastInsertRowid);
+    const { companion } = await joinCompany({ characterId: r.characterId, npcId: maren, className: 'Fighter' });
+    r.notes.push(`Maren Holt travels with Edric from the start (companion ${companion.id}).`);
     await settled();
     await r.open('opening');
     await r.turn('nearby', NEARBY);

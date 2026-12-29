@@ -158,7 +158,7 @@ group('(c) nothing is wired to the keeper');
   check(!dmPrompt.includes('keeper_texts') && !dmPrompt.includes('KEEPER RULES'), 'DM prompt has no keeper section');
   const route = readRepo('server/routes/character.js');
   check(!route.includes('keeperWrites') && !route.includes('keeperNewTexts'), 'level-up route has no keeper write branch');
-  for (const f of ['client/src/components/PartyBuilder.jsx', 'client/src/components/CompanionSheet.jsx']) {
+  for (const f of ['client/src/components/CompanionSheet.jsx']) {
     check(!readRepo(f).includes("'Keeper'"), `${f} class list has no Keeper`);
   }
 }

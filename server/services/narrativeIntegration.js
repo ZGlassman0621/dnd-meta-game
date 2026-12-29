@@ -11,8 +11,6 @@
 
 import { emit, GAME_EVENTS } from './eventEmitter.js';
 import * as narrativeQueueService from './narrativeQueueService.js';
-import * as companionBackstoryGenerator from './companionBackstoryGenerator.js';
-import * as companionBackstoryService from './companionBackstoryService.js';
 import * as questGenerator from './questGenerator.js';
 import * as questService from './questService.js';
 import * as locationService from './locationService.js';
@@ -173,76 +171,6 @@ export async function onDMSessionEnded(session, character, summary, messages) {
 // ============================================================
 // COMPANION INTEGRATION
 // ============================================================
-
-/**
- * Generate and create a backstory for a newly recruited companion
- * Call this after a companion is recruited
- *
- * @param {object} companion - The companion data (with npc info)
- * @param {object} character - The recruiting character
- * @param {object} campaign - Optional campaign data
- * @returns {object} The created backstory
- */
-export async function onCompanionRecruited(companion, character, campaign = null) {
-  // Emit companion recruited event
-  await emit(GAME_EVENTS.COMPANION_RECRUITED, {
-    character_id: character.id,
-    companion_id: companion.id,
-    companion_name: companion.name,
-    companion_race: companion.race,
-    companion_class: companion.companion_class
-  });
-
-  // Check if companion already has a backstory
-  const existingBackstory = await companionBackstoryService.getBackstoryByCompanionId(companion.id);
-  if (existingBackstory) {
-    return existingBackstory;
-  }
-
-  // Generate a backstory for the companion
-  try {
-    const backstoryData = await companionBackstoryGenerator.generateBackstory({
-      companion,
-      character,
-      campaign
-    });
-
-    // Create the backstory in the database
-    const backstory = await companionBackstoryService.createBackstory({
-      companion_id: companion.id,
-      ...backstoryData
-    });
-
-    // Add to narrative queue to inform player in next DM session
-    await narrativeQueueService.addCompanionReaction(
-      character.id,
-      { id: companion.id, name: companion.name },
-      {
-        type: 'recruitment',
-        description: `${companion.name} has joined your party with their own history and goals.`
-      },
-      { recruitment: true }
-    );
-
-    return backstory;
-  } catch (error) {
-    console.error('Failed to generate companion backstory:', error);
-    // Don't fail the recruitment if backstory generation fails
-    return null;
-  }
-}
-
-/**
- * Handle companion loyalty change and check for secret reveals
- */
-export async function onCompanionLoyaltyChanged(companionId, oldLoyalty, newLoyalty, reason) {
-  await emit(GAME_EVENTS.COMPANION_LOYALTY_CHANGED, {
-    companion_id: companionId,
-    old_loyalty: oldLoyalty,
-    new_loyalty: newLoyalty,
-    reason
-  });
-}
 
 /**
  * Handle companion dismissal
@@ -455,8 +383,6 @@ export default {
   onDMSessionEnded,
 
   // Companions
-  onCompanionRecruited,
-  onCompanionLoyaltyChanged,
   onCompanionDismissed,
 
   // Locations

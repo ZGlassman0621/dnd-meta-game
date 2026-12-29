@@ -3,28 +3,27 @@
  * 2024 PHB, book rule, no flag): every stabilization starts the 1d4-hours
  * recovery, and a stable companion is stored one way.
  *
- * On the real services, the real companion router, and a real (throwaway) DB:
- *  - Medicine-check route: the companion holds successes 3 / failures 0 at
+ * On the real services and a real (throwaway) DB:
+ *  - Medicine check (HEALERS_KIT with no kit): the companion holds successes 3 / failures 0 at
  *    0 HP and the engine rolls its d4 (1–4 hours out); it regains 1 HP when
  *    session time passes the hour;
- *  - three death-save successes, companion (route): same state, engine d4;
+ *  - three death-save successes, companion (the engine rolls): same state, engine d4;
  *  - three death-save successes, player (rollDeathSave): the player's d4 is
  *    asked (pendingRecoveryDie), the player's number sets the hour, and the
  *    recovery fires when the clock passes it; with no session nothing is asked;
  *  - damage at 0 HP clears the stable state and the recovery hour on every
  *    route, and no HP comes back when the hour passes;
- *  - the death-save route refuses for any stable companion.
+ *  - no death save is rolled for a stable companion.
  * Run: npm test stabilize-recovery
  */
-import express from 'express';
 import { initDatabase, dbRun, dbGet, dbAll } from '../server/database.js';
-import { absoluteHour } from '../server/services/healersKitService.js';
+import { absoluteHour, makeStable } from '../server/services/healersKitService.js';
+import { rollCompanionDeathSave } from '../server/services/companionDeathService.js';
 import { applyHpChange, applyCompanionDamage, rollDeathSave } from '../server/services/characterHpService.js';
 import { advanceClockForSession } from '../server/services/restTimeService.js';
 import { settleOutOfCombatRoll, outOfCombatRollPrompts } from '../server/services/playerRollService.js';
 import { formatCompanionDeathSavesLine } from '../server/services/dmPromptBuilder.js';
 import { getClock } from '../server/services/scheduleService.js';
-import companionRouter from '../server/routes/companion.js';
 
 let passed = 0;
 let failed = 0;
@@ -92,19 +91,13 @@ const realRandom = Math.random;
 const forceDie = (face, sides) => { Math.random = () => (face - 1) / sides + 1e-9; };
 const restoreDice = () => { Math.random = realRandom; };
 
-const app = express();
-app.use(express.json());
-app.use('/api/companion', companionRouter);
-const server = await new Promise((res) => { const s = app.listen(0, () => res(s)); });
-const base = `http://127.0.0.1:${server.address().port}/api/companion`;
-const post = async (path, body) => {
-  const r = await fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  return { status: r.status, body: await r.json() };
-};
+// Bare hands (HEALERS_KIT with no kit) end in makeStable; the engine rolls a companion's own saves.
+const steady = async (id, characterId) => makeStable({ kind: 'companion', id }, { characterId });
+const throwSave = (id, die) => rollCompanionDeathSave(id, { die });
 
 try {
   // =========================================================================
-  group('1. Medicine-check route: stable state + the engine\'s 1d4, then the recovery');
+  group('1. Medicine check: stable state + the engine\'s 1d4, then the recovery');
   {
     const camp = await campaign('Med');
     const hero = await pc('Hero Med', { campaignId: camp });
@@ -112,16 +105,14 @@ try {
     const lyra = await companion('TEST_SRA Lyra Med', hero, { hp: 0, s: 1, f: 2 });
     const now = await nowOf(camp);
     forceDie(2, 4);
-    const r = await post(`/${lyra}/stabilize`);
+    const recovery = await steady(lyra, hero);
     restoreDice();
     const st = await compState(lyra);
-    check(r.status === 200 && r.body.stabilized === true && r.body.successes === 3 && r.body.failures === 0, 'the route answers stabilized, successes 3, failures 0');
     check(st.hp === 0 && st.s === 3 && st.f === 0, 'stored: still 0 HP, successes 3, failures 0 — the kit\'s stable state');
-    check(r.body.recovery?.hours === 2 && st.rec === now + 2, 'the engine rolls the companion\'s d4 (forced 2): recovery hour = now + 2');
+    check(recovery.hours === 2 && st.rec === now + 2, 'the engine rolls the companion\'s d4 (forced 2): recovery hour = now + 2');
     check(/Stable at 0 HP/.test(formatCompanionDeathSavesLine(await compRow(lyra))), 'the DM prompt shows the companion as stable, not dying');
 
-    const ds = await post(`/${lyra}/death-save`, { roll: 15 });
-    check(ds.status === 400 && (await compState(lyra)).s === 3, 'a death save for a Medicine-stable companion is refused; the stable state holds');
+    check(await throwSave(lyra, 15) === null && (await compState(lyra)).s === 3, 'a death save for a Medicine-stable companion is refused; the stable state holds');
 
     await advanceClockForSession({ sessionId: sid, characterId: hero, hours: 1, reason: 'test' });
     check((await compState(lyra)).hp === 0, 'after 1 hour: still stable at 0 HP');
@@ -133,9 +124,9 @@ try {
     // The unforced die lands 1–4 hours out.
     const bram = await companion('TEST_SRA Bram Med', hero, { hp: 0 });
     const now2 = await nowOf(camp);
-    const r2 = await post(`/${bram}/stabilize`);
+    const r2 = await steady(bram, hero);
     const st2 = await compState(bram);
-    check(Number.isInteger(r2.body.recovery?.hours) && r2.body.recovery.hours >= 1 && r2.body.recovery.hours <= 4 && st2.rec === now2 + r2.body.recovery.hours, `an unforced d4 (${r2.body.recovery?.hours}) sets the hour 1–4 hours out`);
+    check(Number.isInteger(r2.hours) && r2.hours >= 1 && r2.hours <= 4 && st2.rec === now2 + r2.hours, `an unforced d4 (${r2.hours}) sets the hour 1–4 hours out`);
   }
 
   // =========================================================================
@@ -147,17 +138,16 @@ try {
     const ann = await companion('TEST_SRA Ann Three', hero, { hp: 0, s: 2, f: 1 });
     const now = await nowOf(camp);
     forceDie(4, 4);
-    const r = await post(`/${ann}/death-save`, { outcome: 'success' });
+    const r = await throwSave(ann, 15);
     restoreDice();
     const st = await compState(ann);
-    check(r.status === 200 && r.body.stabilized === true && r.body.successes === 3 && r.body.failures === 0, 'the third success: stabilized, successes 3, failures 0');
+    check(r.stabilised === true && r.successes === 3 && r.failures === 0, 'the third success: stabilized, successes 3, failures 0');
     check(st.hp === 0 && st.s === 3 && st.f === 0, 'stored: 0 HP, successes 3, failures 0');
-    check(r.body.recovery?.hours === 4 && st.rec === now + 4, 'the engine rolls the d4 (forced 4): recovery hour = now + 4');
-    const again = await post(`/${ann}/death-save`, { outcome: 'success' });
-    check(again.status === 400 && (await compState(ann)).s === 3, 'a further death save is refused; the stable state holds');
+    check(r.recovery?.hours === 4 && st.rec === now + 4, 'the engine rolls the d4 (forced 4): recovery hour = now + 4');
+    check(await throwSave(ann, 15) === null && (await compState(ann)).s === 3, 'a further death save is refused; the stable state holds');
     const two = await companion('TEST_SRA Ann Two', hero, { hp: 0, s: 1 });
-    const r2 = await post(`/${two}/death-save`, { outcome: 'success' });
-    check(r2.status === 200 && r2.body.successes === 2 && !r2.body.stabilized && !r2.body.recovery && (await compState(two)).rec === null, 'a second success is not stable: no recovery hour');
+    const r2 = await throwSave(two, 15);
+    check(r2.successes === 2 && !r2.stabilised && !r2.recovery && (await compState(two)).rec === null, 'a second success is not stable: no recovery hour');
     await advanceClockForSession({ sessionId: sid, characterId: hero, hours: 4, reason: 'test' });
     check((await compState(ann)).hp === 1, 'after 4 hours: the companion regains 1 HP');
   }
@@ -204,11 +194,11 @@ try {
     const sid = await session(hero, camp);
     const med = await companion('TEST_SRA Med Hit', hero, { hp: 0 });
     forceDie(1, 4);
-    await post(`/${med}/stabilize`);
+    await steady(med, hero);
     restoreDice();
     const three = await companion('TEST_SRA Three Hit', hero, { hp: 0, s: 2 });
     forceDie(1, 4);
-    await post(`/${three}/death-save`, { outcome: 'success' });
+    await throwSave(three, 15);
     restoreDice();
     check((await compState(med)).rec != null && (await compState(three)).rec != null, 'both companions are stable with a recovery hour set');
     const h1 = await applyCompanionDamage(med, 3);
@@ -216,8 +206,8 @@ try {
     const a = await compState(med); const b = await compState(three);
     check(h1.stabilisationCleared && a.s === 0 && a.f === 1 && a.rec === null, 'Medicine-stable companion hit at 0 HP: stable state cleared, one failure, recovery hour cleared');
     check(h2.stabilisationCleared && b.s === 0 && b.f === 1 && b.rec === null, 'three-successes companion hit at 0 HP: stable state cleared, one failure, recovery hour cleared');
-    const ds = await post(`/${med}/death-save`, { outcome: 'failure' });
-    check(ds.status === 200 && ds.body.failures === 2, 'death saves resume for the hit companion');
+    const ds = await throwSave(med, 5);
+    check(ds.failures === 2, 'death saves resume for the hit companion');
 
     const pcHit = await pc('Hero Hit', { hp: 0, campaignId: camp, s: 2 });
     const sidP = await session(pcHit, camp);
@@ -237,7 +227,6 @@ try {
   console.log(`  ✗ unexpected error: ${e.stack || e.message}`);
 } finally {
   restoreDice();
-  await new Promise((res) => server.close(res));
   const del = async (sql, ids) => { if (ids.length) await dbRun(sql.replace('?', ids.map(() => '?').join(',')), ids).catch(() => {}); };
   await del('DELETE FROM dm_sessions WHERE id IN (?)', made.sessions);
   await del('DELETE FROM companions WHERE id IN (?)', made.comps);

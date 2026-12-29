@@ -22,9 +22,6 @@
 //     subclass <option> with the subclass note under the select, and
 //     renders 'Monster Hunter' (fighter) enabled again with no note;
 //     other subclasses stay enabled.
-//   - CompanionEditor does NOT disable them — the companion subclass
-//     picker reads the same client list and must stay open. It never
-//     reads the pcCreatable flag, so the flag cannot leak into it.
 //   - Mutation checks prove the pins are sensitive (exact failing
 //     counts): M1 flags stripped from classes.json, M2 the disabled
 //     rendering removed from Stage2, M3 the Q10 rename reverted.
@@ -40,8 +37,7 @@
 // the bundle never defines. Hook overrides are positional (call
 // order in the component source): LevelUpPage useState #0 is
 // levelUpInfo, #1 loading, #4 step, #5 selectedClassOption
-// (LevelUpPage.jsx:32-39); CompanionEditor useState #3 is activeTab
-// (CompanionEditor.jsx:96-136). If a hook is added above one of
+// (LevelUpPage.jsx:32-39). If a hook is added above one of
 // these, the render precondition (the select is found) fails loudly
 // instead of silently asserting on the wrong state.
 // No DB, no HTTP: the server guards are the server worker's suite.
@@ -208,20 +204,6 @@ function levelUpOverrides(className) {
   ov[5] = levelUpOptionFor(className);
   return ov;
 }
-function companionFor(className, level = 3) {
-  return {
-    id: 1, npc_id: 1, progression_type: 'class_based', companion_class: className,
-    companion_level: level, companion_subclass: '', nickname: '',
-    companion_inventory: '[]', gold_gp: 0, gold_sp: 0, gold_cp: 0,
-  };
-}
-function companionOverrides() {
-  // CompanionEditor useState order (CompanionEditor.jsx:96-136):
-  // #3 is activeTab — the subclass block lives under 'abilities'.
-  const ov = [];
-  ov[3] = 'abilities';
-  return ov;
-}
 
 // --- Failure-list functions (shared by the main run and mutations) ---
 function classesJsonFailures(data, raw) {
@@ -324,22 +306,6 @@ function levelUpOpenFailures(tree, className, openName, expectedOptions) {
   const notes = helpTexts(tree);
   fail(!notes.some((t) => t.includes(SUBCLASS_NOTE)), `LevelUpPage render (${className}): no subclass note shows (nothing deferred here)`);
   fail(!opts.some((o) => textOf(o) === 'Way of Waves'), `LevelUpPage render (${className}): no 'Way of Waves' option is offered`);
-  return failures;
-}
-
-function companionFailures(tree, className, deferredName, expectedOptions) {
-  const failures = [];
-  const fail = (cond, msg) => { if (!cond) failures.push(msg); };
-  const selects = allNodes(tree).filter((n) => n.type === 'select');
-  const select = selects.find((s) => optionsOf(s).some((o) => textOf(o) === deferredName));
-  fail(!!select, `CompanionEditor render (${className}): the subclass select listing '${deferredName}' is present (render precondition)`);
-  if (!select) return failures;
-  const opts = optionsOf(select);
-  fail(opts.length === expectedOptions, `CompanionEditor render (${className}): ${expectedOptions} options (placeholder + subclasses, got ${opts.length})`);
-  const deferred = opts.find((o) => textOf(o) === deferredName);
-  fail(deferred?.props.disabled !== true, `CompanionEditor render (${className}): '${deferredName}' stays enabled for companions`);
-  fail(opts.every((o) => o.props.disabled !== true),
-    `CompanionEditor render (${className}): no subclass option is disabled for companions`);
   return failures;
 }
 
@@ -449,37 +415,6 @@ group('(c) LevelUpPage subclass picker (true render)');
       levelUpOverrides('Monk'));
     reportFailures("LevelUpPage render (Monk): 'Warrior of Waves' disabled, 10 subclasses listed, note visible",
       levelUpFailures(monkTree, 'Monk', 'Warrior of Waves', 11));
-  }
-}
-
-// (d) CompanionEditor — true render: the companion surface stays open.
-group('(d) CompanionEditor subclass picker stays open (true render)');
-{
-  const src = readRepo('client/src/components/CompanionEditor.jsx');
-  check(!src.includes('pcCreatable'),
-    'CompanionEditor source never reads pcCreatable — the flag cannot leak into the companion picker');
-  check(src.includes('<option key={sub.name} value={sub.name}>{sub.name}</option>'),
-    'CompanionEditor source renders the plain subclass option map (no disabled logic)');
-
-  let bundle = null;
-  try {
-    bundle = fs.readFileSync(bundleAbs(path.join(repoRoot, 'client/src/components/CompanionEditor.jsx'), 'companion.bundle.mjs'), 'utf-8');
-    check(bundle.length > 1000, 'CompanionEditor bundles against the real classes/equipment imports');
-  } catch (e) {
-    check(false, `CompanionEditor esbuild bundle failed: ${e.message}`);
-  }
-  if (bundle) {
-    const CompanionEditor = await importBundle(path.join(tmpDir, 'companion.bundle.mjs'));
-    const fighterTree = renderComponent(CompanionEditor,
-      { companion: companionFor('Fighter'), onSave: () => {}, onCancel: () => {} },
-      companionOverrides());
-    reportFailures("CompanionEditor render (Fighter): 'Monster Hunter' stays enabled",
-      companionFailures(fighterTree, 'Fighter', 'Monster Hunter', 11));
-    const monkTree = renderComponent(CompanionEditor,
-      { companion: companionFor('Monk'), onSave: () => {}, onCancel: () => {} },
-      companionOverrides());
-    reportFailures("CompanionEditor render (Monk): 'Warrior of Waves' stays enabled",
-      companionFailures(monkTree, 'Monk', 'Warrior of Waves', 11));
   }
 }
 

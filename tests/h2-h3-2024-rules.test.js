@@ -17,7 +17,7 @@
 //   the Stage 4 validator), the four class services' validators, the
 //   character sheet's getMaxPrepared (extracted from the live JSX and
 //   executed), the creator's no-endpoint fallback (the generated dataset
-//   + preparedCountFor), and the companion PartyBuilder table. The other
+//   + preparedCountFor). The other
 //   prepared casters are pinned to their values from before this job.
 //
 // Run from the repo root: node tests/h2-h3-2024-rules.test.js
@@ -181,19 +181,6 @@ group('H3 (e) the creator: Stage 4 server count and the no-endpoint fallback');
   }
   check(fb.preparedCountFor('paladin', 3) === 2 && fb.preparedCountFor('artificer', 3) === 3 && fb.preparedCountFor('blackguard', 3) === 0,
     'fallback for the pinned classes is unchanged (paladin 2, artificer +3 -> 3, blackguard 0)');
-}
-
-// ===========================================================================
-group('H3 (f) the companion PartyBuilder: bard/cleric/druid use the table');
-{
-  const pb = readRepo('client/src/components/PartyBuilder.jsx');
-  const decl = pb.match(/const BARD_CLERIC_DRUID_PREPARED = \[[^\]]*\]/);
-  check(decl && decl[0].replace(/\s+/g, '').endsWith(J(BCD)), 'PartyBuilder table literal is the printed column');
-  for (const cls of ['bard', 'cleric', 'druid']) {
-    const block = pb.slice(pb.indexOf(`  ${cls}: {`), pb.indexOf('spellcastingAbility', pb.indexOf(`  ${cls}: {`)));
-    check(block.includes('preparedTable: BARD_CLERIC_DRUID_PREPARED'), `PartyBuilder ${cls} reads the table`);
-  }
-  check(!pb.includes('return Math.max(1, abilityMod + level)'), 'PartyBuilder has no mod + level prepared arm');
 }
 
 // ===========================================================================

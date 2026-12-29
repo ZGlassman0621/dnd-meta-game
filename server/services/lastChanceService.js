@@ -39,7 +39,8 @@ const NEARBY_ROLES = ['ally', 'mentor', 'guide', 'companion_candidate'];
 const SHUT_OFF = /\b(?:sealed|buried|sunken|underwater|demiplane|(?:another|other) plane|pocket (?:dimension|plane)|collapsed behind)\b/i;
 export const RECOVERY_HOURS = 24;
 
-export async function plausibleSavior(characterId) {
+/** `companion`: the row of the companion who is dying, when it is not the hero: a hero's own patron does not come for them, and theirs may. */
+export async function plausibleSavior(characterId, { companion: dying = null } = {}) {
   const pc = await dbGet('SELECT id, campaign_id, class, subclass, class_levels FROM characters WHERE id = ?', [characterId]);
   if (!pc) return null;
   const companion = await dbGet(
@@ -64,9 +65,10 @@ export async function plausibleSavior(characterId) {
     const afar = shut ? null : alive.find((p) => NEARBY_ROLES.includes(p.role) || p.role === 'patron');
     if (afar) return as(afar.role === 'patron' ? 'patron' : 'ally', afar);
   }
-  const levels = safeParse(pc.class_levels, []);
+  const levels = dying ? null : safeParse(pc.class_levels, []);
+  const own = dying ? { class: dying.companion_class, subclass: dying.companion_subclass } : pc;
   const warlock = (Array.isArray(levels) ? levels : []).find((l) => String(l?.class).toLowerCase() === 'warlock');
-  const patronName = warlock ? warlock.subclass : (String(pc.class).toLowerCase() === 'warlock' ? pc.subclass : null);
+  const patronName = warlock ? warlock.subclass : (String(own.class).toLowerCase() === 'warlock' ? own.subclass : null);
   if (patronName) return { kind: 'power', name: patronName, npcId: null };
   return shut ? null : STRANGER;
 }

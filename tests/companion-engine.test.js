@@ -141,103 +141,6 @@ group('1. task holding persists until changed');
 }
 
 // ---------------------------------------------------------------------------
-// 2-6. Readiness assessment (pure logic — no DB needed)
-// ---------------------------------------------------------------------------
-group('2. readiness: directly addressed companion acts');
-{
-  const r = eng.assessReadiness({ id: 7, name: 'Lyra' }, { addressedTo: 7 });
-  assert(r.shouldAct && r.priority === 'high' && r.focus === 'respond', 'addressed -> high/respond');
-  const r2 = eng.assessReadiness({ id: 7, name: 'Lyra' }, { addressedTo: 8 });
-  assert(!r2.shouldAct, 'addressed to someone else -> no trigger from this rule');
-}
-
-group('3. readiness: task-relevant stimulus (R14)');
-{
-  const comp = {
-    id: 1,
-    name: 'Lyra',
-    current_task: JSON.stringify({ description: 'perimeter watch', status: 'active' }),
-  };
-  const hit = eng.assessReadiness(comp, {
-    newStimulus: 'movement on the treeline',
-    stimulusDomain: 'perimeter',
-  });
-  assert(hit.shouldAct && hit.priority === 'high' && hit.focus === 'task', 'task-domain stimulus -> high/task');
-
-  const miss = eng.assessReadiness(comp, {
-    newStimulus: 'the stew is ready',
-    stimulusDomain: 'cooking',
-  });
-  assert(!miss.shouldAct, 'unrelated stimulus -> no trigger');
-}
-
-group('4. readiness: passive expertise (R1)');
-{
-  const comp = { id: 2, name: 'Lyra', passive_perception: 15 };
-  const notice = eng.assessReadiness(comp, {
-    sceneDc: { skill: 'perception', value: 13 },
-    pcPassive: 9,
-  });
-  assert(notice.shouldAct && notice.priority === 'medium' && notice.focus === 'notice', 'expert notices first -> medium/notice');
-
-  const pcSees = eng.assessReadiness(comp, {
-    sceneDc: { skill: 'perception', value: 13 },
-    pcPassive: 16,
-  });
-  assert(!pcSees.shouldAct, 'PC beats the DC too -> no expert beat needed');
-}
-
-group('5. readiness: personal goal intersects scene');
-{
-  const comp = {
-    id: 3,
-    name: 'Lyra',
-    personal_goals: JSON.stringify([
-      { goal: 'Find who hired the Red Hand', priority: 'high', keywords: ['red hand'] },
-    ]),
-  };
-  const r = eng.assessReadiness(comp, { description: 'A red hand banner flies over the camp' });
-  assert(r.shouldAct && r.priority === 'medium' && r.focus === 'goal', 'goal keyword match -> medium/goal');
-}
-
-group('6. readiness: private knowledge relevance (R22)');
-{
-  const comp = {
-    id: 4,
-    name: 'Lyra',
-    what_they_know: JSON.stringify([
-      { id: 'k1', fact: 'Served with the Red Hand once', known_to_pc: false, keywords: ['red hand'] },
-    ]),
-  };
-  const r = eng.assessReadiness(comp, { description: 'The red hand mercenaries approach' });
-  assert(r.shouldAct && r.focus === 'withhold-or-reveal', 'relevant private knowledge flagged (reveal left to character)');
-
-  const comp2 = {
-    id: 5,
-    name: 'Lyra',
-    what_they_know: JSON.stringify([
-      { id: 'k1', fact: 'Served with the Red Hand once', known_to_pc: true, keywords: ['red hand'] },
-    ]),
-  };
-  const r2 = eng.assessReadiness(comp2, { description: 'The red hand mercenaries approach' });
-  assert(!r2.shouldAct, 'already-known fact -> no trigger');
-}
-
-group('7. buildCompanionBeats assesses the whole party');
-{
-  const beats = eng.buildCompanionBeats(
-    [
-      { id: 11, name: 'Lyra' },
-      { id: 12, name: 'Ali' },
-    ],
-    { addressedTo: 12 }
-  );
-  assert(beats.length === 2, 'one beat per companion');
-  assert(beats[1].readiness.priority === 'high', 'addressed companion is high');
-  assert(beats[0].readiness.priority === 'none', 'untriggered companion is none');
-}
-
-// ---------------------------------------------------------------------------
 // 8. Knowledge opacity (R22)
 // ---------------------------------------------------------------------------
 group('8. knowledge opacity: private stays private until revealed');
@@ -287,48 +190,22 @@ group('9. relationship: clamped 0-100, per-companion');
 }
 
 // ---------------------------------------------------------------------------
-// 10. Personal goals normalize
-// ---------------------------------------------------------------------------
-group('10. personal goals');
-{
-  const cid = await newCompanionRow({ name: tn('Goalie') });
-  const set = await eng.setPersonalGoals(cid, ['Find her brother', { goal: 'Leave the Red Hand', priority: 'high', keywords: ['red hand'] }]);
-  assert(set.length === 2, 'two goals stored');
-  assert(set[0].goal === 'Find her brother' && set[0].priority === 'medium', 'string goal normalized');
-
-  const got = await eng.getPersonalGoals(cid);
-  assert(got.length === 2 && got[1].priority === 'high', 'goals persist');
-}
-
-// ---------------------------------------------------------------------------
 // 11. Recruitment enrichment (hidden-agenda roll is mechanical)
 // ---------------------------------------------------------------------------
-group('11. recruitment: enrichNewCompanion seeds agenda, relationship, goals, private fact');
+group('11. recruitment: enrichNewCompanion seeds agenda, relationship, private fact');
 {
   const npcId = await insertRow('npcs', { name: tn('RecruitNPC') });
   const overrides = { name: tn('Recruit'), recruited_by_character_id: ownerId };
   if (HAS_NPC_ID) overrides.npc_id = npcId;
   const cid = await insertRow('companions', overrides);
 
-  // Mock LLM: goals shape for the goals call, fact shape for the secret call.
-  const mockLlm = async (prompt) => {
-    if (prompt.includes('personal goals')) {
-      return JSON.stringify({
-        goals: [{ goal: 'Earn the party trust', priority: 'high', keywords: ['trust'] }],
-      });
-    }
-    return JSON.stringify({ fact: 'Once stole from a temple', keywords: ['temple'] });
-  };
+  const mockLlm = async () => JSON.stringify({ fact: 'Once stole from a temple', keywords: ['temple'] });
 
   const res = await eng.enrichNewCompanion(cid, { llmCall: mockLlm, background: 'ex-scout' });
   assert(res && res.companionId === cid, 'enrichment returns the companion id');
   assert(res.agenda && typeof res.agenda === 'object', 'agenda result present (rolled, deferred, or generated)');
   assert(res.relationship && res.relationship.trust === 50, 'relationship seeded at neutral');
-  assert(Array.isArray(res.goals) && res.goals.length >= 1, 'at least one personal goal');
   assert(res.seedKnowledge && res.seedKnowledge.known_to_pc === false, 'seed fact is private to the companion');
-
-  const storedGoals = await eng.getPersonalGoals(cid);
-  assert(storedGoals.length >= 1, 'goals persisted');
 
   const priv = await eng.getCompanionKnowledge(cid, { privateOnly: true });
   assert(priv.length >= 1, 'private knowledge persisted');
@@ -349,7 +226,6 @@ group('12. prompt blocks render DM-only companion context');
     class: 'Ranger',
     alignment: 'Chaotic Good',
     personality: 'Watchful, terse, loyal once earned',
-    personal_goals: JSON.stringify([{ goal: 'Find her brother', priority: 'high' }]),
     current_task: JSON.stringify({ description: 'perimeter watch', status: 'active' }),
     what_they_know: JSON.stringify([
       { id: 'k1', fact: 'Recognizes the Red Hand banner', known_to_pc: false, keywords: [] },
@@ -362,13 +238,6 @@ group('12. prompt blocks render DM-only companion context');
   assert(block.includes('Recognizes the Red Hand banner'), 'private knowledge visible to DM');
   assert(block.includes('trust 62'), 'relationship trackers present');
   assert(block.includes('Chaotic Good (PRIVATE)'), 'alignment marked private');
-
-  const beats = cprompt.buildCompanionBeatSection([
-    { name: 'Lyra', readiness: { shouldAct: true, priority: 'high', focus: 'task', reason: 'perimeter triggered' } },
-    { name: 'Ali', readiness: { shouldAct: false, priority: 'none', focus: null, reason: 'quiet' } },
-  ]);
-  assert(beats.includes('Lyra') && beats.includes('HIGH'), 'high-priority beat listed');
-  assert(!beats.includes('Ali'), 'idle companion gets no beat');
 }
 
 // ---------------------------------------------------------------------------

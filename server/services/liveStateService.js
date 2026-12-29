@@ -55,7 +55,7 @@ async function companionLines(characterId, { conditions = false } = {}) {
 }
 
 /** The CURRENT VITALS block, or '' when there is no such character. */
-export async function vitalsBlock(characterId, { sessionId = null, conditions = false } = {}) {
+export async function vitalsBlock(characterId, { sessionId = null, conditions = false, voices = null } = {}) {
   const hp = await getHpState(characterId);
   if (!hp) return '';
   const lines = [`Hit points: ${hp.current_hp}/${hp.max_hp}`];
@@ -76,6 +76,8 @@ export async function vitalsBlock(characterId, { sessionId = null, conditions = 
   lines.push(...await import('./experienceLogService.js').then((m) => m.experienceLines(characterId, sessionId)).catch((e) => { console.error('[live-state] the session log failed (non-fatal):', e.message); return []; }));
   // gameplay-systems-review: what was agreed before play, who is out on an errand, a thread of their own past.
   lines.push(...await import('./playLoopService.js').then((m) => m.loopLines(characterId, { sessionId })).catch((e) => { console.error('[live-state] the loop lines failed (non-fatal):', e.message); return []; }));
+  // companions-systems-review: what they want, who is bound to whom, what is wrong, who was asked, who died.
+  lines.push(...await import('./companyLinesService.js').then((m) => m.companyLines(characterId, { sessionId, voices })).catch((e) => { console.error('[live-state] the company failed (non-fatal):', e.message); return []; }));
   // arcana-subclasses: the vestige at a warlock's side.
   const vestige = await import('./vestigeService.js').then((m) => m.vestigeLine(characterId)).catch((e) => { console.error('[live-state] the vestige failed (non-fatal):', e.message); return null; });
   if (vestige) lines.push(vestige);

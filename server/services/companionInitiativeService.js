@@ -3,18 +3,15 @@
  *
  * Companions are characters, not tools. This service gives the DM the
  * structured state it needs to run each companion as an autonomous agent:
- * what they're doing (task-holding), what they know (opacity), how they feel
- * about the PC (relationship), and whether this moment calls for them to act
- * (readiness assessment).
+ * what they're doing (task-holding), what they know (opacity) and how they
+ * feel about the PC (relationship). Whose turn it is to speak is
+ * companionFloorService; what they want is companionGoalService.
  *
- * The AI narrates; this service triages. No LLM calls here except where
- * explicitly dependency-injected (recruitment enrichment).
+ * No LLM calls here except where explicitly dependency-injected
+ * (recruitment enrichment).
  *
  * Playbook rules implemented:
- *  R1  passive expertise — the expert notices first, unprompted
  *  R14 task-holding — a companion keeps their job until it changes
- *  R20 characters not tools — readiness is assessed from the companion's
- *      character, never from player orders
  *  R22 opacity — private knowledge stays private until the character reveals it
  *
  * Reuses the NPC complexity system for hidden-agenda rolls — nothing duplicated.
@@ -40,11 +37,6 @@ function parseJson(value, fallback = null) {
 
 const toJson = (v) => (v == null ? null : JSON.stringify(v));
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Number(n) || 0));
-
-function textMatches(haystack, keywords) {
-  const h = (haystack || '').toLowerCase();
-  return (keywords || []).some((k) => k && h.includes(String(k).toLowerCase()));
-}
 
 // ---------------------------------------------------------------------------
 // Task holding (R14)
@@ -110,126 +102,6 @@ export async function getCompanionsWithTasks() {
 }
 
 // ---------------------------------------------------------------------------
-// Readiness / initiative
-//
-// Deterministic triage: SHOULD this companion act this exchange, and on what
-// focus? The AI decides HOW; this decides WHETHER. Priority order:
-//   1. addressed directly      -> high  (they respond as themselves, R20)
-//   2. task-relevant stimulus   -> high  (they react on their own, R14)
-//   3. passive expertise        -> medium (the expert notices first, R1)
-//   4. personal goal intersects -> medium
-//   5. holds relevant private knowledge -> low (reveal or withhold per character, R22)
-//
-// scene = {
-//   description:   string  what is happening right now
-//   addressedTo:   id|null companion the PC/NPC just spoke to
-//   newStimulus:   string|null  something changed ("movement on the treeline")
-//   stimulusDomain:string|null  task-domain keyword ("perimeter")
-//   sceneDc:       { skill, value }|null
-//   pcPassive:     number|null   the PC's passive for that skill, if known
-// }
-// ---------------------------------------------------------------------------
-
-function companionPassive(companion, skill) {
-  if (!skill) return null;
-  const direct = companion[`passive_${skill}`];
-  if (typeof direct === 'number') return direct;
-  const bonus = companion[`${skill}_bonus`];
-  if (typeof bonus === 'number') return 10 + bonus;
-  return null;
-}
-
-export function assessReadiness(companion, scene = {}) {
-  const name = companion.name || 'companion';
-  const task = parseJson(companion.current_task, null);
-  const goals = parseJson(companion.personal_goals, []) || [];
-  const knows = parseJson(companion.what_they_know, []) || [];
-
-  // 1. Directly addressed — always gets a beat.
-  if (scene.addressedTo != null && String(scene.addressedTo) === String(companion.id)) {
-    return {
-      shouldAct: true,
-      priority: 'high',
-      focus: 'respond',
-      reason: `${name} was addressed directly`,
-    };
-  }
-
-  // 2. Task-relevant stimulus — the companion reacts without being asked.
-  if (task && task.status === 'active' && scene.newStimulus) {
-    const domain = scene.stimulusDomain || '';
-    if (domain && textMatches(task.description, [domain])) {
-      return {
-        shouldAct: true,
-        priority: 'high',
-        focus: 'task',
-        reason: `${name}'s task ("${task.description}") triggered by: ${scene.newStimulus}`,
-      };
-    }
-  }
-
-  // 3. Passive expertise — the expert notices first.
-  const dc = scene.sceneDc;
-  if (dc && typeof dc.value === 'number') {
-    const passive = companionPassive(companion, dc.skill);
-    if (passive != null && passive >= dc.value) {
-      const pcPassive = scene.pcPassive;
-      if (pcPassive == null || pcPassive < dc.value) {
-        return {
-          shouldAct: true,
-          priority: 'medium',
-          focus: 'notice',
-          reason:
-            `${name} notices first ` +
-            `(passive ${passive} vs DC ${dc.value}; PC passive ${pcPassive ?? 'n/a'})`,
-        };
-      }
-    }
-  }
-
-  // 4. Personal goal intersects the scene.
-  for (const g of goals) {
-    const kws = g.keywords || (g.goal ? [g.goal] : []);
-    if (textMatches(scene.description, kws)) {
-      return {
-        shouldAct: true,
-        priority: 'medium',
-        focus: 'goal',
-        reason: `${name}'s personal goal is relevant: "${g.goal}"`,
-      };
-    }
-  }
-
-  // 5. Holds private knowledge relevant here. Flag relevance only — the AI
-  //    decides whether this character reveals or withholds (R22).
-  for (const k of knows) {
-    if (k.known_to_pc) continue;
-    if (textMatches(scene.description, k.keywords || [])) {
-      return {
-        shouldAct: true,
-        priority: 'low',
-        focus: 'withhold-or-reveal',
-        reason: `${name} holds private knowledge relevant here (reveal or withhold per character)`,
-      };
-    }
-  }
-
-  return { shouldAct: false, priority: 'none', focus: null, reason: 'no trigger this exchange' };
-}
-
-/**
- * Assess every companion in the scene at once.
- * @returns {Array<{companionId, name, readiness}>}
- */
-export function buildCompanionBeats(companions, scene = {}) {
-  return (companions || []).map((c) => ({
-    companionId: c.id,
-    name: c.name,
-    readiness: assessReadiness(c, scene),
-  }));
-}
-
-// ---------------------------------------------------------------------------
 // Knowledge & opacity (R22, playbook R3)
 //
 // what_they_know JSON: [{ id, fact, known_to_pc, keywords }]
@@ -281,26 +153,6 @@ export async function revealKnowledgeToPc(companionId, factId) {
 }
 
 // ---------------------------------------------------------------------------
-// Personal goals — what the companion wants beyond the party's mission.
-// ---------------------------------------------------------------------------
-
-export async function setPersonalGoals(companionId, goals) {
-  const norm = (goals || []).map((g) =>
-    typeof g === 'string' ? { goal: g, priority: 'medium', keywords: [] } : g
-  );
-  await dbRun(`UPDATE companions SET personal_goals = ? WHERE id = ?`, [
-    toJson(norm),
-    companionId,
-  ]);
-  return norm;
-}
-
-export async function getPersonalGoals(companionId) {
-  const row = await dbGet(`SELECT personal_goals FROM companions WHERE id = ?`, [companionId]);
-  return parseJson(row?.personal_goals, []) || [];
-}
-
-// ---------------------------------------------------------------------------
 // Relationship to PC — trust / respect / friction, 0..100.
 // Tracked, never narrated (playbook SS2: show, don't tell).
 // ---------------------------------------------------------------------------
@@ -334,16 +186,14 @@ export async function updateRelationship(companionId, deltas = {}) {
 //     20/60/20 tier the SYSTEM rolled, content invented by the LLM only when
 //     the tier needs it; surface tier needs no LLM at all),
 //  2. a seeded relationship,
-//  3. personal goals,
-//  4. at least one thing they know that the PC doesn't (R22).
+//  3. a thing they know that the PC doesn't (R22), when one is given or a model can write it.
+// What they want for themselves is companionGoalService.
 //
 // If no llmCall is available and the rolled tier needs agenda content, the
 // agenda is marked deferred — the session-load backfill (ensureComplexityTier
 // / ensureAgendaContent on the companion's npcs row) completes it on next
 // appearance. Recruitment never hard-fails for lack of an LLM.
 // ---------------------------------------------------------------------------
-
-const DEFAULT_SEED_FACT = 'Unspoken history — has not shared their past yet.';
 
 async function llmSeedFact(llmCall, background) {
   try {
@@ -353,9 +203,9 @@ async function llmSeedFact(llmCall, background) {
         `character. One sentence. Return JSON only: {"fact":"...","keywords":["..."]}`
     );
     const parsed = JSON.parse(raw);
-    return parsed.fact || DEFAULT_SEED_FACT;
+    return parsed.fact || null;
   } catch {
-    return DEFAULT_SEED_FACT;
+    return null;
   }
 }
 
@@ -385,31 +235,9 @@ export async function enrichNewCompanion(companionId, opts = {}) {
   // 2. Seed relationship at neutral-with-history.
   const relationship = await updateRelationship(companionId, {});
 
-  // 3. Personal goals.
-  let goals;
-  if (llmCall) {
-    try {
-      const raw = await llmCall(
-        `Generate 2-3 personal goals for a new D&D companion with this background: ` +
-          `${background || 'unknown'}. Return JSON only: ` +
-          `{"goals":[{"goal":"...","priority":"high|medium|low","keywords":["..."]}]}`
-      );
-      goals = JSON.parse(raw).goals || [];
-    } catch {
-      goals = [];
-    }
-    if (!goals.length) {
-      goals = [{ goal: 'Prove themselves to the party', priority: 'medium', keywords: [] }];
-    }
-  } else {
-    goals = [{ goal: 'Prove themselves to the party', priority: 'medium', keywords: [] }];
-  }
-  await setPersonalGoals(companionId, goals);
+  // 3. A private fact, when there is one. Nothing is made up to stand in for it.
+  const fact = seedFact || (llmCall ? await llmSeedFact(llmCall, background) : null);
+  const seedKnowledge = fact ? await addCompanionKnowledge(companionId, fact, { knownToPc: false }) : null;
 
-  // 4. At least one private fact the PC doesn't know.
-  const fact =
-    seedFact || (llmCall ? await llmSeedFact(llmCall, background) : DEFAULT_SEED_FACT);
-  const seedKnowledge = await addCompanionKnowledge(companionId, fact, { knownToPc: false });
-
-  return { companionId, agenda, relationship, goals, seedKnowledge };
+  return { companionId, agenda, relationship, seedKnowledge };
 }

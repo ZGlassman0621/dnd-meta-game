@@ -3,19 +3,11 @@ import { adjustStanding, AUDIT_STRATEGIES, mapToLabel } from './standingScalar.j
 import { registerDecayConsumer, DECAY_SEMANTICS } from './timeBoundedState.js';
 
 /**
- * Companion Backstory Service - CRUD operations for companion backstories
+ * A companion's loyalty and mood, in their companion_backstories row. Loyalty's arithmetic is
+ * standingScalar's; formatLoyaltyForPrompt is the sync helper for a prompt that has the row already.
  *
- * Phase 3 SC-2 (v1.0.145): companion loyalty migrated to the
- * standingScalar abstraction. `adjustLoyalty` now delegates the math /
- * range clamping / audit recording to `adjustStanding`. Per spec
- * Invariant B, the secret-reveal cascade (`checkSecretReveals`) stays
- * consumer-side because secret thresholds are per-secret, not per-band
- * (don't fit the abstraction's threshold-detection model).
- *
- * `COMPANION_LOYALTY_CONFIG` (exported below) is the per-consumer-static
- * configuration the abstraction reads. `formatLoyaltyForPrompt` is the
- * sync helper for prompt builders that already have loyalty data loaded
- * (avoids an extra repository round-trip).
+ * The row's origin, thread and secret columns are old: nothing writes them. What somebody wants and hides
+ * is companion_goals (companionGoalService) and npcs.hidden_agenda (companions-systems-review, 2026-12-28).
  */
 
 /**
@@ -82,37 +74,6 @@ export async function getOrCreateBackstory(companionId) {
   return backstory;
 }
 
-/**
- * Update a backstory
- */
-export async function updateBackstory(id, data) {
-  const backstory = await getBackstoryById(id);
-  if (!backstory) return null;
-
-  const updates = { ...backstory, ...data };
-
-  await dbRun(`
-    UPDATE companion_backstories SET
-      origin_location = ?, origin_description = ?,
-      formative_event = ?, formative_event_date = ?,
-      personal_goal = ?, goal_progress = ?,
-      unresolved_threads = ?, loyalty = ?, loyalty_events = ?, secrets = ?,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `, [
-    updates.origin_location, updates.origin_description,
-    updates.formative_event, updates.formative_event_date,
-    updates.personal_goal, updates.goal_progress,
-    JSON.stringify(updates.unresolved_threads),
-    updates.loyalty,
-    JSON.stringify(updates.loyalty_events),
-    JSON.stringify(updates.secrets),
-    id
-  ]);
-
-  return getBackstoryById(id);
-}
-
 // ============================================================
 // LOYALTY SYSTEM (Phase 3 SC-2 — migrated to standingScalar)
 // ============================================================
@@ -129,10 +90,7 @@ export async function updateBackstory(id, data) {
  * (event/change/new_total/date) so any UI or debugging code that reads
  * loyalty_events directly stays compatible.
  *
- * Thresholds intentionally empty — secret reveals fire at PER-SECRET
- * thresholds (each secret carries its own loyalty_threshold), which
- * doesn't fit the abstraction's per-config-static threshold list.
- * Cascade stays consumer-side via `checkSecretReveals` per spec Invariant B.
+ * Thresholds intentionally empty: nothing happens by itself at a number.
  */
 export const COMPANION_LOYALTY_CONFIG = {
   name: 'companion_loyalty',
@@ -221,8 +179,8 @@ export const COMPANION_LOYALTY_CONFIG = {
  * Adjust companion loyalty. Migrated to standingScalar in Phase 3 SC-2.
  *
  * The function's own behavior is unchanged from the legacy version:
- * (1) ensure backstory row exists, (2) clamp + record + apply, (3) cascade
- * secret reveals, (4) return updated backstory. The math + audit + clamp
+ * (1) ensure backstory row exists, (2) clamp + record + apply,
+ * (3) return the updated row. The math + audit + clamp
  * step now goes through `adjustStanding` instead of inline code.
  *
  * Return shape preserved for back-compat (callers like
@@ -233,15 +191,13 @@ export async function adjustLoyalty(companionId, change, reason = null) {
   // standingScalar's contract (the abstraction operates on existing rows).
   const backstory = await getOrCreateBackstory(companionId);
 
-  const result = await adjustStanding(
+  await adjustStanding(
     COMPANION_LOYALTY_CONFIG,
     { companionId },
     change,
     { reason }
   );
 
-  // Cascade — per Invariant B, secret reveals stay consumer-side.
-  await checkSecretReveals(backstory.id, result.newScore);
 
   return getBackstoryById(backstory.id);
 }
@@ -300,88 +256,6 @@ export function formatLoyaltyForPrompt(loyaltyScore, loyaltyEventsJson) {
     label,
     recentAuditEntries
   });
-}
-
-// ============================================================
-// SECRETS SYSTEM
-// ============================================================
-
-/**
- * Check and reveal secrets based on loyalty
- */
-export async function checkSecretReveals(backstoryId, currentLoyalty) {
-  const backstory = await getBackstoryById(backstoryId);
-  if (!backstory) return [];
-
-  const secrets = backstory.secrets || [];
-  const revealedSecrets = [];
-
-  let updated = false;
-  for (const secret of secrets) {
-    if (!secret.revealed && currentLoyalty >= secret.loyalty_threshold) {
-      secret.revealed = true;
-      secret.revealed_date = new Date().toISOString();
-      revealedSecrets.push(secret);
-      updated = true;
-    }
-  }
-
-  if (updated) {
-    await dbRun(`
-      UPDATE companion_backstories SET secrets = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `, [JSON.stringify(secrets), backstoryId]);
-  }
-
-  return revealedSecrets;
-}
-
-// ============================================================
-// UNRESOLVED THREADS SYSTEM
-// ============================================================
-
-/**
- * Activate a thread
- */
-export async function activateThread(companionId, threadId) {
-  const backstory = await getBackstoryByCompanionId(companionId);
-  if (!backstory) return null;
-
-  const threads = backstory.unresolved_threads || [];
-  const thread = threads.find(t => t.id === threadId);
-
-  if (thread && thread.status === 'dormant') {
-    thread.status = 'activated';
-    thread.activated_at = new Date().toISOString();
-
-    await dbRun(`
-      UPDATE companion_backstories SET unresolved_threads = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `, [JSON.stringify(threads), backstory.id]);
-  }
-
-  return getBackstoryById(backstory.id);
-}
-
-/**
- * Resolve a thread
- */
-export async function resolveThread(companionId, threadId, resolution = null) {
-  const backstory = await getBackstoryByCompanionId(companionId);
-  if (!backstory) return null;
-
-  const threads = backstory.unresolved_threads || [];
-  const thread = threads.find(t => t.id === threadId);
-
-  if (thread) {
-    thread.status = 'resolved';
-    thread.resolved_at = new Date().toISOString();
-    thread.resolution = resolution;
-
-    await dbRun(`
-      UPDATE companion_backstories SET unresolved_threads = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-    `, [JSON.stringify(threads), backstory.id]);
-  }
-
-  return getBackstoryById(backstory.id);
 }
 
 // ============================================================

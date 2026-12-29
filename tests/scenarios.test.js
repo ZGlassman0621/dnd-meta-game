@@ -423,19 +423,8 @@ async function scenario3() {
   detail(`NPC: Cyrus Ashenhand (Half-Elf mercenary scout)`);
 
   step(`Recruit the NPC as a companion (player is Level ${testCharacter.level})`);
-  const recruitRes = await api('POST', '/api/companion/recruit', {
-    npc_id: npcId,
-    recruited_by_character_id: testCharacter.id,
-    progression_type: 'class_based',
-    companion_class: 'Ranger'
-  });
-
-  if (recruitRes.status !== 201) {
-    fail(`Recruit failed: ${JSON.stringify(recruitRes.body)}`);
-    return;
-  }
-
-  const companion = recruitRes.body.companion;
+  const { joinCompany } = await import('../server/services/recruitmentService.js');
+  const { companion } = await joinCompany({ characterId: testCharacter.id, npcId, className: 'Ranger' });
   ok('Companion recruited');
   report('Level', companion.companion_level);
   report('Class', `${companion.companion_class}${companion.companion_subclass ? ` (${companion.companion_subclass})` : ''}`);

@@ -113,7 +113,7 @@ try {
       ['a cleric too low in level', { companion: { companion_level: 4 } }],
       ['a class without the spell', { companion: { companion_class: 'Wizard' } }],
       ['a recorded spell list without it', { companion: { spells_known: J(['Cure Wounds', 'Bless']) } }],
-      ['the companion down', { companion: { companion_current_hp: 0 } }, 'and the ending is told at once'],
+      ['the companion down and stable', { companion: { companion_current_hp: 0, death_save_successes: 3 } }, 'and the ending is told at once'],
       ['the companion silenced', { companion: { active_conditions: J(['silenced']) } }],
     ]
     for (const [name, opts, alone] of cases) {

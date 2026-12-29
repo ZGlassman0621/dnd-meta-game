@@ -7,7 +7,6 @@
  */
 
 import { initQuestProgressChecker } from './questProgressChecker.js';
-import { initCompanionTriggerChecker } from './companionTriggerChecker.js';
 import { initAchievementChecker } from './achievementChecker.js';
 import { seedAchievements } from './achievementService.js';
 import { on, GAME_EVENTS } from './eventEmitter.js';
@@ -27,9 +26,6 @@ export async function initNarrativeSystems() {
 
   // Initialize quest progress checker
   initQuestProgressChecker();
-
-  // Initialize companion trigger checker
-  initCompanionTriggerChecker();
 
   // Initialize achievement checker
   initAchievementChecker();

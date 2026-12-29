@@ -26,6 +26,7 @@ export function enemyAttackSaid(r, playerName) {
   if (hp.relentlessEndurance) bits.push(pc ? 'You should have dropped, and you refuse to: you stay up at 1 hit point.' : `${them} should have dropped, and stays up at 1 hit point.`);
   else if (hp.showWentOn) bits.push(pc ? 'You should have dropped. The show goes on: you stay up at 1 hit point, and are gone from sight.' : `${them} should have dropped, stays up at 1 hit point, and is gone from sight.`);
   else if (hp.knockedOut) bits.push(`${pc ? 'You are' : `${cap(them)} is`} knocked out, not killed: ${stop(hp.reason)}.`);
+  else if (!pc && hp.savedFromDeath) bits.push(`${them} should have died. ${cap(hp.savedFromDeath.savior.name)} pulls them back. ${hp.savedFromDeath.price}`);
   else if (hp.died || hp.dead) bits.push(pc ? (hp.deathSaveFailuresAdded ? 'You were already dying, and that ends it. You are dead.' : 'You are dead.') : `${them} is dead.`);
   else if (hp.deathSaveFailuresAdded) bits.push(`${pc ? 'You are' : `${cap(them)} is`} already down: that counts as ${hp.deathSaveFailuresAdded === 1 ? 'a failed death save' : `${hp.deathSaveFailuresAdded} failed death saves`}.`);
   else if (hp.currentHp === 0) bits.push(pc ? 'You go down.' : `${them} goes down.`);
@@ -66,7 +67,7 @@ export function enemySpellSaid(r, isPlayer) {
     const state = t.condition?.condition ? ` ${pc ? 'You are' : `${t.target} is`} ${t.condition.condition}.` : '';
     if (!(t.applied > 0)) return resisted ? `${cap(who)} shake${pc ? '' : 's'} off ${from}.` : state ? `${from} takes hold.${state}` : null;
     const hp = t.hp || {};
-    const after = hp.deathSaveFailuresAdded ? ` ${pc ? 'You are' : `${t.target} is`} already down: that counts as ${hp.deathSaveFailuresAdded === 1 ? 'a failed death save' : `${hp.deathSaveFailuresAdded} failed death saves`}.`
+    const after = !pc && hp.savedFromDeath ? ` ${t.target} should have died. ${cap(hp.savedFromDeath.savior.name)} pulls them back. ${hp.savedFromDeath.price}` : !pc && hp.dead ? ` ${t.target} is dead.` : hp.deathSaveFailuresAdded ? ` ${pc ? 'You are' : `${t.target} is`} already down: that counts as ${hp.deathSaveFailuresAdded === 1 ? 'a failed death save' : `${hp.deathSaveFailuresAdded} failed death saves`}.`
       : hp.currentHp === 0 ? (pc ? ' You go down.' : ` ${t.target} goes down.`) : hpText(pc ? 'You' : t.target, hp);
     return `${from} ${resisted ? `catches ${who} only in part` : `hits ${who}${t.isCrit ? ' with terrible force' : ''}`}: ${t.applied} damage.${after}${state}`;
   }).filter(Boolean);

@@ -69,7 +69,7 @@ const SHARING = new Set(['LOOT_GIVE', 'PARTY_TERMS']);
 const DEALINGS = new Set([...MONEY, ...SHARING, 'REWARD_SET', 'GEAR', 'LOOT_TAKE', 'LOOT_SEARCH', 'LOCK_OPEN', 'HARVEST', 'ITEM_IDENTIFY', 'ITEM_REVEAL_ONE', 'ATTUNE', 'UNATTUNE', 'SCROLL_READ', 'ESTATE', 'LOOT_DROP']);
 const SMALL = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 /** Refusals the reply told as done: a night slept too soon, a road of days walked in a breath. */
-const RETOLD = { REST: (r) => r.tooSoon, PLACE_ENTERED: (r) => r.onTheRoad, ERRAND: () => true };
+const RETOLD = { REST: (r) => r.tooSoon, PLACE_ENTERED: (r) => r.onTheRoad, ERRAND: () => true, COMPANION_LEAVES: () => true, TIE: () => true, CHILD: () => true, RAISE_THE_DEAD: (r) => !r.tell };
 const COIN_OF = { gold: 100, gp: 100, silver: 10, sp: 10, copper: 1, cp: 1, platinum: 1000, pp: 1000 };
 const NUM = `(?:\\d[\\d,]*|(?:(?:${Object.keys(SMALL).join('|')}|hundred|thousand|and)[\\s-]+)+)`;
 const SUMS = new RegExp(`\\b(${NUM})\\s*(?:more |good |whole )?(gold|silver|copper|platinum|gp|sp|cp|pp)\\b`, 'gi');

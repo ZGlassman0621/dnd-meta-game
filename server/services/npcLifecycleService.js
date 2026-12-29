@@ -150,10 +150,10 @@ export async function propagateNpcDeath(npcId, campaignId, characterId, details 
     return transition;
   }
 
-  // 2. Mark any active companion record as deceased
+  // 2. Mark their companion record as deceased, wherever they were when it happened
   const activeCompanion = await dbGet(`
     SELECT id FROM companions
-    WHERE npc_id = ? AND status = 'active'
+    WHERE npc_id = ? AND status IN ('active', 'away', 'absent')
   `, [npcId]);
 
   if (activeCompanion) {

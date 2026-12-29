@@ -1179,11 +1179,126 @@ PERCEPTION_PREROLL: {
     position: 'inline',
     fields: {
       Name: { type: 'string', required: true },
-      Race: { type: 'string', required: true },
-      Gender: { type: 'string', required: true },
-      Occupation: { type: 'string', required: true },
-      Personality: { type: 'string', required: true },
+      Race: { type: 'string', required: false },
+      Gender: { type: 'string', required: false },
+      Occupation: { type: 'string', required: false },
+      Personality: { type: 'string', required: false },
       Reason: { type: 'string', required: true }
+    }
+  },
+
+  // companions-systems-review: people who join, stay, leave, love, grow and die (companyRecordService and its siblings).
+  RECRUIT_ASK: {
+    position: 'inline',
+    fields: {
+      Person: { type: 'string', required: true },
+      Holds: { type: 'string', required: false },
+      Wants: { type: 'string', required: false },
+      Days: { type: 'int', required: false }
+    }
+  },
+  COMPANION_TERMS: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Id: { type: 'int', required: false },
+      How: { type: 'enum', required: false, enum: ['kept', 'broken'] },
+      Why: { type: 'string', required: false },
+      Terms: { type: 'string', required: false },
+      Days: { type: 'int', required: false }
+    }
+  },
+  COMPANION_STRAIN: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Cause: { type: 'string', required: false },
+      Kind: { type: 'enum', required: false, enum: ['promise', 'values', 'treatment', 'danger', 'goal', 'love', 'duty', 'share', 'terms'] },
+      Weight: { type: 'enum', required: false, enum: ['light', 'serious', 'grave'] },
+      Do: { type: 'enum', required: false, enum: ['eased'] },
+      Id: { type: 'int', required: false },
+      How: { type: 'string', required: false }
+    }
+  },
+  COMPANION_SIGN: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      What: { type: 'string', required: true }
+    }
+  },
+  COMPANION_LEAVES: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      How: { type: 'enum', required: false, enum: ['leaves', 'betrays', 'sent'] },
+      Why: { type: 'string', required: false },
+      Where: { type: 'string', required: false },
+      Because: { type: 'string', required: false }
+    }
+  },
+  COMPANION_GOAL: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Do: { type: 'enum', required: true, enum: ['told', 'shown', 'guessed', 'came_out', 'achieved', 'blocked', 'outgrown'] },
+      What: { type: 'string', required: false },
+      Why: { type: 'string', required: false },
+      New: { type: 'string', required: false },
+      Private: { type: 'bool', required: false }
+    }
+  },
+  COMPANION_ADVICE: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Advice: { type: 'string', required: true }
+    }
+  },
+  TIE: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      With: { type: 'string', required: true },
+      Kind: { type: 'enum', required: false, enum: ['attraction', 'courting', 'partners', 'betrothed', 'married', 'kin'] },
+      Do: { type: 'enum', required: false, enum: ['begins', 'refused', 'ends'] },
+      Why: { type: 'string', required: false },
+      Because: { type: 'string', required: false },
+      Promise: { type: 'string', required: false },
+      Detail: { type: 'string', required: false },
+      Private: { type: 'bool', required: false }
+    }
+  },
+  CHILD: {
+    position: 'inline',
+    fields: {
+      Do: { type: 'enum', required: true, enum: ['expected', 'born', 'adopted', 'lost'] },
+      Parent: { type: 'string', required: true },
+      Other: { type: 'string', required: false },
+      Name: { type: 'string', required: false },
+      Because: { type: 'string', required: false },
+      Raised_By: { type: 'string', required: false },
+      Private: { type: 'bool', required: false }
+    }
+  },
+  BODY: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Do: { type: 'enum', required: true, enum: ['carry', 'leave', 'bury', 'take', 'pass'] },
+      Where: { type: 'string', required: false },
+      To: { type: 'string', required: false }
+    }
+  },
+  RAISE_THE_DEAD: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Choice: { type: 'enum', required: true, enum: ['cast', 'refuse'] },
+      Payment: { type: 'enum', required: false, enum: ['gold', 'debt', 'service'] },
+      Gold: { type: 'int', required: false },
+      Reason: { type: 'string', required: false },
+      Because: { type: 'string', required: false }
     }
   },
 

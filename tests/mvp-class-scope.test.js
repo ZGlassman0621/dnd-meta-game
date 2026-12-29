@@ -461,22 +461,13 @@ group('(e) NPCs and companions keep the deferred classes/subclasses');
   check(recruiter.status === 201, `recruiter PC created (got ${recruiter.status})`);
   const recruiterId = recruiter.json?.id;
 
-  const magusComp = await req('POST', '/api/companion/create-party-member', {
-    recruited_by_character_id: recruiterId, name: 'Magus Ally', race: 'human', companion_class: 'magus',
-  });
-  check(magusComp.status === 201, `companion with companion_class 'magus' still creates with 201 (got ${magusComp.status}: ${JSON.stringify(magusComp.json)})`);
-
-  const wowComp = await req('POST', '/api/companion/create-party-member', {
-    recruited_by_character_id: recruiterId, name: 'Waves Ally', race: 'elf',
-    companion_class: 'monk', companion_subclass: 'Warrior of Waves',
-  });
-  check(wowComp.status === 201, `companion with subclass 'Warrior of Waves' still creates with 201 (got ${wowComp.status}: ${JSON.stringify(wowComp.json)})`);
-
-  const mhComp = await req('POST', '/api/companion/create-party-member', {
-    recruited_by_character_id: recruiterId, name: 'Hunter Ally', race: 'human',
-    companion_class: 'fighter', companion_subclass: 'Monster Hunter',
-  });
-  check(mhComp.status === 201, `companion with subclass 'Monster Hunter' still creates with 201 (got ${mhComp.status}: ${JSON.stringify(mhComp.json)})`);
+  // The class a person has is the record's, not a player's pick: a deferred class or way is no bar to them.
+  const { joinCompany } = await import('../server/services/recruitmentService.js');
+  for (const [name, className, subclass] of [['Magus Ally', 'magus', null], ['Waves Ally', 'monk', 'Warrior of Waves'], ['Hunter Ally', 'fighter', 'Monster Hunter']]) {
+    const person = await req('POST', '/api/npc', { name, race: 'human' });
+    const { companion } = await joinCompany({ characterId: recruiterId, npcId: person.json.id, className, subclass });
+    check(companion.companion_class.toLowerCase() === className && (!subclass || companion.companion_subclass === subclass), `${name} joins as ${className}${subclass ? `, ${subclass}` : ''}`);
+  }
 
   const npc = await req('POST', '/api/npc', { name: 'Gray NPC', race: 'human' });
   check(npc.status === 201, `POST /api/npc unaffected with 201 (got ${npc.status})`);

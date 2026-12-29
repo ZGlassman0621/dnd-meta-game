@@ -3,15 +3,13 @@
  *
  * Three-role separation: companion blocks are distinct from the DM/world block
  * and the NPC blocks. Everything built here is private to the DM. The player
- * NEVER sees these fields — not the goals, not the private knowledge, not the
- * relationship trackers, not the agenda tier.
+ * NEVER sees these fields: not the private knowledge, not the relationship
+ * trackers.
  *
- * Two builders:
- *  buildCompanionPromptBlock(companion, opts) — the standing per-companion
- *    block: who they are to the DM, what they're doing, what they privately
- *    know, how they feel about the PC, and the behavioral rules (R20/R22/R14/R1).
- *  buildCompanionBeatSection(beats) — the per-exchange beat list: which
- *    companions act now and on what focus, from assessReadiness triage.
+ * buildCompanionPromptBlock(companion) is the standing per-companion block: who
+ * they are to the DM, what they're doing, what they privately know, how they feel
+ * about the PC, and the behavioral rules (R20/R22/R14/R1). What changes in play
+ * (goals, ties, what is wrong, hidden purposes) is live: companyLinesService.
  */
 
 import { getArchetype } from '../data/companionArchetypes.js';
@@ -36,12 +34,8 @@ function parseJson(value, fallback = null) {
   }
 }
 
-/**
- * @param {object} companion  DB row (companions), optionally with joined npc fields.
- * @param {object} opts { agendaBlock?: string } pre-built DM-only agenda block
- *   from npcComplexityService.buildAgendaPromptBlock, if available.
- */
-export function buildCompanionPromptBlock(companion, opts = {}) {
+/** @param {object} companion  DB row (companions), optionally with joined npc fields. */
+export function buildCompanionPromptBlock(companion) {
   const name = companion.name || 'companion';
   const lines = [];
   lines.push(`### COMPANION (DM-ONLY): ${name}`);
@@ -101,13 +95,6 @@ export function buildCompanionPromptBlock(companion, opts = {}) {
     }
   }
 
-  const goals = parseJson(companion.personal_goals, []) || [];
-  if (goals.length) {
-    lines.push(
-      `Private goals: ${goals.map((g) => `${g.goal} [${g.priority || 'medium'}]`).join('; ')}`
-    );
-  }
-
   const task = parseJson(companion.current_task, null);
   if (task && task.status === 'active') {
     lines.push(`Current task (HOLDING): "${task.description}" — keep them on it until the situation changes or the PC redirects. If task-relevant events occur, they react on their own; the player does not need to ask.`);
@@ -128,10 +115,6 @@ export function buildCompanionPromptBlock(companion, opts = {}) {
     );
   }
 
-  if (opts.agendaBlock) {
-    lines.push(opts.agendaBlock);
-  }
-
   lines.push(
     `Behavioral rules: Act on your own turn from your own character — do not wait for orders. ` +
       `The player may set an objective ("flank", "watch the perimeter") but never dictates how you do it or the outcome. ` +
@@ -142,31 +125,3 @@ export function buildCompanionPromptBlock(companion, opts = {}) {
   return lines.join('\n');
 }
 
-/**
- * @param {Array<{companionId, name, readiness}>} beats from buildCompanionBeats()
- * Per-exchange section. Only companions with a trigger get a beat.
- */
-export function buildCompanionBeatSection(beats) {
-  const lines = [];
-  lines.push(`### COMPANION BEATS — THIS EXCHANGE (DM-ONLY)`);
-  lines.push(
-    `After world narration, give a beat to each companion listed below as their readiness warrants. ` +
-      `High: act now, in their voice, from their judgment. ` +
-      `Medium: a beat if it fits the flow. Low: only if natural. ` +
-      `Not listed: no beat this exchange.`
-  );
-  const active = (beats || []).filter((b) => b.readiness && b.readiness.shouldAct);
-  if (!active.length) {
-    lines.push(`No companion beats this exchange.`);
-    return lines.join('\n');
-  }
-  const order = { high: 0, medium: 1, low: 2 };
-  active
-    .sort((a, b) => (order[a.readiness.priority] ?? 3) - (order[b.readiness.priority] ?? 3))
-    .forEach((b) => {
-      lines.push(
-        `- ${b.name} — ${String(b.readiness.priority).toUpperCase()} — focus: ${b.readiness.focus} — ${b.readiness.reason}`
-      );
-    });
-  return lines.join('\n');
-}

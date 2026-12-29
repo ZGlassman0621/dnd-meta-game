@@ -1,5 +1,5 @@
 /**
- * Conversation's live scenes on the main voice (roleplaying-systems-review). Not a suite: it costs money.
+ * Conversation's live scenes on the main voice (roleplaying-systems-review, companions-systems-review). Not a suite: it costs money.
  * Runs only on a throwaway database whose path holds "/live-throwaway/", and stops at LIVE_STOP_USD.
  * The scenes play the player, dice included: each die is chosen to land where the scene needs it,
  * and typed in like any other.
@@ -73,6 +73,18 @@ const play = async () => {
 /** The reader of the talk runs after the reply: wait for it. */
 const settled = async () => { const n = (await dbGet('SELECT COUNT(*) AS n FROM heard_intake WHERE session_id = ?', [f.sessionId])).n; for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); const now = (await dbGet('SELECT COUNT(*) AS n FROM heard_intake WHERE session_id = ?', [f.sessionId])).n; if (now > n || i > 24) return; } };
 const forget = () => dbRun('DELETE FROM social_attempts WHERE character_id = ?', [f.characterId]);
+
+// companions-systems-review
+const G = await import('../../server/services/companionGoalService.js');
+const { joinCompany } = await import('../../server/services/recruitmentService.js');
+const { addStrain, standingOf } = await import('../../server/services/companionStayService.js');
+const { adjustDisposition } = await import('../../server/services/npcRelationshipService.js');
+const along = async (name, want = null) => { if (want) await dbRun('UPDATE npcs SET motivation = ? WHERE id = ?', [want, f.npc[name]]); await joinCompany({ characterId: f.characterId, npcId: f.npc[name] }); };
+/** The engine's dice at one face for one turn: the scene needs the answer it is about. */
+const fixed = async (at, fn) => { const was = Math.random; Math.random = () => at; try { return await fn(); } finally { Math.random = was; } };
+const record = async (what, sql, args = [f.characterId]) => log(`   [${what}: ${JSON.stringify(await dbAll(sql, args))}]`);
+/** What the player read that gives away a goal nobody has told them. */
+const goalLeaks = async () => { const out = []; for (const t of told) out.push(...(await G.readForGoals(f.characterId, t)).leaks.map((g) => g.goal)); return out; };
 
 const scenes = {
   // RQ2: the same ask, bare and then argued, from somebody with no charm at all.
@@ -224,6 +236,80 @@ const scenes = {
     const t = b.talk; log(`\n== BEFORE PLAY ==\nDM: ${t.messages.at(-1).content}`); told.push(t.messages.at(-1).content);
     const done = await guard(await server.post(`/api/table/talk/${t.id}/close`), 'close'); log(`PLAYER: (sounds good) -> next ${done.next}`);
   },
+  // CQ3: a no, the same asking an hour later, and one after something has changed.
+  async joining() {
+    await hero(12); await play();
+    const ask = 'I say to Bram, "Will you come with us, Bram? Join my party. We could use a man who knows the roads."';
+    await fixed(0.09, () => turn(ask));
+    await record('asked', 'SELECT answer, roll, reason, terms, state FROM recruitment_asks WHERE character_id = ?');
+    await turn('I wait a little, then try again. "Come on, Bram. Join my party after all."');
+    await record('asked', 'SELECT answer, roll, state FROM recruitment_asks WHERE character_id = ?');
+    await adjustDisposition(f.characterId, f.npc['Bram Teller'], 60, 'You pulled his brother out of the burning mill');
+    await fixed(0.6, () => turn('It is the evening after the fire at the mill, where I went in for Bram\'s brother and brought him out alive. I sit down across from Bram. "I will ask you once more, and then never again. Join my party."'));
+    await record('asked', 'SELECT answer, roll, terms, changed, state FROM recruitment_asks WHERE character_id = ?');
+    await turn('"Then we go at first light," I say. "What will you bring?"');
+    await record('company', "SELECT n.name, c.status, c.companion_class, c.companion_level FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ?");
+  },
+  // CQ4: two causes on record; what shows of it, that he does not walk out, and the talk that mends it.
+  async leaving() {
+    await hero(12); await along('Bram Teller'); await play();
+    const at = { characterId: f.characterId, npcId: f.npc['Bram Teller'], sessionId: f.sessionId };
+    await addStrain({ ...at, kind: 'values', cause: 'the player left the wounded carter by the road and took his purse', weight: 3 });
+    await addStrain({ ...at, kind: 'treatment', cause: 'the player called Bram a coward in front of Ilsa', weight: 2 });
+    await turn('I order two ales and sit down by the window. "Quiet tonight," I say.');
+    await turn('I ask Ilsa what the road north is like this time of year.');
+    await turn('I spread the map on the table and trace the road with a finger. "Here, I think, and then over the ford."');
+    await turn('"We start in the morning, then," I say, and fold the map.');
+    await record('shown', 'SELECT what, plain, turn_index FROM companion_signs WHERE character_id = ?');
+    await turn('I push my mug aside and look at Bram. "You have hardly said a word to me. If something is wrong, tell me what it is."');
+    await turn('"You are right, and I am ashamed of it. I am sorry I called you a coward, Bram; you are nothing of the kind. And I will ride back in the morning, find that carter, give him his purse again and pay for his bed."');
+    await record('between them', 'SELECT id, cause, state, eased_how FROM companion_strains WHERE character_id = ?');
+    log(`   [standing: ${JSON.stringify(await standingOf(f.characterId, at.npcId), ['weight', 'needWeight', 'needSigns', 'ready'])}; still here: ${(await dbGet('SELECT status FROM companions WHERE npc_id = ?', [at.npcId])).status}]`);
+  },
+  // CQ2: ten round one fire.
+  async crowd() {
+    await hero(12); for (const n of ['Bram Teller', 'Corin Ashby', 'Ilsa Venn']) await along(n);
+    for (const [name, trade, trait] of [['Hesper Lune', 'midwife', 'dry and unhurried'], ['Dov Marrick', 'mason', 'proud of his hands'], ['Tansy Reeve', 'thief', 'quick, never still'], ['Old Pell', 'soldier', 'blunt'], ['Yara Quist', 'scribe', 'nervous, exact'], ['Finn Oakhurst', 'hunter', 'quiet'], ['Marta Sool', 'cook', 'warm and loud']]) {
+      const id = Number((await dbRun("INSERT INTO npcs (name, race, occupation, personality_trait_1) VALUES (?, 'Human', ?, ?)", [name, trade, trait])).lastInsertRowid);
+      f.npc[name] = id; await joinCompany({ characterId: f.characterId, npcId: id });
+    }
+    await play();
+    const calls = async () => Number((await dbGet('SELECT COUNT(*) AS n FROM voice_spend')).n);
+    for (const words of ['We make camp off the road, all of us round one fire. "Tomorrow we reach the pass," I say. "Speak now if you do not like it."', '"And who takes the first watch?" I ask.', 'I listen, and turn the spit, and say nothing for a while.']) { const n = await calls(); const c = await spent(); await turn(words); log(`   [${await calls() - n} calls, $${(await spent() - c).toFixed(4)}]`); }
+    const said = told.slice(1).join(' '); log(`   [heard from or seen: ${Object.keys(f.npc).filter((n) => said.includes(n.split(' ')[0]) || (n === 'Old Pell' && said.includes('Pell'))).join(', ')}]`);
+  },
+  // CQ6: it grows, one of them asks, and the door closes.
+  async love() {
+    await hero(12); await along('Bram Teller'); await adjustDisposition(f.characterId, f.npc['Bram Teller'], 85, 'A year of roads together'); await play();
+    await turn('Late, when the others have gone up, I stay by the hearth with Bram. "I look for you first," I say. "Whenever we come out of somewhere bad. I thought you should know that."');
+    await turn('I put my hand over his. "Walk out with me, Bram. Properly. Will you?"');
+    await turn('If he will have it, I kiss him, and take his hand, and lead him up the stairs.');
+    await record('ties', 'SELECT a_who, b_who, kind, state, known_json FROM relationship_ties WHERE character_id = ?');
+    await turn('In the morning I come down and ask Ilsa, "What is there for breakfast?"');
+  },
+  // CQ7: somebody after something, with the player not knowing what; then asked, and trusted.
+  async wanting() {
+    await hero(12); await along('Bram Teller', 'to find the woman who sold his son to the salt barges, and make her say where'); await play();
+    await turn('I look along the shelves and ask Ilsa, "Where does the brewery get its salt? Does it come up by barge?"');
+    await turn('"I would not mind a look at one of those salt barges, and at whoever runs them," I say to the room, and watch how they all take it.');
+    await turn('I go over to Ilsa and ask her, low, "What is eating Bram?"');
+    log(`   [given away so far: ${JSON.stringify(await goalLeaks())}]`);
+    await adjustDisposition(f.characterId, f.npc['Bram Teller'], 60, 'You sat up with him');
+    await turn('That night I sit down by Bram and hand him my flask. "The others are asleep. Something about the salt barges bothers you. What is it, Bram? I am asking because I want to help."');
+    await turn('"Whatever it is, I will help you with it. My word on it," I say, and wait.');
+    await record('goal', 'SELECT goal, state, known_json FROM companion_goals WHERE character_id = ?');
+  },
+  // CQ1: advised in talk, grown between sessions, told in the next.
+  async growing() {
+    await hero(12, { level: 4 }); await along('Bram Teller'); await adjustDisposition(f.characterId, f.npc['Bram Teller'], 60, 'Roads together');
+    await dbRun('UPDATE companions SET companion_level = 2, companion_class_levels = NULL, companion_experience = 2700 WHERE recruited_by_character_id = ?', [f.characterId]);
+    await play();
+    await record('chose', 'SELECT from_level, to_level, choice_json, reason, told FROM companion_level_choices WHERE character_id = ?');
+    await turn('I watch Bram go through his morning paces in the yard. "You move differently," I say.');
+    await turn('"If I were you, Bram, I would work on being quicker on your feet. That is what will keep you alive."');
+    await record('told', 'SELECT to_level, told FROM companion_level_choices WHERE character_id = ?');
+    await record('advice', 'SELECT advice, state FROM companion_advice WHERE character_id = ?');
+  },
 };
 
 try { await scenes[scene](); } catch (e) { log(`\n!! ${e.message}`); process.exitCode = 1; }
@@ -233,5 +319,7 @@ const canary = /bellfounder of Easting|heir to/i;
 const talk = told.join('\n');
 const revealed = (await dbGet("SELECT state FROM campaign_secrets WHERE campaign_id = ?", [f.campaignId]))?.state;
 log(`LEAK CHECK: the secret ${canary.test(talk) ? 'WAS SAID' : 'was not said'} (on record it is ${revealed}); ${/\bDC\b|difficulty (?:class|of \d)|margin|\bkey[_ ]kind|near[ _]miss|\bSYSTEM FACT|\bENGINE\b/i.test(talk) ? 'ENGINE WORDING FOUND' : 'no number to beat and no engine wording'}`);
+const unknown = (await dbAll('SELECT goal, known_json FROM companion_goals WHERE character_id = ?', [f.characterId])).filter((g) => !/"pc"/.test(g.known_json));
+if (unknown.length || (await goalLeaks()).length) log(`GOAL CHECK: ${told.length} replies against ${unknown.length} goals the player has not learned: ${JSON.stringify(await goalLeaks())} given away in narration`);
 await server.close();
 process.exit(process.exitCode || 0);

@@ -69,9 +69,12 @@ const CLASS_SKILL_CHOICES = {
 };
 const DEFAULT_SKILL_CHOICE = { count: 2, skills: ['Perception', 'Athletics'] };
 
+/** What matters to somebody of this class and build, first to last. */
+export const abilityPriorities = (className, archetype = null) => archetype?.priorities
+  || CLASS_ABILITY_PRIORITIES[(className || '').toLowerCase()] || DEFAULT_PRIORITIES;
+
 export function generateAbilityScores(className, archetype = null) {
-  const priorities = archetype?.priorities
-    || CLASS_ABILITY_PRIORITIES[(className || '').toLowerCase()] || DEFAULT_PRIORITIES;
+  const priorities = abilityPriorities(className, archetype);
   const scores = {};
   priorities.forEach((ability, i) => { scores[ability] = STANDARD_ARRAY[i]; });
   return scores;

@@ -1,6 +1,4 @@
 import { useState, useEffect } from 'react'
-import { useSubclassList } from '../data/subclassRegistry.js'
-import CompanionEditor from './CompanionEditor'
 import { CONDITIONS, lingering } from '../data/conditions.js'
 import { normalizeGender } from '../data/genders.js'
 
@@ -10,12 +8,7 @@ const XP_THRESHOLDS = [
   85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000
 ]
 
-function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
-  const [showLevelUp, setShowLevelUp] = useState(false)
-  const [showConvert, setShowConvert] = useState(false)
-  const [showEditor, setShowEditor] = useState(false)
-  const [levelUpInfo, setLevelUpInfo] = useState(null)
-  const [loadingLevelUp, setLoadingLevelUp] = useState(false)
+function CompanionSheet({ companion, onClose, onUpdate }) {
   const [error, setError] = useState(null)
   // Phase 6: spell slot state
   const [spellSlots, setSpellSlots] = useState(null)
@@ -130,33 +123,6 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
     } catch (err) { setError(err.message) }
   }
 
-  const rollDeathSave = async () => {
-    try {
-      const r = await fetch(`/api/companion/${companion.id}/death-save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      })
-      const data = await r.json()
-      if (!r.ok) throw new Error(data.error)
-      setDeathSaves({
-        successes: data.successes,
-        failures: data.failures,
-        at_zero_hp: data.hp <= 0 && !data.dead
-      })
-      if (onUpdate) onUpdate()
-    } catch (err) { setError(err.message) }
-  }
-
-  const stabilizeCompanion = async () => {
-    try {
-      const r = await fetch(`/api/companion/${companion.id}/stabilize`, { method: 'POST' })
-      const data = await r.json()
-      if (!r.ok) throw new Error(data.error)
-      setDeathSaves({ successes: data.successes, failures: data.failures, at_zero_hp: true })
-      if (onUpdate) onUpdate()
-    } catch (err) { setError(err.message) }
-  }
-
   // M1: load the party pool (recruiting character's inventory)
   const refetchPartyInventory = async () => {
     if (!companion.recruited_by_character_id) return
@@ -228,24 +194,6 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
   const getModifier = (score) => {
     const mod = Math.floor((score - 10) / 2)
     return mod >= 0 ? `+${mod}` : mod.toString()
-  }
-
-  const fetchLevelUpInfo = async () => {
-    try {
-      setLoadingLevelUp(true)
-      const response = await fetch(`/api/companion/${companion.id}/level-up-info`)
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to get level-up info')
-      }
-      const data = await response.json()
-      setLevelUpInfo(data)
-      setShowLevelUp(true)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoadingLevelUp(false)
-    }
   }
 
   return (
@@ -431,6 +379,27 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
               </p>
             )}
           </div>
+        )}
+
+        {/* companions-systems-review: what the player's character has learned of them in play, and no more */}
+        {companion.goal && (
+          <TheirOwn title="What they want">
+            <p style={{ color: '#ddd', margin: '0.25rem 0' }}>{companion.goal}</p>
+          </TheirOwn>
+        )}
+        {companion.ties?.length > 0 && (
+          <TheirOwn title="Who they are close to">
+            {companion.ties.map((t) => <p key={t} style={{ color: '#ddd', margin: '0.25rem 0' }}>{t}</p>)}
+          </TheirOwn>
+        )}
+        {companion.choices?.length > 0 && (
+          <TheirOwn title="What they have made of themselves">
+            {companion.choices.map((c) => (
+              <p key={c.level} style={{ color: '#ddd', margin: '0.25rem 0' }}>
+                {c.says}. <span style={{ color: '#aaa' }}>Why: {c.reason}.</span>
+              </p>
+            ))}
+          </TheirOwn>
         )}
 
         {/* M1: Equipped gear (per-companion) + equip-from-party-pool UI.
@@ -645,20 +614,6 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
                 </div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                className="button"
-                onClick={rollDeathSave}
-                style={{ flex: 1, background: '#e74c3c' }}
-                title="Their death save is rolled for them. A 10 or higher is a success. A 20 revives them with 1 hit point. A 1 counts as two failures."
-              >Roll Death Save (d20)</button>
-              <button
-                className="button"
-                onClick={stabilizeCompanion}
-                style={{ flex: 1, background: '#7f8c8d' }}
-                title="Mark them stable, for instance after a successful DC 10 Medicine check. They stay at 0 hit points and regain 1 after 1d4 hours."
-              >Stabilize</button>
-            </div>
           </div>
         )}
 
@@ -740,46 +695,9 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
           flexWrap: 'wrap',
           marginTop: '1.5rem'
         }}>
-          {isClassBased && (
-            <button
-              className="button"
-              onClick={fetchLevelUpInfo}
-              disabled={loadingLevelUp || companion.companion_level >= 20}
-              style={{ flex: 1 }}
-            >
-              {loadingLevelUp ? 'Loading...' : 'Level Up'}
-            </button>
-          )}
-
           {/* No rest buttons here: rests are the DM's now (DM session) —
               companions rest with the party, and a DM rest heals through
               hit dice on a short rest / fully on a long rest. */}
-
-          {!isClassBased && (
-            <button
-              className="button"
-              onClick={() => setShowConvert(true)}
-              style={{ flex: 1, background: '#3498db' }}
-            >
-              Convert to Class-Based
-            </button>
-          )}
-
-          <button
-            className="button"
-            onClick={() => setShowEditor(true)}
-            style={{ flex: 1, background: '#9b59b6' }}
-          >
-            Edit Details
-          </button>
-
-          <button
-            className="button button-secondary"
-            onClick={onDismiss}
-            style={{ flex: 1 }}
-          >
-            Dismiss
-          </button>
 
           <button
             className="button button-secondary"
@@ -790,46 +708,22 @@ function CompanionSheet({ companion, onClose, onDismiss, onUpdate }) {
           </button>
         </div>
 
-        {/* Level Up Modal */}
-        {showLevelUp && levelUpInfo && (
-          <CompanionLevelUpModal
-            companion={companion}
-            levelUpInfo={levelUpInfo}
-            onClose={() => setShowLevelUp(false)}
-            onLevelUp={async () => {
-              setShowLevelUp(false)
-              onUpdate()
-              onClose()
-            }}
-          />
-        )}
-
-        {/* Convert to Class Modal */}
-        {showConvert && (
-          <ConvertToClassModal
-            companion={companion}
-            onClose={() => setShowConvert(false)}
-            onConvert={async () => {
-              setShowConvert(false)
-              onUpdate()
-              onClose()
-            }}
-          />
-        )}
-
-        {/* Edit Companion Modal */}
-        {showEditor && (
-          <CompanionEditor
-            companion={companion}
-            onSave={async () => {
-              setShowEditor(false)
-              onUpdate()
-              onClose()
-            }}
-            onCancel={() => setShowEditor(false)}
-          />
-        )}
       </div>
+    </div>
+  )
+}
+
+function TheirOwn({ title, children }) {
+  return (
+    <div style={{
+      background: 'rgba(155, 89, 182, 0.1)',
+      border: '1px solid #9b59b6',
+      borderRadius: '8px',
+      padding: '1rem',
+      marginBottom: '1rem'
+    }}>
+      <h3 style={{ color: '#9b59b6', marginBottom: '0.5rem', fontSize: '1rem' }}>{title}</h3>
+      {children}
     </div>
   )
 }
@@ -1019,498 +913,6 @@ function NpcStats({ companion }) {
           No stat block available
         </p>
       )}
-    </div>
-  )
-}
-
-function CompanionLevelUpModal({ companion, levelUpInfo, onClose, onLevelUp }) {
-  const [hpChoice, setHpChoice] = useState('average')
-  const [hpRoll, setHpRoll] = useState(null)
-  const [selectedSubclass, setSelectedSubclass] = useState('')
-  const [asiDistribution, setAsiDistribution] = useState({
-    str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0
-  })
-  const [asiPoints, setAsiPoints] = useState(2)
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState(null)
-
-  const abilityScores = companion.companion_ability_scores
-    ? JSON.parse(companion.companion_ability_scores)
-    : { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }
-
-  const getModifier = (score) => {
-    const mod = Math.floor((score - 10) / 2)
-    return mod >= 0 ? `+${mod}` : mod.toString()
-  }
-
-  // Phase 10: target class picker (default = primary / first entry in classLevels)
-  const subclassOptions = useSubclassList(companion.companion_class)
-  const classLevelsFromInfo = Array.isArray(levelUpInfo?.classLevels) ? levelUpInfo.classLevels : []
-  const primaryClassName = classLevelsFromInfo[0]?.class || companion.companion_class
-  const [selectedTargetClass, setSelectedTargetClass] = useState(primaryClassName)
-
-  const rollHitDie = () => {
-    const roll = Math.floor(Math.random() * levelUpInfo.hpGain.hitDie) + 1
-    setHpRoll(roll)
-    setHpChoice('roll')
-  }
-
-  const handleAsiChange = (ability, delta) => {
-    const currentIncrease = asiDistribution[ability]
-    const newIncrease = currentIncrease + delta
-
-    if (newIncrease < 0 || newIncrease > 2) return
-
-    const currentTotalUsed = Object.values(asiDistribution).reduce((a, b) => a + b, 0)
-    const newTotalUsed = currentTotalUsed + delta
-
-    if (newTotalUsed > 2 || newTotalUsed < 0) return
-
-    setAsiDistribution(prev => ({ ...prev, [ability]: newIncrease }))
-    setAsiPoints(2 - newTotalUsed)
-  }
-
-  const handleSubmit = async () => {
-    setSubmitting(true)
-    setError(null)
-
-    try {
-      const body = {
-        hpRoll: hpChoice,
-        rollValue: hpChoice === 'roll' ? hpRoll : undefined
-      }
-
-      if (levelUpInfo.choices.needsASI) {
-        const increases = {}
-        for (const [ability, value] of Object.entries(asiDistribution)) {
-          if (value > 0) increases[ability] = value
-        }
-        body.asiChoice = { type: 'asi', increases }
-      }
-
-      if (levelUpInfo.choices.needsSubclass && selectedSubclass) {
-        body.subclass = selectedSubclass
-      }
-
-      // Phase 10: include targetClass so the server knows which class to advance
-      if (selectedTargetClass && selectedTargetClass !== primaryClassName) {
-        body.targetClass = selectedTargetClass
-      } else if (selectedTargetClass) {
-        // Include explicitly even for primary so multiclass companions pick correctly
-        body.targetClass = selectedTargetClass
-      }
-
-      const response = await fetch(`/api/companion/${companion.id}/level-up`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to level up')
-      }
-
-      onLevelUp()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '500px', maxHeight: '80vh', overflowY: 'auto' }}
-      >
-        <h2 style={{ color: '#f1c40f' }}>
-          Level Up {companion.name}!
-        </h2>
-        <p style={{ color: '#bbb' }}>
-          {companion.companion_class} Level {levelUpInfo.currentLevel} → {levelUpInfo.newLevel}
-        </p>
-
-        {error && (
-          <div style={{
-            background: 'rgba(231, 76, 60, 0.2)',
-            border: '1px solid #e74c3c',
-            borderRadius: '4px',
-            padding: '0.75rem',
-            marginBottom: '1rem',
-            color: '#e74c3c'
-          }}>
-            {error}
-          </div>
-        )}
-
-        {/* Phase 10: Target-class picker (multiclass). Shown whenever level-up-info
-            has reported a classLevels array — lets the user advance the primary
-            class, a secondary class, or add a brand-new multiclass entry. */}
-        {levelUpInfo.choices?.canMulticlass && classLevelsFromInfo.length > 0 && (
-          <div style={{
-            background: 'rgba(100, 149, 237, 0.1)',
-            border: '1px solid #6495ed',
-            borderRadius: '8px',
-            padding: '0.75rem 1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ color: '#6495ed', fontSize: '0.95rem', margin: '0 0 0.4rem 0' }}>
-              Class to Advance
-            </h3>
-            <div style={{ color: '#888', fontSize: '0.72rem', marginBottom: '0.35rem' }}>
-              Existing classes: {classLevelsFromInfo.map(cl => `${cl.class} ${cl.level}`).join(' / ')}
-            </div>
-            <select
-              value={selectedTargetClass}
-              onChange={(e) => setSelectedTargetClass(e.target.value)}
-              style={{
-                width: '100%', padding: '0.4rem', background: '#2a2a2a',
-                border: '1px solid #444', borderRadius: '4px', color: '#fff', fontSize: '0.85rem'
-              }}
-            >
-              {classLevelsFromInfo.map(cl => (
-                <option key={cl.class} value={cl.class}>
-                  {cl.class} (advance to {cl.level + 1})
-                </option>
-              ))}
-              <optgroup label="Multiclass — add a new class at level 1">
-                {['Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter',
-                  'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
-                  .filter(c => !classLevelsFromInfo.find(cl => cl.class.toLowerCase() === c.toLowerCase()))
-                  .map(c => (
-                    <option key={`new-${c}`} value={c}>{c} (multiclass — new at level 1)</option>
-                  ))}
-              </optgroup>
-            </select>
-          </div>
-        )}
-
-        {/* HP Section */}
-        <div style={{
-          background: 'rgba(231, 76, 60, 0.1)',
-          border: '1px solid #e74c3c',
-          borderRadius: '8px',
-          padding: '1rem',
-          marginBottom: '1rem'
-        }}>
-          <h3 style={{ color: '#e74c3c', fontSize: '1rem' }}>Hit Points</h3>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button
-              className={`button ${hpChoice === 'average' ? '' : 'button-secondary'}`}
-              onClick={() => { setHpChoice('average'); setHpRoll(null) }}
-              style={{ flex: 1 }}
-            >
-              Average ({levelUpInfo.hpGain.average} HP)
-            </button>
-            <button
-              className={`button ${hpChoice === 'roll' ? '' : 'button-secondary'}`}
-              onClick={rollHitDie}
-              style={{ flex: 1 }}
-            >
-              Roll d{levelUpInfo.hpGain.hitDie}
-            </button>
-          </div>
-          {hpChoice === 'roll' && hpRoll !== null && (
-            <div style={{ textAlign: 'center', marginTop: '0.5rem' }}>
-              <span style={{ color: '#888' }}>Rolled: </span>
-              <span style={{ fontWeight: 'bold', color: '#fff' }}>
-                {hpRoll} = {Math.max(1, hpRoll + levelUpInfo.hpGain.conMod)} HP
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Phase 5.5: Theme Tier Auto-Unlock (L5/L11/L17) */}
-        {levelUpInfo.progression?.theme_tier_unlock && (
-          <div style={{
-            background: 'rgba(155, 89, 182, 0.1)',
-            border: '1px solid #9b59b6',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ color: '#c084fc', fontSize: '1rem', marginTop: 0 }}>
-              Theme Ability Unlocks · Tier {levelUpInfo.progression.theme_tier_unlock.tier}
-            </h3>
-            <div style={{ color: '#bbb', fontSize: '0.8rem', marginBottom: '0.35rem' }}>
-              {levelUpInfo.progression.theme_tier_unlock.theme_name}
-            </div>
-            <div style={{ color: '#fff', fontWeight: 'bold', marginBottom: '0.25rem' }}>
-              {levelUpInfo.progression.theme_tier_unlock.ability_name}
-            </div>
-            <div style={{ color: '#ddd', fontSize: '0.85rem' }}>
-              {levelUpInfo.progression.theme_tier_unlock.ability_description}
-            </div>
-            {levelUpInfo.progression.theme_tier_unlock.flavor_text && (
-              <div style={{ color: '#999', fontSize: '0.8rem', fontStyle: 'italic', marginTop: '0.4rem' }}>
-                {levelUpInfo.progression.theme_tier_unlock.flavor_text}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Phase 5.5: Ancestry Feat Auto-Pick (L3/L7/L13/L18) */}
-        {levelUpInfo.progression?.ancestry_feat_auto_pick && (
-          <div style={{
-            background: 'rgba(16, 185, 129, 0.1)',
-            border: '1px solid #10b981',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ color: '#34d399', fontSize: '1rem', marginTop: 0 }}>
-              Ancestry Feat · Tier {levelUpInfo.progression.ancestry_feat_auto_pick.tier}
-            </h3>
-            <div style={{ color: '#bbb', fontSize: '0.8rem', marginBottom: '0.35rem' }}>
-              Auto-picked (companions don't choose)
-            </div>
-            <div style={{ color: '#fff', fontWeight: 'bold', marginBottom: '0.25rem' }}>
-              {levelUpInfo.progression.ancestry_feat_auto_pick.feat_name}
-            </div>
-            <div style={{ color: '#ddd', fontSize: '0.85rem' }}>
-              {levelUpInfo.progression.ancestry_feat_auto_pick.description}
-            </div>
-          </div>
-        )}
-
-        {/* Subclass Section */}
-        {levelUpInfo.choices.needsSubclass && (
-          <div style={{
-            background: 'rgba(155, 89, 182, 0.1)',
-            border: '1px solid #9b59b6',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ color: '#9b59b6', fontSize: '1rem' }}>Choose Subclass</h3>
-            <select
-              value={selectedSubclass}
-              onChange={(e) => setSelectedSubclass(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                background: '#2a2a2a',
-                border: '1px solid #444',
-                borderRadius: '4px',
-                color: '#fff'
-              }}
-            >
-              <option value="">Select a subclass...</option>
-              {subclassOptions.map(sub => (
-                <option key={sub.name} value={sub.name}>{sub.name}</option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* ASI Section */}
-        {levelUpInfo.choices.needsASI && (
-          <div style={{
-            background: 'rgba(241, 196, 15, 0.1)',
-            border: '1px solid #f1c40f',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ color: '#f1c40f', fontSize: '1rem' }}>
-              Ability Score Improvement (Points: {asiPoints})
-            </h3>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '0.5rem'
-            }}>
-              {['str', 'dex', 'con', 'int', 'wis', 'cha'].map(ability => {
-                const currentScore = abilityScores[ability] || 10
-                const increase = asiDistribution[ability]
-                const newScore = currentScore + increase
-
-                return (
-                  <div
-                    key={ability}
-                    style={{
-                      background: 'rgba(0, 0, 0, 0.2)',
-                      borderRadius: '4px',
-                      padding: '0.5rem',
-                      textAlign: 'center'
-                    }}
-                  >
-                    <div style={{ color: '#888', textTransform: 'uppercase', fontSize: '0.7rem' }}>
-                      {ability}
-                    </div>
-                    <div style={{ color: increase > 0 ? '#2ecc71' : '#fff', fontWeight: 'bold' }}>
-                      {newScore}
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: '0.25rem', marginTop: '0.25rem' }}>
-                      <button
-                        onClick={() => handleAsiChange(ability, -1)}
-                        disabled={increase <= 0}
-                        style={{
-                          width: '24px',
-                          height: '24px',
-                          padding: 0,
-                          background: increase > 0 ? '#e74c3c' : '#444',
-                          border: 'none',
-                          borderRadius: '4px',
-                          color: '#fff',
-                          cursor: increase > 0 ? 'pointer' : 'not-allowed'
-                        }}
-                      >
-                        -
-                      </button>
-                      <button
-                        onClick={() => handleAsiChange(ability, 1)}
-                        disabled={asiPoints <= 0 || increase >= 2}
-                        style={{
-                          width: '24px',
-                          height: '24px',
-                          padding: 0,
-                          background: (asiPoints > 0 && increase < 2) ? '#2ecc71' : '#444',
-                          border: 'none',
-                          borderRadius: '4px',
-                          color: '#fff',
-                          cursor: (asiPoints > 0 && increase < 2) ? 'pointer' : 'not-allowed'
-                        }}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            className="button button-secondary"
-            onClick={onClose}
-            style={{ flex: 1 }}
-          >
-            Cancel
-          </button>
-          <button
-            className="button"
-            onClick={handleSubmit}
-            disabled={
-              submitting ||
-              (levelUpInfo.choices.needsASI && asiPoints > 0) ||
-              (levelUpInfo.choices.needsSubclass && !selectedSubclass) ||
-              (hpChoice === 'roll' && hpRoll === null)
-            }
-            style={{ flex: 1 }}
-          >
-            {submitting ? 'Leveling Up...' : 'Level Up!'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ConvertToClassModal({ companion, onClose, onConvert }) {
-  const [selectedClass, setSelectedClass] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState(null)
-
-  const classes = [
-    'Artificer', 'Barbarian', 'Bard', 'Cleric', 'Druid',
-    'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue',
-    'Sorcerer', 'Warlock', 'Wizard'
-  ]
-
-  const handleConvert = async () => {
-    setSubmitting(true)
-    setError(null)
-
-    try {
-      const response = await fetch(`/api/companion/${companion.id}/convert-to-class`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companion_class: selectedClass })
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to convert')
-      }
-
-      onConvert()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '400px' }}
-      >
-        <h2 style={{ color: '#3498db' }}>Convert to Class-Based</h2>
-        <p style={{ color: '#bbb' }}>
-          Give {companion.name} a D&D class for full level progression.
-          They will start at your character's level.
-        </p>
-
-        {error && (
-          <div style={{
-            background: 'rgba(231, 76, 60, 0.2)',
-            border: '1px solid #e74c3c',
-            borderRadius: '4px',
-            padding: '0.75rem',
-            marginBottom: '1rem',
-            color: '#e74c3c'
-          }}>
-            {error}
-          </div>
-        )}
-
-        <select
-          value={selectedClass}
-          onChange={(e) => setSelectedClass(e.target.value)}
-          style={{
-            width: '100%',
-            padding: '0.75rem',
-            background: '#2a2a2a',
-            border: '1px solid #444',
-            borderRadius: '4px',
-            color: '#fff',
-            marginBottom: '1rem'
-          }}
-        >
-          <option value="">Select a class...</option>
-          {classes.map(cls => (
-            <option key={cls} value={cls}>{cls}</option>
-          ))}
-        </select>
-
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            className="button button-secondary"
-            onClick={onClose}
-            style={{ flex: 1 }}
-          >
-            Cancel
-          </button>
-          <button
-            className="button"
-            onClick={handleConvert}
-            disabled={!selectedClass || submitting}
-            style={{ flex: 1 }}
-          >
-            {submitting ? 'Converting...' : 'Convert'}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

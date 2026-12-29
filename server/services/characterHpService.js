@@ -325,7 +325,9 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
       WHERE id = ?`,
     [nextHp, nextTemp, successes, failures, companionId]
   );
-  if (atZero?.dead) await (await import('./companionDeathService.js')).stampCompanionDeath(companionId);
+  // The death point, as the hero has it: the one roll, and then life at 0 HP or the end of it.
+  const saved = atZero?.dead ? await (await import('./companionDeathService.js')).thirdFailure(companionId, { cause: 'wounds taken where they lay' }) : null;
+  if (saved) { atZero.dead = false; failures = 0; successes = 3; }
   const caught = droppedToZero ? await duelCatch('companion', companionId) : null;
   if (!droppedToZero && nextHp < hp) await wokenByHurt('companion', companionId);
   let warped = 0;
@@ -344,7 +346,7 @@ export async function applyCompanionDamage(companionId, amount, { crit = false }
     ...(warped ? { warpedFlesh: warped } : {}),
     ...(caught ? { stable: true, caughtBy: caught.spell } : {}),
     ...(relentless ? { relentlessEndurance: true } : {}),
-    ...(atZero ? { deathSaveFailuresAdded: atZero.added, deathSaveFailures: failures, deathSaveSuccesses: successes, crit: !!crit, dead: atZero.dead, ...(atZero.stabilisationCleared ? { stabilisationCleared: true } : {}) } : {}),
+    ...(atZero ? { deathSaveFailuresAdded: atZero.added, deathSaveFailures: failures, deathSaveSuccesses: successes, crit: !!crit, dead: atZero.dead, ...(saved ? { savedFromDeath: saved } : {}), ...(atZero.stabilisationCleared ? { stabilisationCleared: true } : {}) } : {}),
   };
 }
 

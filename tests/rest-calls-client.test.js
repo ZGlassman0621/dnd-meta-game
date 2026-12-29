@@ -11,8 +11,7 @@
 //     were false under the DM path (short rests heal via hit dice only)
 //     and go with the buttons, not onto a surviving button.
 //   - The single-slot `restoreSpellSlot` (+1 restore, staying
-//     /:id/spell-slots/restore route) and the "Convert to Class-Based"
-//     button are untouched.
+//     /:id/spell-slots/restore route) is untouched.
 //   - The post-rest refresh is RE-POINTED, not just deleted: the sheet's
 //     existing refresh paths re-read companion state whenever the
 //     companion prop changes — the Phase 7 conditions/death-saves effect
@@ -108,7 +107,7 @@ group('(a) CompanionSheet: rest buttons + handleRest deleted, nothing reworded o
     'a comment records why the buttons are gone (so nobody re-adds them)');
 }
 
-// (b) What stays: single-slot restore, Convert, Level Up.
+// (b) What stays: single-slot restore.
 group('(b) CompanionSheet: the staying surfaces are untouched');
 {
   check(sheetSrc.includes('const restoreSpellSlot = async (level)'),
@@ -117,12 +116,8 @@ group('(b) CompanionSheet: the staying surfaces are untouched');
     'restoreSpellSlot still calls the STAYING /:id/spell-slots/restore route');
   check(sheetSrc.includes('onClick={() => restoreSpellSlot(Number(level))}'),
     'the per-slot restore button still calls restoreSpellSlot');
-  check(sheetSrc.includes('Convert to Class-Based'),
-    'the "Convert to Class-Based" button stays');
-  check(sheetSrc.includes('onClick={() => setShowConvert(true)}'),
-    'the Convert button still opens the convert flow');
-  check(sheetSrc.includes('onClick={fetchLevelUpInfo}'),
-    'the Level Up button stays');
+  check(!/Convert to Class|fetchLevelUpInfo|level-up|death-save`/.test(sheetSrc),
+    'no button converts, levels or saves a companion: that is theirs and the engine\'s (companions-systems-review)');
 }
 
 // (c) The post-rest refresh is re-pointed into the existing refresh paths.
@@ -188,7 +183,7 @@ group('(e) DMSession.jsx: local clearing untouched, takeRest still re-pointed, n
   check(!takeRest.includes('/api/companion/'),
     'takeRest never calls a companion route');
   // DMSession DOES fetch other companion routes (roster, away list,
-  // recall, recruit) — none of them is the rest route.
+  // recall) — none of them is the rest route.
   // Pin them by name so a future rest call cannot hide among them.
   check(dmSrc.includes('`/api/companion/character/${character.id}`'),
     'DMSession still fetches the companion roster for the character');
@@ -198,8 +193,8 @@ group('(e) DMSession.jsx: local clearing untouched, takeRest still re-pointed, n
     'DMSession sends no companion away (dead-screens: the server refuses it while the flag is off)');
   check(dmSrc.includes('`/api/companion/activity/${activityId}/recall`'),
     'DMSession still recalls companion activities');
-  check(dmSrc.includes("fetch('/api/companion/recruit'"),
-    'DMSession still recruits companions');
+  check(!dmSrc.includes('/api/companion/recruit'),
+    'DMSession recruits nobody: they are asked in play');
   const dmRestCall = /\/api\/companion\/[^'"`\s]*?\/rest(?![A-Za-z0-9_-])/.test(dmSrc);
   check(!dmRestCall,
     'no companion-rest route string exists anywhere in DMSession (same shape as the deletion guard)');
@@ -273,13 +268,11 @@ group('(g) CompanionSheet real bundle (named imports resolve)');
   let sheetBundle = null;
   try {
     sheetBundle = fs.readFileSync(bundleAbs(path.join(repoRoot, 'client/src/components/CompanionSheet.jsx'), 'sheet.bundle.mjs'), 'utf-8');
-    check(sheetBundle.length > 1000, 'CompanionSheet bundles against its real imports (CompanionEditor, classes.json, conditions.js)');
+    check(sheetBundle.length > 1000, 'CompanionSheet bundles against its real imports (classes.json, conditions.js)');
   } catch (e) {
     check(false, `CompanionSheet esbuild bundle failed: ${e.message}`);
   }
   if (sheetBundle) {
-    check(sheetBundle.includes('Convert to Class-Based'),
-      'bundled sheet contains the Convert button');
     check(sheetBundle.includes('/api/companion/') && sheetBundle.includes('/spell-slots/restore'),
       'bundled sheet contains the staying single-slot restore route');
     check(sheetBundle.includes('/conditions') && sheetBundle.includes('/death-saves'),
@@ -290,12 +283,12 @@ group('(g) CompanionSheet real bundle (named imports resolve)');
       'bundled sheet contains no false short-rest title');
     check(!sheetBundle.includes('handleRest'),
       'bundled sheet contains no handleRest');
-    // Mutation check: change the Convert label in a temp copy — the
+    // Mutation check: change a section label in a temp copy — the
     // pin must fail on the mutated bundle. The temp copy lives beside
     // the real file (same directory, so its relative imports resolve)
     // and is unlinked in the finally below.
     const mutatedPath = path.join(repoRoot, 'client/src/components/CompanionSheet.mutated.jsx');
-    fs.writeFileSync(mutatedPath, sheetSrc.replaceAll('Convert to Class-Based', 'Convert to Class Based'));
+    fs.writeFileSync(mutatedPath, sheetSrc.replaceAll('What they want', 'What they wanted'));
     let mutatedBundle = null;
     try {
       mutatedBundle = fs.readFileSync(bundleAbs(mutatedPath, 'sheet-mutated.bundle.mjs'), 'utf-8');
@@ -305,9 +298,9 @@ group('(g) CompanionSheet real bundle (named imports resolve)');
       try { fs.unlinkSync(mutatedPath); } catch {}
     }
     if (mutatedBundle) {
-      check(!mutatedBundle.includes('Convert to Class-Based'),
-        'mutation check: the Convert pin fails when the label is changed');
-      check(mutatedBundle.includes('Edit Details'),
+      check(!/What they want(?!ed)/.test(mutatedBundle),
+        'mutation check: the label is gone from the mutated bundle');
+      check(mutatedBundle.includes('What they wanted'),
         'mutation check: the mutated bundle still builds (only the label went)');
     }
   }

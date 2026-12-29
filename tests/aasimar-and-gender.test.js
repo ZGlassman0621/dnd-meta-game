@@ -35,7 +35,7 @@ ok(normalizeGender('female') === 'Female' && normalizeGender('MALE') === 'Male' 
 ok(normalizeGender('') === '' && normalizeGender(null) === '', 'no gender stays empty');
 ok(normalizeGender('Other') === 'Other' && genderOptions('Other').join('|') === 'Male|Female|Non-Binary|Other', 'a saved value outside the list is kept');
 ok(genderOptions('female').length === 3 && genderOptions('').length === 3, 'otherwise exactly three options');
-for (const f of ['creator-next/Stage1OriginIdentity', 'PartyBuilder', 'NPCGenerator']) {
+for (const f of ['creator-next/Stage1OriginIdentity', 'NPCGenerator']) {
   ok(read(`client/src/components/${f}.jsx`).includes('genderOptions('), `${f} offers the shared list`);
 }
 

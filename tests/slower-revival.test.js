@@ -287,7 +287,8 @@ try {
       const f = await party({ places: [], inventory: [{ name: 'Holy Symbol', quantity: 1 }, DIAMOND], ...opts })
       await dbRun("UPDATE characters SET class = 'Cleric', level = ?, spell_slots = ?, current_hp = 20, is_unconscious = 0, death_save_failures = 0 WHERE id = ?", [hero, J({ 1: 4, 3: 3, 5: 2, 7: 1 }), f.characterId])
       const { applyCompanionDamage } = await import('../server/services/characterHpService.js')
-      f.kill = async (c = f.company[0]) => { await applyCompanionDamage(c.id, 40); for (let i = 0; i < 3; i++) await applyCompanionDamage(c.id, 1) }
+      // Their own last chance (companions-systems-review CQ5) is spent already: this suite is about after the death.
+      f.kill = async (c = f.company[0]) => { await dbRun("INSERT OR IGNORE INTO companion_last_chances (session_id, fight_key, companion_id, roll, saved, savior_json) SELECT s.id, COALESCE((SELECT MAX(encounter_seq) FROM combat_turn_state t WHERE t.session_id = s.id), 0), ?, 100, 0, '{}' FROM dm_sessions s WHERE s.character_id = (SELECT recruited_by_character_id FROM companions WHERE id = ?)", [c.id, c.id]); await applyCompanionDamage(c.id, 40); for (let i = 0; i < 3; i++) await applyCompanionDamage(c.id, 1) }
       await f.kill()
       return f
     }
@@ -337,10 +338,12 @@ try {
     const { castSpell } = await import('../server/services/spellCastService.js')
     const sick = await mourning()
     await castSpell(sick.characterId, 'Cure Wounds', 1, { target: sick.company[0].name, sessionId: sick.sessionId }).catch(() => null)
-    const save = await server.post(`/api/companion/${sick.company[0].id}/death-save`, { roll: 20 })
-    const kit = await server.post(`/api/companion/${sick.company[0].id}/stabilize`, {})
+    const { rollCompanionDeathSave } = await import('../server/services/companionDeathService.js')
+    const { useHealersKit } = await import('../server/services/healersKitService.js')
+    const save = await rollCompanionDeathSave(sick.company[0].id, { die: 20 })
+    const kit = await useHealersKit({ characterId: sick.characterId, sessionId: sick.sessionId, target: sick.company[0].name })
     const still = await sick.company[0].row()
-    check(save.status === 400 && kit.status === 400 && /is dead/.test(save.body.error) && /is dead/.test(kit.body.error) && still.companion_current_hp === 0 && still.death_save_failures === 3, 'nothing less brings them back: not healing, not a death save, not stabilizing')
+    check(save === null && kit.success === false && still.companion_current_hp === 0 && still.death_save_failures === 3, 'nothing less brings them back: not healing, not a death save, not stabilizing')
   })
 
   await group('A companion whose death is on record comes back on record', async () => {

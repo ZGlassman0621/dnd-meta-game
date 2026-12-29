@@ -1,6 +1,6 @@
 /**
  * Marker Detection Tests — Comprehensive coverage for all AI marker parsing functions.
- * Tests the shared parseMarkerPairs utility, parseNpcJoinMarker, condition
+ * Tests the shared parseMarkerPairs utility, condition
  * detection, and marker stripping. The six legacy detect-functions it once
  * covered (merchant shop/refer, add item, loot drop, combat start/end) were
  * deleted in l1-l6-cleanup (v1.0.229); markerSchemas + markerPipeline own
@@ -8,8 +8,7 @@
  */
 
 import {
-  parseMarkerPairs,
-  parseNpcJoinMarker
+  parseMarkerPairs
 } from '../server/services/dmSessionService.js';
 
 import { detectConditionChanges } from '../server/data/conditions.js';
@@ -72,37 +71,6 @@ assert(result.type === 'weapon', 'Key case: Type lowercased');
 // Empty string input
 result = parseMarkerPairs('');
 assert(Object.keys(result).length === 0, 'Empty string returns empty object');
-
-// ============================================================
-// 8. parseNpcJoinMarker
-// ============================================================
-console.log('\n=== Test 8: parseNpcJoinMarker ===\n');
-
-let join = parseNpcJoinMarker('[NPC_WANTS_TO_JOIN: Name="Elara" Race="Elf" Gender="Female" Occupation="Ranger" Reason="Shared enemy"]');
-assert(join !== null, 'Detects join marker');
-assert(join.npcName === 'Elara', 'Parses NPC name');
-assert(join.npcData.race === 'Elf', 'Parses race');
-assert(join.npcData.gender === 'Female', 'Parses gender');
-assert(join.npcData.occupation === 'Ranger', 'Parses occupation');
-assert(join.npcData.reason === 'Shared enemy', 'Parses reason');
-assert(join.trigger === 'structured_marker', 'Trigger is structured_marker');
-
-// Defaults
-join = parseNpcJoinMarker('[NPC_WANTS_TO_JOIN: Name="Test"]');
-assert(join.npcData.race === 'Human', 'Default race is Human');
-assert(join.npcData.gender === null, 'Default gender is null');
-
-// Missing name
-join = parseNpcJoinMarker('[NPC_WANTS_TO_JOIN: Race="Dwarf"]');
-assert(join === null, 'Returns null when Name missing');
-
-// Spaces around =
-join = parseNpcJoinMarker('[NPC_WANTS_TO_JOIN: Name = "Garrick" Race = "Human"]');
-assert(join !== null, 'Handles spaces around =');
-assert(join.npcName === 'Garrick', 'Name parsed with spaces');
-
-// No marker
-assert(parseNpcJoinMarker('No marker here') === null, 'No marker returns null');
 
 // ============================================================
 // 9. detectConditionChanges — flexible field order

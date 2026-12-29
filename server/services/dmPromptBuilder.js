@@ -540,7 +540,7 @@ function formatCustomNpcs(npcs, nicknameResolutions = null) {
     const availability = npc.campaign_availability || 'available';
     let roleNote = '';
     if (availability === 'companion') {
-      roleNote = ' [POTENTIAL COMPANION - can offer to join the party if appropriate]';
+      roleNote = ' [Has reasons of their own to travel with the player: see THE COMPANY]';
     } else if (availability === 'mention_only') {
       roleNote = ' [MENTION ONLY - reference this character but they should not appear directly in scenes]';
     }
@@ -979,7 +979,6 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
       companion.flaws ? `  Flaws: ${companion.flaws}` : null,
       companion.voice ? `  Voice/Speech: ${companion.voice}` : null,
       companion.mannerism ? `  Mannerism: ${companion.mannerism}` : null,
-      companion.motivation ? `  Motivation: ${companion.motivation}` : null,
       companion.relationship_to_party ? `  Relationship to Party: ${companion.relationship_to_party}` : null,
       companion.background_notes ? `  Backstory: ${companion.background_notes}` : null,
       companion.notes ? `  Player Notes: ${companion.notes}` : null,
@@ -998,7 +997,7 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
       formatCompanionProgressionLines(companion.progression),
       // Hit points, spell slots, conditions and death saves: the live block (liveStateService.js).
       // DM System Part 2 — Companion Engine standing block (DM-ONLY):
-      // private goals, held task, private knowledge, relationship trackers,
+      // held task, private knowledge, relationship trackers,
       // and the act-on-your-own-turn behavioral rules. Renders header +
       // rules even before the engine columns are populated.
       (() => {
@@ -1019,7 +1018,7 @@ These NPCs have joined the player's adventuring party. They travel and fight alo
 
 COMPANION CONTROL:
 - YOU (the DM) roleplay companion dialogue, personality, and reactions, and choose what they do on their turns in a fight
-- The PLAYER controls companion level-up choices
+- How a companion grows is their own choice. Nobody asks the player to choose it
 - Companions should have distinct voices and opinions based on their personalities
 - Companions should feel like real party members, not silent followers
 - CRITICAL: Respect each companion's LIMITATIONS - a farm boy cannot identify runes, a commoner doesn't know healing arts
@@ -2216,7 +2215,7 @@ it; outside one, emit HP_CHANGE for every hit on them
 Each hit while at 0 HP is one failed death save (crit=true makes it two), and
 three failures kill. There is no instant death from a single big hit.
 To cast Revivify, Raise Dead, Resurrection or True Resurrection on a dead companion, write [SPELL_CAST: Spell="Revivify" Level=3 Target="Hadley"] (Caster= when a companion casts). The engine knows when they died and refuses it, unspent, when it is too late; only this brings a dead companion back. The spell calls them and they may refuse: if their spirit would not return, add Choice="unwilling".
-A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses — write [HEALERS_KIT: User="Hadley" Target="Player"] (User is whoever kneels with the kit; Target is the one who is down) and the engine resolves it.
+A Healer's Kit stabilizes a creature at 0 HP with NO Medicine check and spends one of its ten uses — write [HEALERS_KIT: User="Hadley" Target="Player"] (User is whoever kneels with the kit; Target is the one who is down) and the engine resolves it. With no kit it is the same marker: the engine asks for the roll or makes it, so never say how it comes out.
 `;
 }
 
@@ -2408,17 +2407,25 @@ A thing nobody has identified is told by its look, weight and sound, and never b
 `],
 ];
 
-const RECRUIT_RULES = [
-  [PEACE, `──────────── COMPANION RECRUITMENT (rare) ────────────
-Only for NEW NPCs with genuine personal stakes — NEVER for existing companions expressing loyalty.
+/** The people who travel with the hero (companions-systems-review, 2026-12-28): they come, stay, go, love and grow for reasons of their own. */
+const COMPANY_RULES = [
+  [PEACE, `──────────── THE COMPANY ────────────
+Anybody can be asked along, and anybody may say no. There is no limit to how many travel. Who feels what about whom is under CURRENT VITALS (THE COMPANY); what a line there says the player does not know stays unsaid.
+• THE PLAYER ASKS SOMEBODY ALONG: play how they take it, up to the moment before the answer, write [RECRUIT_ASK: Person="..." Holds="what holds them here, true already" Wants="the one thing they would want for it"] LAST, and stop. The engine says what they answer, and you tell it then. Nobody joins, or says yes or no, any other way.
+• Somebody who has come to have their own reason may offer, once: [NPC_WANTS_TO_JOIN: Name="..." Reason="..."]. Play it in their words. The player answers in theirs.
+• A condition one of them sets: [COMPANION_TERMS: Who="..." Terms="..." Days=10] (leave Days out when there is no day to it).
+• When the player does what one of them cannot stomach, breaks their word to them, uses them badly, or stands in the way of what they want: [COMPANION_STRAIN: Who="..." Cause="what was done, plainly" Kind="values" Weight="serious"]. Kind is promise, values, treatment, danger, goal, love, duty or share; Weight is light, serious or grave. Not for a joke, a quarrel made up, or a wound taken together.
+• Nobody leaves the company, or turns on it, unless CURRENT VITALS says they may. Until then they are unhappy, and stay, and it shows. The player sends one of them away in their own words: [COMPANION_LEAVES: Who="..." How="sent" Because="the player's words"].
+• Their own goal comes out in play or not at all: [COMPANION_GOAL: Who="..." Do="told" What="the words that gave it away"] (told, shown, guessed or came_out). When it has moved: [COMPANION_GOAL: Who="..." Do="achieved" Why="..." New="what they want now"] (achieved, blocked or outgrown).
+• They decide for themselves how they grow. Whatever the player says about it: [COMPANION_ADVICE: Who="..." Advice="the player's words"].
 
-Appropriate: deep personal connection to the quest; bond formed over multiple meaningful interactions; life debt; goals align with party's mission; nothing left to lose.
-Not appropriate: tavern encounters, NPCs with stable lives, friendly exchanges, quest givers, merchants.
+`],
+  [PEACE, `LOVE AND FAMILY: between grown people, both willing, each as who they are. Somebody may say no to the player, and it holds until something changes. The player's own heart is the player's: what their character feels, asks, promises or says yes to comes only from their words. When things grow close, the door closes, and the story goes on after.
+• [TIE: Who="..." With="Player" Kind="courting" Do="begins" Why="..." Because="the player's words, when the player is one of the two" Promise="what they promised" Private=true] when it is so between them. Kind is attraction, courting, partners, betrothed, married or kin; Do is begins, refused or ends; Private=true while only the two of them know. A second marriage needs the first one ended.
+• [CHILD: Do="expected" Parent="..." Other="..." Because="the player's words, when the player is a parent"] when a child is on the way; Do="born" with Name="..." and Raised_By="..." when it comes, "adopted" when one is taken in, "lost" when one is lost.
 
-[NPC_WANTS_TO_JOIN: Name="..." Race="..." Gender="..." Occupation="..." Personality="..." Reason="..."] — INLINE
-Plus: "[OOC: Would you like to formally recruit [Name] as a companion?]"
-
-Both required. Wait for answer.`],
+`],
+  [PEACE, `THE DEAD OF THE COMPANY: [BODY: Who="..." Do="carry"] for what is done with somebody's body (carry, leave, or bury with Where="...") or with their things (take: the player takes them up; pass: given to whoever they go to, or To="...").`],
 ];
 
 /**
@@ -2442,7 +2449,7 @@ How to run the moment in front of you, in peace and in a fight. The Cardinal Rul
 `;
 
 /** Every piece that is not always sent: [{ when, text }]. */
-export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...RECRUIT_RULES, ...DEED_RULES, ...LOOT_RULES]
+export const GATED_RULES = Object.freeze([...WORLD_RULES, ...COMBAT_RULES, ...MERCHANT_RULES, ...COMPANY_RULES, ...DEED_RULES, ...LOOT_RULES]
   .filter(([when]) => when).map(([when, text]) => Object.freeze({ when, text })));
 
 /**
@@ -2568,7 +2575,7 @@ Promise text should closely match original.
 
 Breaking weighted promises damages disposition, ripples to nearby NPCs, affects faction standing, and shifts merchant prices. Fulfilling does the reverse.${voiceFor('dm') === 'kimi' ? KIMI_PROMISE_EXAMPLES : ''}`);
 
-  blocks.push(joinRules(RECRUIT_RULES));
+  blocks.push(joinRules(COMPANY_RULES));
 
   // When a check is called is settled in CHECKS & SAVES alone, by what is uncertain and
   // what is at stake. The verb-triggered "observation = check" block sent beside some

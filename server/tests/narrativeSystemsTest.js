@@ -17,7 +17,7 @@ import * as locationService from '../services/locationService.js';
 import * as campaignService from '../services/campaignService.js';
 import * as companionBackstoryService from '../services/companionBackstoryService.js';
 import * as narrativeQueueService from '../services/narrativeQueueService.js';
-import { onAdventureComplete, onStoryThreadCreated, onCompanionRecruited } from '../services/narrativeIntegration.js';
+import { onAdventureComplete, onStoryThreadCreated } from '../services/narrativeIntegration.js';
 import { REQUIREMENT_TYPES } from '../config/eventTypes.js';
 
 // Test results tracking
@@ -351,25 +351,6 @@ async function runTests() {
     const retrieved = await companionBackstoryService.getBackstoryByCompanionId(companionId);
     assert(retrieved, 'Should retrieve the backstory');
     assert(retrieved.origin_location === 'Silverymoon', 'Origin should match');
-  })();
-
-  // Test 9: Companion Thread Activation Check
-  await test('Companion backstory threads can be checked for activation', async () => {
-    // Get companion with backstory
-    const companions = await dbAll(`
-      SELECT c.*, cb.unresolved_threads
-      FROM companions c
-      LEFT JOIN companion_backstories cb ON c.id = cb.companion_id
-      WHERE c.recruited_by_character_id = ?
-    `, [testData.character.id]);
-
-    assert(companions.length >= 1, 'Should have at least one companion');
-
-    const companion = companions[0];
-    if (companion.unresolved_threads) {
-      const threads = JSON.parse(companion.unresolved_threads);
-      assert(Array.isArray(threads), 'Threads should be an array');
-    }
   })();
 
   // Test 10: Location Service Discovery Flow

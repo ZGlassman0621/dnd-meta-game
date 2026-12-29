@@ -91,6 +91,17 @@ function marriageEnded(now, vows, others, dead) {
   return now.some((f) => (SEPARATED.test(f.text) || DIED.test(f.text))
     && (f.topic === 'married' || LIFE_TOPICS.marriage.record.test(f.text) || spouses.some((p) => namesPerson(f.text, p))));
 }
+/** Whom a person of the campaign is married to now by its facts, or null. For the hero's and the companions' own ties (tieService). */
+export async function marriageOnRecord(campaignId, npcId) {
+  const now = await dbAll(`SELECT id, text, topic FROM campaign_facts WHERE campaign_id = ? AND subject_kind = 'person' AND subject_id = ? AND kind = 'fact' AND basis = 'fact'
+    AND superseded_by IS NULL AND text IS NOT NULL`, [campaignId, npcId]);
+  const vows = now.filter((f) => (f.topic === 'married' || (f.topic === null && OLD_FACT.married.test(f.text))) && wedded(f.text));
+  if (!vows.length) return null;
+  const others = (await dbAll('SELECT DISTINCT npc_id, name FROM chapter_people WHERE campaign_id = ? AND npc_id != ?', [campaignId, npcId])).map((p) => ({ npcId: Number(p.npc_id), name: p.name }));
+  const dead = new Set((await dbAll("SELECT id FROM npcs WHERE lifecycle_status = 'deceased' AND id IN (SELECT npc_id FROM chapter_people WHERE campaign_id = ?)", [campaignId])).map((n) => Number(n.id)));
+  if (marriageEnded(now, vows, others, dead)) return null;
+  return others.find((p) => vows.some((v) => namesPerson(v.text, p)))?.name || 'somebody';
+}
 const BORN = /\b(?:born|birth|gave birth|newborn|baby|babe)\b/i;
 const EXPECTING = /\b(?:expecting|with child|pregnant)\b/i;
 

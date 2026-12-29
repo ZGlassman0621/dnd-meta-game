@@ -199,7 +199,7 @@ group('5. Frost death mirrors the exhaustion_6 death writes');
   const cr = await cold.addFrostLevel('companion', compId, 10, cold.erodeScores({}, 10));
   assert(cr.died, 'companion with default-10 scores dies at frost 10');
   const crow = await dbGet('SELECT companion_current_hp, status FROM companions WHERE id = ?', [compId]);
-  assert(Number(crow.companion_current_hp) === 0 && crow.status === 'dead', 'companion frost death writes hp 0, status dead');
+  assert(Number(crow.companion_current_hp) === 0 && crow.status === 'deceased', 'companion frost death writes hp 0, status deceased');
   // Frost is not a standard condition: the standard track is untouched.
   const conds = await dbGet('SELECT active_conditions FROM characters WHERE id = ?', [pcId]);
   assert(!String(conds?.active_conditions || '[]').includes('frost'), 'no frost key leaks into active_conditions');

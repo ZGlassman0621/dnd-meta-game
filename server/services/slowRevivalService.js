@@ -49,6 +49,8 @@ const SLOW = REVIVALS.filter((r) => r.hours > 0);
 const BOOK_FEE = { 5: 2000, 7: 20000, 9: 100000 };
 /** Where the engine rolled that help is paid in favors, the most gold a priest there asks, as a share of the book's price. Proposal (dm-worldbuilding), for play to tune. */
 const FAVOR_SHARE = 0.1;
+/** The most somebody there asks for casting it. */
+export const feeFor = (spell, favor) => Math.round(BOOK_FEE[spell.level] * (favor ? FAVOR_SHARE : 1));
 /** How often a reply that never said what was chosen is asked for again. */
 const ASKS = 2;
 
@@ -61,7 +63,7 @@ const reasonText = (text) => String(text || '').replace(/[[\]{}<>\n]/g, ' ').rep
 // ── Where help is ──────────────────────────────────────────────────────────
 
 /** The highest spell level somebody at this place could cast for them; 0 for none. */
-function helpAt(place) {
+export function helpAt(place) {
   // A place added in play or only mentioned offers what the engine rolled for it, whatever it is called.
   if (place.origin) return place.inside ? 0 : place.offers?.raises || 0;
   const services = String(place.services || '');
@@ -72,7 +74,7 @@ function helpAt(place) {
 }
 
 /** Every place on record that still stands and is safe to walk into, and where the party is now. */
-async function recordedPlaces(characterId) {
+export async function recordedPlaces(characterId) {
   const pc = await dbGet('SELECT campaign_id, current_location FROM characters WHERE id = ?', [characterId]);
   if (!pc?.campaign_id) return { here: null, places: [] };
   const chapter = await dbGet("SELECT id, current_place_id FROM campaign_chapters WHERE campaign_id = ? AND status IN ('current', 'advance_available') ORDER BY number LIMIT 1", [pc.campaign_id]);
@@ -139,7 +141,7 @@ async function weathered(campaignId, hours) {
   return { hours: Math.round(slowed), sky: sky.label.toLowerCase() };
 }
 
-const inReach = (sinceDeath, highest) => SLOW.find((s) => s.level <= highest && sinceDeath <= s.hours) || null;
+export const inReach = (sinceDeath, highest) => SLOW.find((s) => s.level <= highest && sinceDeath <= s.hours) || null;
 
 /**
  * The best help there is, worked out once: { place, hours, sky, trouble, caster }.
@@ -173,14 +175,14 @@ async function findHelp(characterId, standing, sinceDeath, { only = null } = {})
 
 const COPPER = 'COALESCE(gold_gp, 0) * 100 + COALESCE(gold_sp, 0) * 10 + COALESCE(gold_cp, 0)';
 /** The purses that may pay, the hero's first and then each carrier's: [{ table, id, name, cp }]. */
-async function purses(characterId, carriers) {
+export async function purses(characterId, carriers) {
   const out = [];
   for (const [table, id, name] of [['characters', characterId, null], ...carriers.map((c) => ['companions', c.id, c.name])]) {
     out.push({ table, id, name, cp: Number((await dbGet(`SELECT ${COPPER} AS cp FROM ${table} WHERE id = ?`, [id]))?.cp) || 0 });
   }
   return out;
 }
-const goldIn = (list) => Math.floor(list.reduce((n, p) => n + p.cp, 0) / 100);
+export const goldIn = (list) => Math.floor(list.reduce((n, p) => n + p.cp, 0) / 100);
 
 /** Take this much gold from the purses in order. The caller has checked it is there. */
 async function pay(list, gold) {
@@ -195,7 +197,7 @@ async function pay(list, gold) {
 }
 
 /** A diamond bought for the rite goes into the pack, and the rite takes it out again like any other. */
-async function buyDiamond(characterId, list, cost, { lent = false } = {}) {
+export async function buyDiamond(characterId, list, cost, { lent = false } = {}) {
   if (!lent) await pay(list, cost);
   const inventory = safeParse((await dbGet('SELECT inventory FROM characters WHERE id = ?', [characterId]))?.inventory, []);
   await dbRun('UPDATE characters SET inventory = ? WHERE id = ?', [JSON.stringify([...(Array.isArray(inventory) ? inventory : []), { name: 'Diamond', quantity: 1, value_gp: cost }]), characterId]);
@@ -410,7 +412,7 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
   const lent = !have && !own && goldIn(list) < cost && !!help.place?.favor;
   if (!have && !lent && goldIn(list) < cost) return end(`The rite takes a diamond worth ${cost.toLocaleString('en-US')} GP, and nobody had one or the gold for it`);
   const place = help.place;
-  const fee = Math.round(BOOK_FEE[spell.level] * (place?.favor ? FAVOR_SHARE : 1));
+  const fee = feeFor(spell, place?.favor);
   const priest = place && !own ? await priestAt(characterId, place) : null;
   let answer = null;
   let raw = '';
@@ -461,7 +463,7 @@ async function rite({ sessionId, characterId, hero, ask, slow, death, people, sa
 }
 
 /** Somebody on record at the place who could be the one asked, or null. */
-async function priestAt(characterId, place) {
+export async function priestAt(characterId, place) {
   const rows = await dbAll(`SELECT n.id, n.name, n.occupation, p.role, p.origin, p.public_facts_json FROM chapter_people p JOIN npcs n ON n.id = p.npc_id
       JOIN chapter_places cp ON cp.id = p.place_id JOIN characters c ON c.campaign_id = p.campaign_id
      WHERE c.id = ? AND (cp.location_id = ? OR (cp.inside = 1 AND cp.near_place_id IN (SELECT id FROM chapter_places WHERE location_id = ?))) AND p.fled = 0 AND COALESCE(n.lifecycle_status, 'alive') = 'alive'
@@ -471,7 +473,7 @@ async function priestAt(characterId, place) {
 }
 
 /** What the priest is given. Gold beyond what they have becomes a debt; nothing is ever asked twice. */
-async function settle({ characterId, hero, answer, list, fee, place, priest, lent = 0 }) {
+export async function settle({ characterId, hero, answer, list, fee, place, priest, lent = 0 }) {
   const whom = priest?.name || `the priests of ${place.name}`;
   const owe = (kind, reason) => addLastingCost(characterId, { kind, owedTo: whom, npcId: priest?.id ?? null, reason });
   const why = `they called ${hero} back from the dead`;

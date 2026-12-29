@@ -467,7 +467,7 @@ export async function postPendingSave(sessionId, characterId, abilityFull, dc, e
  *  source when one applied, so the damage line can say what halved it.
  */
 /** What a blow left somebody, for whoever says it out loud. */
-const hpLeft = (d) => (d?.currentHp == null ? null : { currentHp: d.currentHp, maxHp: d.maxHp ?? null, ...(d.concentrationCheck ? { concentrationCheck: d.concentrationCheck } : {}), ...(d.deathSaveFailuresAdded ? { deathSaveFailuresAdded: d.deathSaveFailuresAdded } : {}) });
+const hpLeft = (d) => (d?.currentHp == null ? null : { currentHp: d.currentHp, maxHp: d.maxHp ?? null, ...(d.concentrationCheck ? { concentrationCheck: d.concentrationCheck } : {}), ...(d.deathSaveFailuresAdded ? { deathSaveFailuresAdded: d.deathSaveFailuresAdded } : {}), ...(d.savedFromDeath ? { savedFromDeath: d.savedFromDeath } : {}), ...(d.dead ? { dead: true } : {}) });
 
 export async function damageToPc(sessionId, encounterSeq, pcId, amount, { type = null, attacker = null, spell = '', crit = false } = {}) {
   const { applyHpChange } = await import('./characterHpService.js');
@@ -528,7 +528,7 @@ export async function damageToCompanion(sessionId, encounterSeq, compId, amount,
       attackerName: attacker?.name || null, encounterSeq,
     });
   }
-  return { applied, currentHp: next, maxHp: row.companion_max_hp, concentrationCheck, resistance, ...(comp.deathSaveFailuresAdded ? { deathSaveFailuresAdded: comp.deathSaveFailuresAdded, deathSaveFailures: comp.deathSaveFailures, dead: comp.dead } : {}) };
+  return { applied, currentHp: next, maxHp: row.companion_max_hp, concentrationCheck, resistance, ...(comp.deathSaveFailuresAdded ? { deathSaveFailuresAdded: comp.deathSaveFailuresAdded, deathSaveFailures: comp.deathSaveFailures, dead: comp.dead, ...(comp.savedFromDeath ? { savedFromDeath: comp.savedFromDeath } : {}) } : {}) };
 }
 
 /** Healing to an enemy ally: clamped at max; the dead stay dead. */

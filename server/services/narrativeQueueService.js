@@ -263,45 +263,6 @@ export async function addQuestStageAdvanced(characterId, quest, newStage, previo
 }
 
 /**
- * Add a companion reaction notification
- */
-export async function addCompanionReaction(characterId, companion, thread, triggerContext) {
-  return addToQueue({
-    character_id: characterId,
-    event_type: 'companion_reaction',
-    priority: thread.intensity >= 7 ? 'high' : 'normal',
-    title: `${companion.name}'s Past Resurfaces`,
-    description: `Something about the current situation has stirred memories for ${companion.name}.`,
-    context: {
-      companion_id: companion.id,
-      companion_name: companion.name,
-      thread,
-      trigger_context: triggerContext
-    },
-    related_companion_id: companion.id
-  });
-}
-
-/**
- * Add a secret revealed notification
- */
-export async function addSecretRevealed(characterId, companion, secret) {
-  return addToQueue({
-    character_id: characterId,
-    event_type: 'companion_secret_revealed',
-    priority: 'high',
-    title: `${companion.name} Reveals a Secret`,
-    description: `After building trust with ${companion.name}, they finally reveal something they've been hiding: ${secret.content}`,
-    context: {
-      companion_id: companion.id,
-      companion_name: companion.name,
-      secret
-    },
-    related_companion_id: companion.id
-  });
-}
-
-/**
  * Add a quest completed notification
  */
 export async function addQuestCompleted(characterId, quest) {

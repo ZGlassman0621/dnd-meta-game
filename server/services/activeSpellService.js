@@ -567,7 +567,7 @@ async function slay(context, seq, who, spell, caster) {
   } else if (who.kind === 'ally') await (await import('./entityService.js')).applyDamageToAlly(who.id, 99999);
   else if (who.kind === 'companion') {
     await dbRun('UPDATE companions SET companion_current_hp = 0, death_save_failures = 3 WHERE id = ?', [who.id]);
-    await (await import('./companionDeathService.js')).stampCompanionDeath(who.id);
+    await (await import('./companionDeathService.js')).stampCompanionDeath(who.id, { cause: spell });
   } else await dbRun('UPDATE characters SET current_hp = 0, is_unconscious = 1, death_save_failures = 3, is_dead = 1 WHERE id = ?', [who.id]);
   return `${who.name} dies at the sound of ${spell}`;
 }

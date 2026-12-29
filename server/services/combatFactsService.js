@@ -16,6 +16,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { getTurnState } from './combatTurnService.js';
 import { woundFact, woundOf } from './woundService.js';
 import { readZones, geometricDistance, positionOf } from './movementService.js';
+import { isDeadCompanion } from './companionDeathService.js';
 
 // ---------------------------------------------------------------------------
 // facts_json
@@ -88,7 +89,7 @@ const TACTICS = {
 // ---------------------------------------------------------------------------
 // Everybody in the fight
 // ---------------------------------------------------------------------------
-const OUT_WORDS = { dead: 'dead', fled: 'fled', surrendered: 'surrendered', settled: 'stood down', unconscious: 'unconscious', captured: 'captured', dying: 'down, dying' };
+const OUT_WORDS = { dead: 'dead', fled: 'fled', surrendered: 'surrendered', settled: 'stood down', unconscious: 'unconscious', captured: 'captured', dying: 'down, dying', 'carried clear': 'carried clear of the fight' };
 export const outWord = (state) => OUT_WORDS[state] || null;
 
 const personState = (hp, saves, dead) => (dead ? 'dead' : Number(hp) > 0 || hp == null ? 'up' : Number(saves) >= 3 ? 'unconscious' : 'dying');
@@ -124,7 +125,7 @@ export async function combatants(sessionId, encounterSeq) {
     const comp = comps.find((c) => String(c.name).toLowerCase() === String(entry.name).toLowerCase());
     if (!comp) return who;
     const left = facts.left?.[comp.name];
-    return { ...who, id: comp.id, state: left || (comp.status === 'deceased' ? 'dead' : personState(comp.companion_current_hp, comp.death_save_successes, comp.status === 'deceased')),
+    return { ...who, id: comp.id, state: isDeadCompanion(comp) ? 'dead' : left || personState(comp.companion_current_hp, comp.death_save_successes, false),
       cover: tier(cover[String(comp.name).toLowerCase()]), conditions: conds(comp.active_conditions),
       hp: { now: comp.companion_current_hp, max: comp.companion_max_hp, temp: comp.companion_temp_hp || 0 },
       saves: Number(comp.companion_current_hp) > 0 ? null : { made: comp.death_save_successes || 0, failed: comp.death_save_failures || 0 } };

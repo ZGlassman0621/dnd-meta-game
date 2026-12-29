@@ -192,18 +192,6 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
                       </div>
                     )}
 
-                    {/* Motivation */}
-                    {companion.motivation && (
-                      <div style={{ marginBottom: '1rem' }}>
-                        <h5 style={{ color: 'var(--good)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
-                          Motivation
-                        </h5>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--ink)' }}>
-                          {companion.motivation}
-                        </div>
-                      </div>
-                    )}
-
                     {/* Combat Stats for NPC companions */}
                     {!isClassBased && (companion.ac || companion.hp) && (
                       <div style={{ marginBottom: '1rem' }}>
@@ -237,7 +225,7 @@ function CompanionsPanel({ companions, awayCompanions = [], onClose, onSendActiv
                     {(companion.voice || companion.mannerism) && (
                       <div style={{ marginBottom: '1rem' }}>
                         <h5 style={{ color: 'var(--magic)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>
-                          Roleplay Notes
+                          How they come across
                         </h5>
                         <div style={{ fontSize: '0.85rem', color: 'var(--ink)' }}>
                           {companion.voice && <p style={{ margin: '0 0 0.25rem 0' }}><strong>Voice:</strong> {companion.voice}</p>}

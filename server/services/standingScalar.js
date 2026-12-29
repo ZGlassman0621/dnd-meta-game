@@ -203,9 +203,7 @@ export async function formatStandingForPrompt(config, contextKey) {
  *   crossingEvent = { configName, contextKey, threshold, direction, oldScore, newScore, ...options }
  *
  * Per Invariant B in spec §2.8, this API exists in Phase 3 but is only
- * actively exercised by piety's threshold detection in SC-4. Loyalty's
- * checkSecretReveals stays consumer-side because it's per-secret, not
- * per-threshold (doesn't fit the model).
+ * actively exercised by piety's threshold detection in SC-4.
  */
 export function registerThresholdHandler(config, threshold, handler, direction = 'up') {
   if (!config?.name) throw new Error('registerThresholdHandler: config.name required')

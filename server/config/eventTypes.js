@@ -49,8 +49,6 @@ export const GAME_EVENTS = {
   COMPANION_DECEASED: 'companion_deceased',
   COMPANION_LOYALTY_CHANGED: 'companion_loyalty_changed',
   COMPANION_SECRET_REVEALED: 'companion_secret_revealed',
-  COMPANION_THREAD_ACTIVATED: 'companion_thread_activated',
-  COMPANION_THREAD_RESOLVED: 'companion_thread_resolved',
 
   // DM Session events
   DM_SESSION_STARTED: 'dm_session_started',
@@ -143,7 +141,6 @@ export const NARRATIVE_EVENTS = {
   // Companion narratives
   COMPANION_REACTION: 'companion_reaction',
   COMPANION_SECRET_REVEALED: 'companion_secret_revealed',
-  COMPANION_THREAD_ACTIVATED: 'companion_thread_activated',
 
   // World state
   WORLD_STATE_CHANGE: 'world_state_change',

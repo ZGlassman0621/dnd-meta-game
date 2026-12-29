@@ -205,34 +205,6 @@ console.log('\n=== Test 3: Campaign Plan Service — NPC Alignment & Moral Diver
     'Merchant personality example shows moral flaw');
 }
 
-// ===== 4. COMPANION BACKSTORY GENERATOR - MORAL COMPLEXITY =====
-console.log('\n=== Test 4: Companion Backstory Generator — Moral Complexity ===\n');
-
-{
-  const source = readSource('server/services/companionBackstoryGenerator.js');
-
-  // Fixed framing — companion is not a servant
-  assert(source.includes('THE PLAYER CHARACTER (their traveling companion, NOT their master)'),
-    'Fixed "MASTER/ALLY" to "traveling companion, NOT their master"');
-  assert(!source.includes('THEIR MASTER/ALLY'),
-    'Old "MASTER/ALLY" framing removed');
-
-  // Personal goal can be selfish
-  assert(source.includes('can be selfish: wealth, revenge, escape, power, proving themselves'),
-    'Personal goal allows selfish motivations');
-
-  // Secrets can be morally compromising
-  assert(source.includes('can be morally compromising'),
-    'Secrets can be morally compromising');
-
-  // Moral complexity section
-  assert(source.includes('MORAL COMPLEXITY — CRITICAL'), 'Contains moral complexity section');
-  assert(source.includes('NOT a loyal sidekick'), 'States companion is not a loyal sidekick');
-  assert(source.includes('independent person with their own moral compass'), 'Companion has own moral compass');
-  assert(source.includes('FRICTION and interesting dynamics'), 'Backstory should create friction');
-  assert(source.includes('REAL flaws that affect behavior'), 'Real behavioral flaws required');
-  assert(source.includes('mercenary\'s loyalty drops if underpaid'), 'Value-based loyalty example');
-}
 
 // ===== 5. SESSION START DATE RANDOMIZATION =====
 console.log('\n=== Test 5: Session Start Date Randomization Fix ===\n');

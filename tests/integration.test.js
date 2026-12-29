@@ -1517,15 +1517,24 @@ async function createTestNpcAndRecruit(race, companionClass, startingLevel = 1) 
   // A companion joins one level behind the party (EQ3), so the party stands one level above for the recruiting.
   const { level: partyLevel } = await dbGet('SELECT level FROM characters WHERE id = ?', [testCharId]);
   await dbRun('UPDATE characters SET level = ? WHERE id = ?', [startingLevel === 1 ? 1 : startingLevel + 1, testCharId]);
-  const recruitRes = await api('POST', '/api/companion/recruit', {
-    npc_id: npcId,
-    recruited_by_character_id: testCharId,
-    progression_type: 'class_based',
-    companion_class: companionClass
-  });
+  // Nobody joins from a page (companions-systems-review): this is what an asking in play ends in.
+  const { joinCompany } = await import('../server/services/recruitmentService.js');
+  const { companion } = await joinCompany({ characterId: testCharId, npcId, className: companionClass });
   await dbRun('UPDATE characters SET level = ? WHERE id = ?', [partyLevel, testCharId]);
-  if (recruitRes.status !== 201) throw new Error(`Recruit failed: ${JSON.stringify(recruitRes.body)}`);
-  return { npcId, companionId: recruitRes.body.companion.id };
+  return { npcId, companionId: Number(companion.id) };
+}
+
+/** One level, as they take it themselves between sessions; advice is what the player told them. */
+async function grow(companionId, advice = null) {
+  const { takeLevel } = await import('../server/services/companionLevelService.js');
+  const { getXPForLevel } = await import('../server/config/levelProgression.js');
+  const c = await dbGet('SELECT * FROM companions WHERE id = ?', [companionId]);
+  await dbRun('UPDATE companions SET companion_experience = ? WHERE id = ?', [getXPForLevel(c.companion_level + 1), companionId]);
+  if (advice) {
+    await dbRun("INSERT OR REPLACE INTO npc_relationships (character_id, npc_id, disposition, disposition_label) VALUES (?, ?, 90, 'devoted')", [testCharId, c.npc_id]);
+    await dbRun('INSERT INTO companion_advice (character_id, npc_id, advice) VALUES (?, ?, ?)', [testCharId, c.npc_id, advice]);
+  }
+  return takeLevel(companionId);
 }
 
 async function cleanupTestCompanion(companionId, npcId) {
@@ -1535,6 +1544,7 @@ async function cleanupTestCompanion(companionId, npcId) {
     await dbRun('DELETE FROM companion_themes WHERE companion_id = ?', [companionId]);
     await dbRun('DELETE FROM companions WHERE id = ?', [companionId]);
   }
+  if (npcId) await dbRun('DELETE FROM npc_relationships WHERE npc_id = ?', [npcId]);
   if (npcId) await dbRun('DELETE FROM npcs WHERE id = ?', [npcId]);
 }
 
@@ -1578,41 +1588,18 @@ async function testCompanionRaceNormalizationSkipsUnmapped() {
 async function testCompanionLevelUpTriggersThemeTierUnlock() {
   console.log('\n  -- Companion L4→L5 triggers theme tier auto-unlock --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 4);
-
-  const infoRes = await api('GET', `/api/companion/${companionId}/level-up-info`);
-  assert(infoRes.status === 200, `level-up-info returns 200 (got ${infoRes.status})`);
-  assert(
-    infoRes.body.progression?.theme_tier_unlock?.tier === 5,
-    'level-up-info previews theme_tier_unlock at tier 5'
-  );
-
-  const upRes = await api('POST', `/api/companion/${companionId}/level-up`, { hpRoll: 'average' });
-  assert(upRes.status === 200, `level-up returns 200 (got ${upRes.status})`);
-  assert(
-    upRes.body.levelUpSummary?.themeTierUnlocked?.tier === 5,
-    'level-up response includes themeTierUnlocked'
-  );
-
-  const unlock = await dbGet(
-    'SELECT tier FROM companion_theme_unlocks WHERE companion_id = ? AND tier = 5',
-    [companionId]
-  );
+  const took = await grow(companionId);
+  assert(took?.to === 5 && took.choice.gained?.length > 0, `the level is taken and says what came with it (${took?.choice.gained})`);
+  const unlock = await dbGet('SELECT tier FROM companion_theme_unlocks WHERE companion_id = ? AND tier = 5', [companionId]);
   assert(unlock, 'Theme tier 5 unlock persisted to DB');
-
   await cleanupTestCompanion(companionId, npcId);
 }
+
 
 async function testCompanionLevelUpAutoPicksAncestryFeat() {
   console.log('\n  -- Companion L2→L3 auto-picks ancestry feat --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Mountain Dwarf', 'Cleric', 2);
-
-  const upRes = await api('POST', `/api/companion/${companionId}/level-up`, { hpRoll: 'average' });
-  assert(upRes.status === 200, `level-up returns 200 (got ${upRes.status})`);
-  assert(
-    upRes.body.levelUpSummary?.ancestryFeatSelected?.tier === 3,
-    'level-up response includes ancestryFeatSelected at tier 3'
-  );
-
+  await grow(companionId);
   const feat = await dbGet(
     `SELECT af.list_id FROM companion_ancestry_feats caf
      JOIN ancestry_feats af ON caf.feat_id = af.id
@@ -1620,9 +1607,9 @@ async function testCompanionLevelUpAutoPicksAncestryFeat() {
     [companionId]
   );
   assert(feat?.list_id === 'dwarf', `Auto-picked dwarf feat at tier 3 (got ${feat?.list_id})`);
-
   await cleanupTestCompanion(companionId, npcId);
 }
+
 
 async function testCompanionProgressionEndpoint() {
   console.log('\n  -- GET /companion/:id/progression returns full snapshot --');
@@ -1648,8 +1635,7 @@ async function testCompanionLevelUpLazyBackfill() {
   await dbRun('DELETE FROM companion_theme_unlocks WHERE companion_id = ?', [companionId]);
   await dbRun('DELETE FROM companion_themes WHERE companion_id = ?', [companionId]);
 
-  const infoRes = await api('GET', `/api/companion/${companionId}/level-up-info`);
-  assert(infoRes.status === 200, 'level-up-info triggers backfill successfully');
+  await grow(companionId);
 
   const theme = await dbGet('SELECT theme_id FROM companion_themes WHERE companion_id = ?', [companionId]);
   assert(theme?.theme_id === 'entertainer', `Backfilled bard theme (got ${theme?.theme_id})`);
@@ -1816,13 +1802,8 @@ async function testCompanionSpellSlotRejectsNpcStatsCompanion() {
   assert(npcRes.status === 201, 'NPC create OK');
   const npcId = npcRes.body.id;
 
-  const recRes = await api('POST', '/api/companion/recruit', {
-    npc_id: npcId,
-    recruited_by_character_id: testCharId,
-    progression_type: 'npc_stats'
-  });
-  assert(recRes.status === 201, 'Recruit npc_stats OK');
-  const companionId = recRes.body.companion.id;
+  const { joinCompany } = await import('../server/services/recruitmentService.js');
+  const companionId = Number((await joinCompany({ characterId: testCharId, npcId, progression: 'npc_stats' })).companion.id);
 
   const getRes = await api('GET', `/api/companion/${companionId}/spell-slots`);
   assert(getRes.status === 200, 'GET returns 200 with empty shape for npc_stats');
@@ -1909,92 +1890,15 @@ async function testCompanionLongRestClearsConditionsAndDecrementsExhaustion() {
   await cleanupTestCompanion(companionId, npcId);
 }
 
-async function testCompanionDeathSaveBlockedWhenAbove0Hp() {
-  console.log('\n  -- Death save blocked when HP > 0 --');
+// The engine rolls a companion's death saves in play (companions-systems.test.js), and they choose their own levels.
+async function testCompanionPickersAreGone() {
+  console.log('\n  -- No route recruits, dismisses, levels or saves a companion by hand --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  const res = await api('POST', `/api/companion/${companionId}/death-save`, { roll: 15 });
-  assert(res.status === 400, `Returns 400 when HP > 0 (got ${res.status})`);
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionDeathSaveSuccess() {
-  console.log('\n  -- Death save success increments successes --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0 WHERE id = ?', [companionId]);
-
-  const r = await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'success' });
-  assert(r.status === 200, 'success outcome returns 200');
-  assert(r.body.successes === 1 && r.body.failures === 0, 'successes=1, failures=0');
-
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionDeathSaveStabilizesAtThreeSuccesses() {
-  console.log('\n  -- Three successes = stabilized --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0 WHERE id = ?', [companionId]);
-
-  await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'success' });
-  await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'success' });
-  const r = await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'success' });
-  assert(r.body.stabilized === true, 'stabilized=true after third success');
-  // stabilize-recovery-alignment (2026-11-27): the old expectation (0/0)
-  // asserted the mismatch this job removed — a 0/0 companion at 0 HP read
-  // as dying. Stable is now stored one way: successes 3, failures 0.
-  assert(r.body.successes === 3 && r.body.failures === 0, 'stable after stabilize: successes 3, failures 0');
-
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionDeathSaveDiesAtThreeFailures() {
-  console.log('\n  -- Three failures = dead --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0 WHERE id = ?', [companionId]);
-
-  await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'failure' });
-  await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'failure' });
-  const r = await api('POST', `/api/companion/${companionId}/death-save`, { outcome: 'failure' });
-  assert(r.body.dead === true, 'dead=true after third failure');
-
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionDeathSaveCriticalSuccessRevives() {
-  console.log('\n  -- Natural 20 revives at 1 HP --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0, death_save_successes = 2 WHERE id = ?', [companionId]);
-
-  const r = await api('POST', `/api/companion/${companionId}/death-save`, { roll: 20 });
-  assert(r.body.hp === 1, `HP revives to 1 (got ${r.body.hp})`);
-  assert(r.body.successes === 0 && r.body.failures === 0, 'tallies reset after revive');
-
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionDeathSaveCriticalFailureCountsTwo() {
-  console.log('\n  -- Natural 1 counts as two failures --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0 WHERE id = ?', [companionId]);
-
-  const r = await api('POST', `/api/companion/${companionId}/death-save`, { roll: 1 });
-  assert(r.body.failures === 2, `failures=2 after nat 1 (got ${r.body.failures})`);
-  assert(r.body.dead === false, 'Not dead at 2 failures');
-
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionStabilizeEndpoint() {
-  console.log('\n  -- Stabilize leaves the stable state --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  await dbRun('UPDATE companions SET companion_current_hp = 0, death_save_successes = 1, death_save_failures = 2 WHERE id = ?', [companionId]);
-
-  const r = await api('POST', `/api/companion/${companionId}/stabilize`);
-  assert(r.status === 200, 'stabilize returns 200');
-  // stabilize-recovery-alignment (2026-11-27): the old expectation (0/0)
-  // asserted the mismatch this job removed — a Medicine-stabilized
-  // companion read as dying. It now holds the kit's stable state.
-  assert(r.body.successes === 3 && r.body.failures === 0, 'stable: successes 3, failures 0');
-
+  for (const [method, path] of [['POST', 'recruit'], ['POST', 'create-party-member'], ['POST', `${companionId}/level-up`], ['GET', `${companionId}/level-up-info`], ['POST', `${companionId}/convert-to-class`],
+    ['POST', `${companionId}/death-save`], ['POST', `${companionId}/stabilize`], ['POST', `${companionId}/dismiss`], ['PUT', `${companionId}`]]) {
+    const r = await api(method, `/api/companion/${path}`, method === 'GET' ? undefined : { roll: 20 });
+    assert(r.status === 404, `${method} ${path.replace(String(companionId), ':id')} is gone (got ${r.status})`);
+  }
   await cleanupTestCompanion(companionId, npcId);
 }
 
@@ -2183,8 +2087,7 @@ async function testCompanionRecruitSeedsClassLevels() {
 async function testCompanionLevelUpAdvancesPrimary() {
   console.log('\n  -- Level-up with no targetClass advances primary class --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 2);
-  const r = await api('POST', `/api/companion/${companionId}/level-up`, { hpRoll: 'average' });
-  assert(r.status === 200, `level-up returns 200 (got ${r.status})`);
+  await grow(companionId);
 
   const row = await dbGet(
     'SELECT companion_level, companion_class_levels FROM companions WHERE id = ?',
@@ -2201,13 +2104,9 @@ async function testCompanionLevelUpMulticlassAdd() {
   console.log('\n  -- Level-up with new targetClass adds multiclass entry --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
 
-  const r = await api('POST', `/api/companion/${companionId}/level-up`, {
-    hpRoll: 'average',
-    targetClass: 'Wizard'
-  });
-  assert(r.status === 200, 'multiclass-add returns 200');
-  assert(r.body.levelUpSummary.isMulticlassAddition === true, 'marked as multiclass addition');
-  assert(r.body.levelUpSummary.targetClass === 'Wizard', 'targetClass reported');
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14) WHERE id = ?", [companionId]);
+  const took = await grow(companionId, 'learn to be a wizard');
+  assert(took.choice.class === 'Wizard' && took.choice.classLevel === 1, 'somebody devoted takes up what the player urged');
 
   const row = await dbGet(
     'SELECT companion_level, companion_class, companion_class_levels FROM companions WHERE id = ?',
@@ -2225,17 +2124,9 @@ async function testCompanionLevelUpAdvancesSecondary() {
   console.log('\n  -- Level-up advances a secondary class once multiclass is set up --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
 
-  // First, multiclass into Wizard
-  await api('POST', `/api/companion/${companionId}/level-up`, {
-    hpRoll: 'average', targetClass: 'Wizard'
-  });
-  // Then advance Wizard again
-  const r = await api('POST', `/api/companion/${companionId}/level-up`, {
-    hpRoll: 'average', targetClass: 'Wizard'
-  });
-  assert(r.status === 200, 'secondary advance returns 200');
-  assert(r.body.levelUpSummary.isMulticlassAddition === false,
-    'second Wizard level is not a new addition');
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14) WHERE id = ?", [companionId]);
+  await grow(companionId, 'learn to be a wizard');
+  await grow(companionId, 'go on being a wizard');
 
   const row = await dbGet(
     'SELECT companion_level, companion_class_levels FROM companions WHERE id = ?',
@@ -2253,9 +2144,8 @@ async function testCompanionMulticlassSpellSlots() {
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Wizard', 3);
 
   // Multiclass into Cleric
-  await api('POST', `/api/companion/${companionId}/level-up`, {
-    hpRoll: 'average', targetClass: 'Cleric'
-  });
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.wis', 14) WHERE id = ?", [companionId]);
+  await grow(companionId, 'learn to be a cleric');
 
   const r = await api('GET', `/api/companion/${companionId}/spell-slots`);
   assert(r.status === 200, 'spell-slots returns 200');
@@ -2265,17 +2155,6 @@ async function testCompanionMulticlassSpellSlots() {
   assert(r.body.max['2'] === 3, `L2 slots = 3 (got ${r.body.max['2']})`);
   assert(Array.isArray(r.body.class_levels) && r.body.class_levels.length === 2,
     'class_levels returned with 2 entries');
-  await cleanupTestCompanion(companionId, npcId);
-}
-
-async function testCompanionLevelUpInfoExposesClassLevels() {
-  console.log('\n  -- level-up-info exposes classLevels + canMulticlass flag --');
-  const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
-  const r = await api('GET', `/api/companion/${companionId}/level-up-info`);
-  assert(r.status === 200, 'level-up-info returns 200');
-  assert(Array.isArray(r.body.classLevels) && r.body.classLevels.length === 1,
-    'classLevels is an array');
-  assert(r.body.choices?.canMulticlass === true, 'canMulticlass flag is true');
   await cleanupTestCompanion(companionId, npcId);
 }
 
@@ -3344,13 +3223,7 @@ async function runTests() {
     await testCompanionExhaustionMutuallyExclusive();
     await testCompanionUnknownConditionRejected();
     await testCompanionLongRestClearsConditionsAndDecrementsExhaustion();
-    await testCompanionDeathSaveBlockedWhenAbove0Hp();
-    await testCompanionDeathSaveSuccess();
-    await testCompanionDeathSaveStabilizesAtThreeSuccesses();
-    await testCompanionDeathSaveDiesAtThreeFailures();
-    await testCompanionDeathSaveCriticalSuccessRevives();
-    await testCompanionDeathSaveCriticalFailureCountsTwo();
-    await testCompanionStabilizeEndpoint();
+    await testCompanionPickersAreGone();
     await testCompanionLongRestResetsDeathSaves();
 
     beginSection('Group 14: Party Inventory + Equip/Unequip (M1)');
@@ -3369,7 +3242,6 @@ async function runTests() {
     await testCompanionLevelUpMulticlassAdd();
     await testCompanionLevelUpAdvancesSecondary();
     await testCompanionMulticlassSpellSlots();
-    await testCompanionLevelUpInfoExposesClassLevels();
 
     beginSection('Group 17: Merchant Commissions (M2)');
     await testPlaceCommissionHappyPath();

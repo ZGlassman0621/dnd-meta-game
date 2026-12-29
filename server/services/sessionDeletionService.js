@@ -22,6 +22,8 @@ export const SESSION_LINKS = [
   ['social_attempts', 'session_id'],
   ['person_bonds', 'session_id'],
   ['conversation_log', 'session_id'],
+  // companions-systems-review: who was asked, what soured, who is bound to whom: it happened between people.
+  ...['recruitment_asks', 'companion_strains', 'companion_signs', 'relationship_ties', 'children', 'companion_advice', 'companion_level_choices', 'companion_deaths'].map((t) => [t, 'session_id']),
 ];
 
 /** @returns {Promise<boolean>} false when there is no such session */

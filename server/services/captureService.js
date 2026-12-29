@@ -106,9 +106,11 @@ registerHandler('GEAR_RECOVERED', async (parsed, context) => {
   if (!context?.characterId) return null;
   const held = await dbGet('SELECT captive_json FROM characters WHERE id = ?', [context.characterId]);
   if (held?.captive_json) return { type: 'gear', success: false, house: true, reason: 'the player is still a captive' };
-  const got = await recoverGear(context.characterId);
+  const theirs = await (await import('./companionBodyService.js')).recoverLeftBehind(context.characterId);
+  const got = await recoverGear(context.characterId) || (theirs.length ? { names: [], coin: {} } : null);
   if (!got) return { type: 'gear', success: false, house: true, reason: 'nothing of theirs is being kept anywhere' };
-  const line = `You have your things back: ${nameList(got.names) || 'your coin'}.`;
+  if (!got.names.length && theirs.length) return { type: 'gear', success: true, house: true, line: `What was left behind is found: ${nameList(theirs)}.`, fact: `the companions have back what they left where they fell: ${theirs.join(', ')}` };
+  const line = `You have your things back: ${nameList([...got.names, ...theirs]) || 'your coin'}.`;
   return { type: 'gear', success: true, house: true, line, fact: `the player has recovered everything that was taken: ${got.names.join(', ') || 'their coin'}` };
 });
 

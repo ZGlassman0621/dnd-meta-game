@@ -22,7 +22,8 @@ router.get('/character/:characterId', async (req, res) => {
 router.get('/character/:characterId/with-npcs', async (req, res) => {
   try {
     const relationships = await npcRelationshipService.getCharacterRelationshipsWithNpcs(req.params.characterId);
-    res.json(relationships);
+    // What somebody wants is learned in play, not read off a page.
+    res.json(relationships.map(({ npc_motivation: _theirs, ...r }) => r));
   } catch (error) {
     handleServerError(res, error, 'fetch relationships with NPCs');
   }

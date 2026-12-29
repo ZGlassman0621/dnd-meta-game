@@ -3,7 +3,6 @@
  * account in the DM's voice is shown only when it is the record; no reply gives experience in a
  * sentence; the prompt asks for deeds without numbers; new companions join one level behind.
  */
-import express from 'express';
 import { initDatabase, dbGet, dbRun } from '../server/database.js';
 import { accountFacts, plainAccount, settleAccount, tellAccount, withoutAwards } from '../server/services/experienceTellService.js';
 import { GATED_RULES } from '../server/services/dmPromptBuilder.js';
@@ -73,29 +72,19 @@ group('What the DM is told');
   check(!/ACCOMPLISHED|toll captain/.test(stripMarkers('He waves you on. [ACCOMPLISHED: What="Talked the toll captain round" Kind="social"]')), 'the player never sees the marker');
 }
 
-group('New companions join one level behind (the real routes)');
+group('New companions join one level behind (the one way in)');
 {
   await initDatabase();
-  const app = express(); app.use(express.json());
-  app.use('/api/companion', (await import('../server/routes/companion.js')).default);
-  const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
-  const post = async (path, body) => { const r = await fetch(`http://127.0.0.1:${server.address().port}/api/companion${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
-  const hero = async (level) => Number((await dbRun("INSERT INTO characters (name, class, race, level, current_hp, max_hp, current_location, experience, experience_to_next_level) VALUES ('TEST_ET Hero', 'Fighter', 'Human', ?, 20, 20, 'Keep', 0, 0)", [level])).lastInsertRowid);
-  const npc = async (name) => Number((await dbRun("INSERT INTO npcs (name, race) VALUES (?, 'Dwarf')", [name])).lastInsertRowid);
+  const { joinCompany } = await import('../server/services/recruitmentService.js');
   const at = async (level) => {
-    const pc = await hero(level); const id = await npc(`TEST_ET Recruit ${level}`);
-    const r = await post('/recruit', { npc_id: id, recruited_by_character_id: pc, progression_type: 'class_based', companion_class: 'Fighter', starting_level: 12 });
-    return { pc, npcId: id, status: r.status, row: await dbGet('SELECT * FROM companions WHERE npc_id = ?', [id]) };
+    const pc = Number((await dbRun("INSERT INTO characters (name, class, race, level, current_hp, max_hp, current_location, experience, experience_to_next_level) VALUES ('TEST_ET Hero', 'Fighter', 'Human', ?, 20, 20, 'Keep', 0, 0)", [level])).lastInsertRowid);
+    const id = Number((await dbRun("INSERT INTO npcs (name, race) VALUES (?, 'Dwarf')", [`TEST_ET Recruit ${level}`])).lastInsertRowid);
+    await joinCompany({ characterId: pc, npcId: id });
+    return { pc, npcId: id, row: await dbGet('SELECT * FROM companions WHERE npc_id = ?', [id]) };
   };
   const five = await at(5); const one = await at(1);
-  check(five.status === 201 && five.row.companion_level === 4 && five.row.companion_experience === 2700, `a level 5 party's recruit is level 4 on that level's floor, whatever was asked (${five.row?.companion_level}, ${five.row?.companion_experience})`);
-  check(one.status === 201 && one.row.companion_level === 1 && one.row.companion_experience === 0, `a level 1 party's is level 1 (${one.row?.companion_level})`);
-  await dbRun("UPDATE companions SET status = 'absent' WHERE id = ?", [five.row.id]);
-  check((await post('/recruit', { npc_id: five.npcId, recruited_by_character_id: five.pc, progression_type: 'class_based', companion_class: 'Fighter' })).status >= 400, 'somebody who stayed behind is not recruited a second time');
-  const made = await post('/create-party-member', { recruited_by_character_id: five.pc, name: 'TEST_ET Made', race: 'Human', companion_class: 'fighter', level: 9, background: 'Soldier' });
-  const madeRow = await dbGet("SELECT c.* FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE n.name = 'TEST_ET Made'");
-  check(made.status < 300 && madeRow?.companion_level === 4 && madeRow.companion_experience === 2700, `and so is one made by hand (${made.status}, ${madeRow?.companion_level})`);
-  await new Promise((r) => server.close(r));
+  check(five.row.companion_level === 4 && five.row.companion_experience === 2700, `a level 5 party's recruit is level 4 on that level's floor (${five.row?.companion_level}, ${five.row?.companion_experience})`);
+  check(one.row.companion_level === 1 && one.row.companion_experience === 0, `a level 1 party's is level 1 (${one.row?.companion_level})`);
 }
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);

@@ -45,7 +45,8 @@ group('(a) the strip is generated from MARKER_SCHEMAS');
   // 138 since self-knowledge-invention (2026-12-20): SELF_ANSWER. 139 since life-fact-changes: LIFE_EVENT. 141 since slower-revival: BODY_CARRY, REVIVAL_RITE. 143 since dm-worldbuilding: PLACE_ADDED, PERSON_MET. 144 since engine-gaps: SERVICE_BOUGHT. 157 since combat-systems-review. 162 since combat-decisions-followup. 176 since loot-systems-review. 178 since experience-systems-review: ACCOMPLISHED, COMPANION_PRESENCE. 180 since gameplay-systems-review: ERRAND, PERSONAL_HOOK.
   // 181 since arcana-spells-feats: SPELL_EFFECT; 183 since arcana-subclasses: SUBCLASS_USE, VESTIGE_MIND.
   // 186 since roleplaying-systems-review: SOCIAL_TERMS, BOND, TALK_SETTLED.
-  check(KEYS.length === 186, `MARKER_SCHEMAS has 186 schemas (got ${KEYS.length})`);
+  // 197 since companions-systems-review: RECRUIT_ASK, COMPANION_TERMS, _STRAIN, _SIGN, _LEAVES, _GOAL, _ADVICE, TIE, CHILD, BODY, RAISE_THE_DEAD.
+  check(KEYS.length === 197, `MARKER_SCHEMAS has 197 schemas (got ${KEYS.length})`);
   check(JSON.stringify(STRIPPED_MARKER_NAMES) === JSON.stringify(KEYS), 'the stripped names ARE the schema keys, in order, nothing added or missing');
   const src = fs.readFileSync(new URL('../server/services/markerStrip.js', import.meta.url), 'utf8');
   check(src.includes('Object.keys(MARKER_SCHEMAS)'), 'markerStrip derives its names from MARKER_SCHEMAS');
@@ -97,8 +98,8 @@ group('(c) regression: the old hand list\'s markers are still removed');
 // ===========================================================================
 group('(d) fences: bracketed prose that is not a schema marker survives');
 {
-  const ooc = 'She looks at the road ahead. [OOC: Would you like to formally recruit Mira as a companion?]';
-  check(stripMarkers(ooc) === ooc, 'the taught [OOC: …] recruitment question survives');
+  const ooc = 'She looks at the road ahead. [OOC: which road?]';
+  check(stripMarkers(ooc) === ooc, 'an [OOC: …] aside survives');
   for (const keep of ['[COMBAT_STARTED: x]', '[SET_ROOMS: x]', '[HP: 5]', '[a scrawled note]', '[Thorne nods]', '[REDACTED]', '[ATTACKS: 2]']) {
     check(stripMarkers(`a ${keep} b`) === `a ${keep} b`, `non-marker bracket survives: ${keep}`);
   }

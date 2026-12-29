@@ -1,6 +1,6 @@
 # Companions — Design
 
-Companions are NPCs who travel with the player character. Mechanically, they are full 5e D&D mirrors of the PC — every system that exists for the player exists for them too, with one exception: carried inventory and gold are pooled at the party level. Narratively, they are the characters who *should* outlive any single quest, accumulating opinions, mood, secrets, and a personal arc that intersects with the campaign rather than orbiting it.
+Companions are NPCs who travel with the player character. Mechanically, they are full 5e D&D mirrors of the PC: every system that exists for the player exists for them too. Narratively, they are the characters who *should* outlive any single quest, accumulating opinions, mood, secrets, and a personal arc that intersects with the campaign rather than orbiting it.
 
 This doc explains the design intent. For engineering detail (file paths, schema, marker syntax), see `docs/pm/architecture/` and the linked services.
 
@@ -14,31 +14,34 @@ This doc explains the design intent. For engineering detail (file paths, schema,
 
 **Narrative parity is the harder problem.** The mechanical mirror was built first. The harder ongoing work is making the AI DM *use* the companion's voice, mannerism, motivation, ideals, bonds, flaws, and current mood when generating dialogue and reactions. Companions accumulate enrichment over sessions (voice, personality, mannerism filled-not-overwrite), so the longer they travel with you, the more specific they get.
 
-**Auto-progression for companions, opt-in for the player.** The player picks their own theme abilities, ancestry feats, and level-up choices. The AI deterministically picks them for companions based on personality data. No level-up menus for companions — choices arrive as small narrative beats ("Tormund grins. 'Time I learned the old stone-runner trick.'").
+**They grow by their own choice** (Zach, 2026-12-28). The player picks for their own character only. A companion picks for themselves, and the player's character may say in talk what they would do in their place. There is no level-up menu for companions; what they chose, and why, is told in play.
 
-**The party is a shared inventory.** The recruiting character holds the gold and the carried items; companions hold only equipped gear (mainHand / offHand / armor). This avoids tedious bag-of-holding shuffling and matches how a real D&D party tracks loot. Companions can equip and unequip items from the party bucket via dedicated routes.
+**What is theirs is theirs.** The party's purse and pack are shared, and a companion's own arms, armor, coin and belongings are their own: they take them when they leave, and leave them to somebody when they die.
 
 ---
 
 ## Lifecycle
 
 ### Recruitment
-A companion enters the party when the AI emits — or the player triggers — a recruit action against an existing NPC. The NPC's stats become the companion's `original_stats_snapshot`. From that point, the companion is its own row with its own progression, but the NPC record continues to exist and be referenced by relationships, conversations, and canon facts.
+Anybody can be asked, in talk, and can say no. What holds them where they are and what they would want are settled before anybody knows the answer. Then the engine rolls one of four: no, not unless, yes on a condition, yes. A no is never for ever, and never a die to throw again: asked again, they answer the same until something on record has changed. A condition is kept on record, and keeping it, breaking it or letting it lapse has consequences. **There is no party cap.** People may also offer of their own accord.
+
+Whoever joins is the person who was met: the class their trade makes them, one level behind the party.
 
 ### Status states
-Companions live in one of four states:
 
 | Status | Meaning |
 |---|---|
 | `active` | Traveling with the party, present in sessions |
-| `away` | Off on an independent activity (training, scouting, personal quest…) — see Activities below |
-| `dismissed` | Voluntarily parted ways (player or companion-driven). `dismissed_reason` records why |
-| `deceased` | Lifecycle propagation from the underlying NPC death — cascades through canon facts, promises, and the narrative queue |
+| `away` | Off on an errand or an activity |
+| `absent` | Of the company, but stayed behind; the reason is on record |
+| `departed` | Left, or was sent, or turned on the party. A person in the world, who may be met and asked again (`dismissed` on older rows) |
+| `deceased` | Dead. The same word whatever killed them |
 
-Death matters. When a companion dies, the system propagates: their NPC record is marked `deceased`, any active promises they made or held get reconciled, the narrative queue gets a high-priority entry for the next session, and the AI DM is told the companion is gone. Resurrection is allowed; the lifecycle history table audits the transitions.
+### Leaving
+Nobody walks out of nowhere. What goes wrong is written down with its cause, and shows, as the person they are: one says it to your face, another goes quiet. Only with cause enough, seen often enough, do they go, and never in the middle of a fight. Somebody close stays longer and shows more. Talk can mend it. Running from a fight in fear is not leaving.
 
-### Dismissal
-Dismissal is a designed off-ramp, not just a delete. A dismissed companion's `dismissed_reason` is part of the world's memory — the next time the player visits that companion's home region, an NPC mail entry, a chronicle reference, or a returning-character beat may surface, depending on how they parted. Dismissal does not destroy progression or backstory; it preserves the relationship record.
+### Death
+A companion dies by the hero's own rules and has the hero's own protections: death saves, the one last chance, the revival spells, the slower road to a temple. Their body and belongings lie where they fell until somebody sees to them. Those bound to them grieve, inherit, and remember.
 
 ---
 
@@ -49,19 +52,17 @@ The companion's "self" is composed from several persistent layers, loaded into e
 ### Sheet (mechanical)
 The base companion record (`companions` table) plus per-table extensions for theme, ancestry feat, multiclass, spell slots, hit dice, conditions, and death saves. This is the literal D&D character sheet. See migrations 028–031 for the progression schema.
 
-### Backstory (narrative ground)
-`companion_backstories` stores origin location, formative event, personal goal, secrets, and unresolved threads. This is the slow-changing layer — it's set at recruit time (often AI-generated) and only grows by appending threads or revealing secrets.
+### What they want
+Every companion has a goal of their own, on record from the day they join, and it moves them whether or not the player knows it. The player learns it as one does with people: told in confidence, seen in what they do, worked out and put to them, or by what comes of it. Until then it is on no screen, in no summary and in no narration.
+
+### Whom they are bound to
+Attraction, courting, partners, betrothal, marriage, kin and children: with the hero, with one another, or with somebody in the world. Both have to be willing, and either may refuse. Who knows is on record too. Households and the raising of families as something to manage are post-MVP.
 
 ### Loyalty (relationship score)
-A 0–100 score per companion. Adjusted by player choices, fulfilled or broken promises, activity outcomes, and dramatic events. Loyalty is labeled in the prompt — `devoted` (90+), `loyal` (75+), `trusted` (50+), `uncertain` (25+), `distrustful` (10+), `hostile` (<10) — so the AI DM can register what the score *means* without needing to interpret a raw number.
-
-Loyalty is the primary gate for **secrets**: each secret has a `loyalty_threshold`, and secrets only auto-reveal when loyalty crosses that threshold. A devoted companion shares things they would never tell a stranger.
+A 0 to 100 score per companion, labeled in the prompt so the DM can register what it means. It opens nothing by itself: a secret opens by trust earned (`campaigns.md`), a goal by being learned.
 
 ### Mood (short-term emotional state)
 A short-lived layer that shapes *how* a companion roleplays right now, not who they are. Ten valid moods (`content`, `anxious`, `angry`, `sad`, `fearful`, `excited`, `conflicted`, `grateful`, `resentful`, `exhausted`) each carry RP guidance ("anxious → nervous, second-guessing, seeking reassurance"). Mood has an intensity (1–5) and a cause string. Intensity decays by 1 per 2 game days and resets to `content` at zero. Activities, deaths, and dramatic events `setMood`; everyday play eventually melts it back.
-
-### Threads (dormant story hooks)
-A companion's `unresolved_threads` array holds tagged narrative hooks (`enemy`, `lost_person`, `secret`, `debt`, `prophecy`, `inheritance`) with activation triggers and intensity. These sit dormant. When the AI DM's narration matches a trigger phrase, location, or tag, the thread activates and gets queued as a narrative event for an upcoming session — a personal quest line spawned organically from the companion's history.
 
 ### Personality enrichment (filled-not-overwrite)
 NPC voice / personality / mannerism / motivation / appearance / age description are accumulated over sessions via the same chronicle-extraction path that fills out static NPCs. The first time a companion travels with you, they may have only a handful of fields. Twenty sessions later, they have a fully realized voice. Once a field is set, it isn't overwritten — only filled if blank.
@@ -76,7 +77,7 @@ When the activity resolves, the AI generates a structured outcome (the local mod
 
 The player can `recall` an activity early (partial outcomes scaled by completion ratio) or `cancel` it (companion returns clean, no outcomes). Activities below 20% completion auto-cancel rather than partially resolve.
 
-This is the foundational hook for **off-screen companion plotlines**: the personal-quest activity type is what allows a companion's unresolved thread to become a real episode that happens *away from* the party — and then to come home as a vignette delivered by the AI DM at the start of the next session.
+**Off for the MVP** (`DEFERRED_RESOLUTION_ACTIONS`). An errand (`errandService.js`) is what sends somebody away in play today.
 
 ---
 
@@ -94,17 +95,11 @@ Synergies (Theme × Theme combos) and Team Tactics are designed to fire automati
 
 ---
 
-## Auto-progression at level-up
+## Growing
 
-When a companion levels and crosses a tier threshold, the AI picks deterministically:
+Between sessions, once the experience is theirs, a companion takes a level: the way of their class, the ability they work on, now and then another trade. They choose it from who they are, and from what the player's character told them in talk, which weighs with them as much as the player does. The choice and the reason are on record, told in play at the start of the next session, and then on their sheet.
 
-- **Theme tiers** (L1/L5/L11/L17): the AI uses the companion's voice, motivation, ideals, bonds, flaws, and alignment to pick from the eligible theme abilities. A pious cleric companion doesn't pick the same path a mercenary one would.
-- **Ancestry feats** (L1/L3/L7/L13/L18): same selection model, scoped to the companion's race-list.
-- **Class features and spells**: standard 5e progression with subclass-aware choices.
-
-Selections are delivered as small narrative beats in the prompt, not menu modals. The companion's choices then become canonical — they show up in the progression view, they shape future synergies, they're referenced by the AI DM in subsequent sessions.
-
-The open design question (flagged in AI_NARRATIVE_PERSISTENCE.md) is what happens when the AI picks something that contradicts established canon — whether the player gets a regenerate / override, and how the AI accesses the companion's full history when making the pick. Currently the player can override after the fact via the progression UI.
+- **Theme tiers** (L1/L5/L11/L17) and **ancestry feats** (L1/L3/L7/L13/L18) are chosen by the engine from voice, motivation, ideals, bonds, flaws and alignment.
 
 ---
 
@@ -138,25 +133,24 @@ The `[RECIPE_GIFT]` marker fires when a companion (or NPC) gifts the player a re
 
 ## What companions are NOT
 
-- **Not a clone of the player.** They have lower autonomy in choices but stronger personality assertion. The player drives the trip; the companion makes the trip feel populated.
+- **Not a clone of the player, and not run by them.** The player drives the trip; whether a companion comes, stays, grows one way or another, or loves anybody is their own.
 - **Not infinite.** A companion can die, leave, or be dismissed. Loss is part of the design — the world remembers, and the next companion isn't the same one with a different name.
-- **Not an entitlement.** Loyalty can drop. Promises can break. A betrayed companion can leave permanently. The system is built to let the relationship deteriorate, not just deepen.
+- **Not an entitlement.** Promises can break, and a companion who is let down can leave. The system is built to let the relationship deteriorate, not just deepen.
 
 ---
 
 ## Open / deferred design
 
 - **Companion-driven downtime requests.** Designed in DOWNTIME_DESIGN.md (lines 382–399): the companion's downtime activity selection is AI-driven from personality data, with surfaced requests the player can approve, modify, or override. The full Downtime Planning screen is a multi-week build — currently parked.
-- **Personal-quest companion arcs as session episodes.** The thread system spawns hooks; resolving them as full personal-quest sessions (companion-led, not party-led) is a design space that exists in seed but not in flow.
+- **Personal-quest companion arcs as session episodes.** A companion's goal moves them in play; a whole session led by it (companion-led, not party-led) is not built.
 - **Companion mail / correspondence.** Away companions writing back, exchanged letters with absent companions (analog of the existing NPC mail system) — not yet built.
-- **Inter-companion relationships.** Currently companion ↔ player and companion ↔ NPC are tracked. Companion ↔ companion warmth/trust (the party_relationships pattern from the removed DM Mode, recoverable from git history) is not yet ported back to the player-mode side. This is the most natural next narrative-density upgrade for parties of 2+ companions.
 
-- **The companion "wound" problem (central open design work).** *Folded in from `Claude PM Review Docs/COMPANIONS_REVIEW.md` (merge-and-archive job, 2026-11-14); that review is not archived and was not edited.* The quality benchmark Zach named is BioWare-tier companions, and the review's central finding is that every memorable one is recognizable by a wound (Cullen's lyrium addiction, Carth's mentor's betrayal, Varric's Bianca, Dorian's family and country, Jolee's rejection of the Jedi code, Solas's divinity). The infrastructure above (voice, mood, loyalty-gated secrets, dormant threads, filled-not-overwrite enrichment) can describe a companion who reacts well; it cannot yet produce one who is *constantly haunted*. Three open pieces:
-  1. **No `core_wound` field.** The nearest concept, `formative_event`, is a discrete past fact, and threads are dormant by design; a wound is the opposite of dormant. The review's options (a design conversation, nothing decided): **A** add a `core_wound` paragraph to `companion_backstories` ("what shaped this person and still shapes them daily"; the most rigorous); **B** no schema change, but have recruit-time generation give every companion a specific haunting and fill the voice, mannerism and motivation fields with wound-shaped content; **C** leave the data model alone and rewrite the generation prompt to produce wound-shaped output.
-  2. **The backstory generator has no prompt-engineering principles.** `companionBackstoryGenerator.js` (a local-model, generation-role call at recruit time) is given no quality guidance, for example "every companion has a contradiction at their core" or "the formative event is the thing they don't talk about, not the thing on their CV". Without principles it produces competent backstories that are not Solas. The review calls authoring them possibly the highest-leverage single piece of work for this system.
-  3. **No mechanism for "the wound surfaces."** Threads fire on triggers, secrets reveal at loyalty thresholds and mood follows events, but nothing tells the DM to write a silence or a flinch because of something years old. Possibly addressable in the DM prompt (occasionally surface wound-shaped reactions in low-stakes moments).
+- **The companion "wound" problem (central open design work).** *Folded in from `Claude PM Review Docs/COMPANIONS_REVIEW.md` (merge-and-archive job, 2026-11-14); that review is not archived and was not edited.* The quality benchmark Zach named is BioWare-tier companions, and the review's central finding is that every memorable one is recognizable by a wound (Cullen's lyrium addiction, Carth's mentor's betrayal, Varric's Bianca, Dorian's family and country, Jolee's rejection of the Jedi code, Solas's divinity). The infrastructure above (voice, mood, goals, ties, filled-not-overwrite enrichment) can describe a companion who reacts well; it cannot yet produce one who is *constantly haunted*. Three open pieces:
+  1. **No `core_wound` field.** The nearest concept, `formative_event`, is a discrete past fact that nothing writes any more. The review's options (a design conversation, nothing decided): **A** add a `core_wound` paragraph to `companion_backstories` ("what shaped this person and still shapes them daily"; the most rigorous); **B** no schema change, but have recruit-time generation give every companion a specific haunting and fill the voice, mannerism and motivation fields with wound-shaped content; **C** leave the data model alone and rewrite the generation prompt to produce wound-shaped output.
+  2. **The backstory generator is gone** (companions-systems-review, 2026-12-28): nothing in play read what it wrote. If recruit-time writing comes back, it needs principles first, for example "every companion has a contradiction at their core" and "the formative event is the thing they don't talk about, not the thing on their CV".
+  3. **No mechanism for "the wound surfaces."** Goals move people and mood follows events, but nothing tells the DM to write a silence or a flinch because of something years old. Possibly addressable in the DM prompt (occasionally surface wound-shaped reactions in low-stakes moments).
 
-  Related, from the same review: filled-not-overwrite enrichment is only as good as the fill (generic "speaks plainly, dry humor" gives stock characters; specific "evasive about her sister, sharp when she's been drinking" gives people), so chronicle extraction needs the same specificity principle; and the model behavior described in `PROLOGUE_DESIGN.md` (sheltering and smoothing) may also soften companions' edges, while memorable companions have unlikeable moments. **The review was written when the generator ran on a cloud model; re-test all of this on gemma4:12b.**
+  Related, from the same review: filled-not-overwrite enrichment is only as good as the fill (generic "speaks plainly, dry humor" gives stock characters; specific "evasive about her sister, sharp when she's been drinking" gives people), so chronicle extraction needs the same specificity principle; and the model behavior described in `PROLOGUE_DESIGN.md` (sheltering and smoothing) may also soften companions' edges, while memorable companions have unlikeable moments.
 
 ---
 
@@ -164,12 +158,11 @@ The `[RECIPE_GIFT]` marker fires when a companion (or NPC) gifts the player a re
 
 Implementation lives across:
 
-- `server/services/companionBackstoryService.js` — backstory CRUD, loyalty, secrets, threads, mood
-- `server/services/companionBackstoryGenerator.js` — AI generation at recruit time (local model, generation role)
+- The company section of `docs/pm/architecture/loop-and-rewards.md` — joining, leaving, goals, ties, growing; `combat.md` — death
+- `server/services/companionBackstoryService.js` — loyalty and mood
 - `server/services/companionActivityService.js` — Activities lifecycle + AI outcome generation (local model; non-AI fallback if Ollama is unreachable)
-- `server/services/companionTriggerChecker.js` — event-driven thread activation
 - `server/services/progressionCompanionService.js` — auto theme + ancestry feat selection
-- `server/migrations/001` (companions, companion_backstories), `004` (mood), `006` (activities), `028` (theme + ancestry feat), `029` (rest + spell slots), `030` (combat safety), `031` (multiclass), `032` (party inventory merge)
+- `server/migrations/001` (companions, companion_backstories), `004` (mood), `006` (activities), `028` (theme + ancestry feat), `029` (rest + spell slots), `030` (combat safety), `031` (multiclass), `032` (party inventory merge), `149` (asks, terms, strains, signs, ties, children, goals, growth, deaths)
 - `client/src/components/CompanionsPanel.jsx` — in-session companion overlay
 
 For DM-prompt formatting of companion data, see `formatCompanions` and related helpers in `server/services/dmPromptBuilder.js`.

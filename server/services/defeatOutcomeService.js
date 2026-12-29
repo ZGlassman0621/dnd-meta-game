@@ -199,11 +199,13 @@ export async function onFightStarted({ sessionId, encounterSeq, characterId, pla
 
 // ── At 0 HP ────────────────────────────────────────────────────────────────
 
-/** A downed player character is left alone by a group that does not want them dead. Returns a refusal reason or null. */
+/** Somebody of the party who is down, the hero or a companion, is left alone by a group that does not want them dead. Returns a refusal reason or null. */
 export async function sparesTheDowned(sessionId, encounterSeq, enemy, target) {
-  if (target?.type !== 'player') return null;
-  const pc = await dbGet('SELECT current_hp, is_dead FROM characters WHERE id = ?', [target.id]);
-  if (!pc || pc.current_hp > 0 || pc.is_dead) return null;
+  if (!['player', 'companion'].includes(target?.type)) return null;
+  const down = target.type === 'player' ? await dbGet('SELECT current_hp AS hp, is_dead AS dead FROM characters WHERE id = ?', [target.id])
+    : await dbGet("SELECT companion_current_hp AS hp, status IN ('dead', 'deceased') AS dead FROM companions WHERE id = ?", [target.id]);
+  if (target.type === 'companion' && (await readFacts(sessionId, encounterSeq)).left?.[target.name]) return `${target.name} is out of this fight`;
+  if (!down || down.hp > 0 || down.dead) return null;
   if (!(await fightRecord(sessionId, encounterSeq))) return null;
   const { want } = await effectiveWant(sessionId, encounterSeq, enemy.name);
   return want === 'kill' ? null : `${enemy.name} leaves the fallen alone: it wants ${WANT_TEXT[want]}`;
@@ -849,7 +851,15 @@ async function rescueParty(sessionId, characterId) {
   if (!pc || pc.is_dead || pc.current_hp > 0 || await partyStillUp(sessionId, characterId)) return null;
   const down = await dbAll("SELECT id FROM companions WHERE recruited_by_character_id = ? AND status = 'active' AND COALESCE(companion_current_hp, 0) <= 0", [characterId]);
   if (!down.length) return null;
+  const rolls = async () => (await dbGet('SELECT COUNT(*) AS n FROM last_chance_rolls WHERE session_id = ?', [sessionId])).n;
+  const before = await rolls();
   const saved = await rollLastChance(characterId, sessionId);
+  // The party's roll is the roll of everybody lying there: none of them has another in this fight.
+  if (await rolls() > before) {
+    const { coveredByPartyRoll } = await import('./companionDeathService.js');
+    const made = await dbGet('SELECT roll, saved FROM last_chance_rolls WHERE session_id = ? ORDER BY rowid DESC LIMIT 1', [sessionId]);
+    await coveredByPartyRoll(sessionId, down.map((c) => c.id), made.roll, !!made.saved);
+  }
   if (!saved) return null;
   const { startStableRecovery } = await import('./healersKitService.js');
   await dbRun('UPDATE characters SET is_unconscious = 1, death_save_successes = 3, death_save_failures = 0 WHERE id = ?', [characterId]);
