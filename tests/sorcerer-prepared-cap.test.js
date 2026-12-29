@@ -235,7 +235,7 @@ group('(e) Level-up re-checks the sorcerer list');
   const sorc = await makeCharacter({ name: 'SorcLevel', cls: 'sorcerer', level: 1, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), sorc]);
   await seedStoredPrepared(sorc, SORC_6);
-  const up = await req('POST', `/api/character/level-up/${sorc}`, {});
+  const up = await req('POST', `/api/character/level-up/${sorc}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L1->2 with 6 stored spells (L2 cap 4) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -248,7 +248,7 @@ group('(e) Level-up re-checks the sorcerer list');
   const sorcOk = await makeCharacter({ name: 'SorcLevelOk', cls: 'sorcerer', level: 1, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), sorcOk]);
   await seedStoredPrepared(sorcOk, SORC_6.slice(0, 4));
-  const upOk = await req('POST', `/api/character/level-up/${sorcOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${sorcOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L1->2 with 4 stored spells (L2 cap 4) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(sorcOk)).level === 2, 'at-cap level-up raised the level to 2');

@@ -38,6 +38,7 @@ const fromRepo = (rel) => pathToFileURL(path.join(origCwd, rel)).href;
 const db = await import(fromRepo('server/database.js'));
 await db.initDatabase();
 const { preparedSpellsMax } = await import(fromRepo('server/services/wizardService.js'));
+const { writeBasis } = await import(fromRepo('server/services/classBasisService.js'));
 const { getXPToNextLevel } = await import(fromRepo('server/config/levelProgression.js'));
 
 // --- HTTP harness: the real character router on a real express app ----
@@ -109,6 +110,8 @@ function errOf(r) { return typeof r.json?.error === 'string' ? r.json.error : JS
 
 const INT3_SCORES = { str: 10, dex: 10, con: 14, int: 16, wis: 10, cha: 10 };
 const INT4_SCORES = { str: 10, dex: 10, con: 14, int: 18, wis: 10, cha: 10 };
+const CLERIC_SCORES = { ...INT3_SCORES, wis: 14 }; // a cleric who may become a wizard
+async function lettered(id) { await writeBasis({ characterId: id, className: 'wizard', state: 'ready', kind: 'practice', words: 'Copied runes at the temple.' }); return id; }
 const BOOK6 = ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Thunderwave'];
 const BOOK8 = [...BOOK6, 'Detect Magic', 'Feather Fall'];
 const BOOK9 = [...BOOK8, 'Misty Step'];
@@ -158,7 +161,7 @@ async function makeCharacter({ name, cls, level, subclass = null, intScores = nu
   return id;
 }
 async function levelUp(id, body = {}) {
-  return req('POST', `/api/character/level-up/${id}`, body);
+  return req('POST', `/api/character/level-up/${id}`, { rollValue: 4, ...body });
 }
 async function giveXp(id, level) {
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(level), id]);
@@ -424,7 +427,7 @@ group('(e) level-up swap routing (wizard)');
 group('(f) multiclass into wizard');
 {
   const SEED6 = ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Thunderwave'];
-  const cleric = await makeCharacter({ name: 'ClericMulti', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const cleric = await lettered(await makeCharacter({ name: 'ClericMulti', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await seedStoredPrepared(cleric, ['Cure Wounds', 'Bless', 'Guiding Bolt', 'Healing Word', 'Shield of Faith']);
   await giveXp(cleric, 3);
   const multi = await levelUp(cleric, {
@@ -443,7 +446,7 @@ group('(f) multiclass into wizard');
 
   // The seed is exactly 6 (V4, 2026-11-08): 5 seeds refuse naming
   // the count, and the level is unchanged.
-  const cleric5 = await makeCharacter({ name: 'ClericMulti5', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const cleric5 = await lettered(await makeCharacter({ name: 'ClericMulti5', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await giveXp(cleric5, 3);
   const five = await levelUp(cleric5, { selectedClass: 'Wizard', newSpells: SEED6.slice(0, 5) });
   check(five.status === 400 && errOf(five).includes('exactly 6') && errOf(five).includes('got 5'),
@@ -451,7 +454,7 @@ group('(f) multiclass into wizard');
   check((await readCharacter(cleric5)).level === 3, 'the refused 5-seed left the level at 3');
 
   // 7 seeds refuse with the 6 cap; the level is unchanged.
-  const cleric7 = await makeCharacter({ name: 'ClericMulti7', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const cleric7 = await lettered(await makeCharacter({ name: 'ClericMulti7', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await giveXp(cleric7, 3);
   const seven = await levelUp(cleric7, { selectedClass: 'Wizard', newSpells: [...SEED6, 'Detect Magic'] });
   check(seven.status === 400 && errOf(seven).includes('at most 6'),
@@ -462,7 +465,7 @@ group('(f) multiclass into wizard');
   // starts with an empty book: level 4, wizard 1, known_spells [],
   // status intact, no physical Spellbook row. The spells are copied
   // in later from found books.
-  const clericEmpty = await makeCharacter({ name: 'ClericMultiEmpty', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const clericEmpty = await lettered(await makeCharacter({ name: 'ClericMultiEmpty', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await giveXp(clericEmpty, 3);
   const empty = await levelUp(clericEmpty, { selectedClass: 'Wizard', newSpells: [] });
   check(empty.status === 200, `a multiclass into wizard with an empty seed succeeds — an empty book (got ${empty.status}: ${errOf(empty)})`);
@@ -473,7 +476,7 @@ group('(f) multiclass into wizard');
   check(JSON.stringify(await readBook(clericEmpty)) === JSON.stringify([]), 'the empty seed leaves an empty book');
   check((await readSpellbookState(clericEmpty)).status === 'intact', 'the empty seed leaves the book intact');
   check(JSON.stringify(await readInventory(clericEmpty)) === JSON.stringify([]), 'the empty seed adds no Spellbook row');
-  const clericAbsent = await makeCharacter({ name: 'ClericMultiAbsent', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const clericAbsent = await lettered(await makeCharacter({ name: 'ClericMultiAbsent', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await giveXp(clericAbsent, 3);
   const absent = await levelUp(clericAbsent, { selectedClass: 'Wizard' });
   check(absent.status === 200, `a multiclass into wizard with no seed at all succeeds too (got ${absent.status}: ${errOf(absent)})`);
@@ -501,7 +504,7 @@ group('(f) multiclass into wizard');
   check(JSON.stringify(await readInventory(clericAbsent)) === JSON.stringify([]), 'the scroll row is gone after the copy');
   check(scrollFill.json?.copy?.scrollConsumed === true, 'the scroll copy reports the scroll consumed');
 
-  const cleric2 = await makeCharacter({ name: 'ClericMulti2', cls: 'cleric', level: 3, intScores: INT3_SCORES });
+  const cleric2 = await lettered(await makeCharacter({ name: 'ClericMulti2', cls: 'cleric', level: 3, intScores: CLERIC_SCORES }));
   await giveXp(cleric2, 3);
   const badSeed = await levelUp(cleric2, { selectedClass: 'Wizard', newSpells: ['Cure Wounds'] });
   check(badSeed.status === 400 && errOf(badSeed).includes('Cure Wounds'),

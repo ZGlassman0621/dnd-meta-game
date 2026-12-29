@@ -757,27 +757,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
         body: JSON.stringify({ known_cantrips: JSON.stringify(newCantrips) })
       })
       const updated = await response.json()
+      if (!response.ok) { alert(updated?.error || 'That cantrip could not be learned.'); return }
       setCharacter(updated)
       onCharacterUpdated && onCharacterUpdated(updated)
       setShowCantripSelection(false)
     } catch (err) {
       console.error('Error adding cantrip:', err)
-    }
-  }
-
-  const removeCantrip = async (cantripName) => {
-    const newCantrips = knownCantrips.filter(c => c !== cantripName)
-    try {
-      const response = await fetch(`/api/character/${character.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ known_cantrips: JSON.stringify(newCantrips) })
-      })
-      const updated = await response.json()
-      setCharacter(updated)
-      onCharacterUpdated && onCharacterUpdated(updated)
-    } catch (err) {
-      console.error('Error removing cantrip:', err)
     }
   }
 
@@ -859,6 +844,9 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
     }
     return 0
   }
+
+  // Learned, not prepared for the day (2024 PHB): one changes with a level, or before a session.
+  const learnsByLevel = () => ['bard', 'sorcerer', 'warlock'].includes(character.class?.toLowerCase()) || (isThirdCaster && !isMysticMonk)
 
   // Check if class is a prepared caster
   const isPreparedCaster = () => {
@@ -2788,6 +2776,12 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                       </p>
                     )}
 
+                    {learnsByLevel() && (
+                      <p className="spell-note" style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.5rem' }}>
+                        These are the spells they have learned. One can change with a new level, or before a session under &ldquo;Change a choice&rdquo;.
+                      </p>
+                    )}
+
                     {/* Currently Prepared */}
                     {preparedSpells.length > 0 ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginBottom: '0.75rem' }}>
@@ -2807,7 +2801,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   </span>
                                 )}
                               </div>
-                              <button
+                              {!learnsByLevel() && <button
                                 disabled={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost'}
                                 onClick={() => {
                                   const newPrepared = preparedSpells.filter(s => s !== spellName)
@@ -2818,7 +2812,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
                                 }}
                                 title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Your spellbook is lost' : 'Unprepare this spell'}
-                              >×</button>
+                              >×</button>}
                             </div>
                           )
                         })}
@@ -2828,7 +2822,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                     )}
 
                     {/* Prepare Spells Button */}
-                    {!showPrepareSpells && (
+                    {!showPrepareSpells && !(learnsByLevel() && preparedSpells.length >= getMaxPrepared()) && (
                       <button
                         disabled={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost'}
                         title={effectiveSpellcasting?.spellsKnown === 'Spellbook' && spellbookState.status === 'lost' ? 'Your spellbook is lost' : undefined}
@@ -2842,7 +2836,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                           background: 'var(--ink)', color: 'var(--bg)', border: 'none', borderRadius: '6px',
                           padding: '0.5rem 1rem', cursor: 'pointer', fontWeight: '600', fontSize: '0.85rem'
                         }}
-                      >Prepare Spells</button>
+                      >{learnsByLevel() ? 'Learn Spells' : 'Prepare Spells'}</button>
                     )}
 
                     {/* Prepare Spells Panel */}
@@ -2942,6 +2936,7 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   opacity: (!isPrepped && atMax) ? 0.5 : 1
                                 }}
                                   onClick={() => {
+                                    if (isPrepped && learnsByLevel() && preparedSpells.includes(spell.name)) return
                                     if (isPrepped) {
                                       setPendingPrepared(prev => prev.filter(s => s !== spell.name))
                                     } else if (!atMax) {
@@ -3815,18 +3810,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                                   </span>
                                 )}
                               </div>
-                              <button
-                                onClick={() => {
-                                  if (confirm(`Forget ${spellName}?`)) {
-                                    saveKnownSpells(knownSpells.filter(s => s !== spellName))
-                                  }
-                                }}
-                                style={{
-                                  background: 'transparent', border: 'none', color: 'var(--blood)',
-                                  cursor: 'pointer', fontSize: '1.1rem', padding: '0 4px'
-                                }}
-                                title="Forget this spell"
-                              >×</button>
                             </div>
                           )
                         })}
@@ -3966,17 +3949,6 @@ function CharacterSheet({ character: initialCharacter, onBack, onCharacterUpdate
                               <div className="cantrip-header">
                                 <span className="cantrip-name">{cantripName}</span>
                                 {cantrip && <span className="cantrip-school">{cantrip.school}</span>}
-                                <button
-                                  className="remove-cantrip-btn"
-                                  onClick={() => {
-                                    if (confirm(`Remove ${cantripName}?`)) {
-                                      removeCantrip(cantripName)
-                                    }
-                                  }}
-                                  title="Forget this cantrip"
-                                >
-                                  ×
-                                </button>
                               </div>
                               {cantrip && (
                                 <div className="cantrip-details">

@@ -76,6 +76,18 @@ Session-end HP heuristics are retired (`hpChange = 0`). All three `Math.max(1, .
 - `livingSpell(name)` makes a Living Spell of any Wizard Conjuration or Evocation spell of level 1-5 that deals damage, or `{ refuse }` in words; `lookupBestiaryFull('Living Fireball')` finds it. Only the three printed ones are dealt at random.
 - `creatureTraitService.js` is where a creature's own traits touch a roll: Magic Resistance (**every** creature that has the trait), Superior Magic Resistance, Marshal Undead, Go to Ground, Defensive Divination, recharge, and a Darkenbeast's stored spell (`[ENEMY_CAST: … Via="Darkenbeast"]`). A foe's reactions are taken by the engine the first time they would help.
 
+## Taking a level, and changing one's mind (level-up-systems-review, 2026-12-29)
+
+- **Between sessions only.** `sessionInHand` (`levelChoiceService.js`) refuses a level or a change while a session is active or paused.
+- **The hit die is the player's.** `POST /level-up/:id` takes `rollValue` and refuses without it. No average, no engine die. A companion gains the book's fixed number.
+- **Multiclassing asks two things.** `multiclassRules.js`: 13 in the primary ability of the new class and of every class held. `classBasisService.js`: something in the story that leads there (`class_basis`: waiting, ready, taken; teacher, practice or lived). With no basis the class waits and the DM is given one opening. `[CLASS_BASIS]` records it in play. Companions go through the same two.
+- **A feat or the ability points, never both**, and exactly two points (`makeAbilityChoice`).
+- **What is learned stays learned.** Bard, Sorcerer, Warlock, Eldritch Knight and Arcane Trickster spells live in `prepared_spells`, not `known_spells`. For a played hero they change on the level-up page (one exchange a level) or through retraining, never by PUT or commit (`letGo` in `routes/character.js`).
+- **Retraining** (`retrainService.js`, `RetrainPanel.jsx`): to level 4 anything, or levels taken back and taken again with the dice already rolled; from 5 one small thing a level, a pick not yet played with, or a subclass after a long rest or a story moment. Levels taken before `level_picks` existed cannot be taken back.
+- **A retcon leaves no ghost** (`retconService.js`). `SURFACES` lists every column play reads back; `LEFT_ALONE` says why each other table is not one. **A new table that keeps words from play goes in one of the two**, or `level-up-systems` fails. The rewriter judges whose the thing is: another person's Sleep stays theirs.
+- **A companion's subclass is hidden until it is seen** (`companions.subclass_shown`). `seenByPlayer` and the prompt's sheet lines hold it back; only the per-turn line to the DM names it. It is shown by `[COMPANION_PATH]`, by its name or a feature's name on the page, or when the player has asked after it and been answered twice in a session.
+- **An heir** arrives one level below the party. The creator makes them at level 1 with the experience already set, and the level-up page takes them up one level at a time. Play waits until they are there.
+
 ## The older Prelude
 
 Not the Prelude that was played and then deleted on 2026-12-26 (`loop-and-rewards.md`). This one is older, and its code is still here.

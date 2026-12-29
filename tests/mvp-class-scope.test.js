@@ -374,7 +374,7 @@ group('(d) POST /level-up refuses multiclass into a deferred class');
 {
   for (const [display, key] of [['Magus', 'magus'], ['Blackguard', 'blackguard'], ['Scholar', 'scholar']]) {
     const fighter = await makeLeveled({ name: `Level ${key}`, cls: 'fighter', level: 1, xp: 300 });
-    const attempt = await req('POST', `/api/character/level-up/${fighter}`, { selectedClass: display });
+    const attempt = await req('POST', `/api/character/level-up/${fighter}`, { rollValue: 4, selectedClass: display });
     check(attempt.status === 400, `level-up into ${display} refused with 400 (got ${attempt.status})`);
     check(typeof attempt.json?.error === 'string' && attempt.json.error.includes(`Class ${display} is not available for player characters yet`),
       `level-up into ${display} names the class (got ${JSON.stringify(attempt.json)})`);
@@ -385,12 +385,14 @@ group('(d) POST /level-up refuses multiclass into a deferred class');
   }
   // Even WITH a subclass, the class refusal fires first (not the 422).
   const fighterSub = await makeLeveled({ name: 'Level Scholar Sub', cls: 'fighter', level: 1, xp: 300 });
-  const withSub = await req('POST', `/api/character/level-up/${fighterSub}`, { selectedClass: 'Scholar', subclass: 'Ritualist' });
+  const withSub = await req('POST', `/api/character/level-up/${fighterSub}`, { rollValue: 4, selectedClass: 'Scholar', subclass: 'Ritualist' });
   check(withSub.status === 400 && String(withSub.json?.error || '').includes('Class Scholar is not available'),
     `level-up into Scholar WITH a subclass still 400s on the class (got ${withSub.status})`);
   // Multiclass into a PC class still works.
   const fighterOk = await makeLeveled({ name: 'Level Cleric', cls: 'fighter', level: 1, xp: 300 });
-  const ok = await req('POST', `/api/character/level-up/${fighterOk}`, { selectedClass: 'Cleric' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({ str: 13, dex: 13, con: 12, int: 10, wis: 14, cha: 10 }), fighterOk]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'cleric', 'ready', 'lived', 'Kept the vigil at the shrine.')", [fighterOk]);
+  const ok = await req('POST', `/api/character/level-up/${fighterOk}`, { rollValue: 4, selectedClass: 'Cleric' });
   check(ok.status === 200, `level-up into Cleric still succeeds with 200 (got ${ok.status})`);
 }
 
@@ -398,14 +400,14 @@ group('(d2) POST /level-up refuses a deferred subclass pick');
 {
   // UNWIND 2026-11-08: fighter 2->3 picking Monster Hunter passes.
   const fighter = await makeLeveled({ name: 'Level MH', cls: 'fighter', level: 2, xp: 900 });
-  const mh = await req('POST', `/api/character/level-up/${fighter}`, { subclass: 'Monster Hunter' });
+  const mh = await req('POST', `/api/character/level-up/${fighter}`, { rollValue: 4, subclass: 'Monster Hunter' });
   check(mh.status === 200, `fighter 2->3 with Monster Hunter succeeds with 200 (got ${mh.status})`);
   const mhRow = await db.dbGet('SELECT level, subclass FROM characters WHERE id = ?', [fighter]);
   check(mhRow?.level === 3, 'accepted Monster Hunter level-up left the level at 3');
   check(mhRow?.subclass === 'Monster Hunter', 'accepted Monster Hunter level-up stored the subclass');
 
   const monk = await makeLeveled({ name: 'Level WoW', cls: 'monk', level: 2, xp: 900 });
-  const wow = await req('POST', `/api/character/level-up/${monk}`, { subclass: 'Warrior of Waves' });
+  const wow = await req('POST', `/api/character/level-up/${monk}`, { rollValue: 4, subclass: 'Warrior of Waves' });
   check(wow.status === 400, `monk 2->3 with Warrior of Waves refused with 400 (got ${wow.status})`);
   check(typeof wow.json?.error === 'string' && wow.json.error.includes('Subclass Warrior of Waves is not available for player characters yet'),
     `Warrior of Waves level-up refusal names the subclass (got ${JSON.stringify(wow.json)})`);
@@ -413,7 +415,7 @@ group('(d2) POST /level-up refuses a deferred subclass pick');
   // Q10 alias over HTTP: the old spelling refuses exactly like the
   // 2024 name — a direct API call must not level a monk into it.
   const monkOld = await makeLeveled({ name: 'Level Old Name', cls: 'monk', level: 2, xp: 900 });
-  const old = await req('POST', `/api/character/level-up/${monkOld}`, { subclass: 'Way of Waves' });
+  const old = await req('POST', `/api/character/level-up/${monkOld}`, { rollValue: 4, subclass: 'Way of Waves' });
   check(old.status === 400, `monk 2->3 with 'Way of Waves' (2014 spelling) refused with 400 (got ${old.status})`);
   check(typeof old.json?.error === 'string' && old.json.error.includes('Subclass Way of Waves is not available for player characters yet'),
     `'Way of Waves' level-up refusal names the subclass (got ${JSON.stringify(old.json)})`);
@@ -422,7 +424,7 @@ group('(d2) POST /level-up refuses a deferred subclass pick');
 
   // A non-deferred subclass at the same level still succeeds.
   const fighterOk = await makeLeveled({ name: 'Level Champ', cls: 'fighter', level: 2, xp: 900 });
-  const ok = await req('POST', `/api/character/level-up/${fighterOk}`, { subclass: 'Champion' });
+  const ok = await req('POST', `/api/character/level-up/${fighterOk}`, { rollValue: 4, subclass: 'Champion' });
   check(ok.status === 200, `fighter 2->3 with Champion still succeeds with 200 (got ${ok.status})`);
 }
 

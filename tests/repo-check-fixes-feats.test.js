@@ -264,7 +264,7 @@ async function fighterAt3(name, scores, extra = {}) {
   return id;
 }
 const featUp = (id, featKey, ability, featName) => req('POST', `/api/character/level-up/${id}`, {
-  selectedClass: 'Fighter', hpRoll: 'average',
+  selectedClass: 'Fighter', rollValue: 6,
   asiChoice: { type: 'feat', feat: featKey, featName: featName ?? feats[featKey]?.name ?? featKey, featAbilityChoice: ability ?? null },
 });
 const row = (id) => dbGet('SELECT level, ability_scores, feats FROM characters WHERE id = ?', [id]);

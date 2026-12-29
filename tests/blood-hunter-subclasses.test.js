@@ -455,13 +455,13 @@ group('(g) level-up prompts at 3rd; warlord prompts at 1st');
   check(bhOpt?.multiclassGrant?.hitDie === 10, 'multiclass into blood_hunter: grant hit die d10');
 
   // POST: 2->3 without a subclass is refused, row untouched.
-  const refused = await req('POST', `/api/character/level-up/${bh2}`, {});
+  const refused = await req('POST', `/api/character/level-up/${bh2}`, { rollValue: 4 });
   check(refused.status === 422, 'blood_hunter 2->3 without subclass: 422');
   check(String(refused.json?.error || '').includes('Subclass selection required'), 'blood_hunter 2->3 refusal names the subclass requirement');
   const refusedRow = await readCharacter(bh2);
   check(refusedRow.level === 2 && refusedRow.subclass === null, 'refused level-up leaves the row unchanged');
   // POST: 2->3 with a real Order succeeds and persists the subclass.
-  const ok = await req('POST', `/api/character/level-up/${bh2}`, { subclass: 'Order of the Ghostslayer' });
+  const ok = await req('POST', `/api/character/level-up/${bh2}`, { rollValue: 4, subclass: 'Order of the Ghostslayer' });
   check(ok.status === 200, 'blood_hunter 2->3 with Order of the Ghostslayer: 200');
   const okRow = await readCharacter(bh2);
   check(okRow.level === 3, 'blood_hunter row is level 3 after the level-up');
@@ -469,7 +469,7 @@ group('(g) level-up prompts at 3rd; warlord prompts at 1st');
   const okLevels = JSON.parse(okRow.class_levels || '[]');
   check(okLevels[0]?.subclass === 'Order of the Ghostslayer', 'blood_hunter class_levels stores Order of the Ghostslayer');
   // POST: 1->2 without a subclass succeeds (no prompt before 3rd).
-  const bh1Up = await req('POST', `/api/character/level-up/${bh1}`, {});
+  const bh1Up = await req('POST', `/api/character/level-up/${bh1}`, { rollValue: 4 });
   check(bh1Up.status === 200, 'blood_hunter 1->2 without subclass: 200');
   const bh1Row = await readCharacter(bh1);
   check(bh1Row.level === 2 && bh1Row.subclass === null, 'blood_hunter 1->2 leaves subclass null');

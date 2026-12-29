@@ -325,7 +325,7 @@ export async function aggregateCampaignContext(characterId) {
       progressionType: c.progression_type,
       class: c.companion_class,
       level: c.companion_level,
-      subclass: c.companion_subclass,
+      subclass: c.subclass_shown ? c.companion_subclass : null,
       currentHp: c.companion_current_hp,
       maxHp: c.companion_max_hp,
       personality: [c.personality_trait_1, c.personality_trait_2].filter(Boolean),

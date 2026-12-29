@@ -93,7 +93,7 @@ try {
     const info = await req('GET', `/api/character/level-up-info/${id}`)
     check(info.status === 200, `[1->2] level-up info is offered, not refused (got ${info.status} ${J(info.json?.error || '')})`)
 
-    const up = await req('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', hpRoll: 'average' })
+    const up = await req('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', rollValue: 6 })
     const r = await row(id)
     check(up.status === 200, `[1->2] the level-up is applied (got ${up.status} ${J(up.json?.error || '')})`)
     // Fighter d10 average 6 + CON +2 = 8 (2024 PHB, Fighter Hit Points).
@@ -122,7 +122,7 @@ try {
     const info = await req('GET', `/api/character/level-up-info/${id}`)
     check(info.status === 200, `[3->4] level-up info is offered, not refused (got ${info.status} ${J(info.json?.error || '')})`)
 
-    const up = await req('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'asi', increases: { str: 1, con: 1 } } })
+    const up = await req('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', rollValue: 6, asiChoice: { type: 'asi', increases: { str: 1, con: 1 } } })
     const r = await row(id)
     check(up.status === 200, `[3->4] the level-up is applied (got ${up.status} ${J(up.json?.error || '')})`)
     const abil = JSON.parse(r.ability_scores)
@@ -160,7 +160,7 @@ try {
 
     const owed = await payQuest(a)
     check(owed.levelOwed === 2 && (await row(a)).level === 1, '[backfill] session end earns the backfilled character level 2')
-    const up = await req('POST', `/api/character/level-up/${a}`, { selectedClass: 'Fighter', hpRoll: 'average' })
+    const up = await req('POST', `/api/character/level-up/${a}`, { selectedClass: 'Fighter', rollValue: 6 })
     const r = await row(a)
     check(up.status === 200 && r.max_hp === 20 && JSON.parse(r.class_levels)[0].level === 2,
       `[backfill] after backfill the level-2 level-up applies (got ${up.status} ${J(up.json?.error || '')}, max HP ${r.max_hp})`)

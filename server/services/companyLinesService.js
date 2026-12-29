@@ -11,6 +11,7 @@ import { standingLines } from './companionStayService.js';
 import { goalLines } from './companionGoalService.js';
 import { tieLines } from './tieService.js';
 import { levelLines } from './companionLevelService.js';
+import { basisLines } from './classBasisService.js';
 import { deathLines } from './companionBodyService.js';
 
 /** Somebody who joined since this session began is in none of the standing blocks yet: who they are. */
@@ -22,7 +23,7 @@ async function newcomers(characterId, { sessionId }) {
   });
 }
 
-const PARTS = [['newcomers', newcomers], ['standing', standingLines], ['goals', goalLines], ['ties', tieLines], ['asks', askLines], ['levels', levelLines], ['deaths', deathLines]];
+const PARTS = [['newcomers', newcomers], ['standing', standingLines], ['goals', goalLines], ['ties', tieLines], ['asks', askLines], ['levels', levelLines], ['new callings', basisLines], ['deaths', deathLines]];
 export async function companyLines(characterId, { sessionId = null, voices = null } = {}) {
   const got = await Promise.all(PARTS.map(([what, fn]) => fn(characterId, { sessionId, voices }).catch((e) => { console.error(`[company] ${what} not read (non-fatal):`, e.message); return []; })));
   const lines = got.flat();

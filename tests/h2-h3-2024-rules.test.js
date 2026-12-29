@@ -235,12 +235,12 @@ group('H3 (h) the bard validator on the real routes: PUT and level-up');
   // Level-up L4 -> L5 at Cha +0: new cap 9 (old formula 5).
   const okId = await makeCharacter({ name: 'TEST_H3 Bard Up Ok', cls: 'bard', level: 4, scores: FLAT });
   await db.dbRun('UPDATE characters SET experience = ?, prepared_spells = ? WHERE id = ?', [getXPToNextLevel(4), J(spells.slice(0, 9)), okId]);
-  const up = await req('POST', `/api/character/level-up/${okId}`, {});
+  const up = await req('POST', `/api/character/level-up/${okId}`, { rollValue: 4 });
   check(up.status === 200 && (await db.dbGet('SELECT level FROM characters WHERE id = ?', [okId])).level === 5,
     `level-up to 5 with 9 stored (cap 9) succeeds (got ${up.status}: ${J(up.json?.error || '')})`);
   const badId = await makeCharacter({ name: 'TEST_H3 Bard Up Over', cls: 'bard', level: 4, scores: FLAT });
   await db.dbRun('UPDATE characters SET experience = ?, prepared_spells = ? WHERE id = ?', [getXPToNextLevel(4), J(spells.slice(0, 10)), badId]);
-  const blocked = await req('POST', `/api/character/level-up/${badId}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${badId}`, { rollValue: 4 });
   check(blocked.status === 400 && String(blocked.json?.error).includes('at most 9'),
     `level-up to 5 with 10 stored refuses 400 "at most 9" (got ${blocked.status}: ${J(blocked.json?.error)})`);
   check((await db.dbGet('SELECT level FROM characters WHERE id = ?', [badId])).level === 4, 'refused level-up leaves the level at 4');

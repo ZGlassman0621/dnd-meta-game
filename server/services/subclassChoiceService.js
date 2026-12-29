@@ -14,6 +14,7 @@ import { getSubclass, listSubclasses, validateChoiceList, parseSubclassChoices, 
 import { getCantripsKnown } from '../config/levelProgression.js';
 import { savantFreeCountAtLevelUp, savantFreeMaxSpellLevel, savantSchoolForSubclass } from './spellbookService.js';
 import { canonicalizeSpellName } from './spellSelectionService.js';
+import { learnedBy } from './levelChoiceService.js';
 import { CLASS_CHASSIS } from '../data/classChassis.js';
 import { SPELL_DATA_ENTRIES } from '../data/spellCatalogData.js';
 import { lookupSpell } from '../data/spellCatalog.js';
@@ -158,6 +159,7 @@ export function subclassLevelView({ className, name, level, stored = null, skill
     spells: [...new Set([...table, ...own])],
     choices: choicesDue({ className, subclassName: name, level, stored, skills, cantrips, taking }),
     savant: savantDue({ className, subclassName: name, level, book }),
+    newSpells: Math.max(0, learnedBy(className, level, name) - learnedBy(className, level - 1, taking ? null : name)),
     newCantrips: Math.max(0, getCantripsKnown(className, level, name) - Math.max(before, taking ? getCantripsKnown(className, level - 1, null) : 0)),
   };
 }

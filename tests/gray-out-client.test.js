@@ -375,22 +375,7 @@ group('(c) LevelUpPage subclass picker (true render)');
     'LevelUpPage source carries the subclass note from the flagged entry');
   check(!src.includes("'Way of Waves'") && !src.includes('"Way of Waves"'),
     "LevelUpPage source never names the old 'Way of Waves' spelling");
-  // #9 (2026-11-09, prerequisites removed) replaced the hardcoded
-  // ALL_CLASSES list with keys derived from classes.json, and the
-  // three deferred classes stay LISTED but DISABLED (pcCreatable
-  // false) — the same gray-out pattern as the creator picker, with
-  // the server's POST /level-up guard as the enforcement. The old
-  // pin ("const ALL_CLASSES = [" + no 'Magus'/'Blackguard'
-  // strings) asserted the pre-#9 exclusion design and went red the
-  // moment #9 landed; it is replaced by pins on the landed
-  // mechanism, not deleted — a PC still cannot take Magus /
-  // Blackguard as a multiclass, by render + server refusal.
-  check(src.includes('const ALL_CLASSES = Object.keys(classesData)'),
-    'LevelUpPage ALL_CLASSES is derived from classes.json keys, not a hardcoded list');
-  check(src.includes('const pcCreatable = classesData[classKey]?.pcCreatable !== false'),
-    'LevelUpPage multiclass options ride pcCreatable from classes.json');
-  check(src.includes("pcCreatable === false ? ' deferred' : ''") && src.includes('option.pcCreatable === false ? undefined : () => handleClassSelect(option)'),
-    'LevelUpPage renders deferred multiclass options as disabled cards with no select handler');
+  // Deferred classes on the class step: the real page in level-up-systems.test.js, the refusal in mvp-class-scope.
 
   let bundle = null;
   try {

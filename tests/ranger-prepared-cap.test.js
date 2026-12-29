@@ -290,7 +290,7 @@ group('(c3) Level-up re-checks the ranger list');
   const rng = await makeCharacter({ name: 'RngLevel', cls: 'ranger', level: 1, scores: WIS3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), rng]);
   await seedStoredPrepared(rng, ['Cure Wounds', 'Ensnaring Strike', 'Animal Friendship', 'Longstrider', 'Pass without Trace', 'Spike Growth']);
-  const up = await req('POST', `/api/character/level-up/${rng}`, {});
+  const up = await req('POST', `/api/character/level-up/${rng}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L1->2 with 6 stored spells (L2 cap 3) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -303,7 +303,7 @@ group('(c3) Level-up re-checks the ranger list');
   const rngOk = await makeCharacter({ name: 'RngLevelOk', cls: 'ranger', level: 1, scores: WIS3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), rngOk]);
   await seedStoredPrepared(rngOk, ['Cure Wounds', 'Ensnaring Strike', 'Animal Friendship']);
-  const upOk = await req('POST', `/api/character/level-up/${rngOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${rngOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L1->2 with 3 stored spells (L2 cap 3) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(rngOk)).level === 2, 'at-cap level-up raised the level to 2');
@@ -351,7 +351,7 @@ group('(c5) swapSpell routes to the prepared list (PHB: one prepared spell per L
   const rng = await makeCharacter({ name: 'RngSwap', cls: 'ranger', level: 1, scores: WIS3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), rng]);
   await seedStoredPrepared(rng, ['Cure Wounds', 'Ensnaring Strike']);
-  const up = await req('POST', `/api/character/level-up/${rng}`, { swapSpell: { old: 'Cure Wounds', new: 'Animal Friendship' } });
+  const up = await req('POST', `/api/character/level-up/${rng}`, { rollValue: 4, swapSpell: { old: 'Cure Wounds', new: 'Animal Friendship' } });
   check(up.status === 200,
     `ranger level-up with a swap succeeds 200 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(JSON.stringify(await readPrepared(rng)) === JSON.stringify(['Ensnaring Strike', 'Animal Friendship']),
@@ -365,7 +365,7 @@ group('(c5) swapSpell routes to the prepared list (PHB: one prepared spell per L
   const ss = await makeCharacter({ name: 'SsSwap', cls: 'spellshot', level: 1 });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), ss]);
   await seedStoredKnown(ss, ['Magic Missile', 'Burning Hands']);
-  const upSs = await req('POST', `/api/character/level-up/${ss}`, { swapSpell: { old: 'Magic Missile', new: 'Witch Bolt' } });
+  const upSs = await req('POST', `/api/character/level-up/${ss}`, { rollValue: 4, swapSpell: { old: 'Magic Missile', new: 'Witch Bolt' } });
   check(upSs.status === 200,
     `spellshot level-up with a swap succeeds 200 (got ${upSs.status}: ${JSON.stringify(upSs.json?.error || '')})`);
   check(JSON.stringify(await readKnown(ss)) === JSON.stringify(['Burning Hands', 'Witch Bolt']),
@@ -376,10 +376,10 @@ group('(c5) swapSpell routes to the prepared list (PHB: one prepared spell per L
   const sorc = await makeCharacter({ name: 'SorcSwap', cls: 'sorcerer', level: 1 });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), sorc]);
   await seedStoredPrepared(sorc, ['Magic Missile', 'Shield']);
-  const upSorc = await req('POST', `/api/character/level-up/${sorc}`, { swapSpell: { old: 'Magic Missile', new: 'Sleep' } });
+  const upSorc = await req('POST', `/api/character/level-up/${sorc}`, { rollValue: 4, swapSpell: { old: 'Magic Missile', new: 'Sleep' } });
   check(upSorc.status === 200,
     `sorcerer level-up with a swap succeeds 200 (got ${upSorc.status}: ${JSON.stringify(upSorc.json?.error || '')})`);
-  check(JSON.stringify(await readPrepared(sorc)) === JSON.stringify(['Shield', 'Sleep']),
+  check(JSON.stringify(await readPrepared(sorc)) === JSON.stringify(['Sleep', 'Shield']),
     'sorcerer swap replaced Magic Missile with Sleep in prepared_spells');
   check(JSON.stringify(await readKnown(sorc)) === JSON.stringify([]),
     'sorcerer swap left known_spells empty');
@@ -388,10 +388,10 @@ group('(c5) swapSpell routes to the prepared list (PHB: one prepared spell per L
   const lk = await makeCharacter({ name: 'LkSwap', cls: 'warlock', level: 1 });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), lk]);
   await seedStoredPrepared(lk, ['Hex', 'Armor of Agathys']);
-  const upLk = await req('POST', `/api/character/level-up/${lk}`, { swapSpell: { old: 'Hex', new: 'Witch Bolt' } });
+  const upLk = await req('POST', `/api/character/level-up/${lk}`, { rollValue: 4, swapSpell: { old: 'Hex', new: 'Witch Bolt' } });
   check(upLk.status === 200,
     `warlock level-up with a swap succeeds 200 (got ${upLk.status}: ${JSON.stringify(upLk.json?.error || '')})`);
-  check(JSON.stringify(await readPrepared(lk)) === JSON.stringify(['Armor of Agathys', 'Witch Bolt']),
+  check(JSON.stringify(await readPrepared(lk)) === JSON.stringify(['Witch Bolt', 'Armor of Agathys']),
     'warlock swap replaced Hex with Witch Bolt in prepared_spells');
   check(JSON.stringify(await readKnown(lk)) === JSON.stringify([]),
     'warlock swap left known_spells empty');

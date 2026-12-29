@@ -438,7 +438,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   await seedPatron(over, 'The Fiend');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(7), over]);
   await seedStoredPrepared(over, COUNTED_5);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `level-up with stored ${COUNTED_5.length} spells (new cap ${cap8}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `level-up refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -458,7 +458,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   await seedPatron(valid, 'The Fiend');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(7), valid]);
   await seedStoredPrepared(valid, COUNTED_4);
-  const ok = await req('POST', `/api/character/level-up/${valid}`, {});
+  const ok = await req('POST', `/api/character/level-up/${valid}`, { rollValue: 4 });
   check(ok.status === 200, `level-up with a valid stored list succeeds 200 (got ${ok.status}: ${JSON.stringify(ok.json?.error || '')})`);
   const okRow = await readCharacter(valid);
   check(okRow.level === 8, 'valid level-up raised the level to 8');
@@ -473,7 +473,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   await seedPatron(arcana, 'The Fiend');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(7), arcana]);
   await seedStoredPrepared(arcana, [...COUNTED_4, 'Scorching Ray']);
-  const arcOk = await req('POST', `/api/character/level-up/${arcana}`, {});
+  const arcOk = await req('POST', `/api/character/level-up/${arcana}`, { rollValue: 4 });
   check(arcOk.status === 200, `level-up with 4 counted + Scorching Ray stored succeeds 200 (got ${arcOk.status}: ${JSON.stringify(arcOk.json?.error || '')})`);
   check((await readCharacter(arcana)).level === 8, 'arcana level-up raised the level to 8');
 }
@@ -489,7 +489,7 @@ group('(c2) level-up INTO Profane Soul is never blocked');
   const bh2 = await makeCharacter({ name: 'BhTwoIntoPs', cls: 'blood_hunter', level: 2 });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(2), bh2]);
   await seedStoredPrepared(bh2, COUNTED_3);
-  const into = await req('POST', `/api/character/level-up/${bh2}`, { subclass: PROFANE_SOUL });
+  const into = await req('POST', `/api/character/level-up/${bh2}`, { rollValue: 4, subclass: PROFANE_SOUL });
   check(into.status === 200,
     `level-up into Profane Soul with a stored 3-spell list is NOT blocked, 200 (got ${into.status}: ${JSON.stringify(into.json?.error || '')})`);
   const intoRow = await readCharacter(bh2);
@@ -510,7 +510,9 @@ group('(c3) level-up skips multiclass INTO blood_hunter');
   const cleric = await makeCharacter({ name: 'ClericMultiBh', cls: 'cleric', level: 3 });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), cleric]);
   await seedStoredPrepared(cleric, COUNTED_4);
-  const multi = await req('POST', `/api/character/level-up/${cleric}`, { selectedClass: 'Blood Hunter' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:14,wis:14,cha:14}), cleric]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'blood_hunter', 'ready', 'lived', 'Drank what the old hunter gave them.')", [cleric]);
+  const multi = await req('POST', `/api/character/level-up/${cleric}`, { rollValue: 4, selectedClass: 'Blood Hunter' });
   check(multi.status === 200,
     `multiclass into blood_hunter with a stored 4-spell list is NOT blocked, 200 (got ${multi.status}: ${JSON.stringify(multi.json?.error || '')})`);
   const multiRow = await readCharacter(cleric);

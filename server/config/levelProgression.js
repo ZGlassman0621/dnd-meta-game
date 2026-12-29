@@ -1337,16 +1337,8 @@ const SORCERY_POINTS = {
   11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20
 }
 
-// Multiclass prerequisites REMOVED 2026-11-08 (Zach, main chat: all
-// classes multiclass freely, no ability-score gates). The table,
-// the check function, and the per-society Magus check are deleted,
-// not left inert — an inert table would be re-read as authority.
-// Moot by the same rule (recorded, not ruled): Blackguard Str 13 +
-// Cha 13, Sidereal Con 13 + Int 13 (adopted by analogy), the
-// Spellshot/Warden/Duelist "stay unlisted" question, and the whole
-// "fill the table" scope. Subclass-level gates (SUBCLASS_LEVELS)
-// and multiclass slot math (getMulticlassSpellSlots, Magus 0) are
-// untouched — the rule covers prerequisites, not slots.
+// Multiclass prerequisites are multiclassRules.js (back since 2026-12-29,
+// reversing 2026-11-08); the in-fiction basis is classBasisService.js.
 
 // Proficiencies gained on multiclassing INTO Blood Hunter (Blood Hunter
 // 2024 Rules, "Multiclassing and the Blood Hunter", 2026-11-06):
@@ -2142,11 +2134,9 @@ function getSpellsPrepared(classId, level, abilityMod = 0, subclass = null) {
 
 
 // Get all classes a character can multiclass into (returns all classes except current ones)
-// Multiclass prerequisites were removed 2026-11-08 (Zach: all classes
-// multiclass freely, no ability-score gates) — every class in
-// CLASS_FEATURES (all 23) is offered. The MVP gray-out
-// (magus/blackguard/scholar) is flagged, never removed, on the
-// level-up-info route; the POST /level-up guard is the enforcement.
+// Every class in CLASS_FEATURES is listed, whatever the scores: what a class asks
+// for and what is still missing is told beside it (multiclassRules.js), and the
+// POST /level-up guard enforces it, the MVP gray-out (magus/blackguard/scholar) included.
 function getAvailableMulticlassOptions(currentClasses = []) {
   const allClasses = Object.keys(CLASS_FEATURES)
   const currentClassNames = currentClasses.map(c => c.class?.toLowerCase() || c.toLowerCase())

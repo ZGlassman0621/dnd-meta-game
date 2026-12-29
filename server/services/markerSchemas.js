@@ -1248,6 +1248,24 @@ PERCEPTION_PREROLL: {
       Private: { type: 'bool', required: false }
     }
   },
+  // level-up-systems-review LQ3, LQ4: what makes a class theirs, and a companion's way seen in play.
+  CLASS_BASIS: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: false },
+      Class: { type: 'string', required: true },
+      Kind: { type: 'enum', enum: ['teacher', 'practice', 'lived'], required: true },
+      What: { type: 'string', required: true }
+    }
+  },
+  COMPANION_PATH: {
+    position: 'inline',
+    fields: {
+      Who: { type: 'string', required: true },
+      Shown: { type: 'string', required: true }
+    }
+  },
+
   COMPANION_ADVICE: {
     position: 'inline',
     fields: {

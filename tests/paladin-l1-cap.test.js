@@ -284,7 +284,7 @@ group('(c3) Level-up re-checks the paladin list (item 26)');
   const pal = await makeCharacter({ name: 'PalLevel', cls: 'paladin', level: 1, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), pal]);
   await seedStoredPrepared(pal, PAL_6);
-  const up = await req('POST', `/api/character/level-up/${pal}`, {});
+  const up = await req('POST', `/api/character/level-up/${pal}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L1->2 with 6 stored spells (L2 cap 3) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -297,7 +297,7 @@ group('(c3) Level-up re-checks the paladin list (item 26)');
   const palOk = await makeCharacter({ name: 'PalLevelOk', cls: 'paladin', level: 1, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), palOk]);
   await seedStoredPrepared(palOk, PAL_3);
-  const upOk = await req('POST', `/api/character/level-up/${palOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${palOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L1->2 with 3 stored spells (L2 cap 3) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(palOk)).level === 2, 'at-cap level-up raised the level to 2');
@@ -349,7 +349,7 @@ group('(c5) Level-up re-check excludes oath spells (item 26)');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), dev]);
   const stored7 = [...DEV_5, ...DEVOTION_OATH_L3];
   await seedStoredPrepared(dev, stored7);
-  const up = await req('POST', `/api/character/level-up/${dev}`, {});
+  const up = await req('POST', `/api/character/level-up/${dev}`, { rollValue: 4 });
   check(up.status === 200,
     `level-up L3->4 with 5 non-oath + 2 oath stored (counted 5 = L4 cap 5) succeeds 200 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check((await readCharacter(dev)).level === 4, 'oath-excluded level-up raised the level to 4');
@@ -360,7 +360,7 @@ group('(c5) Level-up re-check excludes oath spells (item 26)');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), dev2]);
   const stored8 = [...DEV_6, ...DEVOTION_OATH_L3];
   await seedStoredPrepared(dev2, stored8);
-  const up2 = await req('POST', `/api/character/level-up/${dev2}`, {});
+  const up2 = await req('POST', `/api/character/level-up/${dev2}`, { rollValue: 4 });
   check(up2.status === 400,
     `level-up L3->4 with 6 non-oath + 2 oath stored (counted 6 > L4 cap 5) refuses 400 (got ${up2.status}: ${JSON.stringify(up2.json?.error || '')})`);
   check(typeof up2.json?.error === 'string' && up2.json.error.includes('preparedSpells'),
@@ -394,7 +394,9 @@ group('(c6) Multiclassing into paladin is never blocked (item 26)');
   const fig2 = await makeCharacter({ name: 'FigMultiUp', cls: 'fighter', level: 1, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), fig2]);
   await seedStoredPrepared(fig2, PAL_6);
-  const up = await req('POST', `/api/character/level-up/${fig2}`, { selectedClass: 'paladin' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:14,wis:14,cha:14}), fig2]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'paladin', 'ready', 'lived', 'Swore an oath at a grave.')", [fig2]);
+  const up = await req('POST', `/api/character/level-up/${fig2}`, { rollValue: 4, selectedClass: 'paladin' });
   check(up.status === 200,
     `level-up fighter L1 -> paladin L1 with 6 stored spells succeeds 200 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   const row = await readCharacter(fig2);

@@ -8,7 +8,7 @@
 import { dbAll } from '../database.js';
 import { goalsKnownToPlayer } from './companionGoalService.js';
 import { tiesKnownToPlayer } from './tieService.js';
-import { choicesTold } from './companionLevelService.js';
+import { choicesTold, classLevelsOf } from './companionLevelService.js';
 
 const SEEN = [
   'id', 'npc_id', 'recruited_by_character_id', 'status', 'recruited_at',
@@ -18,7 +18,14 @@ const SEEN = [
   'companion_ability_scores', 'npc_ability_scores', 'skill_proficiencies', 'npc_skills', 'armor_class', 'cr', 'ac', 'hp', 'speed', 'active_conditions', 'death_save_successes', 'death_save_failures',
   'inventory', 'companion_inventory', 'equipment', 'gold_gp', 'gold_sp', 'gold_cp', 'companion_spell_slots_used', 'exhaustion_level', 'species_choices_json',
 ];
-export const seenByPlayer = (row) => Object.fromEntries(SEEN.filter((k) => k in row).map((k) => [k, row[k]]));
+export const seenByPlayer = (row) => {
+  const seen = Object.fromEntries(SEEN.filter((k) => k in row).map((k) => [k, row[k]]));
+  // The way somebody has gone is seen in play before it is read on a page (level-up-systems-review LQ4).
+  if (row.subclass_shown || !row.companion_subclass) return seen;
+  if ('companion_subclass' in seen) seen.companion_subclass = null;
+  if (seen.companion_class_levels) seen.companion_class_levels = JSON.stringify(classLevelsOf(row).map((c) => ({ ...c, subclass: null })));
+  return seen;
+};
 
 const ROWS = `SELECT c.*, c.inventory AS companion_inventory, n.name, n.nickname, n.race, n.gender, n.age, n.occupation, n.cr, n.ac, n.hp, COALESCE(c.speed, n.speed) AS speed,
     n.ability_scores AS npc_ability_scores, n.skills AS npc_skills, n.avatar, n.personality_trait_1, n.personality_trait_2, n.voice, n.mannerism, n.height, n.build, n.hair_color, n.hair_style,

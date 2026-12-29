@@ -56,7 +56,7 @@ async function at(name, cls, level, scores = SC, extra = {}) {
   for (const [k, v] of Object.entries(extra)) await dbRun(`UPDATE characters SET ${k} = ? WHERE id = ?`, [v, id]);
   return id;
 }
-const up = (id, cls, feat, ability, more = {}) => req('POST', `/api/character/level-up/${id}`, { selectedClass: cls, hpRoll: 'average', ...more, asiChoice: { type: 'feat', feat, featName: CATALOG[feat]?.name || feat, featAbilityChoice: ability } });
+const up = (id, cls, feat, ability, more = {}) => req('POST', `/api/character/level-up/${id}`, { selectedClass: cls, rollValue: 6, ...more, asiChoice: { type: 'feat', feat, featName: CATALOG[feat]?.name || feat, featAbilityChoice: ability } });
 const row = (id) => dbGet('SELECT * FROM characters WHERE id = ?', [id]);
 const holds = async (id, key) => JSON.parse((await row(id)).feats || '[]').some((f) => f.key === key);
 

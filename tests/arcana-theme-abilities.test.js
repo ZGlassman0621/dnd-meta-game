@@ -109,7 +109,7 @@ for (const t of ARCANA_THEMES) {
   const id = await hero(t.id, 4)
   await dbRun('UPDATE characters SET experience = 999999 WHERE id = ?', [id])
   await backfillArcanaUnlocks(db)
-  const up = await api('POST', `/api/character/level-up/${id}`, {})
+  const up = await api('POST', `/api/character/level-up/${id}`, { rollValue: 4 })
   check(up.status === 200 && await unlocked(id) === '1,5', `${t.id}: level 5 taken (${up.status} ${up.json?.error || ''} ${await unlocked(id)})`)
 }
 

@@ -151,7 +151,7 @@ group('(e) level-up: an increase has no maximum');
   const id = created.json?.id;
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [2700 - 1, id]);
   await payQuest(id);
-  const up = await send('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'asi', increases: { str: 1, wis: 1 } } });
+  const up = await send('POST', `/api/character/level-up/${id}`, { selectedClass: 'Fighter', rollValue: 6, asiChoice: { type: 'asi', increases: { str: 1, wis: 1 } } });
   check(up.status === 200, `level-up is 200 (got ${up.status}: ${up.json?.error})`);
   const after = scoresOf(await readRow(id));
   check(after.str === 21, `Strength 20 + 1 is 21 (got ${after.str})`);

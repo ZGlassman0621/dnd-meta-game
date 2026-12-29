@@ -194,7 +194,7 @@ group('Dwarven Toughness');
   check(magic.speciesHpPerLevel({ race: 'human', mixed_ancestry_json: '{"traits":[{"species":"dwarf","trait":"Dwarven Toughness"}]}' }) === 1, 'a Mixed Ancestry pick of it counts');
   const levelUp = async (race) => {
     const id = await make({ race, level: 1, experience: 1000, ability_scores: '{"str":14,"dex":10,"con":10,"int":10,"wis":10,"cha":10}', class_levels: '[{"class":"fighter","level":1}]', hit_dice: '{"d10":1}' });
-    const res = await send('POST', `/level-up/${id}`, { classToLevel: 'fighter', hpRoll: 'average' });
+    const res = await send('POST', `/level-up/${id}`, { classToLevel: 'fighter', rollValue: 6 });
     return { res, hp: (await rowOf(id)).max_hp };
   };
   const dwarf = await levelUp('dwarf');

@@ -500,7 +500,7 @@ group('(j) Level-up re-checks the EK/AT list; swap routes to prepared_spells');
   const ek = await makeCharacter({ name: 'EkLevel', cls: 'fighter', level: 4, scores: INT3_SCORES, subclass: 'Eldritch Knight' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), ek]);
   await seedStoredPrepared(ek, EK_6);
-  const up = await req('POST', `/api/character/level-up/${ek}`, {});
+  const up = await req('POST', `/api/character/level-up/${ek}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L4->5 with 6 stored spells (L5 cap 4) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -513,7 +513,7 @@ group('(j) Level-up re-checks the EK/AT list; swap routes to prepared_spells');
   const ekOk = await makeCharacter({ name: 'EkLevelOk', cls: 'fighter', level: 4, scores: INT3_SCORES, subclass: 'Eldritch Knight' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), ekOk]);
   await seedStoredPrepared(ekOk, EK_4);
-  const upOk = await req('POST', `/api/character/level-up/${ekOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${ekOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L4->5 with 4 stored spells (L5 cap 4) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(ekOk)).level === 5, 'at-cap EK level-up raised the level to 5');
@@ -522,14 +522,14 @@ group('(j) Level-up re-checks the EK/AT list; swap routes to prepared_spells');
   const at = await makeCharacter({ name: 'AtLevel', cls: 'rogue', level: 4, scores: INT3_SCORES, subclass: 'Arcane Trickster' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), at]);
   await seedStoredPrepared(at, EK_6);
-  const upAt = await req('POST', `/api/character/level-up/${at}`, {});
+  const upAt = await req('POST', `/api/character/level-up/${at}`, { rollValue: 4 });
   check(upAt.status === 400,
     `level-up L4->5 with 6 stored spells (L5 cap 4) refuses 400 (got ${upAt.status}: ${JSON.stringify(upAt.json?.error || '')})`);
   check((await readCharacter(at)).level === 4, 'refused AT level-up left the level at 4');
   const atOk = await makeCharacter({ name: 'AtLevelOk', cls: 'rogue', level: 4, scores: INT3_SCORES, subclass: 'Arcane Trickster' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), atOk]);
   await seedStoredPrepared(atOk, EK_4);
-  const upAtOk = await req('POST', `/api/character/level-up/${atOk}`, {});
+  const upAtOk = await req('POST', `/api/character/level-up/${atOk}`, { rollValue: 4 });
   check(upAtOk.status === 200,
     `level-up L4->5 with 4 stored spells (L5 cap 4) succeeds 200 (got ${upAtOk.status}: ${JSON.stringify(upAtOk.json?.error || '')})`);
   check((await readCharacter(atOk)).level === 5, 'at-cap AT level-up raised the level to 5');
@@ -540,7 +540,7 @@ group('(j) Level-up re-checks the EK/AT list; swap routes to prepared_spells');
   const ekSwap = await makeCharacter({ name: 'EkSwap', cls: 'fighter', level: 4, scores: INT3_SCORES, subclass: 'Eldritch Knight' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), ekSwap]);
   await seedStoredPrepared(ekSwap, EK_4);
-  const upSwap = await req('POST', `/api/character/level-up/${ekSwap}`, { swapSpell: { old: 'Burning Hands', new: 'Thunderwave' } });
+  const upSwap = await req('POST', `/api/character/level-up/${ekSwap}`, { rollValue: 4, swapSpell: { old: 'Burning Hands', new: 'Thunderwave' } });
   check(upSwap.status === 200,
     `EK level-up with a prepared-spell swap succeeds 200 (got ${upSwap.status}: ${JSON.stringify(upSwap.json?.error || '')})`);
   const swapped = await readPrepared(ekSwap);
@@ -556,7 +556,9 @@ group('(k) Multiclassing INTO EK/AT is never blocked on the stored list');
   const wiz = await makeCharacter({ name: 'WizToEk', cls: 'wizard', level: 3, scores: INT3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), wiz]);
   await seedStoredPrepared(wiz, ['Shield', 'Magic Missile', 'Burning Hands', 'Sleep', 'Mage Armor', 'Thunderwave', 'Scorching Ray', 'Misty Step', 'Web', 'Fireball']);
-  const upEk = await req('POST', `/api/character/level-up/${wiz}`, { selectedClass: 'fighter', subclass: 'Eldritch Knight' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:16,wis:10,cha:10}), wiz]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'fighter', 'ready', 'lived', 'Drilled with the watch.')", [wiz]);
+  const upEk = await req('POST', `/api/character/level-up/${wiz}`, { rollValue: 4, selectedClass: 'fighter', subclass: 'Eldritch Knight' });
   check(upEk.status === 200,
     `wizard multiclassing into EK with 10 stored spells succeeds 200 (got ${upEk.status}: ${JSON.stringify(upEk.json?.error || '')})`);
   check((await readCharacter(wiz)).level === 4, 'multiclass-into-EK raised the total level to 4');
@@ -564,7 +566,9 @@ group('(k) Multiclassing INTO EK/AT is never blocked on the stored list');
   const wiz2 = await makeCharacter({ name: 'WizToAt', cls: 'wizard', level: 3, scores: INT3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), wiz2]);
   await seedStoredPrepared(wiz2, ['Shield', 'Magic Missile', 'Burning Hands', 'Sleep', 'Mage Armor', 'Thunderwave', 'Scorching Ray', 'Misty Step', 'Web', 'Fireball']);
-  const upAt = await req('POST', `/api/character/level-up/${wiz2}`, { selectedClass: 'rogue', subclass: 'Arcane Trickster' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:10,dex:13,con:12,int:16,wis:10,cha:10}), wiz2]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'rogue', 'ready', 'lived', 'Picked locks for a season.')", [wiz2]);
+  const upAt = await req('POST', `/api/character/level-up/${wiz2}`, { rollValue: 4, selectedClass: 'rogue', subclass: 'Arcane Trickster' });
   check(upAt.status === 200,
     `wizard multiclassing into AT with 10 stored spells succeeds 200 (got ${upAt.status}: ${JSON.stringify(upAt.json?.error || '')})`);
   check((await readCharacter(wiz2)).level === 4, 'multiclass-into-AT raised the total level to 4');

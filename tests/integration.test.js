@@ -1071,9 +1071,13 @@ async function testLevelUpRequiresSubclassForMulticlass() {
   // --- Part 1: Cleric at class level 1 needs NO subclass (2024: domain at 3rd) ---
   const { body: clericChar } = await api('POST', '/api/character', { ...fighterBody, name: 'TEST_MulticlassCleric' });
   const clericId = clericChar.id;
+  await dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({ str: 16, dex: 14, con: 14, int: 10, wis: 13, cha: 10 }), clericId]);
+  const noBasis = await api('POST', `/api/character/level-up/${clericId}`, { selectedClass: 'Cleric', rollValue: 6 });
+  assert(noBasis.status === 422 && noBasis.body.needsBasis, `With nothing in their story behind it the class waits (got ${noBasis.status})`);
+  await dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'cleric', 'ready', 'lived', 'Kept the vigil at the shrine.')", [clericId]);
   const clericUp = await api('POST', `/api/character/level-up/${clericId}`, {
     selectedClass: 'Cleric',
-    hpRoll: 'average'
+    rollValue: 6
     // NOTE: deliberately omit `subclass` — none is required at Cleric 1
   });
   assert(clericUp.status === 200, `Multiclass into Cleric at L1 without subclass succeeds (got ${clericUp.status})`);
@@ -1097,7 +1101,7 @@ async function testLevelUpRequiresSubclassForMulticlass() {
   const scholarId = scholarChar.id;
   const { status, body } = await api('POST', `/api/character/level-up/${scholarId}`, {
     selectedClass: 'Scholar',
-    hpRoll: 'average'
+    rollValue: 6
     // NOTE: deliberately omit `subclass`
   });
   assert(status === 400, `Returns 400 (got ${status})`);
@@ -1113,7 +1117,7 @@ async function testLevelUpRequiresSubclassForMulticlass() {
   const retry = await api('POST', `/api/character/level-up/${scholarId}`, {
     selectedClass: 'Scholar',
     subclass: 'Ritualist',
-    hpRoll: 'average'
+    rollValue: 6
   });
   assert(retry.status === 400, `Retry with subclass still refuses 400 (got ${retry.status})`);
   assert(retry.body.error && retry.body.error.includes('Class Scholar is not available for player characters yet'),
@@ -1161,7 +1165,7 @@ async function testLevelUpFeatInsteadOfASI() {
   // in; a Fighter already has STR and CON saves, so CON would be refused
   // (tests/repo-check-fixes-feats.test.js covers that refusal).
   const { status, body } = await api('POST', `/api/character/level-up/${id}`, {
-    hpRoll: 'average',
+    rollValue: 6,
     asiChoice: {
       type: 'feat',
       feat: 'resilient',
@@ -1219,13 +1223,12 @@ async function testLevelUpFeatMissingFeatKey() {
   const id = created.id;
 
   const { status, body } = await api('POST', `/api/character/level-up/${id}`, {
-    hpRoll: 'average',
+    rollValue: 6,
     asiChoice: { type: 'feat' } // intentionally missing 'feat' key
   });
-  assert(status === 200, `Level-up with no feat key still returns 200 (got ${status})`);
-  const feats = parseJSON(body.character.feats);
-  assert(feats.length === 0, `No feat appended when key missing (got ${feats.length})`);
-  assert(body.character.level === 4, 'Character still leveled up');
+  assert(status === 400 && /feat/i.test(body.error), `A feat with no name is refused (got ${status})`);
+  const { body: still } = await api('GET', `/api/character/${id}`);
+  assert(still.level === 3, 'and no level is taken');
 
   await dbRun('DELETE FROM characters WHERE id = ?', [id]);
 }
@@ -1306,7 +1309,7 @@ async function testLevelUpRequiresAncestryFeatId() {
   const id = created.id;
 
   // Level up from L2 to L3 WITHOUT ancestryFeatId — should return 422
-  const bad = await api('POST', `/api/character/level-up/${id}`, { hpRoll: 'average' });
+  const bad = await api('POST', `/api/character/level-up/${id}`, { rollValue: 6 });
   assert(bad.status === 422, `Missing ancestryFeatId returns 422 (got ${bad.status})`);
   assert(bad.body.error && bad.body.error.includes('Ancestry feat selection required'), 'Error message correct');
 
@@ -1347,7 +1350,7 @@ async function testLevelUpPersistsAncestryFeatAndThemeTier() {
   const id = created.id;
 
   // Level up to L5 — theme tier unlock should fire (no ancestry feat at L5)
-  const res = await api('POST', `/api/character/level-up/${id}`, { hpRoll: 'average' });
+  const res = await api('POST', `/api/character/level-up/${id}`, { rollValue: 6 });
   assert(res.status === 200, `Level-up to L5 succeeds (got ${res.status})`);
   assert(res.body.levelUpSummary.themeTierUnlocked, 'Theme tier unlock reported in summary');
   assert(res.body.levelUpSummary.themeTierUnlocked.tier === 5, 'Tier is 5');
@@ -1395,7 +1398,7 @@ async function testLevelUpWithAncestryFeatChoice() {
 
   // Level-up L2→L3 with feat pick
   const res = await api('POST', `/api/character/level-up/${id}`, {
-    hpRoll: 'average',
+    rollValue: 6,
     ancestryFeatId: pickedFeat.id
   });
   assert(res.status === 200, `Level-up succeeds with feat pick (got ${res.status})`);
@@ -1441,7 +1444,7 @@ async function testLevelUpRejectsInvalidAncestryFeatId() {
   const id = created.id;
 
   const res = await api('POST', `/api/character/level-up/${id}`, {
-    hpRoll: 'average',
+    rollValue: 6,
     ancestryFeatId: elfFeatId  // invalid — this is an elf feat, character is a dwarf
   });
   assert(res.status === 400, `Returns 400 for invalid feat id (got ${res.status})`);
@@ -2104,7 +2107,9 @@ async function testCompanionLevelUpMulticlassAdd() {
   console.log('\n  -- Level-up with new targetClass adds multiclass entry --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
 
-  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14) WHERE id = ?", [companionId]);
+  // Able in both, and somebody showed them: a companion is held to the same as anybody (LQ3).
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14, '$.str', 14) WHERE id = ?", [companionId]);
+  await dbRun("INSERT INTO class_basis (character_id, npc_id, class_name, state, kind, words) VALUES (?, ?, 'wizard', 'ready', 'teacher', 'Somebody showed them their letters.')", [testCharId, npcId]);
   const took = await grow(companionId, 'learn to be a wizard');
   assert(took.choice.class === 'Wizard' && took.choice.classLevel === 1, 'somebody devoted takes up what the player urged');
 
@@ -2124,7 +2129,8 @@ async function testCompanionLevelUpAdvancesSecondary() {
   console.log('\n  -- Level-up advances a secondary class once multiclass is set up --');
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Fighter', 3);
 
-  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14) WHERE id = ?", [companionId]);
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.int', 14, '$.str', 14) WHERE id = ?", [companionId]);
+  await dbRun("INSERT INTO class_basis (character_id, npc_id, class_name, state, kind, words) VALUES (?, ?, 'wizard', 'ready', 'teacher', 'Somebody showed them their letters.')", [testCharId, npcId]);
   await grow(companionId, 'learn to be a wizard');
   await grow(companionId, 'go on being a wizard');
 
@@ -2144,7 +2150,8 @@ async function testCompanionMulticlassSpellSlots() {
   const { npcId, companionId } = await createTestNpcAndRecruit('Human', 'Wizard', 3);
 
   // Multiclass into Cleric
-  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.wis', 14) WHERE id = ?", [companionId]);
+  await dbRun("UPDATE companions SET companion_ability_scores = json_set(companion_ability_scores, '$.wis', 14, '$.int', 14) WHERE id = ?", [companionId]);
+  await dbRun("INSERT INTO class_basis (character_id, npc_id, class_name, state, kind, words) VALUES (?, ?, 'cleric', 'ready', 'lived', 'Kept the vigil at the shrine.')", [testCharId, npcId]);
   await grow(companionId, 'learn to be a cleric');
 
   const r = await api('GET', `/api/companion/${companionId}/spell-slots`);

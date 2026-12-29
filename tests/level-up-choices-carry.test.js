@@ -166,7 +166,7 @@ try {
   // As after session end: the level-4 choices are waiting, plus an older one.
   const e = await fighter('TEST_LC_E Hero', 3)
   await dbRun('UPDATE characters SET level_up_pending_choices = ? WHERE id = ?', [J([REVIEW(3), ASI(4), REVIEW(4)]), e])
-  const up = await req('POST', `/api/character/level-up/${e}`, { selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'asi', increases: { str: 1, con: 1 } } })
+  const up = await req('POST', `/api/character/level-up/${e}`, { selectedClass: 'Fighter', rollValue: 6, asiChoice: { type: 'asi', increases: { str: 1, con: 1 } } })
   const rowE = await dbGet('SELECT level, level_up_pending_choices FROM characters WHERE id = ?', [e])
   check(up.status === 200 && rowE.level === 4, `[levelup] the level-4 level-up with an ASI succeeds (got ${up.status} ${J(up.json?.error || '')})`)
   const listE = keys(parsePendingChoices(rowE.level_up_pending_choices))
@@ -179,7 +179,7 @@ try {
   // older level-4 review stays.
   const f = await fighter('TEST_LC_F Hero', 4)
   await dbRun('UPDATE characters SET level_up_pending_choices = ? WHERE id = ?', [J([REVIEW(4), ASI(5), REVIEW(5)]), f])
-  const upF = await req('POST', `/api/character/level-up/${f}`, { selectedClass: 'Fighter', hpRoll: 'average' })
+  const upF = await req('POST', `/api/character/level-up/${f}`, { selectedClass: 'Fighter', rollValue: 6 })
   const rowF = await dbGet('SELECT level, level_up_pending_choices FROM characters WHERE id = ?', [f])
   const listF = keys(parsePendingChoices(rowF.level_up_pending_choices))
   check(upF.status === 200 && rowF.level === 5, `[levelup] the level-5 level-up succeeds (got ${upF.status} ${J(upF.json?.error || '')})`)
@@ -190,14 +190,14 @@ try {
   // choice stays waiting — and is added when it was missing.
   const k = await fighter('TEST_LC_K Hero', 3)
   await dbRun('UPDATE characters SET level_up_pending_choices = ? WHERE id = ?', [J([REVIEW(4)]), k])
-  const upK = await req('POST', `/api/character/level-up/${k}`, { selectedClass: 'Fighter', hpRoll: 'average' })
+  const upK = await req('POST', `/api/character/level-up/${k}`, { selectedClass: 'Fighter', rollValue: 6 })
   const listK = keys(parsePendingChoices((await dbGet('SELECT level_up_pending_choices FROM characters WHERE id = ?', [k])).level_up_pending_choices))
   check(upK.status === 200 && J(listK) === J(['4:asi_or_feat']),
     `[levelup] an ASI the level grants but the player did not take stays waiting (${upK.status}; ${listK.join(', ')})`)
 
   // Nothing waiting, no ASI level: nothing is written.
   const m = await fighter('TEST_LC_M Hero', 4)
-  const upM = await req('POST', `/api/character/level-up/${m}`, { selectedClass: 'Fighter', hpRoll: 'average' })
+  const upM = await req('POST', `/api/character/level-up/${m}`, { selectedClass: 'Fighter', rollValue: 6 })
   check(upM.status === 200 && (await dbGet('SELECT level_up_pending_choices FROM characters WHERE id = ?', [m])).level_up_pending_choices === null,
     '[levelup] with nothing waiting and no ASI due, the list stays empty')
 
@@ -205,7 +205,7 @@ try {
   const g = await fighter('TEST_LC_G Hero', 3)
   const waitingG = J([ASI(4), REVIEW(4)])
   await dbRun('UPDATE characters SET experience = 0, level_up_pending_choices = ? WHERE id = ?', [waitingG, g])
-  const upG = await req('POST', `/api/character/level-up/${g}`, { selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'asi', increases: { str: 2 } } })
+  const upG = await req('POST', `/api/character/level-up/${g}`, { selectedClass: 'Fighter', rollValue: 6, asiChoice: { type: 'asi', increases: { str: 2 } } })
   check(upG.status === 400 && (await dbGet('SELECT level_up_pending_choices FROM characters WHERE id = ?', [g])).level_up_pending_choices === waitingG,
     `[levelup] a refused level-up leaves the waiting choices as they were (got ${upG.status})`)
 } finally {

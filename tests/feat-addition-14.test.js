@@ -170,7 +170,7 @@ async function levelThreeFighter(name, scores) {
   return id;
 }
 const featUp = (id, featKey, ability) => req('POST', `/api/character/level-up/${id}`, {
-  selectedClass: 'Fighter', hpRoll: 'average', asiChoice: { type: 'feat', feat: featKey, featName: clientFeats[featKey].name, featAbilityChoice: ability ?? null },
+  selectedClass: 'Fighter', rollValue: 6, asiChoice: { type: 'feat', feat: featKey, featName: clientFeats[featKey].name, featAbilityChoice: ability ?? null },
 });
 
 group('3. Level-up: half-feat +1 once, prerequisites, no +1 where none');

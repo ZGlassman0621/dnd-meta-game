@@ -200,12 +200,12 @@ group('(c) routes');
   check(ab?.eligible === true && ab.choices.includes('eldritch blast') && !ab.choices.includes('mage hand'), 'Agonizing Blast offered for Eldritch Blast only');
   const tb = g.json.options.find((o) => o.key === 'thirsting_blade');
   check(tb?.eligible === false && /level 5/.test(tb.reason), 'Thirsting Blade shown ineligible with its level reason');
-  const over = await req('POST', `/api/character/level-up/${w1}`, { hpRoll: 'average', newInvocations: [{ key: 'devils_sight' }, { key: 'misty_visions' }, { key: 'eldritch_mind' }] });
+  const over = await req('POST', `/api/character/level-up/${w1}`, { rollValue: 5, newInvocations: [{ key: 'devils_sight' }, { key: 'misty_visions' }, { key: 'eldritch_mind' }] });
   check(over.status === 400 && /allows 2/.test(over.json?.error || ''), `three picks when 2 are due: 400 (got ${over.status} ${JSON.stringify(over.json)})`);
-  const early = await req('POST', `/api/character/level-up/${w1}`, { hpRoll: 'average', newInvocations: [{ key: 'thirsting_blade' }] });
+  const early = await req('POST', `/api/character/level-up/${w1}`, { rollValue: 5, newInvocations: [{ key: 'thirsting_blade' }] });
   check(early.status === 400 && /level 5/.test(early.json?.error || ''), `Thirsting Blade at 2: 400 (got ${early.status})`);
   check((await row(w1)).level === 1, 'refused level-ups left the level at 1');
-  const up = await req('POST', `/api/character/level-up/${w1}`, { hpRoll: 'average', newInvocations: [{ key: 'agonizing_blast', choice: 'Eldritch Blast' }, { key: 'lessons_of_the_first_ones', choice: 'alert' }] });
+  const up = await req('POST', `/api/character/level-up/${w1}`, { rollValue: 5, newInvocations: [{ key: 'agonizing_blast', choice: 'Eldritch Blast' }, { key: 'lessons_of_the_first_ones', choice: 'alert' }] });
   check(up.status === 200, `level-up with two picks: 200 (got ${up.status} ${JSON.stringify(up.json)})`);
   const after = await row(w1);
   check(after.level === 2 && keysOf(S.parseInvocations(after.invocations)) === 'agonizing_blast,lessons_of_the_first_ones,pact_of_the_blade', 'stored: the two picks + the Pact');
@@ -215,11 +215,11 @@ group('(c) routes');
 
   // Level-up 4 -> 5 with a swap: due = 5 - 3 = 2; swap the Pact? blocked by nothing yet.
   const w4 = await makeWarlock('Inv Lvl4', { level: 4, xp: XP[5], invocations: [{ key: 'pact_of_the_blade', choice: null }, { key: 'devils_sight', choice: null }, { key: 'misty_visions', choice: null }] });
-  const swapBad = await req('POST', `/api/character/level-up/${w4}`, { hpRoll: 'average',
+  const swapBad = await req('POST', `/api/character/level-up/${w4}`, { rollValue: 5,
     newInvocations: [{ key: 'thirsting_blade' }],
     replaceInvocation: { from: { key: 'pact_of_the_blade' }, to: { key: 'pact_of_the_chain' } } });
   check(swapBad.status === 400, `swapping the Pact away while also taking Thirsting Blade: 400 (got ${swapBad.status} ${JSON.stringify(swapBad.json)})`);
-  const swapOk = await req('POST', `/api/character/level-up/${w4}`, { hpRoll: 'average',
+  const swapOk = await req('POST', `/api/character/level-up/${w4}`, { rollValue: 5,
     newInvocations: [{ key: 'thirsting_blade' }, { key: 'eldritch_smite' }],
     replaceInvocation: { from: { key: 'misty_visions' }, to: { key: 'one_with_shadows' } } });
   check(swapOk.status === 200, `level 5 with two picks and a swap: 200 (got ${swapOk.status} ${JSON.stringify(swapOk.json)})`);
@@ -227,14 +227,16 @@ group('(c) routes');
 
   // Non-warlock level-up sending invocations is refused.
   const f1 = await makeWarlock('Inv FighterUp', { cls: 'fighter', level: 1, xp: XP[2] });
-  const fUp = await req('POST', `/api/character/level-up/${f1}`, { hpRoll: 'average', selectedClass: 'Fighter', newInvocations: [{ key: 'eldritch_mind' }] });
+  const fUp = await req('POST', `/api/character/level-up/${f1}`, { rollValue: 5, selectedClass: 'Fighter', newInvocations: [{ key: 'eldritch_mind' }] });
   check(fUp.status === 400, `a fighter level sending invocations: 400 (got ${fUp.status})`);
 
   // Multiclass fighter -> warlock 1: one invocation due.
   const mInfo = await req('GET', `/api/character/level-up-info/${f1}`);
   check(mInfo.json?.classOptions?.find((o) => o.type === 'multiclass' && o.class.toLowerCase() === 'warlock')?.choices?.newInvocations === 1,
     'multiclass into warlock owes 1 invocation');
-  const mUp = await req('POST', `/api/character/level-up/${f1}`, { hpRoll: 'average', selectedClass: 'Warlock', newInvocations: [{ key: 'eldritch_mind' }] });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({ str: 13, dex: 12, con: 12, int: 10, wis: 10, cha: 13 }), f1]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'warlock', 'ready', 'lived', 'Answered a voice in the well.')", [f1]);
+  const mUp = await req('POST', `/api/character/level-up/${f1}`, { rollValue: 5, selectedClass: 'Warlock', newInvocations: [{ key: 'eldritch_mind' }] });
   check(mUp.status === 200 && keysOf(await invOf(f1)) === 'eldritch_mind', `multiclass into warlock with Eldritch Mind: 200 (got ${mUp.status} ${JSON.stringify(mUp.json)})`);
 
   // Sheet catch-up: a level-5 warlock holding 1 learns up to 5.

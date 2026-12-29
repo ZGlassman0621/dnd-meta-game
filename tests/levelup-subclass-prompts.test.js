@@ -284,14 +284,14 @@ group('(c) level-up submit refuses at the old level, requires at 3rd');
 {
   // Cleric 2 -> 3 without a subclass is refused, and the row is untouched.
   const cleric2 = await makeLeveled({ name: 'ClericSubmitTwo', cls: 'cleric', level: 2, xp: XP.to3 });
-  const refused = await req('POST', `/api/character/level-up/${cleric2}`, {});
+  const refused = await req('POST', `/api/character/level-up/${cleric2}`, { rollValue: 4 });
   check(refused.status === 422, 'cleric 2->3 without subclass: 422');
   check(String(refused.json?.error || '').includes('Subclass selection required'), 'cleric 2->3 refusal names the subclass requirement');
   const refusedRow = await readCharacter(cleric2);
   check(refusedRow.level === 2 && refusedRow.subclass === null, 'refused level-up leaves the row unchanged');
 
   // Cleric 2 -> 3 with a real domain succeeds and persists the subclass.
-  const ok = await req('POST', `/api/character/level-up/${cleric2}`, { subclass: 'Life Domain' });
+  const ok = await req('POST', `/api/character/level-up/${cleric2}`, { rollValue: 4, subclass: 'Life Domain' });
   check(ok.status === 200, 'cleric 2->3 with Life Domain: 200');
   const okRow = await readCharacter(cleric2);
   check(okRow.level === 3, 'cleric row is level 3 after the level-up');
@@ -301,7 +301,7 @@ group('(c) level-up submit refuses at the old level, requires at 3rd');
 
   // Cleric 1 -> 2 without a subclass now succeeds (the old L1 gate is gone).
   const cleric1 = await makeLeveled({ name: 'ClericSubmitOne', cls: 'cleric', level: 1, xp: XP.to2 });
-  const cleric1Up = await req('POST', `/api/character/level-up/${cleric1}`, {});
+  const cleric1Up = await req('POST', `/api/character/level-up/${cleric1}`, { rollValue: 4 });
   check(cleric1Up.status === 200, 'cleric 1->2 without subclass: 200');
   const cleric1Row = await readCharacter(cleric1);
   check(cleric1Row.level === 2 && cleric1Row.subclass === null, 'cleric 1->2 leaves subclass null');
@@ -309,14 +309,14 @@ group('(c) level-up submit refuses at the old level, requires at 3rd');
   // Druid + wizard: 2 -> 3 without a subclass is refused (old L2 gate moved).
   for (const cls of ['druid', 'wizard']) {
     const id = await makeLeveled({ name: `${cls}SubmitTwo`, cls, level: 2, xp: XP.to3 });
-    const res = await req('POST', `/api/character/level-up/${id}`, {});
+    const res = await req('POST', `/api/character/level-up/${id}`, { rollValue: 4 });
     check(res.status === 422, `${cls} 2->3 without subclass: 422`);
   }
 
   // Sorcerer + warlock: 1 -> 2 without a subclass now succeeds.
   for (const cls of ['sorcerer', 'warlock']) {
     const id = await makeLeveled({ name: `${cls}SubmitOne`, cls, level: 1, xp: XP.to2 });
-    const res = await req('POST', `/api/character/level-up/${id}`, {});
+    const res = await req('POST', `/api/character/level-up/${id}`, { rollValue: 4 });
     check(res.status === 200, `${cls} 1->2 without subclass: 200`);
   }
 
@@ -325,7 +325,9 @@ group('(c) level-up submit refuses at the old level, requires at 3rd');
   // guard fires first — 400 naming the class, not the 422 subclass
   // gate (MVP gray-out, 2026-11-08).
   const fighter1 = await makeLeveled({ name: 'FighterMulti', cls: 'fighter', level: 1, xp: XP.to2 });
-  const multiCleric = await req('POST', `/api/character/level-up/${fighter1}`, { selectedClass: 'Cleric' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:14,wis:14,cha:14}), fighter1]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'cleric', 'ready', 'lived', 'Kept the vigil at the shrine.')", [fighter1]);
+  const multiCleric = await req('POST', `/api/character/level-up/${fighter1}`, { rollValue: 4, selectedClass: 'Cleric' });
   check(multiCleric.status === 200, 'multiclass into cleric at 1 without subclass: 200');
   const multiRow = await readCharacter(fighter1);
   const multiLevels = JSON.parse(multiRow.class_levels || '[]');
@@ -335,7 +337,7 @@ group('(c) level-up submit refuses at the old level, requires at 3rd');
   // already spent this row's level-up (total level 2 on 300 XP), so
   // reusing it would 400 on XP and mask the subclass gate.
   const fighterMagus = await makeLeveled({ name: 'FighterMagus', cls: 'fighter', level: 1, xp: XP.to2 });
-  const multiMagus = await req('POST', `/api/character/level-up/${fighterMagus}`, { selectedClass: 'Magus' });
+  const multiMagus = await req('POST', `/api/character/level-up/${fighterMagus}`, { rollValue: 4, selectedClass: 'Magus' });
   check(multiMagus.status === 400, 'multiclass into magus at 1 without subclass: 400 (class gray-out fires before the subclass gate)');
   check(typeof multiMagus.json?.error === 'string' && multiMagus.json.error.includes('Class Magus is not available for player characters yet'),
     `multiclass into magus refusal names the class (got ${JSON.stringify(multiMagus.json)})`);

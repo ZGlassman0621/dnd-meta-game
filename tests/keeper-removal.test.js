@@ -125,7 +125,7 @@ group('(b) server refuses keeper for player characters (400)');
   check(!opts.some((o) => String(o.class).toLowerCase() === 'keeper'), 'no keeper option in level-up-info');
 
   // Multiclass into keeper is refused.
-  const multi = await req('POST', `/api/character/level-up/${fid}`, { selectedClass: 'Keeper' });
+  const multi = await req('POST', `/api/character/level-up/${fid}`, { rollValue: 4, selectedClass: 'Keeper' });
   check(multi.status === 400 && removedMsg(multi), `multiclass into keeper: 400 (got ${multi.status} ${JSON.stringify(multi.json)})`);
   const afterMulti = await db.dbGet('SELECT level FROM characters WHERE id = ?', [fid]);
   check(afterMulti.level === 1, 'refused multiclass left the level at 1');
@@ -136,7 +136,7 @@ group('(b) server refuses keeper for player characters (400)');
   const lid = legacy.json.id;
   await db.dbRun("UPDATE characters SET class = 'keeper', class_levels = ?, experience = 300 WHERE id = ?",
     [JSON.stringify([{ class: 'keeper', level: 1, subclass: null }]), lid]);
-  const legacyUp = await req('POST', `/api/character/level-up/${lid}`, {});
+  const legacyUp = await req('POST', `/api/character/level-up/${lid}`, { rollValue: 4 });
   check(legacyUp.status === 400 && removedMsg(legacyUp), `level-up of a held keeper: 400 (got ${legacyUp.status} ${JSON.stringify(legacyUp.json)})`);
 
   const spells = await req('GET', '/api/spells?class=keeper&level=1');

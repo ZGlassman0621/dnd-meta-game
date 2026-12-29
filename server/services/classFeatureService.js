@@ -418,11 +418,10 @@ export async function spendResource(kind, id, key) {
   // the pool simply is not granted — fail-closed, never invented.
   const subCol = kind === 'player' ? 'subclass' : 'companion_subclass';
   const levelsCol = kind === 'player' ? 'class_levels' : 'companion_class_levels';
-  const choicesCol = kind === 'player' ? 'subclass_choices_json' : 'companion_subclass_choices_json';
   const maxima = resourceMaxima({
     className: row[CLASS_COL[kind]], level: row[LEVEL_COL[kind]], abilityScores: row[ABILITY_COL[kind]],
     subclassName: row[subCol] ?? null, classLevels: row[levelsCol] ?? null,
-    subclassChoices: row[choicesCol] ?? null,
+    subclassChoices: row.subclass_choices_json ?? null,
     species: row.race ?? row.npc_race ?? null, subrace: row.subrace ?? row.companion_subrace ?? null,
   });
   if (isSubclassValuePool(key)) {

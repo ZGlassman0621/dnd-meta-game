@@ -29,8 +29,8 @@ const SLOTS = J({ 1: 4, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2, 7: 2, 8: 1, 9: 1 });
 
 const app = express(); app.use(express.json()); app.use('/c', characterRouter); app.use('/api/character', characterRouter); app.use('/api/spells', spellsRouter); app.use('/api/subclasses', subclassesRouter);
 const server = app.listen(0); await new Promise((r) => server.once('listening', r));
-const levelUp = async (f, body) => { const r = await fetch(`http://127.0.0.1:${server.address().port}/c/level-up/${f.characterId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J({ hpRoll: 'average', ...body }) }); return { status: r.status, body: await r.json() }; };
-const info = async (f) => (await fetch(`http://127.0.0.1:${server.address().port}/c/level-up-info/${f.characterId}`)).json();
+const levelUp = async (f, body) => { await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE id = ?", [f.sessionId]); const r = await fetch(`http://127.0.0.1:${server.address().port}/c/level-up/${f.characterId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J({ rollValue: 4, ...body }) }); await dbRun("UPDATE dm_sessions SET status = 'active' WHERE id = ?", [f.sessionId]); return { status: r.status, body: await r.json() }; };
+const info = async (f) => { await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE id = ?", [f.sessionId]); return (await fetch(`http://127.0.0.1:${server.address().port}/c/level-up-info/${f.characterId}`)).json(); };
 const atTwo = (cls, more = {}) => hero({ cls, level: 2, hp: 18, maxHp: 18, class_levels: J([{ class: cls, level: 2, subclass: null }]), experience: 999999, scores: { int: 16, wis: 16, cha: 16 }, spell_slots: J({ 1: 3 }), known_cantrips: '[]', known_spells: '[]', prepared_spells: '[]', skills: '[]', subclass: null, ...more });
 /** A warlock with a vestige, made as the route makes it. */
 const warlock = async ({ level = 6, form = 'Undead', domain = 'War', name = 'Oshenna', ...more } = {}) => {
@@ -319,15 +319,17 @@ await group('(h) by hand, on the pages', async () => {
   const f = await atTwo('Warlock');
   let done = null;
   const open = async (f2, cls) => {
+    await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE id = ?", [f2.sessionId]); // levels are taken between sessions
     const page = await mountClient('components/LevelUpPage.jsx', { character: await f2.pc(), onLevelUp: (c) => { done = c; }, onBack: () => {} }, net);
     (await page.until(() => [...page.document.querySelectorAll('.class-option.existing')].find((x) => x.textContent.includes(cls)))).click();
     return page;
   };
   const tick = async (page, name) => { const l = await page.until(() => [...page.document.querySelectorAll('.subclass-option')].find((x) => x.querySelector('b')?.textContent === name)); if (!l) throw new Error(`no ${name} on the page`); l.querySelector('input').click(); await new Promise((r) => setTimeout(r, 30)); };
   const take = async (page, name) => { const s = await page.until(() => [...page.document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === name))); page.type(s, name); };
+  const told = (page) => { page.type('.roll-row input', '4'); page.type('#subclass-story', 'It answered when nobody else did.'); };
   const field = (page, label) => [...page.document.querySelectorAll('.vestige-naming label')].find((l) => l.textContent.includes(label))?.querySelector('input, textarea');
   let page = await open(f, 'Warlock');
-  await take(page, 'Vestige Patron');
+  await take(page, 'Vestige Patron'); told(page);
   check(await page.sees('Its name'), 'the page asks for its name');
   await tick(page, 'Undead'); await tick(page, 'Trickery');
   const onward = () => page.button('Choose Spells') || page.button('Review Level Up');
@@ -351,7 +353,7 @@ await group('(h) by hand, on the pages', async () => {
   done = null;
   const w = await atTwo('Wizard', { known_spells: J(['Shield', 'Sleep']), prepared_spells: J(['Shield']), equipment: null });
   page = await open(w, 'Wizard');
-  await take(page, 'Necromancer');
+  await take(page, 'Necromancer'); told(page);
   check(await page.sees('Necromancy Savant 0 of 2'), 'the page offers the two free Necromancy spells');
   await tick(page, 'Ray Of Sickness').catch(() => tick(page, 'Ray of Sickness')); await tick(page, 'False Life');
   await finishUp(page);

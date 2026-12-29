@@ -1,23 +1,7 @@
-// tests/multiclass-removal.test.js — multiclass prerequisites removal
-// (Zach, 2026-11-08, main chat: all classes multiclass freely, no
-// ability-score gates). Honest-integration rules: every assertion calls
-// the REAL levelProgression.js / magusService.js / pugilistService.js /
-// scholarService.js / LevelUpPage.jsx source. Nothing here re-implements
-// service logic; deleting a service file makes this suite fail at import.
-// Coverage: the option list offers all 23 classes (minus held ones);
-// the requirements table + both check functions are gone; the grants
-// (magus / blood_hunter / scholar / pugilist / warlord) still exist and
-// the new warlord grant has the right shape; slot math is untouched
-// (Magus still contributes 0); subclass-level gates still fire; the
-// client list + hit-die map cover all 23 with server values, and the
-// deferred classes render disabled, not hidden.
-// What this does NOT cover (honest scope): the level-up-info HTTP route
-// (covered by levelup-subclass-prompts + mvp-class-scope tests, which
-// run against the real DB/route), the POST /level-up refusal for
-// deferred classes (mvp-class-scope group (d)), or the client render
-// itself (static guards below assert the source, not the DOM).
+// The class table, the options a level offers and what a second class grants. The ability prerequisites were
+// removed on 2026-11-08 and put back on 2026-12-29 (Zach, level-up-systems-review): section 2 is that reversal.
+// Who may take a class, and why, is played through the route in level-up-systems.test.js.
 import assert from 'node:assert';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -29,8 +13,7 @@ const F = await import(svc('server/config/levelProgression.js'));
 const magus = await import(svc('server/services/magusService.js'));
 const pugilist = await import(svc('server/services/pugilistService.js'));
 const scholar = await import(svc('server/services/scholarService.js'));
-const clientClasses = JSON.parse(fs.readFileSync(path.join(REPO, 'client/src/data/classes.json'), 'utf8'));
-const levelUpSrc = fs.readFileSync(path.join(REPO, 'client/src/components/LevelUpPage.jsx'), 'utf8');
+const rules = await import(svc('server/config/multiclassRules.js'));
 
 const ALL_23 = Object.keys(F.CLASS_FEATURES);
 assert.equal(ALL_23.length, 23, `CLASS_FEATURES must hold all 23 classes (got ${ALL_23.length})`);
@@ -55,12 +38,15 @@ assert.equal(ALL_23.length, 23, `CLASS_FEATURES must hold all 23 classes (got ${
   assert.equal(F.getAvailableMulticlassOptions([]).length, 23, 'a fresh character is offered all 23');
 }
 
-// --- 2. The table + both check functions are gone ---
-assert.equal(F.MULTICLASS_REQUIREMENTS, undefined);
-assert.equal(F.meetsMulticlassRequirements, undefined);
-assert.equal(magus.meetsMagusMulticlassRequirements, undefined);
-assert.equal(magus.SOCIETY_MULTICLASS_ABILITY, undefined);
-assert.equal(pugilist.MULTICLASS_REQUIREMENTS, undefined);
+// --- 2. Every class asks for 13, and the one table is the only place that says so ---
+for (const cls of ALL_23.filter((c) => c !== 'keeper')) {
+  const needs = rules.MULTICLASS_PREREQUISITES[cls];
+  assert.ok(needs?.length, `${cls} has its prerequisite`);
+  const strong = Object.fromEntries(['str', 'dex', 'con', 'int', 'wis', 'cha'].map((a) => [a, 13]));
+  assert.deepEqual(rules.prerequisiteGaps({ scores: strong, held: ['fighter'], newClass: cls }), [], `${cls} is open at 13`);
+  assert.ok(rules.prerequisiteGaps({ scores: Object.fromEntries(Object.keys(strong).map((a) => [a, 12])), held: [], newClass: cls }).length, `${cls} is shut at 12`);
+}
+assert.ok(rules.prerequisiteGaps({ scores: { str: 8, dex: 8, con: 14, int: 16, wis: 10, cha: 10 }, held: ['fighter'], newClass: 'wizard' }).length, 'the class they have is asked about too');
 // What stays: the casting ability per society (a different thing) and
 // every grant.
 assert.equal(magus.SOCIETY_SPELLCASTING_ABILITY.arcane_order, 'int');
@@ -93,33 +79,4 @@ assert.equal(F.needsSubclassSelection('magus', 1), true);
 assert.equal(F.needsSubclassSelection('scholar', 1), true);
 assert.equal(F.needsSubclassSelection('wizard', 1), false);
 
-// --- 6. Client static guards: list + hit dice cover all 23 but the
-// REMOVED keeper (2026-11-25; the server route filters it from the
-// multiclass options, and levelProgression keeps its data) ---
-assert.ok(levelUpSrc.includes('Object.keys(classesData)'),
-  'ALL_CLASSES is derived from classes.json keys, not a hardcoded 14');
-assert.ok(!levelUpSrc.includes("'Sorcerer', 'Warlock', 'Wizard'\n]"),
-  'the hardcoded 14-class list is gone');
-const hitDiceBlock = levelUpSrc.match(/const HIT_DICE = \{([\s\S]*?)\n\}/);
-assert.ok(hitDiceBlock, 'HIT_DICE block found in LevelUpPage.jsx');
-const clientDice = Object.fromEntries(
-  [...hitDiceBlock[1].matchAll(/([a-z_]+):\s*(\d+)/g)].map((m) => [m[1], Number(m[2])]),
-);
-assert.equal(Object.keys(clientDice).length, 22, 'client HIT_DICE covers the 22 live classes');
-assert.ok(!('keeper' in clientDice), 'client HIT_DICE has no keeper (class removed)');
-for (const cls of ALL_23.filter((c) => c !== 'keeper')) {
-  assert.equal(clientDice[cls], F.HIT_DICE[cls],
-    `client HIT_DICE.${cls} (${clientDice[cls]}) matches server (${F.HIT_DICE[cls]})`);
-}
-// Deferred classes render disabled, not hidden — same pattern as the
-// deferred subclasses in this file.
-assert.ok(levelUpSrc.includes('deferredMulticlassOptions'),
-  'deferred multiclass options are collected for the note line');
-assert.ok(levelUpSrc.includes("pcCreatable === false ? ' deferred' : ''") ||
-  levelUpSrc.includes('pcCreatable === false'),
-  'deferred multiclass cards carry the deferred treatment');
-// The gray-out set is exactly magus / blackguard / scholar in classes.json.
-const deferred = Object.keys(clientClasses).filter((k) => clientClasses[k].pcCreatable === false);
-assert.deepEqual(deferred.sort(), ['blackguard', 'magus', 'scholar']);
-
-console.log('multiclass-removal: all assertions passed');
+console.log('multiclass-rules: all assertions passed');

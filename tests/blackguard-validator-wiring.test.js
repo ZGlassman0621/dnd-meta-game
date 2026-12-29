@@ -465,7 +465,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), over]);
   await seedStoredPrepared(over, COUNTED_6);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `level-up with stored ${COUNTED_6.length} spells (new cap ${cap5}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `level-up refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -484,7 +484,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), valid]);
   await seedStoredPrepared(valid, COUNTED_5);
-  const ok = await req('POST', `/api/character/level-up/${valid}`, {});
+  const ok = await req('POST', `/api/character/level-up/${valid}`, { rollValue: 4 });
   check(ok.status === 200, `level-up with a valid stored list succeeds 200 (got ${ok.status}: ${JSON.stringify(ok.json?.error || '')})`);
   const okRow = await readCharacter(valid);
   check(okRow.level === 5, 'valid level-up raised the level to 5');
@@ -501,7 +501,7 @@ group('(c2) level-up re-check at L1 -> L2 (new cap 4, same Cha +3)');
   // 5 stored spells: over the L2 cap of 4. (At L1 the same list could
   // never have been saved through the PUT — it is legacy state.)
   await seedStoredPrepared(over, COUNTED_5);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `L1->2 level-up with 5 stored spells (new cap ${cap2}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `L1->2 refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -524,7 +524,7 @@ group('(c3) multiclass INTO blackguard is refused (MVP gray-out)');
   const cleric = await makeCharacter({ name: 'ClericMultiBg', cls: 'cleric', level: 3, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), cleric]);
   await seedStoredPrepared(cleric, COUNTED_4);
-  const multi = await req('POST', `/api/character/level-up/${cleric}`, { selectedClass: 'Blackguard' });
+  const multi = await req('POST', `/api/character/level-up/${cleric}`, { rollValue: 4, selectedClass: 'Blackguard' });
   check(multi.status === 400,
     `multiclass into blackguard refuses 400 (got ${multi.status}: ${JSON.stringify(multi.json?.error || '')})`);
   check(typeof multi.json?.error === 'string' && multi.json.error.includes('Class Blackguard is not available'),

@@ -15,6 +15,7 @@ import { check, no, settles } from './lootRollService.js';
 import { DEATH_FEE } from '../data/lootRules.js';
 import { pick } from '../utils/rng.js';
 import { coinWords } from './campaignBuilder/serviceRules.js';
+import { getXPForLevel, getXPToNextLevel } from '../config/levelProgression.js';
 
 const ok = (o) => ({ type: 'loot', success: true, house: true, ...o });
 const add = (scene, kind, name, cp = 0, more = {}) => dbRun('INSERT INTO estate_assets (campaign_id, character_id, kind, name, value_cp, detail_json, state, from_character_id, since_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -170,11 +171,48 @@ async function handOver(dead, heirId) {
   return [pack.length ? pack.map((i) => i.name).join(', ') : '', cp ? coinWords(cp) : ''].filter(Boolean).join('; ') || 'nothing of worth';
 }
 
+/** Who an heir may have been to the hero before them (level-up-systems-review LQ6). */
+export const CONNECTIONS = { companion: 'travelled with them', known: 'somebody they had met', unmet: 'somebody who had not come into the story yet', kin: 'family or a friend' };
+const firstName = (n) => norm(n).split(' ')[0];
+/** { words, npcId, companionId } or { error }. Without a connection the two are simply on record as one after the other. */
+async function tieOf(dead, heir, { connection, words, personId } = {}) {
+  if (!connection) return { words: null, npcId: null };
+  if (!CONNECTIONS[connection]) return { error: 'that is not a way to have known somebody' };
+  const said = String(words || '').replace(/[[\]{}<>]/g, '').trim().slice(0, 400);
+  if (['companion', 'known'].includes(connection)) {
+    const list = await peopleOf(dead.id);
+    const who = list[connection === 'companion' ? 'companions' : 'people'].find((p) => p.npcId === Number(personId));
+    if (!who) return { error: connection === 'companion' ? `nobody by that name travelled with ${dead.name}` : `${dead.name} never met anybody by that name` };
+    if (firstName(who.name) !== firstName(heir.name)) return { error: `${who.name} has to be made under their own name, and this is ${heir.name}` };
+    return { words: `${heir.name} ${CONNECTIONS[connection]}${said ? `. ${said}` : ''}`, npcId: who.npcId, companionId: who.companionId ?? null };
+  }
+  if (said.length < 8) return { error: `say who ${heir.name} was to ${dead.name}` };
+  return { words: `${heir.name}, ${CONNECTIONS[connection]}. ${said}`, npcId: null };
+}
+/** Who the dead hero travelled with and who they had met: only what the player knows. */
+async function peopleOf(deadId) {
+  const companions = (await dbAll("SELECT c.id, c.npc_id, n.name FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status IN ('active', 'away') ORDER BY n.name", [deadId])).map((c) => ({ companionId: Number(c.id), npcId: Number(c.npc_id), name: c.name }));
+  const met = await dbAll("SELECT r.npc_id, n.name FROM npc_relationships r JOIN npcs n ON n.id = r.npc_id WHERE r.character_id = ? AND r.first_met_date IS NOT NULL AND COALESCE(n.lifecycle_status, 'alive') = 'alive' ORDER BY n.name", [deadId]);
+  return { companions, people: met.filter((m) => !companions.some((c) => c.npcId === Number(m.npc_id))).map((m) => ({ npcId: Number(m.npc_id), name: m.name })) };
+}
+/**
+ * The level a new heir begins at: one below the hero before them, never under 1. They are made at level 1 in the creator
+ * like anybody, and take each level after it on the level-up page, with every choice and the player's own hit dice.
+ * How old and how seasoned they are is not weighed yet (Zach's to rule).
+ */
+async function beginsAt(dead, heir) {
+  if (await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? LIMIT 1', [heir.id])) return null; // a hero of their own already
+  const level = Math.max(1, (Number(dead.level) || 1) - 1);
+  if (level <= (Number(heir.level) || 1)) return null;
+  await dbRun('UPDATE characters SET heir_level = ?, experience = MAX(COALESCE(experience, 0), ?), experience_to_next_level = ? WHERE id = ?', [level, getXPForLevel(level), getXPToNextLevel(Number(heir.level) || 1), heir.id]);
+  return level;
+}
+
 /**
  * The next hero takes up after the last (one world for every hero). Returns what passed and what did not, with why,
  * and the death fee claimed on what was banked or held by deed.
  */
-export async function passOn(deadId, heirId) {
+export async function passOn(deadId, heirId, link = {}) {
   const dead = await dbGet('SELECT * FROM characters WHERE id = ?', [deadId]);
   const heir = await dbGet('SELECT * FROM characters WHERE id = ?', [heirId]);
   if (!dead || !heir) return { success: false, reason: 'both heroes have to be on record' };
@@ -182,7 +220,12 @@ export async function passOn(deadId, heirId) {
   if (Number(deadId) === Number(heirId) || heir.is_dead) return { success: false, reason: `${heir.name} cannot be the heir` };
   if (heir.heir_of != null) return { success: false, reason: `${heir.name} is an heir already` };
   if (await dbGet('SELECT 1 AS ok FROM characters WHERE heir_of = ?', [deadId])) return { success: false, reason: `${dead.name} has an heir already` };
-  await dbRun('UPDATE characters SET heir_of = ? WHERE id = ? AND heir_of IS NULL', [deadId, heirId]);
+  const tied = await tieOf(dead, heir, link);
+  if (tied.error) return { success: false, reason: tied.error };
+  await dbRun('UPDATE characters SET heir_of = ?, heir_connection = ?, heir_npc_id = ? WHERE id = ? AND heir_of IS NULL', [deadId, tied.words, tied.npcId, heirId]);
+  const level = await beginsAt(dead, heir);
+  // Somebody who travelled with the last hero is the hero now: nobody else plays them.
+  if (tied.companionId) await dbRun("UPDATE companions SET status = 'departed', dismissed_at = CURRENT_TIMESTAMP, dismissed_reason = 'the player plays them now' WHERE id = ?", [tied.companionId]);
   const scene = await sceneOf(heirId);
   const late = (await sceneOf(deadId)).day;
   const passed = []; const kept = [];
@@ -220,7 +263,7 @@ export async function passOn(deadId, heirId) {
   const body = await dbGet("SELECT id FROM estate_assets WHERE kind = 'body' AND from_character_id = ?", [deadId]);
   let gear = null;
   if (body) gear = await handOver(dead, heirId); else kept.push({ name: `what ${dead.name} carried`, why: `it lies with the body${dead.current_location ? `, at ${dead.current_location}` : ''}` });
-  return { success: true, heir: heir.name, passed, gear, kept, fee };
+  return { success: true, heir: heir.name, passed, gear, kept, fee, level };
 }
 
 const GOES = { bank: 'in the bank; goes to next of kin', property: 'by deed; goes to next of kin', bastion: 'by deed; goes to next of kin', title: 'goes to whoever comes after', debt: 'a debt; goes to whoever comes after', ally: 'owed to them; goes to whoever comes after', enemy: 'an enemy; goes to whoever comes after' };
@@ -232,7 +275,7 @@ export async function estateOf(characterId) {
   return {
     nextOfKin: pc.next_of_kin || '', heirOf: pc.heir_of == null ? null : (await dbGet('SELECT name FROM characters WHERE id = ?', [pc.heir_of]))?.name || null,
     assets: (await assetsOf(characterId)).filter((a) => a.kind !== 'body').map((a) => ({ id: a.id, name: a.name, cp: a.value_cp, says: detailOf(a).levy ? 'owed before what was inherited can be used; settle it in play' : detailOf(a).sealed ? 'under seal until the death fee is settled' : GOES[a.kind] || a.kind })),
-    dead: free ? await dbAll('SELECT id, name FROM characters d WHERE d.is_dead = 1 AND NOT EXISTS (SELECT 1 FROM characters h WHERE h.heir_of = d.id) ORDER BY id DESC', []) : [],
+    dead: free ? await Promise.all((await dbAll('SELECT id, name, level FROM characters d WHERE d.is_dead = 1 AND NOT EXISTS (SELECT 1 FROM characters h WHERE h.heir_of = d.id) ORDER BY id DESC', [])).map(async (d) => ({ id: d.id, name: d.name, level: Math.max(1, (Number(d.level) || 1) - 1), ...await peopleOf(d.id) }))) : [],
   };
 }
 

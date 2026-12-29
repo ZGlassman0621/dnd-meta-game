@@ -51,6 +51,8 @@ import { applyPendingLoot } from '../services/lootRollService.js';
 import { askDirective, askUnanswered } from '../services/recruitmentService.js';
 import { departureRefused, lapseTerms, signDirective, withoutDepartures } from '../services/companionStayService.js';
 import { LEAK_NOTE, noteConfided, readForGoals, withoutGoals } from '../services/companionGoalService.js';
+import '../services/classBasisService.js'; // CLASS_BASIS (level-up-systems-review)
+import { levelsOwed } from '../services/retrainService.js';
 import { adviceUnmarked, levelDirective, noteLevelTold, settleCompanionLevels } from '../services/companionLevelService.js';
 import '../services/tieService.js';
 import '../services/companionBodyService.js';
@@ -660,6 +662,10 @@ router.post('/start', async (req, res) => {
     // The dead do not set out again (audit W5).
     const dead = await deadCharacter(characterId);
     if (dead) return res.status(409).json(deadCharacterBody(dead));
+
+    // An heir not grown yet, or levels taken back: those come first (level-up-systems-review).
+    const owed = await levelsOwed(characterId);
+    if (owed) return res.status(409).json({ error: owed.says, levelsOwed: owed });
 
     // The page names the people it wants; what they want and hide is read here, never sent to it.
     if (Array.isArray(customNpcs) && customNpcs.length) {
@@ -3428,7 +3434,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
         if (unanswered) pipelineResult.handlerResults.push(unanswered);
         const { confided } = await readForGoals(session.character_id, result.narrative || '');
         if (confided.length) await noteConfided(session.character_id, confided);
-        await noteLevelTold(session.character_id, sidN, result.narrative);
+        await noteLevelTold(session.character_id, sidN, result.narrative, action);
         await adviceUnmarked({ characterId: session.character_id, sessionId: sidN, action, handlerResults: pipelineResult.handlerResults, voices: scene?.voices });
       }
     } catch (err) { console.error('[company] the company\'s record was not kept up (non-fatal):', err.message); }

@@ -401,7 +401,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), over]);
   await seedStoredPrepared(over, COUNTED_10);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `level-up with stored ${COUNTED_10.length} spells (new cap ${cap5}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `level-up refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -420,7 +420,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), valid]);
   await seedStoredPrepared(valid, COUNTED_9);
-  const ok = await req('POST', `/api/character/level-up/${valid}`, {});
+  const ok = await req('POST', `/api/character/level-up/${valid}`, { rollValue: 4 });
   check(ok.status === 200, `level-up with a valid stored list succeeds 200 (got ${ok.status}: ${JSON.stringify(ok.json?.error || '')})`);
   const okRow = await readCharacter(valid);
   check(okRow.level === 5, 'valid level-up raised the level to 5');
@@ -437,7 +437,7 @@ group('(c2) level-up re-check at L1 -> L2 (new cap 5, same Cha +3)');
   // 6 stored spells: over the L2 cap of 5. (At L1 the same list could
   // never have been saved through the PUT — it is legacy state.)
   await seedStoredPrepared(over, [...COUNTED_5, 'Sleep']);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `L1->2 level-up with 6 stored spells (new cap ${cap2}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `L1->2 refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -456,7 +456,9 @@ group('(c3) level-up skips multiclass INTO bard');
   const cleric = await makeCharacter({ name: 'ClericMultiBard', cls: 'cleric', level: 3, chaScores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), cleric]);
   await seedStoredPrepared(cleric, COUNTED_5);
-  const multi = await req('POST', `/api/character/level-up/${cleric}`, { selectedClass: 'Bard' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:10,dex:10,con:12,int:10,wis:13,cha:16}), cleric]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'bard', 'ready', 'lived', 'Sang at the harvest.')", [cleric]);
+  const multi = await req('POST', `/api/character/level-up/${cleric}`, { rollValue: 4, selectedClass: 'Bard' });
   check(multi.status === 200,
     `multiclass into bard with a stored 5-spell list is NOT blocked, 200 (got ${multi.status}: ${JSON.stringify(multi.json?.error || '')})`);
   const multiRow = await readCharacter(cleric);
@@ -480,7 +482,7 @@ group('(c4) level-up Moon exclusion: 10 counted + Moonbeam passes at L6');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), moonOk]);
   await seedStoredPrepared(moonOk, [...COUNTED_10, 'Moonbeam']);
-  const ok = await req('POST', `/api/character/level-up/${moonOk}`, {});
+  const ok = await req('POST', `/api/character/level-up/${moonOk}`, { rollValue: 4 });
   check(ok.status === 200,
     `Moon L5->6 level-up with 10 counted + Moonbeam succeeds 200 (got ${ok.status}: ${JSON.stringify(ok.json?.error || '')})`);
   check((await readCharacter(moonOk)).level === 6, 'Moon level-up raised the level to 6');
@@ -489,7 +491,7 @@ group('(c4) level-up Moon exclusion: 10 counted + Moonbeam passes at L6');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), moonOver]);
   await seedStoredPrepared(moonOver, [...COUNTED_11, 'Moonbeam']);
-  const blocked = await req('POST', `/api/character/level-up/${moonOver}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${moonOver}`, { rollValue: 4 });
   check(blocked.status === 400, `Moon L5->6 level-up with 11 counted + Moonbeam refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells') && blocked.json.error.includes('got 11'),
     `Moon level-up refusal names preparedSpells and counts 11 (got ${JSON.stringify(blocked.json?.error)})`);

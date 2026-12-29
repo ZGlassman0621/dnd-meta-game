@@ -148,7 +148,7 @@ function zeroPrompt(character) {
 
 ${VOICE}
 
-What you are after, over the talk and in whatever order it comes: where they come from and what that was like; who mattered to them, for good or ill; what they were taught, and why this calling and this gear; what they own that came from somebody; what would make them leave, and what they leave unfinished. It is a talk and not a list. Follow what the player cares about, ask about the thing they just said, and let the rest go: three or four good answers are plenty.
+What you are after, over the talk and in whatever order it comes: where they come from and what that was like; who mattered to them, for good or ill; what they were taught, and why this calling and this gear; what they own that came from somebody; what would make them leave, and what they leave unfinished; and once, when it fits, what the player would love to see this person become on the road (a calling, a way of fighting or of magic, somebody they would learn from), and what in their life already points there. Take what they say about that as a hope and never as a promise: say no more than that you have heard it. It is a talk and not a list. Follow what the player cares about, ask about the thing they just said, and let the rest go: three or four good answers are plenty.
 
 The vision is theirs. Never make up their past for them, never tell them how a person of their people or trade is usually raised, and never correct it to fit. When they are stuck, offer two short possibilities and let them take one, change it, or refuse both.
 
@@ -340,6 +340,7 @@ Write down what this settled about ${character.name}'s life before the adventure
 [LIFE: Kind="reason" Words="why they left, or would"]
 [LIFE: Kind="keepsake" Name="the thing itself, two to five words" Words="what it is, and who it came from"]
 [LIFE: Kind="thread" Words="something left unresolved between ${heroName(character)} and somebody or something: what is still open"]
+[LIFE: Kind="thread" Toward="what the player hopes they become, in the player's words" Words="what in their life points there: the person, the place or the thing it began with"]
 ${known ? `Already written down; do not write these again:\n${known}` : ''}
 If nothing was settled, write NOTHING.`;
   const reply = await loggedChat({ call_purpose: 'hero_story', prompt_builder: 'tableTalkService', character_id: character.id, campaign_id: campaignId }, system, [{ role: 'user', content: prompt }], 2, 'dm', 1500, false, { purpose: 'hero_story', effort: 'low' });
@@ -347,7 +348,7 @@ If nothing was settled, write NOTHING.`;
   for (const { fields } of commandsIn(reply, ['LIFE'])) {
     const kind = String(fields.kind || '').toLowerCase();
     if (!STORY_KINDS.includes(kind) || (playerSaid !== undefined && groundedIn(fields.words, playerSaid) < playerShare)) continue;
-    const r = await recordStory({ characterId: character.id, campaignId, kind, name: fields.name, words: fields.words, source, said });
+    const r = await recordStory({ characterId: character.id, campaignId, kind, name: fields.name, words: fields.words, source, said, toward: fields.toward && (playerSaid === undefined || groundedIn(fields.toward, playerSaid) >= 0.5) ? fields.toward : null });
     if (r.recorded) kept.push({ kind, name: plain(fields.name) || null, words: plain(fields.words) });
   }
   return kept;

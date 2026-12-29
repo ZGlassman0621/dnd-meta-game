@@ -235,14 +235,13 @@ await group('Waiting, slipping, stopping and coming back', async (mount) => {
 
 await group('Level up, finished later', async (mount) => {
   const info = { newLevel: 2, currentLevel: 1, canLevelUp: true, classLevels: [{ class: 'Fighter', level: 1 }], progression: {}, proficiencyBonus: { current: 2, new: 2, increased: false },
-    classOptions: [{ type: 'existing', class: 'Fighter', currentLevel: 1, newLevel: 2, newFeatures: ['Action Surge'], choices: {}, hpGain: { hitDie: 10, average: 8, conMod: 2 } }] }
+    classOptions: [{ type: 'existing', class: 'Fighter', currentLevel: 1, newLevel: 2, newFeatures: ['Action Surge'], choices: {}, hpGain: { hitDie: 10, conMod: 2, rolled: null } }] }
   const pc = { ...PC, experience: 300 }
   const server = async (c) => (c.path.includes('level-up-info') || c.path.includes('can-level-up') ? info : c.method === 'POST' && c.path.includes('level-up') ? { character: { ...pc, level: 2 }, levelUpSummary: {} } : {})
   let left = 0
   const app = await mount('components/LevelUpPage.jsx', { character: pc, onBack: () => { left++ }, onLevelUp: () => {} }, server)
   ;(await app.until(() => app.$('.class-option'))).click()
   check(await app.sees('Level 2') && await app.sees('of 1 chosen'), 'the page counts what is chosen')
-  ;(await app.until(() => [...app.document.querySelectorAll('.hp-option')].find((b) => /Roll/.test(b.textContent)))).click()
   await app.until(() => app.$('.roll-row input'))
   app.type('.roll-row input', '11')
   check(!app.$('.hp-option-value.rolled'), 'a d10 does not show an 11')

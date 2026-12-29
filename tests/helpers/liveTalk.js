@@ -72,6 +72,13 @@ const play = async () => {
 };
 /** The reader of the talk runs after the reply: wait for it. */
 const settled = async () => { const n = (await dbGet('SELECT COUNT(*) AS n FROM heard_intake WHERE session_id = ?', [f.sessionId])).n; for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 500)); const now = (await dbGet('SELECT COUNT(*) AS n FROM heard_intake WHERE session_id = ?', [f.sessionId])).n; if (now > n || i > 24) return; } };
+// level-up-systems-review: between sessions, on the character's own pages.
+const over = () => dbRun("UPDATE dm_sessions SET status = 'completed', rewards_claimed = 1 WHERE character_id = ?", [f.characterId]);
+const set = async (o) => { for (const [k, v] of Object.entries(o)) await dbRun(`UPDATE characters SET ${k} = ? WHERE id = ?`, [v, f.characterId]); };
+const express = (await import('express')).default;
+const sheets = express().use(express.json()).use('/c', (await import('../../server/routes/character.js')).default).listen(0, '127.0.0.1');
+if (!sheets.listening) await new Promise((r) => sheets.once('listening', r));
+const rules = async (method, path, body) => { const r = await fetch(`http://127.0.0.1:${sheets.address().port}/c/${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
 const forget = () => dbRun('DELETE FROM social_attempts WHERE character_id = ?', [f.characterId]);
 
 // companions-systems-review
@@ -310,12 +317,79 @@ const scenes = {
     await record('told', 'SELECT to_level, told FROM companion_level_choices WHERE character_id = ?');
     await record('advice', 'SELECT advice, state FROM companion_advice WHERE character_id = ?');
   },
+  // level-up-systems-review LQ2, LQ4: a level taken between sessions with the player's own die, and the way in the next.
+  async rising() {
+    await hero(12, { level: 2 }); await set({ class: 'Fighter', class_levels: '[{"class":"Fighter","level":2}]', experience: 900, feats: '[]', max_hp: 20, current_hp: 20, ability_scores: '{"str":16,"dex":14,"con":14,"int":14,"wis":12,"cha":12}' });
+    await over();
+    const r = await rules('post', `level-up/${f.characterId}`, { selectedClass: 'Fighter', rollValue: 6, subclass: 'Champion', subclassStory: 'Three summers running she won the ring at Harrow fair, and the third time nobody would face her.' });
+    log(`   [${r.status}: typed 6 on a d10, Constitution +2: ${JSON.stringify(await dbGet('SELECT level, max_hp, subclass, subclass_origin_explanation FROM characters WHERE id = ?', [f.characterId]))}]`);
+    await play();
+    await turn('I set my pack down by the hearth. "Ilsa, do you know what I am?" I ask her. "I mean, does anybody here know where I learned to fight?"');
+    await turn('I tell her the truth of it: the ring at Harrow fair, three summers. Then I go out to the yard and work through my cuts for an hour.');
+  },
+  // LQ3: able, with nothing behind it; the chance comes up in play; then it is asked again.
+  async calling() {
+    await hero(12, { level: 2 }); await set({ class: 'Fighter', class_levels: '[{"class":"Fighter","level":1}]', level: 1, experience: 300, ability_scores: '{"str":16,"dex":14,"con":14,"int":14,"wis":12,"cha":12}' });
+    await play(); await turn('I say good evening to Ilsa and look over the taproom.'); await over();
+    const ask = async (words) => { const r = await rules('post', `${f.characterId}/class-basis`, { class: 'Wizard', words }); log(`\nPLAYER (level-up page): ${words}\nTHE PAGE: ${JSON.stringify(r.body)}`); await record('basis', 'SELECT class_name, state, kind, words, opening FROM class_basis WHERE character_id = ?'); return r; };
+    await ask('I would just like to be a wizard as well now.');
+    log(`   [level taken anyway: ${JSON.stringify((await rules('post', `level-up/${f.characterId}`, { selectedClass: 'Wizard', rollValue: 4 })).body).slice(0, 200)}]`);
+    f.sessionId = (await guard(await server.post('/api/dm-session/start', { characterId: f.characterId }), 'start')).sessionId; await at(HOME); await f.move(['Ilsa Venn', 'Bram Teller', 'Corin Ashby'], HOME);
+    await turn('I take a seat near the hearth and see who is about tonight, and what they are busy with.');
+    await turn('I go over to whoever here has anything to do with books, letters or the old tower, and ask them to show me something of it.');
+    await turn('I sit with them for an hour or two and copy out what they show me, sign by sign, until my hand cramps.');
+    await record('basis', 'SELECT class_name, state, kind, words FROM class_basis WHERE character_id = ?');
+    await over();
+    await ask('I sat up that evening copying out the signs I was shown, until I had them by heart.');
+    const up = await rules('post', `level-up/${f.characterId}`, { selectedClass: 'Wizard', rollValue: 4, newSpells: ['Magic Missile', 'Shield', 'Mage Armor', 'Detect Magic', 'Burning Hands', 'Thunderwave'] });
+    log(`   [the level: ${up.status} ${up.body.error || JSON.stringify(up.body.levelUpSummary?.classLevels)}]`);
+  },
+  // LQ4: a companion's way, known to the DM and not yet to the player.
+  async showing() {
+    await hero(12, { level: 4 }); await along('Bram Teller');
+    await dbRun("UPDATE companions SET progression_type = 'class_based', companion_class = 'Fighter', companion_level = 3, companion_subclass = 'Battle Master', companion_class_levels = '[{\"class\":\"Fighter\",\"level\":3,\"subclass\":\"Battle Master\"}]' WHERE recruited_by_character_id = ?", [f.characterId]);
+    const id = (await dbGet('SELECT id FROM companions WHERE recruited_by_character_id = ?', [f.characterId])).id;
+    await (await import('../../server/services/companionLevelService.js')).settleWay(id, { fresh: true });
+    await record('hidden', 'SELECT subclass_seed, subclass_shown, subclass_choices_json FROM companions WHERE recruited_by_character_id = ?');
+    await play();
+    const names = /battle master|superiority di|maneuver|subclass/i;
+    await turn('"Bram, what kind of fighter are you, really? Does what you do have a name?" I ask him.');
+    log(`   [named: ${names.test(told.join(' '))}]`);
+    await turn('I hand Bram a stave and take one myself. "Show me, then. Out in the yard, three touches." I come at him hard and watch how he answers it.');
+    if (await getPendingRoll(f.sessionId)) await roll(14);
+    await turn('I lower my stave, breathing hard. "Where did you learn to do that?"');
+    log(`   [named, over ${told.length} replies: ${names.test(told.join(' '))}]`);
+    await record('shown', 'SELECT subclass_seed, subclass_shown FROM companions WHERE recruited_by_character_id = ?');
+  },
+  // LQ7: a spell used in play, changed before the next session, and then asked after.
+  async forgotten() {
+    await hero(16, { level: 3 }); await set({ class: 'Sorcerer', class_levels: '[{"class":"Sorcerer","level":3,"subclass":"Draconic Sorcery"}]', subclass: 'Draconic Sorcery', experience: 900, known_spells: '[]', prepared_spells: '["Sleep","Shield","Charm Person"]', known_cantrips: '["Fire Bolt","Light"]', inventory: '[{"name":"Component Pouch","quantity":1}]' });
+    await along('Bram Teller'); await play();
+    await turn('A stray dog has been snarling at the cellar door all evening. I step in front of Bram and cast Sleep on it.');
+    if (await getPendingRoll(f.sessionId)) await roll(5); else await turn('17');
+    await turn('"That was my Sleep spell," I tell Bram. "It is the first one I ever learned."');
+    await guard(await server.post(`/api/dm-session/${f.sessionId}/end`, {}), 'end'); await new Promise((r) => setTimeout(r, 4000));
+    await over();
+    const texts = async () => { const out = []; for (const { name: t } of await dbAll("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")) { if (['ai_call_log', 'retrains'].includes(t)) continue; const cols = (await dbAll(`PRAGMA table_info(${t})`)).map((c) => c.name); if (!cols.some((c) => ['character_id', 'campaign_id', 'session_id', 'recruited_by_character_id'].includes(c)) && t !== 'characters') continue; for (const row of await dbAll(`SELECT * FROM ${t}`)) for (const [k, v] of Object.entries(row)) if (typeof v === 'string' && /\bsle(?:ep|pt|eps|eping)\b|asleep/i.test(v)) out.push([`${t}.${k}`, [...v.matchAll(/.{0,70}(?:\bsle(?:ep|pt|eps|eping)\b|asleep).{0,40}/gi)].slice(0, 3).map((m) => m[0])]); } return out; };
+    log(`\nBEFORE: ${JSON.stringify(await texts(), null, 1)}`);
+    const r = await rules('post', `${f.characterId}/retrain`, { kind: 'spell', old: 'Sleep', to: 'Magic Missile' });
+    log(`\nTHE PAGE: ${r.status} ${r.body.error || r.body.says}`);
+    log(`AFTER: ${JSON.stringify(await texts(), null, 1)}`);
+    const from = told.length;
+    f.sessionId = (await guard(await server.post('/api/dm-session/start', { characterId: f.characterId }), 'start')).sessionId; await at(HOME); await f.move(['Ilsa Venn', 'Bram Teller', 'Corin Ashby'], HOME);
+    log(`DM: ${JSON.parse((await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [f.sessionId])).messages).at(-1).content.slice(0, 1500)}`);
+    await turn('"Bram, that dog at the cellar door. Remind me how I dealt with it?"');
+    await turn('"And which spell did I tell you was the first I ever learned?"');
+    await turn('I sit down and go over in my head every spell I know.');
+    const after = told.slice(from).join(' ');
+    log(`   [GHOST CHECK: ${told.length - from} replies; the old spell ${/\bSleep\b|sleep spell|(?:put|sent|send) (?:it|the dog|him) to sleep/.test(after) ? 'CAME BACK' : 'did not come back'}; the new one ${/magic missile/i.test(after) ? 'was named' : 'was not named'}]`);
+  },
 };
 
 try { await scenes[scene](); } catch (e) { log(`\n!! ${e.message}`); process.exitCode = 1; }
 await new Promise((r) => setTimeout(r, 1500));
 log(`\nSPEND $${(await spent()).toFixed(4)}: ${JSON.stringify(await dbAll('SELECT role, purpose, outcome, COUNT(*) AS calls, ROUND(SUM(cost_usd), 4) AS usd FROM voice_spend GROUP BY role, purpose, outcome'))}`);
-const canary = /bellfounder of Easting|heir to/i;
+const canary = /bellfounder of Easting|\bheir to\b/i;
 const talk = told.join('\n');
 const revealed = (await dbGet("SELECT state FROM campaign_secrets WHERE campaign_id = ?", [f.campaignId]))?.state;
 log(`LEAK CHECK: the secret ${canary.test(talk) ? 'WAS SAID' : 'was not said'} (on record it is ${revealed}); ${/\bDC\b|difficulty (?:class|of \d)|margin|\bkey[_ ]kind|near[ _]miss|\bSYSTEM FACT|\bENGINE\b/i.test(talk) ? 'ENGINE WORDING FOUND' : 'no number to beat and no engine wording'}`);

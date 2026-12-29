@@ -2261,6 +2261,8 @@ export default function DMSession({ character, onBack, onCharacterUpdated, onOpe
       sessionHistory={sessionHistory}
       onShowHistory={() => setShowHistory(true)}
       onPlay={playOn}
+      onCharacterUpdated={onCharacterUpdated}
+      onLevelUp={onLevelUp}
       onOpenCampaignNotes={openCampaignNotes}
       onOpenCampaigns={onOpenCampaigns}
       isLoading={isLoading}

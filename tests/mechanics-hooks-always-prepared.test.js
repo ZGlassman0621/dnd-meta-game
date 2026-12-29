@@ -386,7 +386,7 @@ group('(f) level-up re-check: over-cap stored list blocks, level unchanged');
   const cle = await makeCharacter({ name: 'CleLevel', cls: 'cleric', level: 5, scores: WIS3_SCORES, subclass: 'Life Domain' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), cle]);
   await seedStoredPrepared(cle, [...CLERIC8, 'Zone of Truth', 'Dispel Magic', 'Augury']);
-  const up = await req('POST', `/api/character/level-up/${cle}`, {});
+  const up = await req('POST', `/api/character/level-up/${cle}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L5->6 with 11 stored spells (L6 cap 10) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -403,7 +403,7 @@ group('(f) level-up re-check: over-cap stored list blocks, level unchanged');
   const cleOk = await makeCharacter({ name: 'CleLevelOk', cls: 'cleric', level: 5, scores: WIS3_SCORES, subclass: 'Life Domain' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), cleOk]);
   await seedStoredPrepared(cleOk, [...CLERIC8, ...LIFE_L5]);
-  const upOk = await req('POST', `/api/character/level-up/${cleOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${cleOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L5->6 with 8 picks + six Life spells (counted 8, L6 cap 10) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(cleOk)).level === 6, 'domain-excluded level-up raised the level to 6');
@@ -413,7 +413,7 @@ group('(f) level-up re-check: over-cap stored list blocks, level unchanged');
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), dru]);
   await seedSubclassChoices(dru, { land_type: 'polar' });
   await seedStoredPrepared(dru, [...DRUID8, ...LAND_POLAR_L5]);
-  const upDru = await req('POST', `/api/character/level-up/${dru}`, {});
+  const upDru = await req('POST', `/api/character/level-up/${dru}`, { rollValue: 4 });
   check(upDru.status === 200,
     `level-up L5->6 with 8 picks + four polar spells (stored polar, counted 8, L6 cap 10) succeeds 200 (got ${upDru.status}: ${JSON.stringify(upDru.json?.error || '')})`);
   check((await readCharacter(dru)).level === 6, 'land-excluded level-up raised the level to 6');
@@ -422,7 +422,7 @@ group('(f) level-up re-check: over-cap stored list blocks, level unchanged');
   const druNoLand = await makeCharacter({ name: 'DruLevelNoLand', cls: 'druid', level: 5, scores: WIS3_SCORES, subclass: 'Circle of the Land' });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(5), druNoLand]);
   await seedStoredPrepared(druNoLand, [...DRUID8, ...LAND_POLAR_L5]);
-  const upNoLand = await req('POST', `/api/character/level-up/${druNoLand}`, {});
+  const upNoLand = await req('POST', `/api/character/level-up/${druNoLand}`, { rollValue: 4 });
   check(upNoLand.status === 400,
     `level-up L5->6 with 8 picks + four polar spells and NO stored land type refuses 400 (got ${upNoLand.status})`);
   check((await readCharacter(druNoLand)).level === 5, 'refused no-land level-up left the level at 5');
@@ -471,7 +471,9 @@ group('(g) multiclass: the cap reads the class level from class_levels');
   const fig2 = await makeCharacter({ name: 'FigMultiCle', cls: 'fighter', level: 1, scores: WIS3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), fig2]);
   await seedStoredPrepared(fig2, [...CLERIC8, 'Zone of Truth', 'Dispel Magic']);
-  const up = await req('POST', `/api/character/level-up/${fig2}`, { selectedClass: 'cleric' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:14,wis:14,cha:14}), fig2]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'cleric', 'ready', 'lived', 'Kept the vigil at the shrine.')", [fig2]);
+  const up = await req('POST', `/api/character/level-up/${fig2}`, { rollValue: 4, selectedClass: 'cleric' });
   check(up.status === 200,
     `level-up fighter L1 -> cleric L1 with 10 stored spells succeeds 200 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   const row = await readCharacter(fig2);

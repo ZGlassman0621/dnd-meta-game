@@ -375,7 +375,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), over]);
   await seedStoredPrepared(over, COUNTED_10_L2);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `level-up with stored ${COUNTED_10_L2.length} spells (new cap ${cap5}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `level-up refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -394,7 +394,7 @@ group('(c) level-up re-check: over-cap stored list blocks, level unchanged');
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(4), valid]);
   await seedStoredPrepared(valid, COUNTED_9);
-  const ok = await req('POST', `/api/character/level-up/${valid}`, {});
+  const ok = await req('POST', `/api/character/level-up/${valid}`, { rollValue: 4 });
   check(ok.status === 200, `level-up with a valid stored list succeeds 200 (got ${ok.status}: ${JSON.stringify(ok.json?.error || '')})`);
   const okRow = await readCharacter(valid);
   check(okRow.level === 5, 'valid level-up raised the level to 5');
@@ -411,7 +411,7 @@ group('(c2) level-up re-check at L1 -> L2 (new cap 5, same Int +3)');
   // 6 stored spells: over the L2 cap of 5. (At L1 the same list could
   // never have been saved through the PUT — it is legacy state.)
   await seedStoredPrepared(over, COUNTED_6);
-  const blocked = await req('POST', `/api/character/level-up/${over}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${over}`, { rollValue: 4 });
   check(blocked.status === 400, `L1->2 level-up with 6 stored spells (new cap ${cap2}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells'),
     `L1->2 refusal names preparedSpells (got ${JSON.stringify(blocked.json?.error)})`);
@@ -433,7 +433,9 @@ group('(c3) level-up skips multiclass INTO wizard');
   const cleric = await makeCharacter({ name: 'ClericMultiWiz', cls: 'cleric', level: 3, intScores: INT3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), cleric]);
   await seedStoredPrepared(cleric, COUNTED_5);
-  const multi = await req('POST', `/api/character/level-up/${cleric}`, {
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:13,con:12,int:14,wis:14,cha:14}), cleric]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'wizard', 'ready', 'lived', 'Copied runes at the temple.')", [cleric]);
+  const multi = await req('POST', `/api/character/level-up/${cleric}`, { rollValue: 4,
     selectedClass: 'Wizard',
     newSpells: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Burning Hands', 'Thunderwave'],
   });
@@ -465,7 +467,7 @@ group('(c4) level-up cap ignores the Int mod, ASI or not (L3 -> L4, ASI at 4th)'
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), noAsi]);
   await seedStoredPrepared(noAsi, COUNTED_8);
-  const blocked = await req('POST', `/api/character/level-up/${noAsi}`, {});
+  const blocked = await req('POST', `/api/character/level-up/${noAsi}`, { rollValue: 4 });
   check(blocked.status === 400, `L3->4 level-up with 8 stored spells and no ASI (new cap ${capNoAsi}) refuses 400 (got ${blocked.status})`);
   check(typeof blocked.json?.error === 'string' && blocked.json.error.includes('preparedSpells') && blocked.json.error.includes('got 8'),
     `no-ASI refusal names preparedSpells and counts 8 (got ${JSON.stringify(blocked.json?.error)})`);
@@ -480,14 +482,14 @@ group('(c4) level-up cap ignores the Int mod, ASI or not (L3 -> L4, ASI at 4th)'
   });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(3), asiOver]);
   await seedStoredPrepared(asiOver, COUNTED_8);
-  const asiBlocked = await req('POST', `/api/character/level-up/${asiOver}`, {
+  const asiBlocked = await req('POST', `/api/character/level-up/${asiOver}`, { rollValue: 4,
     asiChoice: { type: 'asi', increases: { int: 2 } },
   });
   check(asiBlocked.status === 400 && String(asiBlocked.json?.error).includes('at most 7') && String(asiBlocked.json?.error).includes('got 8'),
     `L3->4 level-up with 8 stored spells and +2 Int ASI still refuses at cap 7 (got ${asiBlocked.status}: ${JSON.stringify(asiBlocked.json?.error || '')})`);
   check((await readCharacter(asiOver)).level === 3, 'blocked ASI level-up left the level at 3');
   await seedStoredPrepared(withAsi, COUNTED_8.slice(0, 7));
-  const ok = await req('POST', `/api/character/level-up/${withAsi}`, {
+  const ok = await req('POST', `/api/character/level-up/${withAsi}`, { rollValue: 4,
     asiChoice: { type: 'asi', increases: { int: 2 } },
   });
   check(ok.status === 200,

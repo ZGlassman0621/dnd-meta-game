@@ -795,10 +795,7 @@ group('(e) Mutation check: client/server constant drift is detectable');
 group('(f) LevelUpPage multiclass-into-wizard seed picker caps at 6');
 {
   const levelUpSrc = readRepo('client/src/components/LevelUpPage.jsx');
-  check(levelUpSrc.includes("import { SPELLBOOK_START_SIZE } from './spellbookHelpers.js'"),
-    'LevelUpPage reads the seed size from the shared helpers, not a magic number');
-  check(levelUpSrc.includes("newSpellsKnown: className.toLowerCase() === 'wizard' ? SPELLBOOK_START_SIZE : 0"),
-    'a multiclass-into-wizard option carries a 6-spell seed; every other multiclass carries 0');
+  // The count is the server's own (spellbook-routes checks it).
   check(levelUpSrc.includes('Begin a wizard’s spellbook. Next, choose'),
     'the wizard multiclass card carries a tooltip explaining the 6-spell seed');
   // The picker itself is the shared spells step: it stops offering
@@ -872,22 +869,6 @@ group('(f) LevelUpPage multiclass-into-wizard seed picker caps at 6');
       'bundled LevelUpPage contains the wizard-seed tooltip');
     check(levelUpBundle.includes('New Spellbook Spells'),
       'bundled LevelUpPage contains the wizard spells-step header');
-  }
-  // Mutation check: delete the wizard-6 branch from a temp copy —
-  // the pin must fail, proving it is sensitive to the seed count
-  // itself. The temp copy lives beside the real file (same
-  // directory, so its relative imports resolve) and is unlinked
-  // in the finally below.
-  const mutatedLevelUpPath = path.join(repoRoot, 'client/src/components/LevelUpPage.mutated.jsx');
-  fs.writeFileSync(mutatedLevelUpPath, levelUpSrc.replace(
-    "newSpellsKnown: className.toLowerCase() === 'wizard' ? SPELLBOOK_START_SIZE : 0",
-    'newSpellsKnown: 0'));
-  try {
-    const mutatedLevelUpSrc = fs.readFileSync(mutatedLevelUpPath, 'utf-8');
-    check(!mutatedLevelUpSrc.includes("newSpellsKnown: className.toLowerCase() === 'wizard' ? SPELLBOOK_START_SIZE : 0"),
-      'mutation check: the wizard-seed pin fails when the 6-spell branch is deleted');
-  } finally {
-    try { fs.unlinkSync(mutatedLevelUpPath); } catch {}
   }
   // Mutation check: delete the empty-book choice from a temp copy —
   // the pin must fail, proving it is sensitive to the V3 path

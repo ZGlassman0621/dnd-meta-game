@@ -1,5 +1,6 @@
 import StorytellingCost from './StorytellingCost.jsx';
 import BeforePlay from './BeforePlay.jsx';
+import RetrainPanel from './RetrainPanel.jsx';
 
 // Before we play (design board 4): the talk with the DM (BeforePlay), and beside it the adventure.
 const titleCase = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
@@ -17,6 +18,8 @@ export default function SessionSetup({
   onShowHistory,
   // Actions
   onPlay,
+  onCharacterUpdated,
+  onLevelUp,
   onOpenCampaignNotes,
   onOpenCampaigns,
   // Loading/error
@@ -55,7 +58,7 @@ export default function SessionSetup({
             <><h1>Before we play</h1><div className="alert">{character.name} has died. Their story ends here.</div></>
           ) : !campaignContext ? <p className="waiting">Looking for your Dungeon Master&hellip;</p>
             : waits ? <><h1>Before we play</h1><p>You sit down with your Dungeon Master once your adventure is ready.</p></>
-              : <BeforePlay character={character} disabled={isLoading} onPlay={onPlay} />}
+              : <><RetrainPanel character={character} disabled={isLoading} onChanged={onCharacterUpdated} onLevelUp={onLevelUp} /><BeforePlay character={character} disabled={isLoading} onPlay={onPlay} /></>}
           <button type="button" className="tbtn ghost small" onClick={onOpenCampaignNotes}>
             {campaignContext?.hasPreviousSessions ? 'View / Edit Campaign Memory' : 'Add Campaign Notes (Optional)'}
           </button>

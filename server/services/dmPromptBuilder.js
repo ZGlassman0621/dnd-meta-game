@@ -846,11 +846,11 @@ function formatCompanions(companions, awayCompanions = [], year = null) {
       }
       if (Array.isArray(classLevels) && classLevels.length > 1) {
         const parts = classLevels.map(cl =>
-          `${cl.class} ${cl.level}${cl.subclass ? ` (${cl.subclass})` : ''}`
+          `${cl.class} ${cl.level}${cl.subclass && (companion.subclass_shown || cl.subclass !== companion.companion_subclass) ? ` (${cl.subclass})` : ''}` // a way the player has not seen is told turn by turn (companionLevelService)
         );
         classLine = `  Classes: ${parts.join(' / ')} — total ${companion.companion_level}`;
       } else {
-        classLine = `  Class: ${companion.companion_class} Level ${companion.companion_level}${companion.companion_subclass ? ` (${companion.companion_subclass})` : ''}`;
+        classLine = `  Class: ${companion.companion_class} Level ${companion.companion_level}${companion.companion_subclass && companion.subclass_shown ? ` (${companion.companion_subclass})` : ''}`;
       }
 
       statsLine = `${classLine}

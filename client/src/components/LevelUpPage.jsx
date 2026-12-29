@@ -5,51 +5,11 @@ import featsData from '../data/featCatalog.js'
 import FeatChoicePicker, { useFeatChoices } from './FeatChoicePicker.jsx'
 import { picksMade } from '../data/featMagic.js'
 import { featAbilityOptions, featPickBlockReason, characterSaveProficiencies } from './featPickHelpers.js'
-import { SPELLBOOK_START_SIZE } from './spellbookHelpers.js'
 import SubclassLevelChoices, { asksForVestige, picksOf, subclassAnswered, subclassBody } from './SubclassLevelChoices.jsx'
 
-// Multiclass list (2026-11-08, prerequisites removed — all classes
-// multiclass freely): every class key in classes.json, alphabetical
-// by display name. Deferred classes (magus / blackguard / scholar —
-// pcCreatable: false in classes.json) stay listed but disabled
-// below; the server's POST /level-up guard is the enforcement, and
-// the flag rides classes.json, the same source the creator picker
-// reads. Keys, not display names: the server lowercases the submitted
-// class to match its own keys, so 'Blood Hunter' would arrive as
-// 'blood hunter' and match nothing — the submitted `class` stays the
-// capitalized key ('Blood_hunter', the server's own convention) and
-// the pretty name rides `displayName` for the render only.
-const ALL_CLASSES = Object.keys(classesData)
-  .sort((a, b) => (classesData[a]?.name || a).localeCompare(classesData[b]?.name || b))
-
-// Hit dice (2026-11-08, multiclass removal): all 23, server values
-// (levelProgression HIT_DICE). The old 14-entry map defaulted the
-// other nine to 8 — wrong for warden 10, scholar 6, duelist 10,
-// blackguard 10, blood_hunter 10 — a real HP bug on a multiclass take.
-const HIT_DICE = {
-  artificer: 8,
-  barbarian: 12,
-  bard: 8,
-  blood_hunter: 10,
-  cleric: 8,
-  druid: 8,
-  duelist: 10,
-  fighter: 10,
-  magus: 8,
-  monk: 8,
-  paladin: 10,
-  pugilist: 8,
-  ranger: 10,
-  rogue: 8,
-  scholar: 6,
-  sorcerer: 6,
-  spellshot: 8,
-  warlock: 8,
-  warden: 10,
-  warlord: 8,
-  wizard: 6,
-  blackguard: 10
-}
+// The classes on offer, what each asks for and what each brings all come from the server
+// (GET /level-up-info): the page keeps no list, no hit dice and no counts of its own.
+const nameOf = (option) => classesData[String(option.class).toLowerCase()]?.name || option.class
 
 // class-audit gap 5: pick the infusion plans an artificer level grants.
 // The available plans (by level) and the ones already known come from
@@ -229,7 +189,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const [selectedClassOption, setSelectedClassOption] = useState(null)
 
   // Form state
-  const [hpChoice, setHpChoice] = useState('average')
+  // What the player's own hit die showed: nothing else gives hit points.
   const [hpRoll, setHpRoll] = useState(null)
   const [hpTyped, setHpTyped] = useState('')
   const [asiPoints, setAsiPoints] = useState(2)
@@ -253,6 +213,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const [invocationReplacement, setInvocationReplacement] = useState(null)
   const [invocationCatalog, setInvocationCatalog] = useState(null)
   const [selectedSubclass, setSelectedSubclass] = useState('')
+  const [subclassStory, setSubclassStory] = useState('') // what in their story made them this
+  const [fightingStyle, setFightingStyle] = useState('')
+  // A new class the player is asking about, their words for why, and what came back.
+  const [asking, setAsking] = useState(null)
+  const [why, setWhy] = useState('')
+  const [answer, setAnswer] = useState(null)
+  const [thinking, setThinking] = useState(false)
   // What the subclass asks on this level: answers by question, the vestige's
   // name and look, and a wizard's free Savant spells.
   const [subclassAnswers, setSubclassAnswers] = useState({})
@@ -305,10 +272,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     const kept = restoring.current
     restoring.current = null
     if (selectedClassOption && kept) {
-      setHpChoice(kept.hpChoice)
       setHpRoll(kept.hpRoll)
       setHpTyped(kept.hpRoll == null ? '' : String(kept.hpRoll))
       setSelectedSubclass(kept.selectedSubclass)
+      setSubclassStory(kept.subclassStory || '')
+      setFightingStyle(kept.fightingStyle || '')
       setSubclassAnswers(kept.subclassAnswers || {})
       setVestige(kept.vestige || { name: '', appearance: '' })
       setSavantPicks(kept.savantPicks || [])
@@ -332,9 +300,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
       return
     }
     if (selectedClassOption) {
-      setHpChoice('average')
-      setHpRoll(null)
+      const stands = selectedClassOption.hpGain?.rolled ?? null // a level taken again keeps the die rolled for it
+      setHpRoll(stands)
+      setHpTyped(stands == null ? '' : String(stands))
       setSelectedSubclass('')
+      setSubclassStory('')
+      setFightingStyle('')
       setSubclassAnswers({})
       setVestige({ name: '', appearance: '' })
       setSavantPicks([])
@@ -361,12 +332,12 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     try {
       localStorage.setItem(draftKey(character), JSON.stringify({
         type: selectedClassOption.type, class: selectedClassOption.class, step,
-        hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey, selectedFeatAbility,
+        hpRoll, selectedSubclass, subclassStory, fightingStyle, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey, selectedFeatAbility,
         featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells, startEmptyBook, swapSpell,
         selectedAncestryFeatId, subclassAnswers, vestige, savantPicks,
       }))
     } catch { /* storage blocked: the choices last this visit */ }
-  }, [selectedClassOption, step, hpChoice, hpRoll, selectedSubclass, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey,
+  }, [selectedClassOption, step, hpRoll, selectedSubclass, subclassStory, fightingStyle, asiPoints, asiDistribution, asiOrFeat, selectedFeatKey,
     selectedFeatAbility, featChoices, featSwaps, planPicks, invocationPicks, invocationReplacement, selectedNewCantrips, selectedNewSpells,
     startEmptyBook, swapSpell, selectedAncestryFeatId, subclassAnswers, vestige, savantPicks])
 
@@ -374,8 +345,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     if (!levelUpInfo || selectedClassOption) return
     const kept = readDraft(character)
     if (!kept) return
-    const option = [...(levelUpInfo.classOptions || []).filter(o => o.type === 'existing'), ...getAllMulticlassOptions()]
-      .find(o => o.type === kept.type && o.class === kept.class && o.pcCreatable !== false)
+    const option = [...(levelUpInfo.classOptions || [])]
+      .find(o => o.type === kept.type && o.class === kept.class && canBegin(o))
     if (!option) return dropDraft(character)
     restoring.current = kept
     setSelectedClassOption(option)
@@ -407,6 +378,25 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     }
   }
 
+  /** Ask whether their story leads to a new class. A yes goes straight on to its choices. */
+  const askWhy = async (option) => {
+    setThinking(true)
+    setAnswer(null)
+    try {
+      const r = await fetch(`/api/character/${character.id}/class-basis`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ class: option.class, words: why }) })
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.error || 'Your Dungeon Master did not hear that. Try again.')
+      if (data.holds) {
+        setAsking(null)
+        handleClassSelect({ ...option, basis: { state: 'ready', words: data.words } })
+      } else setAnswer(data.says)
+    } catch (err) {
+      setAnswer(err.message)
+    } finally {
+      setThinking(false)
+    }
+  }
+
   const currentAbilityScores = JSON.parse(character.ability_scores || '{}')
 
   // Feat picker context (repo-check-fixes-feats): what the 2024 book's
@@ -431,58 +421,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     return mod >= 0 ? `+${mod}` : mod.toString()
   }
 
-  // Build all multiclass options (2026-11-08: prerequisites removed —
-  // every class is offered, no ability-score gate). Deferred classes
-  // ride pcCreatable false from classes.json and render disabled.
-  const getAllMulticlassOptions = () => {
-    if (!levelUpInfo) return []
-
-    const existingClassNames = levelUpInfo.classLevels.map(c => c.class.toLowerCase())
-    const conMod = Math.floor((currentAbilityScores.con - 10) / 2)
-
-    return ALL_CLASSES.filter(classKey => !existingClassNames.includes(classKey))
-      .map(classKey => {
-        const className = classKey.charAt(0).toUpperCase() + classKey.slice(1)
-        const hitDie = HIT_DICE[classKey] || 8
-        const pcCreatable = classesData[classKey]?.pcCreatable !== false
-        const pcCreatableNote = classesData[classKey]?.pcCreatableNote || null
-        const classInfo = classesData[classKey]
-        const subclassLevel = classInfo?.subclassLevel || 3
-
-        return {
-          type: 'multiclass',
-          class: className,
-          displayName: classesData[classKey]?.name || className,
-          pcCreatable,
-          pcCreatableNote,
-          currentLevel: 0,
-          newLevel: 1,
-          subclass: null,
-          newFeatures: classInfo?.featuresByLevel?.[1]?.map(f => f.name) || [],
-          choices: {
-            needsSubclass: subclassLevel === 1,
-            needsASI: false,
-            newCantrips: 0,
-            // Multiclass-into-wizard starts a 1st-level wizard's book:
-            // 6 spells (settled 2026-11-07 — the same 6 a wizard made
-            // from scratch starts with). The server caps the seed at
-            // 6 and refuses an empty one; the picker below requires
-            // all 6 before Review, the same shape as the in-class +2
-            // picker. Every other multiclass takes 0 here — their
-            // counts come from the level-up envelope, not this list.
-            newSpellsKnown: className.toLowerCase() === 'wizard' ? SPELLBOOK_START_SIZE : 0
-          },
-          hpGain: {
-            hitDie,
-            conMod,
-            average: Math.floor(hitDie / 2) + 1 + conMod,
-            minimum: 1 + conMod,
-            maximum: hitDie + conMod
-          },
-          subclassLevel
-        }
-      })
-  }
+  // Every other class, by name. One whose abilities are not there yet stays on the page and says so.
+  const canBegin = (o) => o.type !== 'multiclass' || (o.pcCreatable !== false && !o.gaps?.length && !!o.basis && o.basis.state !== 'waiting')
+  const getAllMulticlassOptions = () => (levelUpInfo?.classOptions || []).filter(o => o.type === 'multiclass')
+    .map(o => ({ ...o, displayName: nameOf(o) }))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName))
 
   // The player rolls it, once, with a real die, and types what it showed.
   const typeHitDie = (typed) => {
@@ -549,7 +492,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const needsSpellsStep = () => {
     if (!selectedClassOption) return false
     const choices = activeChoices
-    return choices.newCantrips > 0 || choices.newSpellsKnown > 0
+    return choices.newCantrips > 0 || choices.newSpellsKnown > 0 || choices.swapFrom?.length > 0
   }
 
   // Check if this class is a "known" caster (picks specific spells at level-up)
@@ -573,7 +516,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Get available spells for a class at specific levels
   const getAvailableSpells = (className) => {
     const key = className?.toLowerCase()
-    const existingSpells = JSON.parse(character.known_spells || '[]')
+    const existingSpells = [...JSON.parse(character.known_spells || '[]'), ...JSON.parse(character.prepared_spells || '[]')]
     const swappedOut = swapSpell?.old
     const available = []
     const ordinals = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -632,14 +575,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     return available
   }
 
-  // Get the character's current known spells for swap purposes
-  const getCurrentKnownSpells = () => {
-    return JSON.parse(character.known_spells || '[]')
-  }
-
   // A subclass taken on this level can bring cantrips the class alone does not.
   const activeChoices = selectedClassOption
-    ? { ...selectedClassOption.choices, ...(selectedClassOption.choices?.needsSubclass && subclassView ? { newCantrips: subclassView.newCantrips } : {}) }
+    ? { ...selectedClassOption.choices, ...(selectedClassOption.choices?.needsSubclass && subclassView ? { newCantrips: subclassView.newCantrips, newSpellsKnown: Math.max(selectedClassOption.choices.newSpellsKnown || 0, subclassView.newSpells || 0) } : {}) }
     : {}
 
   const handleClassSelect = (classOption) => {
@@ -677,12 +615,11 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   // Calculate what the final stats will be
   const calculateFinalStats = () => {
     const activeHpGain = selectedClassOption?.hpGain || {}
-    let hpGain = hpChoice === 'roll' && hpRoll !== null
-      ? Math.max(1, hpRoll + (activeHpGain.conMod || 0))
-      : activeHpGain.average || 0
+    let hpGain = hpRoll === null ? 0 : Math.max(1, hpRoll + (activeHpGain.conMod || 0))
 
-    // Account for CON increase from ASI
-    const conIncrease = asiDistribution.con || 0
+    // A higher Constitution counts for every level, whether the increase or a feat raised it.
+    const takingFeat = asiOrFeat === 'feat'
+    const conIncrease = !activeChoices.needsASI ? 0 : takingFeat ? (selectedFeatAbility === 'con' ? 1 : 0) : (asiDistribution.con || 0)
     if (conIncrease > 0) {
       const newConMod = Math.floor(((currentAbilityScores.con || 10) + conIncrease - 10) / 2)
       const oldConMod = Math.floor(((currentAbilityScores.con || 10) - 10) / 2)
@@ -715,9 +652,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
     try {
       const body = {
         selectedClass: selectedClassOption.class,
-        hpRoll: hpChoice,
-        rollValue: hpChoice === 'roll' ? hpRoll : undefined
+        rollValue: hpRoll
       }
+      if (fightingStyle) body.fightingStyle = fightingStyle
 
       if (activeChoices.needsASI) {
         if (asiOrFeat === 'feat' && selectedFeatKey) {
@@ -745,6 +682,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
 
       if (activeChoices.needsSubclass && selectedSubclass) {
         body.subclass = selectedSubclass
+        if (subclassStory.trim()) body.subclassStory = subclassStory.trim()
       }
       const answers = subclassBody(subclassView, subclassAnswers)
       if (Object.keys(answers).length) body.subclass_choices = answers
@@ -878,8 +816,9 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
   const feat = featsData[selectedFeatKey]
   const featPicksReady = !asked.loading && !asked.failed && picksMade(asked.asked, featChoices)
   const decisions = selectedClassOption ? [
-    ['Hit points', hpChoice === 'average' || hpRoll !== null],
-    activeChoices.needsSubclass && ['Subclass', !!selectedSubclass],
+    ['Hit points', hpRoll !== null],
+    activeChoices.fightingStyles?.length > 0 && ['Fighting Style', !!fightingStyle],
+    activeChoices.needsSubclass && ['Subclass', !!selectedSubclass && !!subclassStory.trim()],
     subclassView?.choices?.length > 0 && [subclassView.name, subclassAnswered(subclassView, subclassAnswers, vestige) && subclassView.choices.every(q => picksOf(q, subclassAnswers).length >= q.count)],
     subclassView?.savant && [`${subclassView.savant.school} Savant`, savantPicks.length >= subclassView.savant.count],
     activeChoices.needsASI && ['Ability scores or a feat', asiOrFeat === 'asi' ? asiPoints === 0 : !!feat && (!feat.abilityIncrease || !!selectedFeatAbility) && featPicksReady],
@@ -982,7 +921,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         <span className="class-subclass">{option.subclass}</span>
                       )}
                       <div className="class-option-info">
-                        <span className="hp-gain">+{option.hpGain.average} HP avg</span>
+                        <span className="hp-gain">d{option.hpGain.hitDie} hit die</span>
                         {allFeatureNames.length > 0 && (
                           <span className="features-preview">
                             New: {allFeatureNames.slice(0, 2).join(', ')}
@@ -1006,24 +945,41 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             <div className="class-section">
               <h3>Multiclass into New Class</h3>
               <p className="section-note">
-                Choose any class to begin multiclassing. Your character will start at level 1 in the new class.
+                A new class starts at level 1. It asks for the ability scores shown, there and in the class you have, and for something in your story that leads to it: someone who taught you, something you have practiced, or something you lived through.
               </p>
               <div className="class-options multiclass-grid">
                 {allMulticlassOptions.map((option, idx) => (
                   <div
                     key={idx}
-                    className={`class-option multiclass${option.pcCreatable === false ? ' deferred' : ''}`}
-                    onClick={option.pcCreatable === false ? undefined : () => handleClassSelect(option)}
+                    className={`class-option multiclass${option.pcCreatable === false || option.gaps?.length ? ' deferred' : ''}${asking?.class === option.class ? ' selected' : ''}`}
+                    aria-disabled={option.pcCreatable === false || !!option.gaps?.length}
+                    onClick={option.pcCreatable === false ? undefined : () => { if (canBegin(option)) handleClassSelect(option); else { setAsking(option); setWhy(option.basis?.words || ''); setAnswer(null) } }}
                     title={option.class.toLowerCase() === 'wizard'
                       ? `Begin a wizard’s spellbook. Next, choose ${option.choices.newSpellsKnown} first-level Wizard spells, the number a 1st-level wizard’s book holds, or begin with it empty and copy in spells from spellbooks you come across.`
                       : undefined}
                   >
                     <span className="class-name">{option.displayName || option.class}</span>
                     <span className="class-hit-die">d{option.hpGain.hitDie} hit die</span>
-                    <span className="hp-gain">+{option.hpGain.average} HP avg</span>
+                    {option.needs && <span className="hp-gain">Needs {option.needs}</span>}
+                    {option.basis?.state === 'waiting' && <span className="hp-gain">Waiting for its moment</span>}
                   </div>
                 ))}
               </div>
+              {asking && (
+                <div className="class-asking">
+                  <h3>{asking.displayName}</h3>
+                  {asking.gaps?.length > 0 ? <p>{asking.whyNot}</p> : (
+                    <>
+                      <label htmlFor="why-class">What in {character.nickname || character.name}&rsquo;s story leads here?</label>
+                      <textarea id="why-class" rows={3} value={why} disabled={thinking} onChange={(e) => setWhy(e.target.value)} />
+                      {thinking && <p className="said quiet" role="status">Your Dungeon Master is thinking&hellip;</p>}
+                      {answer && <p role="status">{answer}</p>}
+                      <button type="button" className="tbtn" disabled={thinking || why.trim().length < 8} onClick={() => askWhy(asking)}>Tell your Dungeon Master</button>
+                    </>
+                  )}
+                  <button type="button" className="tbtn ghost" disabled={thinking} onClick={() => setAsking(null)}>Never mind</button>
+                </div>
+              )}
               {deferredMulticlassOptions.length > 0 && (
                 <p className="section-note">
                   {deferredMulticlassOptions.map(o => o.displayName || o.class).join(', ')} — {deferredMulticlassOptions[0].pcCreatableNote || 'Not yet open to players'}
@@ -1151,7 +1107,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                 </p>
                 <select
                   value={selectedSubclass}
-                  onChange={(e) => { setSelectedSubclass(e.target.value); setSubclassAnswers({}); setSavantPicks([]); setSelectedNewCantrips([]) }}
+                  onChange={(e) => { setSelectedSubclass(e.target.value); setSubclassAnswers({}); setSavantPicks([]); setSelectedNewCantrips([]); setSelectedNewSpells([]) }}
                   className="subclass-select"
                 >
                   <option value="">Select a subclass...</option>
@@ -1171,51 +1127,42 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     {getSubclassOptions(selectedClassOption.class).find(s => s.name === selectedSubclass)?.description}
                   </p>
                 )}
+                {selectedSubclass && (
+                  <div className="class-asking">
+                    <label htmlFor="subclass-story">What in {character.nickname || character.name}&rsquo;s story made them this? It is yours to say.</label>
+                    <textarea id="subclass-story" rows={3} maxLength={600} value={subclassStory} onChange={(e) => setSubclassStory(e.target.value)} />
+                  </div>
+                )}
               </section>
             )}
 
             <SubclassLevelChoices key={subclassView?.name || 'none'} view={subclassView} answers={subclassAnswers} setAnswers={setSubclassAnswers}
               vestige={vestige} setVestige={setVestige} savantPicks={savantPicks} setSavantPicks={setSavantPicks} alsoTaking={selectedNewSpells} />
 
-            {/* HP Gain */}
+            {activeChoices.fightingStyles?.length > 0 && (
+              <section className="choice-section">
+                <h3>Fighting Style</h3>
+                <select className="subclass-select" aria-label="Fighting Style" value={fightingStyle} onChange={(e) => setFightingStyle(e.target.value)}>
+                  <option value="">Select a style...</option>
+                  {activeChoices.fightingStyles.map(f => <option key={f.key} value={f.key}>{f.name}</option>)}
+                </select>
+                {fightingStyle && <p className="subclass-description">{featsData[fightingStyle]?.description}</p>}
+              </section>
+            )}
+
+            {/* Hit points: the player's own die, once. The number typed is the number. */}
             <section className="choice-section hp-section">
               <h3>Hit Points</h3>
               <p>
-                Roll your hit die (d{activeHpGain.hitDie}) or take the average.
+                {activeHpGain.rolled ? 'You rolled for this level already, and that stands.' : `Roll your own d${activeHpGain.hitDie}, once, and enter what it shows.`}
                 <span className="con-mod">CON modifier: {getModifier(currentAbilityScores.con)}</span>
               </p>
-
-              <div className="hp-options">
-                <button
-                  className={`hp-option ${hpChoice === 'average' ? 'selected' : ''}`}
-                  onClick={() => {
-                    setHpChoice('average')
-                    setHpRoll(null)
-                    setHpTyped('')
-                  }}
-                >
-                  <span className="hp-option-label">Take the steady amount</span>
-                  <span className="hp-option-value">+{activeHpGain.average} HP</span>
-                </button>
-                <button
-                  className={`hp-option ${hpChoice === 'roll' ? 'selected' : ''}`}
-                  onClick={() => setHpChoice('roll')}
-                >
-                  <span className="hp-option-label">Roll d{activeHpGain.hitDie}</span>
-                  <span className={`hp-option-value${hpChoice === 'roll' && hpRoll !== null ? ' rolled' : ''}`}>
-                    {hpChoice === 'roll' && hpRoll !== null ? `You rolled ${hpRoll}: +${Math.max(1, hpRoll + activeHpGain.conMod)} HP` : 'Roll your own die, once'}
-                  </span>
-                </button>
+              <div className="roll-row">
+                <label>What your d{activeHpGain.hitDie} showed
+                  <input type="number" inputMode="numeric" min={1} max={activeHpGain.hitDie} value={hpTyped} disabled={!!activeHpGain.rolled} onChange={(e) => typeHitDie(e.target.value)} />
+                </label>
+                {hpRoll !== null && <span className="hp-option-value rolled">You rolled {hpRoll}: +{Math.max(1, hpRoll + activeHpGain.conMod)} HP</span>}
               </div>
-
-              {hpChoice === 'roll' && (
-                <div className="roll-row">
-                  <label>What your d{activeHpGain.hitDie} showed
-                    <input type="number" inputMode="numeric" min={1} max={activeHpGain.hitDie} value={hpTyped} onChange={(e) => typeHitDie(e.target.value)} />
-                  </label>
-                </div>
-              )}
-
               <p className="current-hp">Current HP: {character.current_hp}/{character.max_hp}</p>
             </section>
 
@@ -1579,9 +1526,10 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     ((featsData[selectedFeatKey]?.abilityIncrease && !selectedFeatAbility) || !featPicksReady)) ||
                   // A feat's spell let go needs the one taken in its place.
                   Object.values(featSwaps).some(s => s?.from && !s?.to) ||
-                  (activeChoices.needsSubclass && !selectedSubclass) ||
+                  (activeChoices.needsSubclass && (!selectedSubclass || !subclassStory.trim())) ||
+                  (activeChoices.fightingStyles?.length > 0 && !fightingStyle) ||
                   !subclassAnswered(subclassView, subclassAnswers, vestige) ||
-                  (hpChoice === 'roll' && hpRoll === null) ||
+                  hpRoll === null ||
                   // Progression: ancestry feat pick required when tier crossed
                   (levelUpInfo?.progression?.ancestry_feat_tier && !selectedAncestryFeatId)
                 }
@@ -1789,7 +1737,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
             )}
 
             {/* Spell Swap (Bard, Sorcerer, Warlock, Ranger) */}
-            {isKnownCaster(selectedClassOption.class) && getCurrentKnownSpells().length > 0 && (
+            {activeChoices.swapFrom?.length > 0 && (
               <section className="choice-section" style={{ marginBottom: '1.5rem' }}>
                 <h3>Swap a Known Spell (Optional)</h3>
                 <p style={{ color: 'var(--muted)', fontSize: '0.85rem', marginBottom: '0.75rem' }}>
@@ -1828,7 +1776,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                   <div>
                     <p style={{ color: 'var(--ink)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>Select a spell to replace:</p>
                     <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '6px', padding: '0.5rem', marginBottom: '0.75rem' }}>
-                      {getCurrentKnownSpells().map(spellName => (
+                      {activeChoices.swapFrom.map(spellName => (
                         <div key={spellName}
                           className="spell-option-row"
                           style={{
@@ -1976,10 +1924,8 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                       <span className="review-value">{finalStats.newMaxHp}</span>
                     </div>
                     <div className="review-row small">
-                      <span className="review-label">Method</span>
-                      <span className="review-value">
-                        {hpChoice === 'average' ? 'Average' : `Rolled ${hpRoll}`}
-                      </span>
+                      <span className="review-label">Your d{activeHpGain.hitDie}</span>
+                      <span className="review-value">{hpRoll}</span>
                     </div>
                   </div>
 
@@ -2022,6 +1968,13 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                     </div>
                   )}
 
+                  {fightingStyle && (
+                    <div className="review-card">
+                      <h3>Fighting Style</h3>
+                      <div className="review-row"><span className="review-label">Chosen</span><span className="review-value">{activeChoices.fightingStyles.find(f => f.key === fightingStyle)?.name}</span></div>
+                    </div>
+                  )}
+
                   {/* Subclass Summary */}
                   {selectedSubclass && (
                     <div className="review-card">
@@ -2030,6 +1983,7 @@ function LevelUpPage({ character, onLevelUp, onBack }) {
                         <span className="review-label">Chosen</span>
                         <span className="review-value">{selectedSubclass}</span>
                       </div>
+                      <p className="said">{subclassStory}</p>
                     </div>
                   )}
                   {(Object.keys(subclassBody(subclassView, subclassAnswers)).length > 0 || savantPicks.length > 0) && (

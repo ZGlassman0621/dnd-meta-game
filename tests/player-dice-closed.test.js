@@ -100,7 +100,8 @@ await group('7. A level\'s hit die, and a night\'s cards, are never rolled behin
   app.use('/api/character', (await import('../server/routes/character.js')).default);
   const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
   const f = await hero({ level: 3, experience: 2700 });
-  const { r, dice } = await noEngineDice(async () => { const x = await fetch(`http://127.0.0.1:${server.address().port}/api/character/level-up/${f.characterId}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hpRoll: 'roll' }) }); return { status: x.status, body: await x.text() }; });
+  await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE id = ?", [f.sessionId]); // levels are taken between sessions
+  const { r, dice } = await noEngineDice(async () => { const x = await fetch(`http://127.0.0.1:${server.address().port}/api/character/level-up/${f.characterId}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) }); return { status: x.status, body: await x.text() }; });
   check(r.status === 400 && dice === 0 && Number((await f.pc()).level) === 3, `"roll" with no number is refused (${r.status}: ${r.body.slice(0, 120)})`);
   server.close();
 });

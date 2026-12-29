@@ -37,6 +37,11 @@ import {
   isCastingSubclass
 } from '../config/levelProgression.js';
 import { validateClassSubclass, KNOWN_CLASSES, isClassPcCreatable, isClassRemoved, classUnavailableNote, REMOVED_CLASS_NOTE } from '../services/classValidationService.js';
+import { classKey, gapWords, prerequisiteGaps, prerequisiteWords } from '../config/multiclassRules.js';
+import { askBasis, basisOf } from '../services/classBasisService.js';
+import { BETWEEN_SESSIONS, learnedBy, learnerOf, learnsByLevel, makeAbilityChoice, mayExchange, sessionInHand, styleAt, styleFeat, stylesFor, taughtAt } from '../services/levelChoiceService.js';
+import { plain } from '../services/heroStoryService.js';
+import { companionRetrain, finishRebuild, keepPicks, keptRoll, levelsOwed, retrain, retrainView, takeBack } from '../services/retrainService.js';
 import { chosenSpeciesSkills, validateSpeciesChoices } from '../services/speciesChoicesService.js';
 import { isPcCreatable, resolveSpecies, resolvedASIFor, innateSpellsFor, allowedSizesFor, walkSpeedFor, MVP_DEFERRED_NOTE, isOutsideFRSetting } from '../services/speciesService.js';
 import { speciesMagicFor, speciesHpPerLevel, swapLineageCantrip, pendingLineagePicks, chooseLineage, ancestryFeatNames } from '../services/speciesMagicService.js';
@@ -105,10 +110,9 @@ import { ARMOR_DATA, CLASS_CASTING_ABILITY, featCombatFields, handWeapon } from 
 import { shieldBonusForOffHand } from '../data/armsArmorVariants.js';
 import { STARTING_PACKAGES } from '../data/startingPackages.js';
 import { resolvePackage, validatePackageChoice, listPackageOptions, computeGoldFork } from '../services/packageResolutionService.js';
-import { getFeatEffect, listFightingStyleFeats, normalizeFeatName, featPrerequisiteMet } from '../data/featRegistry.js';
-import { getCatalogFeat, checkCatalogFeatPick } from '../data/featCatalog.js';
-import { characterTraining, featPickContext, refuseFeatWrite } from '../services/featEligibilityService.js';
-import { initialFeatUses, energyAffinityGrant } from '../services/featMechanicsService.js';
+import { getFeatEffect, listFightingStyleFeats, normalizeFeatName } from '../data/featRegistry.js';
+import { characterTraining, refuseFeatWrite } from '../services/featEligibilityService.js';
+import { energyAffinityGrant } from '../services/featMechanicsService.js';
 import { asksForPicks, checkFeatChoices, choiceContext, chooseFeatPicks, featChoiceOptions, featMagicFor, featSwapOptions, grantedCantrips, swapFeatPick, withCantrips } from '../services/magicFeatService.js';
 import {
   validateMixedAncestry,
@@ -5007,6 +5011,11 @@ router.put('/:id', async (req, res) => {
     );
     if (!speciesPicksPut.ok) return validationError(res, speciesPicksPut.errors.join('; '));
 
+    // A learned spell, a cantrip or a fighting style is let go only before a session, by the rules of
+    // retraining (level-up-systems-review LQ7). One still owed may be added here.
+    const letGoRefusal = isFinishedCharacter(storedRow) ? await letGo(req.params.id, req.body) : null;
+    if (letGoRefusal) return res.status(400).json({ error: letGoRefusal });
+
     // Creation lock (2026-11-30): a finished character's species, class
     // and subclass are settled. Judged after the other refusals, so each keeps its
     // own words, and before the first write.
@@ -5583,6 +5592,9 @@ router.post('/:id/commit', async (req, res) => {
         ? (body.subclass ?? body.subclassName ?? null) : undefined,
     });
     if (commitLockRefusal) return res.status(400).json({ error: commitLockRefusal });
+    // Edited in the creator, a hero already played with is held to the same as on the sheet.
+    const letGoCommit = isFinishedCharacter(row) ? await letGo(characterId, { known_spells: body.known_spells ?? body.knownSpells, known_cantrips: body.known_cantrips ?? body.knownCantrips, prepared_spells: body.prepared_spells ?? body.preparedSpells, fighting_style: body.fighting_style ?? body.fightingStyle }) : null;
+    if (letGoCommit) return res.status(400).json({ error: letGoCommit });
     const forgoOn = forgoOriginFeatFrom(effectiveMixed);
     // --- Merged body + validation (nothing written before this passes). ---
     const merged = buildCommitMergedBody(row, stage4Ctx, effectiveMixed, body, forgoOn, mixedComplete);
@@ -6017,12 +6029,13 @@ router.post('/:id/estate/kin', async (req, res) => {
 router.post('/:id/estate/inherit', async (req, res) => {
   try {
     const { estateOf, passOn } = await import('../services/estateService.js');
-    const r = await passOn(Number(req.body?.from), Number(req.params.id));
+    const r = await passOn(Number(req.body?.from), Number(req.params.id), { connection: req.body?.connection, words: req.body?.words, personId: req.body?.personId });
     if (!r.success) return res.status(400).json({ error: `${r.reason[0].toUpperCase()}${r.reason.slice(1)}.` });
     const passed = r.passed.map((p) => p.name).join(', ');
     const { coinWords } = await import('../services/campaignBuilder/serviceRules.js');
     const fee = r.fee ? `${r.fee.official}, the ${r.fee.office}, claims a death fee of ${coinWords(r.fee.cp)}: what was banked or held by deed is under seal until you settle it with them in play.` : '';
-    const says = [passed ? `Yours now: ${passed}.` : '', fee, r.gear ? `With it: ${r.gear}.` : '', ...r.kept.map((k) => `Not ${k.name}: ${k.why}.`)].filter(Boolean).join(' ');
+    const grown = r.level ? `${r.heir} begins at level ${r.level}: take each level, one at a time, before you play.` : '';
+    const says = [grown, passed ? `Yours now: ${passed}.` : '', fee, r.gear ? `With it: ${r.gear}.` : '', ...r.kept.map((k) => `Not ${k.name}: ${k.why}.`)].filter(Boolean).join(' ');
     res.json({ estate: await estateOf(req.params.id), says: says || 'There was nothing to pass on.', character: await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]) });
   } catch (error) { handleServerError(res, error, 'inherit'); }
 });
@@ -7255,9 +7268,12 @@ router.get('/can-level-up/:id', async (req, res) => {
     const currentXP = character.experience;
     const canLevel = canLevelUp(currentLevel, currentXP);
     const xpNeeded = getXPToNextLevel(currentLevel);
+    const playing = canLevel && await sessionInHand(character.id);
 
     res.json({
-      canLevelUp: canLevel,
+      canLevelUp: canLevel && !playing,
+      ...(playing ? { waits: BETWEEN_SESSIONS } : {}),
+      owed: await levelsOwed(character.id), // levels to take before the next session: an heir's, or those of a rebuild
       currentLevel,
       currentXP,
       xpNeeded,
@@ -7269,6 +7285,34 @@ router.get('/can-level-up/:id', async (req, res) => {
 });
 
 // Get level-up information (what choices need to be made)
+/** What a save would drop that only retraining may: a sentence, or null. */
+async function letGo(id, body) {
+  if (['known_spells', 'known_cantrips', 'prepared_spells', 'fighting_style'].every((k) => body[k] === undefined)) return null;
+  const row = await dbGet('SELECT id, class, subclass, level, class_levels, race, subrace, mixed_ancestry_json, species_choices_json, species_uses_json, feats, known_spells, known_cantrips, prepared_spells, fighting_style FROM characters WHERE id = ?', [id]);
+  // Nobody has played them yet, and no level has been taken: they are still being made.
+  if (!row || !await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? UNION SELECT 1 FROM level_picks WHERE character_id = ? LIMIT 1', [id, id])) return null;
+  const levels = safeParse(row?.class_levels, null) || [{ class: row?.class, level: row?.level, subclass: row?.subclass }];
+  const listed = (v) => (Array.isArray(v) ? v : safeParse(v, []) || []).map((x) => canonicalizeSpellName(String(x?.name ?? x)));
+  const learner = learnerOf(levels);
+  for (const [key, what] of [['known_spells', 'spell'], ['known_cantrips', 'cantrip'], ['prepared_spells', 'spell']]) {
+    if (body[key] === undefined || (key === 'prepared_spells' && !learner)) continue;
+    const now = new Set(listed(body[key]));
+    // One owed may be added; one more than the classes teach may not. A wizard's book has its own rules.
+    const count = key === 'known_spells' ? getSpellsKnown : getCantripsKnown;
+    const teach = key === 'prepared_spells' ? [learnedBy(learner.class, Number(learner.level), learner.subclass)] : levels.map((c) => count(String(c.class || '').toLowerCase(), Number(c.level), c.subclass));
+    const kin = new Set(speciesMagicFor(row).cantrips.map((c) => canonicalizeSpellName(c.name))); // their people's own do not count
+    const given = String(row?.feats || '').toLowerCase();
+    const learned = [...now].filter((n) => !given.includes(`"${n}"`) && !kin.has(n));
+    // The first class's prepared list is counted by its own cap, further up.
+    if (!(key === 'prepared_spells' && learner === levels[0]) && teach.every((n) => n != null) && teach.some((n) => n > 0) && now.size > listed(row?.[key]).length && learned.length > teach.reduce((n, x) => n + x, 0)) return `They know every ${what} their level teaches. Another comes with a level. Nothing was saved.`;
+    const gone = (safeParse(row?.[key], []) || []).find((x) => !now.has(canonicalizeSpellName(String(x?.name ?? x))));
+    if (gone) return `${gone?.name ?? gone} is a ${what} they have learned. It can change before a session, under "Change a choice". Nothing was saved.`;
+  }
+  const had = String(row?.fighting_style || '').trim();
+  return had && body.fighting_style !== undefined && String(body.fighting_style || '').trim().toLowerCase() !== had.toLowerCase()
+    ? `${had} is the Fighting Style they learned. It can change before a session, under "Change a choice". Nothing was saved.` : null;
+}
+
 /** What a character already holds, for the questions a subclass asks. */
 const subclassHeld = (c) => ({
   stored: c.subclass_choices_json, skills: safeParse(c.skills, []) || [], cantrips: safeParse(c.known_cantrips, []) || [], book: safeParse(c.known_spells, []) || [],
@@ -7308,6 +7352,8 @@ router.get('/level-up-info/:id', async (req, res) => {
       });
     }
 
+    if (await sessionInHand(character.id)) return res.status(409).json({ error: BETWEEN_SESSIONS });
+
     const abilityScores = safeParse(character.ability_scores, {});
 
     // Build class options for level up
@@ -7339,6 +7385,7 @@ router.get('/level-up-info/:id', async (req, res) => {
           choices: {
             needsSubclass: needsSubclassSelection(className, newClassLevel) && !classInfo.subclass,
             needsASI: hasASI(className, newClassLevel),
+            fightingStyles: styleAt(className, newClassLevel) ? stylesFor(safeParse(character.feats, []) || []) : [],
             newCantrips: Math.max(0, getCantripsKnown(className, newClassLevel, classInfo.subclass) - getCantripsKnown(className, currentClassLevel, classInfo.subclass)),
             // class-audit gap 5: infusion plans gained at this artificer level.
             newPlans: className === 'artificer' ? Math.max(0, plansKnownForLevel(newClassLevel) - plansKnownForLevel(currentClassLevel)) : 0,
@@ -7349,6 +7396,7 @@ router.get('/level-up-info/:id', async (req, res) => {
               newInvocations: Math.max(0, invocationsKnownAt(newClassLevel) - parseInvocations(character.invocations).length),
               canReplaceInvocation: parseInvocations(character.invocations).length > 0,
             } : { newInvocations: 0 }),
+            swapFrom: mayExchange(character, classLevels, classInfo),
             newSpellsKnown: (() => {
               // class-audit gap 3: a wizard levelling up IN wizard adds 2
               // spells to the book (2024 PHB). getSpellsKnown is null for a
@@ -7356,8 +7404,9 @@ router.get('/level-up-info/:id', async (req, res) => {
               // +2 picker never rendered. Multiclass-in (the 6-spell seed)
               // is the separate branch below and is unchanged.
               if (className === 'wizard' && currentClassLevel >= 1) return SPELLBOOK_SPELLS_PER_LEVEL;
-              const current = getSpellsKnown(className, currentClassLevel, classInfo.subclass);
-              const next = getSpellsKnown(className, newClassLevel, classInfo.subclass);
+              if (learnsByLevel(className, classInfo.subclass) && learnerOf(classLevels)?.class !== classInfo.class) return 0;
+              const current = learnedBy(className, currentClassLevel, classInfo.subclass);
+              const next = learnedBy(className, newClassLevel, classInfo.subclass);
               // Null-tolerant: a class that starts casting at this
               // level (warden/scholar casting subclass at 3rd)
               // reads null before and a count after — the new
@@ -7368,18 +7417,17 @@ router.get('/level-up-info/:id', async (req, res) => {
           hpGain: {
             hitDie,
             conMod,
-            average: Math.floor(hitDie / 2) + 1 + conMod,
-            minimum: 1 + conMod,
-            maximum: hitDie + conMod
+            minimum: Math.max(1, 1 + conMod),
+            maximum: Math.max(1, hitDie + conMod),
+            rolled: await keptRoll(character.id, newTotalLevel, hitDie), // a level taken again keeps its die
           },
           subclassLevel: SUBCLASS_LEVELS[className]
         });
       }
     }
 
-    // Option 2: Multiclass into new classes (all available —
-    // prerequisites removed 2026-11-08, all classes multiclass freely)
-    // A removed class (keeper, 2026-11-25) is not offered at all.
+    // Option 2: a new class. Each says what it asks for and whether the story leads there yet
+    // (LQ3, Zach 2026-12-29). A removed class (keeper, 2026-11-25) is not offered at all.
     const availableMulticlasses = getAvailableMulticlassOptions(classLevels)
       .filter((c) => !isClassRemoved(c));
 
@@ -7387,6 +7435,8 @@ router.get('/level-up-info/:id', async (req, res) => {
     // held ones); deferred classes stay listed but flagged
     // pcCreatable false, and the POST /level-up guard enforces it.
     for (const newClass of availableMulticlasses) {
+      const gaps = prerequisiteGaps({ scores: abilityScores, held: classLevels, newClass });
+      const basis = await basisOf(character.id, newClass);
       const newFeatures = getClassFeatures(newClass, 1);
       const hitDie = HIT_DICE[newClass] || 8;
       const conMod = Math.floor((abilityScores.con - 10) / 2);
@@ -7404,10 +7454,14 @@ router.get('/level-up-info/:id', async (req, res) => {
         // is display only.
         pcCreatable: isClassPcCreatable(newClass),
         pcCreatableNote: isClassPcCreatable(newClass) ? null : classUnavailableNote(newClass),
+        needs: prerequisiteWords(newClass),
+        gaps,
+        whyNot: gapWords(gaps, character.nickname || character.name),
+        basis: basis ? { state: basis.state, words: basis.words } : null, // what the DM is to lay in play stays with the DM
+        // A class taken fresh whose subclass comes at its first level is chosen here too.
+        ...(needsSubclassSelection(newClass, 1) ? { subclassOptions: subclassLevelOptions(newClass, 1, subclassHeld(character)) } : {}),
         newFeatures,
-        // Magus (2026-11-06, item 10; prerequisites removed
-        // 2026-11-08): the per-society requirement fields are gone
-        // — all classes multiclass freely. What stays: the
+        // Magus (2026-11-06, item 10): the
         // proficiencies gained on multiclassing (MULTICLASS_GRANT),
         // and the 0 multiclass spell slot contribution (the source
         // states no slot rule — see getMulticlassSpellSlots). The
@@ -7416,10 +7470,8 @@ router.get('/level-up-info/:id', async (req, res) => {
         ...(newClass === 'magus' ? {
           multiclassGrant: MULTICLASS_GRANT,
         } : {}),
-        // Blood Hunter (2024 Rules, 2026-11-06; prerequisites
-        // removed 2026-11-08): proficiencies gained on
-        // multiclassing, per the PDF. The requirement fields are
-        // gone — all classes multiclass freely.
+        // Blood Hunter (2024 Rules, 2026-11-06): proficiencies gained on
+        // multiclassing, per the PDF.
         ...(newClass === 'blood_hunter' ? {
           multiclassGrant: BLOOD_HUNTER_MULTICLASS_GRANT,
         } : {}),
@@ -7442,6 +7494,7 @@ router.get('/level-up-info/:id', async (req, res) => {
         choices: {
           needsSubclass: needsSubclassSelection(newClass, 1),
           needsASI: hasASI(newClass, 1),
+          fightingStyles: styleAt(newClass, 1) ? stylesFor(safeParse(character.feats, []) || []) : [],
           newCantrips: getCantripsKnown(newClass, 1),
           // class-audit item 2: a multiclass into warlock learns 1 invocation.
           newInvocations: newClass === 'warlock' ? invocationsKnownAt(1) : 0,
@@ -7451,14 +7504,14 @@ router.get('/level-up-info/:id', async (req, res) => {
           // so the seed rides here, not in getSpellsKnown (its null is
           // load-bearing in Stage 4/6, which route known vs prepared
           // off it). Every other class keeps the known-count-or-0.
-          newSpellsKnown: newClass === 'wizard' ? SPELLBOOK_START_SIZE : (getSpellsKnown(newClass, 1) || 0)
+          newSpellsKnown: newClass === 'wizard' ? SPELLBOOK_START_SIZE : (learnsByLevel(newClass) && classKey(learnerOf([...classLevels, { class: newClass, level: 1 }])?.class) !== newClass ? 0 : learnedBy(newClass, 1))
         },
         hpGain: {
           hitDie,
           conMod,
-          average: Math.floor(hitDie / 2) + 1 + conMod,
-          minimum: 1 + conMod,
-          maximum: hitDie + conMod
+          minimum: Math.max(1, 1 + conMod),
+          maximum: Math.max(1, hitDie + conMod),
+          rolled: await keptRoll(character.id, newTotalLevel, hitDie), // a level taken again keeps its die
         },
         subclassLevel: SUBCLASS_LEVELS[newClass]
       });
@@ -7482,7 +7535,7 @@ router.get('/level-up-info/:id', async (req, res) => {
       training: await characterTraining(character), // what the feat picker judges proficiency prerequisites by
       classLevels,
       classOptions,
-      canMulticlass: true, // Always allow multiclass selection — prerequisites removed 2026-11-08, all classes multiclass freely
+      canMulticlass: classOptions.some((o) => o.type === 'multiclass' && o.pcCreatable && !o.gaps.length),
       multiclassSpellSlots,
       proficiencyBonus: {
         current: currentProficiency,
@@ -7606,6 +7659,65 @@ async function computeProgressionDecisions(characterId, newTotalLevel) {
   return result;
 }
 
+/** What in their story leads to a new class, in the player's words (level-up-systems-review LQ3). */
+router.post('/:id/class-basis', async (req, res) => {
+  try {
+    const character = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
+    if (!character) return res.status(404).json({ error: 'Character not found' });
+    if (await sessionInHand(character.id)) return res.status(409).json({ error: BETWEEN_SESSIONS });
+    const className = classKey(req.body?.class);
+    const held = safeParse(character.class_levels, null) || [{ class: character.class }];
+    if (!HIT_DICE[className] || isClassRemoved(className) || classScopeRefusal(className)) return res.status(400).json({ error: classScopeRefusal(className) || 'There is no such class.' });
+    if (held.some((c) => classKey(c.class) === className)) return res.status(400).json({ error: 'That is what they are already.' });
+    const gaps = prerequisiteGaps({ scores: safeParse(character.ability_scores, {}) || {}, held, newClass: className });
+    if (gaps.length) return res.status(422).json({ error: gapWords(gaps, character.nickname || character.name), prerequisites: gaps });
+    res.json(await askBasis({ characterId: character.id, className, words: String(req.body?.words || '') }));
+  } catch (error) { handleServerError(res, error, 'look over the record'); }
+});
+
+/** Changing a choice before a session (level-up-systems-review LQ7): retrainService.js holds the rules. */
+router.get('/:id/retrain', async (req, res) => {
+  try {
+    const view = await retrainView(req.params.id);
+    if (!view) return res.status(404).json({ error: 'Character not found' });
+    res.json(view);
+  } catch (error) { handleServerError(res, error, 'see what could change'); }
+});
+const changing = new Set();
+const changes = (what, act) => async (req, res) => {
+  if (changing.has(req.params.id)) return res.status(409).json({ error: 'A change is being made already.' });
+  changing.add(req.params.id);
+  try {
+    const { status, error, ...out } = await act(Number(req.params.id), req.body || {});
+    if (error) return res.status(status || 400).json({ error, ...out });
+    res.json(out);
+  } catch (error) { handleServerError(res, error, what); } finally { changing.delete(req.params.id); }
+};
+router.post('/:id/retrain', changes('make the change', (id, body) => retrain(id, body)));
+router.post('/:id/retrain/levels', changes('take the levels back', (id, body) => takeBack(id, Number(body.to))));
+router.post('/:id/retrain/companion', changes('talk with them', (id, body) => companionRetrain(id, Number(body.companionId), String(body.words || ''))));
+
+/** An ability increase or a feat left open on an earlier level, settled between sessions. */
+router.post('/:id/waiting-choice', async (req, res) => {
+  try {
+    const character = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
+    if (!character) return res.status(404).json({ error: 'Character not found' });
+    if (await sessionInHand(character.id)) return res.status(409).json({ error: BETWEEN_SESSIONS });
+    const level = Number(req.body?.level);
+    const waiting = parsePendingChoices(character.level_up_pending_choices);
+    if (!waiting.some((c) => c.type === 'asi_or_feat' && Number(c.level) === level) || level > takenLevel(character)) return res.status(400).json({ error: 'No choice is waiting from that level.' });
+    const made = await makeAbilityChoice({ character, classLevels: safeParse(character.class_levels, null) || [{ class: character.class, level: character.level, subclass: character.subclass }], choice: req.body?.asiChoice, level: takenLevel(character), acquiredAt: level });
+    if (made.error) return res.status(400).json({ error: made.error });
+    const cantrips = made.cantrips.length ? JSON.stringify(withCantrips(safeParse(character.known_cantrips, []) || [], made.cantrips)) : character.known_cantrips;
+    // Guarded on the list it was read from: the same choice sent twice is made once.
+    const r = await dbRun(`UPDATE characters SET ability_scores = ?, feats = ?, known_cantrips = ?, max_hp = max_hp + ?, current_hp = current_hp + ?, level_up_pending_choices = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND level_up_pending_choices = ?`, [JSON.stringify(made.scores), made.feats ? JSON.stringify(made.feats) : character.feats, cantrips, made.hp, made.hp,
+      serializePendingChoices(removePendingChoice(waiting, { level, type: 'asi_or_feat' })), character.id, character.level_up_pending_choices]);
+    if (!Number(r.changes)) return res.status(409).json({ error: 'That choice was just made.' });
+    res.json({ character: await dbGet('SELECT * FROM characters WHERE id = ?', [character.id]) });
+  } catch (error) { handleServerError(res, error, 'settle the waiting choice'); }
+});
+
 // Execute level up with choices
 router.post('/level-up/:id', async (req, res) => {
   try {
@@ -7643,9 +7755,10 @@ router.post('/level-up/:id', async (req, res) => {
     // Get choices from request body
     const {
       selectedClass, // Which class to level up in (for multiclassing)
-      hpRoll, // 'average' or 'roll' with rollValue
-      rollValue,
+      rollValue, // what the player's own hit die showed: nobody rolls it for them, and there is no fixed amount instead (LQ2)
       subclass,
+      subclassStory, // what in their story made them this, in the player's words
+      fightingStyle, // the feat a class level with Fighting Style brings
       asiChoice, // { type: 'asi', increases: { str: 1, dex: 1 } } or { type: 'feat', feat: 'Alert' }
       newCantrips, // array of cantrip names to learn
       newSpells, // array of spell names to learn
@@ -7671,8 +7784,8 @@ router.post('/level-up/:id', async (req, res) => {
     // Parse ability scores for HP calculations
     const abilityScores = safeParse(character.ability_scores, {});
 
-    // Note: multiclass prerequisites were REMOVED 2026-11-08 (Zach:
-    // all classes multiclass freely) — there is nothing to enforce here.
+    // Levels are taken between sessions, never in the middle of one.
+    if (await sessionInHand(req.params.id)) return res.status(409).json({ error: BETWEEN_SESSIONS });
 
     // Determine the new class level (used for subclass-required validation below
     // — mutations to classLevels happen only AFTER validation passes)
@@ -7698,6 +7811,16 @@ router.post('/level-up/:id', async (req, res) => {
       const levelUpClassRefusal = classScopeRefusal(targetClassName);
       if (levelUpClassRefusal) {
         return res.status(400).json({ error: levelUpClassRefusal });
+      }
+      // LQ3 (Zach, 2026-12-29): the abilities for it, in the new class and every one held, and
+      // something in their story that leads there.
+      const gaps = prerequisiteGaps({ scores: abilityScores, held: classLevels, newClass: targetClassName });
+      if (gaps.length) return res.status(422).json({ error: gapWords(gaps, character.nickname || character.name), prerequisites: gaps });
+      const basis = await basisOf(character.id, targetClassName);
+      if (!basis || basis.state === 'waiting') {
+        return res.status(422).json({ error: basis
+          ? `Nothing in ${character.nickname || character.name}'s story has led there yet. A chance will come up as you play.`
+          : `Say first what in ${character.nickname || character.name}'s story leads there.`, needsBasis: true });
       }
     }
     if (subclass) {
@@ -7777,151 +7900,31 @@ router.post('/level-up/:id', async (req, res) => {
 
     // Calculate HP gain based on the class being leveled
     const hitDie = HIT_DICE[targetClassName] || 8;
-    let conMod = Math.floor((abilityScores.con - 10) / 2);
+    const conMod = Math.floor((abilityScores.con - 10) / 2);
 
-    let hpGain;
-    if (hpRoll === 'roll') {
-      // Validate roll value
-      if (!Number.isInteger(rollValue) || rollValue < 1 || rollValue > hitDie) {
-        return res.status(400).json({ error: `Invalid HP roll. Must be between 1 and ${hitDie}` });
-      }
-      hpGain = Math.max(1, rollValue + conMod); // Minimum 1 HP
-    } else {
-      // Use average (rounded up)
-      hpGain = Math.floor(hitDie / 2) + 1 + conMod;
+    // The player rolls their own hit die and says what it showed. At least 1 is gained.
+    // A level taken again in a rebuild keeps the die already rolled for it.
+    const kept = await keptRoll(character.id, newTotalLevel, hitDie);
+    if (kept && rollValue !== kept) return res.status(400).json({ error: `You rolled ${kept} for this level already, and it stands.`, keptRoll: kept });
+    if (!Number.isInteger(rollValue) || rollValue < 1 || rollValue > hitDie) {
+      return res.status(400).json({ error: `Roll your own d${hitDie} and enter what it shows, 1 to ${hitDie}.`, hitDie });
     }
+    let hpGain = Math.max(1, rollValue + conMod);
 
-    // Handle ASI if applicable (based on the class being leveled)
+    // The ability increase or the feat, one of them and never both (LQ5): levelAbilityChoice.js.
     let newAbilityScores = { ...abilityScores };
     let featCantripsGained = []; // arcana-spells-feats: cantrips a feat taken here gives
     let pendingFeatsJson = null; // Set when feat-instead-of-ASI path is taken
-    if (hasASI(targetClassName, newClassLevel) && asiChoice) {
-      if (asiChoice.type === 'asi' && asiChoice.increases) {
-        // HOMEBREW — no ability score maximum after creation (Zach,
-        // 2026-12-10). The 2024 book stops an increase at 20.
-        let totalIncrease = 0;
-        for (const [ability, increase] of Object.entries(asiChoice.increases)) {
-          if (increase > 0 && newAbilityScores[ability] !== undefined) {
-            const newValue = newAbilityScores[ability] + increase;
-            const actualIncrease = newValue - newAbilityScores[ability];
-            newAbilityScores[ability] = newValue;
-            totalIncrease += actualIncrease;
-          }
-        }
-        // Validate total increase is 2 or less
-        if (totalIncrease > 2) {
-          return res.status(400).json({ error: 'ASI increases cannot exceed 2 total points' });
-        }
-
-        // When CON increases via ASI, apply its HP impact across all levels:
-        //   • THIS level's hpGain was computed above with the OLD conMod, so it
-        //     needs +modDiff to reflect the new mod at this level.
-        //   • All PRIOR levels (newTotalLevel - 1 of them) each need +modDiff
-        //     retroactively — per 5e PHB rules, CON increases boost HP for
-        //     every level already taken, not just future ones.
-        // Combined: +(modDiff × newTotalLevel) HP added to hpGain, which is
-        // added to max_hp below.
-        if (asiChoice.increases.con) {
-          const newConMod = Math.floor((newAbilityScores.con - 10) / 2);
-          if (newConMod > conMod) {
-            hpGain += (newConMod - conMod) * newTotalLevel;
-          }
-        }
-      } else if (asiChoice.type === 'feat' && asiChoice.feat) {
-        // feat-addition-14: registry feats that carry structured fields are
-        // checked here — the prerequisite (Feather Foot / Elusive Dex 13+,
-        // Silver Tongue Cha 13+), the half-feat +1 (only the feat's own
-        // ability), and no +1 at all for a registry feat without one
-        // (Mountaineer).
-        const regEntry = getFeatEffect(asiChoice.featName || asiChoice.feat) || getFeatEffect(asiChoice.feat);
-        // repo-check-fixes-feats: every level-up catalog feat is re-checked
-        // against the 2024 PHB prerequisites feats.json records (level,
-        // ability scores, Fighting Style feature, Repeatable, the +1's
-        // options incl. Resilient's "lack saving throw proficiency").
-        // A feat that is not in the catalog has nothing to check it by, so it
-        // is refused, whatever else knows its name.
-        const catEntry = getCatalogFeat(asiChoice.feat) || getCatalogFeat(asiChoice.featName);
-        if (!catEntry || (regEntry && getCatalogFeat(regEntry.name)?.key !== catEntry.key)) {
-          return res.status(400).json({ error: `'${asiChoice.featName || asiChoice.feat}' is not a feat in the catalog` });
-        }
-        {
-          // Training and weapon proficiencies count what this very level
-          // brings (a class or subclass taken with it): classLevels is
-          // already the list after the level-up.
-          const verdict = checkCatalogFeatPick(catEntry, {
-            ...await featPickContext({ ...character, class_levels: classLevels }, { level: newTotalLevel, scores: abilityScores }),
-            abilityChoice: asiChoice.featAbilityChoice,
-          });
-          if (verdict.error) return res.status(400).json({ error: verdict.error });
-          asiChoice.featAbilityChoice = verdict.abilityChoice;
-          asiChoice.feat = catEntry.key;
-          asiChoice.featName = catEntry.name;
-        }
-        if (regEntry && regEntry.source === 'homebrew' && regEntry.rulesetId && regEntry.engine) {
-          if (!featPrerequisiteMet(regEntry, abilityScores)) {
-            return res.status(400).json({ error: `${regEntry.name} requires ${regEntry.prerequisite?.text || 'a prerequisite you do not meet'}` });
-          }
-          const want = regEntry.abilityIncrease?.ability || null;
-          const sent = asiChoice.featAbilityChoice ? String(asiChoice.featAbilityChoice).toLowerCase() : null;
-          if (!want && sent) {
-            return res.status(400).json({ error: `${regEntry.name} grants no ability score increase` });
-          }
-          if (want && sent && sent !== want) {
-            return res.status(400).json({ error: `${regEntry.name} increases ${want.toUpperCase()} only` });
-          }
-          if (want && !sent) asiChoice.featAbilityChoice = want;
-        }
-        // arcana-spells-feats: the picks made with the feat (ability, cantrips,
-        // spells, damage type, school), judged with this level's class counted.
-        let featPicks = null;
-        if (asksForPicks(catEntry.key)) {
-          const verdict = checkFeatChoices(catEntry.key, asiChoice.featChoices, await choiceContext({ ...character, class_levels: classLevels }));
-          if (verdict.errors.length) return res.status(400).json({ error: verdict.errors.join('; ') });
-          featPicks = verdict.choices;
-        }
-        featCantripsGained = grantedCantrips(catEntry.key, featPicks);
-        // Feat-instead-of-ASI: append the chosen feat to the character's feats
-        // JSON array using the same shape as the character creation wizard
-        // (so downstream consumers — character sheet, DM prompt — see a unified list).
-        const existingFeats = safeParse(character.feats, []);
-        const featUses = regEntry ? initialFeatUses(regEntry, newTotalLevel) : null;
-        existingFeats.push({
-          key: asiChoice.feat,
-          name: asiChoice.featName || asiChoice.feat,
-          abilityChoice: asiChoice.featAbilityChoice || null,
-          choices: featPicks || asiChoice.featChoices || null,
-          acquiredAtLevel: newTotalLevel,
-          ...(featUses ? { uses: featUses } : {})
-        });
-
-        // Some feats grant +1 to a chosen ability score (half-ASI feats like
-        // Resilient/Actor/Observant). If the feat provides one, apply it now.
-        if (asiChoice.featAbilityChoice && newAbilityScores[asiChoice.featAbilityChoice] !== undefined) {
-          const ab = asiChoice.featAbilityChoice;
-          // HOMEBREW — no ability score maximum (Zach, 2026-12-10).
-          newAbilityScores[ab] = newAbilityScores[ab] + 1;
-          // Same CON retroactivity rule as the ASI path
-          if (ab === 'con') {
-            const newConMod = Math.floor((newAbilityScores.con - 10) / 2);
-            if (newConMod > conMod) {
-              hpGain += (newConMod - conMod) * newTotalLevel;
-            }
-          }
-        }
-
-        // Stash for the transactional write phase below
-        pendingFeatsJson = JSON.stringify(existingFeats);
-      }
+    if (asiChoice && !hasASI(targetClassName, newClassLevel)) {
+      return res.status(400).json({ error: `${targetClass} level ${newClassLevel} brings neither an ability increase nor a feat` });
     }
-
-    // Handle subclass selection for the target class
-    let newSubclass = character.subclass;
-    if (needsSubclassSelection(targetClassName, newClassLevel) && subclass) {
-      // classLevels was already updated with the subclass above; just set the
-      // legacy top-level subclass field if this is the primary class
-      if (targetClassName === character.class.toLowerCase()) {
-        newSubclass = subclass;
-      }
+    if (asiChoice) {
+      const made = await makeAbilityChoice({ character, classLevels, choice: asiChoice, level: newTotalLevel });
+      if (made.error) return res.status(400).json({ error: made.error });
+      newAbilityScores = made.scores;
+      hpGain += made.hp;
+      featCantripsGained = made.cantrips;
+      if (made.feats) pendingFeatsJson = JSON.stringify(made.feats);
     }
 
     // arcana-spells-feats: one spell or cantrip of a feat may be exchanged on a level
@@ -7937,6 +7940,25 @@ router.post('/level-up/:id', async (req, res) => {
         if (r.cantrip) featCantripSwaps.push(r.cantrip);
       }
     }
+
+    // A Fighting Style this level brings: a feat of its own kind, kept where every fighting style is read.
+    const styleDue = styleAt(targetClassName, newClassLevel);
+    if (fightingStyle && !styleDue) return res.status(400).json({ error: `${targetClass} level ${newClassLevel} brings no Fighting Style` });
+    let newStyle = null;
+    if (styleDue && fightingStyle) {
+      const heldFeats = safeParse(pendingFeatsJson ?? character.feats, []) || [];
+      const picked = styleFeat(fightingStyle, heldFeats);
+      if (picked.error) return res.status(400).json({ error: picked.error });
+      newStyle = picked.name;
+      pendingFeatsJson = JSON.stringify([...heldFeats, { ...picked, acquiredAtLevel: newTotalLevel }]);
+    }
+
+    // What this level teaches is counted, and comes from the list the class learns from.
+    // Whose list the prepared spells are, once this level is taken.
+    const levelsThen = isMulticlass ? [...classLevels, { class: targetClassName, level: 1, subclass: levelSubclass }] : classLevels.map((c) => (String(c.class).toLowerCase() === targetClassName ? { ...c, level: newClassLevel, subclass: levelSubclass } : c));
+    const learner = String(learnerOf(levelsThen)?.class || '').toLowerCase() === targetClassName;
+    const taught = taughtAt({ character, className: targetClassName, classLevel: newClassLevel, before: isMulticlass ? 0 : newClassLevel - 1, subclass: levelSubclass, subclassBefore: existingSubclass, newCantrips, newSpells, swapSpell, learner });
+    if (taught.error) return res.status(400).json({ error: taught.error });
 
     // Pre-compute cantrip / spell updates (no DB writes yet — transactional phase below)
     let pendingCantripsJson = null;
@@ -8101,11 +8123,19 @@ router.post('/level-up/:id', async (req, res) => {
       }
     }
 
-    if (newSpells && Array.isArray(newSpells) && newSpells.length > 0) {
+    if (learner && (newSpells?.length || swapSpell)) {
+      const change = (l) => (swapSpell ? l.map((s) => (canonicalizeSpellName(String(s)) === canonicalizeSpellName(swapSpell.old) ? swapSpell.new : s)) : l);
+      const had = safeParse(character.known_spells, []) || [];
+      pendingPreparedSpellsJson = JSON.stringify([...new Set([...change(safeParse(character.prepared_spells, []) || []), ...(newSpells || []).filter((s) => !swapSpell || s !== swapSpell.new || !had.some((h) => canonicalizeSpellName(String(h)) === canonicalizeSpellName(swapSpell.old)))])]);
+      if (swapSpell) pendingSpellsJson = JSON.stringify(change(had));
+    } else if (newSpells && Array.isArray(newSpells) && newSpells.length > 0) {
       const existingSpells = safeParse(character.known_spells, []);
       let updatedSpells = [...existingSpells];
       if (swapSpell && swapSpell.old && swapSpell.new && !levelUpIsWizard) {
         updatedSpells = updatedSpells.filter(s => s !== swapSpell.old);
+        // Prepared under the old name, it is prepared under the new one.
+        const prepared = safeParse(character.prepared_spells, []) || [];
+        if (prepared.includes(swapSpell.old)) pendingPreparedSpellsJson = JSON.stringify(prepared.map((s) => (s === swapSpell.old ? swapSpell.new : s)));
       }
       updatedSpells = [...new Set([...updatedSpells, ...newSpells])];
       pendingSpellsJson = JSON.stringify(updatedSpells);
@@ -8657,13 +8687,29 @@ router.post('/level-up/:id', async (req, res) => {
           newMaxHp,
           newCurrentHp,
           JSON.stringify(newAbilityScores),
-          primaryClass.subclass || newSubclass,
+          // Its own, never the other class's.
+          // An older sheet may show one class beside another's subclass: what another class holds is not this one's.
+          primaryClass.subclass || (primaryClass.class.toLowerCase() === String(character.class).toLowerCase() && !classLevels.some((c) => c !== primaryClass && c.subclass && c.subclass === character.subclass) ? character.subclass : null),
           JSON.stringify(classLevels),
           JSON.stringify(hitDiceBreakdown),
           newXPToNextLevel,
           req.params.id
         ]
       });
+
+      if (newStyle && !String(character.fighting_style || '').trim()) {
+        await tx.execute({ sql: 'UPDATE characters SET fighting_style = ? WHERE id = ?', args: [newStyle, req.params.id] });
+      }
+      if (isMulticlass) {
+        await tx.execute({ sql: "UPDATE class_basis SET state = 'taken', settled_at = CURRENT_TIMESTAMP WHERE character_id = ? AND npc_id IS NULL AND class_name = ? AND state = 'ready'", args: [req.params.id, classKey(targetClassName)] });
+      }
+      // What in their story made them this (LQ4): the player's own words, beside what the creator asked.
+      if (subclass && !existingSubclass && String(subclassStory || '').trim()) {
+        const told = `${subclass}: ${plain(subclassStory).slice(0, 600)}`;
+        await tx.execute({ sql: 'UPDATE characters SET subclass_origin_explanation = ? WHERE id = ?', args: [[character.subclass_origin_explanation, told].filter(Boolean).join('\n'), req.params.id] });
+      }
+
+      await keepPicks(tx, { before: character, level: newTotalLevel, rolled: rollValue, die: hitDie, className: targetClassName, asi: asiChoice?.type === 'asi' ? asiChoice.increases : null });
 
       if (choicesChanged) {
         await tx.execute({
@@ -8719,6 +8765,8 @@ router.post('/level-up/:id', async (req, res) => {
 
     // class-audit gap 5: the validated plans, saved after the commit.
     if (pendingArtificerState) await saveArtificerState('player', character.id, pendingArtificerState);
+    // The last level of a rebuild: what was there before is gone from everything the game remembers.
+    await finishRebuild(character.id);
 
     const updatedCharacter = await dbGet('SELECT * FROM characters WHERE id = ?', [req.params.id]);
 
@@ -8745,6 +8793,8 @@ router.post('/level-up/:id', async (req, res) => {
         newFeatures,
         proficiencyBonus: PROFICIENCY_BONUS[newTotalLevel],
         abilityScoreChanges: asiChoice?.type === 'asi' ? asiChoice.increases : null,
+        rolled: rollValue,
+        fightingStyle: newStyle,
         newSubclass: subclass || null,
         themeTierUnlocked: progressionDecisions.theme_tier_unlock || null,
         ancestryFeatSelected: (progressionDecisions.ancestry_feat_tier && ancestryFeatId)

@@ -17,7 +17,7 @@
  * describing a moment in time reads as a description of the present.
  *
  * What is genuinely still true:
- *   • `markerSchemas.js` defines 183 schemas (2026-12-28); one with no handler is a
+ *   • `markerSchemas.js` defines 199 schemas (2026-12-29); one with no handler is a
  *     legitimate end state, because validation alone feeds the correction loop.
  *   • `ruleVerifiers.js` stays a parallel sibling — text-pattern detection with
  *     no schema. The two are combined only at the last mile, in

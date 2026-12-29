@@ -26,7 +26,7 @@ Two tests cover this path, and they cover different things:
 
 ## Markers
 
-`markerSchemas.js` defines the schemas (183 on 2026-12-28); `markerPipeline.js` owns validation and dispatch. Handlers register via `registerHandler(schemaKey, fn)` at module load, co-located with the service that owns the side effect. **A handler service must be imported for its side effect in `dmSession.js` or it silently never runs.**
+`markerSchemas.js` defines the schemas (199 on 2026-12-29); `markerPipeline.js` owns validation and dispatch. Handlers register via `registerHandler(schemaKey, fn)` at module load, co-located with the service that owns the side effect. **A handler service must be imported for its side effect in `dmSession.js` or it silently never runs.**
 
 Schemas without handlers are a legitimate end state — validation alone provides correction-loop feedback. Malformed markers queue a correction on `session_config` that is injected into the next turn.
 

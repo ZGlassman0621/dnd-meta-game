@@ -38,7 +38,7 @@ export function groundedIn(line, said) {
  * Put one thing of the hero's life on record. Refused when it was not said: nothing here is
  * the engine's or the DM's invention. `said` is everything it may rest on.
  */
-export async function recordStory({ characterId, campaignId, kind, name = null, words, source, said, share = 0.5 }) {
+export async function recordStory({ characterId, campaignId, kind, name = null, words, source, said, share = 0.5, toward = null }) {
   const text = plain(words);
   if (!STORY_KINDS.includes(kind) || text.length < 8) return { recorded: false, reason: 'nothing to write down' };
   if (said !== undefined && groundedIn(text, said) < share) return { recorded: false, reason: 'it was not said' };
@@ -46,8 +46,8 @@ export async function recordStory({ characterId, campaignId, kind, name = null, 
   for (const row of (await storyOf(characterId, campaignId)).filter((r) => r.kind === kind)) {
     if (groundedIn(text, row.words) >= 0.75 || (groundedIn(row.words, text) >= 0.9 && text.length <= row.words.length)) return { recorded: false, reason: 'it is written down already' };
   }
-  const r = await dbRun('INSERT OR IGNORE INTO hero_story (character_id, campaign_id, kind, name, words, source, state) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [characterId, campaignId, kind, plain(name) || null, text, source, kind === 'thread' ? 'seeded' : 'told']);
+  const r = await dbRun('INSERT OR IGNORE INTO hero_story (character_id, campaign_id, kind, name, words, source, state, toward) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [characterId, campaignId, kind, plain(name) || null, text, source, kind === 'thread' ? 'seeded' : 'told', kind === 'thread' ? plain(toward).slice(0, 120) || null : null]);
   return { recorded: Number(r.changes) > 0, id: Number(r.lastInsertRowid) };
 }
 
@@ -60,11 +60,23 @@ export const STORY_OPEN = '=== THE LIFE BEFORE (the player\'s own vision, on rec
  */
 export async function storyBlock(characterId, campaignId) {
   const rows = (await storyOf(characterId, campaignId)).filter((r) => r.kind !== 'thread' || ['surfaced', 'taken_up'].includes(r.state));
-  if (!rows.length) return '';
+  const calling = await callingLines(characterId);
+  if (!rows.length && !calling.length) return '';
   return [STORY_OPEN,
     'Who they were before this began, as the player told it. It is so. It colors how people take them and what stirs them; it is never what the adventure is about, and the adventure is not bent toward it. Nobody knows any of it who was not there or was not told.',
-    ...rows.map(line),
+    ...rows.map(line), ...calling,
     '=== END THE LIFE BEFORE ==='].join('\n');
+}
+
+/** What made them what they are, and who they were to the hero before them (level-up-systems-review LQ3, LQ4, LQ6). */
+async function callingLines(characterId) {
+  const c = await dbGet('SELECT h.name, h.subclass_origin_explanation, h.heir_connection, d.name AS before FROM characters h LEFT JOIN characters d ON d.id = h.heir_of WHERE h.id = ?', [characterId]);
+  const taken = await dbAll("SELECT class_name, words FROM class_basis WHERE character_id = ? AND npc_id IS NULL AND state = 'taken' AND words IS NOT NULL ORDER BY id", [characterId]);
+  return [
+    ...String(c?.subclass_origin_explanation || '').split('\n').map(plain).filter(Boolean).map((w) => `- What made them this: ${w}`),
+    ...taken.map((b) => `- How they came to the ways of a ${b.class_name.replace(/_/g, ' ')}: ${b.words}`),
+    ...(c?.heir_connection ? [`- They come after ${c.before || 'the hero before them'}: ${plain(c.heir_connection)}. The player plays them now, and nobody else does.`] : []),
+  ];
 }
 
 /**
@@ -79,7 +91,7 @@ export async function hookForSession(characterId, campaignId) {
 export async function hookLine(characterId, campaignId) {
   const t = await hookForSession(characterId, campaignId);
   if (!t) return '';
-  return `A PERSONAL THREAD, left over from the life before (thread ${t.id}): ${t.words} If a natural moment comes this session, one small sign of it may cross their path: a name heard, a face, a letter. Once, lightly, and then the choice is the player's; the adventure goes on either way. When it has shown, write on its own line [PERSONAL_HOOK: Thread=${t.id} Do="shown"]. If no moment comes, leave it for another day.`;
+  return `A PERSONAL THREAD, left over from the life before (thread ${t.id}): ${t.words}${t.toward ? ` The player hopes it leads toward ${t.toward}: a sign of it can be a person who knows those ways, or a place where they are practiced. Never say so.` : ''} If a natural moment comes this session, one small sign of it may cross their path: a name heard, a face, a letter. Once, lightly, and then the choice is the player's; the adventure goes on either way. When it has shown, write on its own line [PERSONAL_HOOK: Thread=${t.id} Do="shown"]. If no moment comes, leave it for another day.`;
 }
 
 registerHandler('PERSONAL_HOOK', async (parsed, context) => {

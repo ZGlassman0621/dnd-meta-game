@@ -461,7 +461,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlk = await makeCharacter({ name: 'WlkLevel', cls: 'warlock', level: 1, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), wlk]);
   await seedStoredPrepared(wlk, [...L1.slice(0, 6)]);
-  const up = await req('POST', `/api/character/level-up/${wlk}`, {});
+  const up = await req('POST', `/api/character/level-up/${wlk}`, { rollValue: 4 });
   check(up.status === 400,
     `level-up L1->2 with 6 stored spells (L2 cap 3) refuses 400 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   check(typeof up.json?.error === 'string' && up.json.error.includes('preparedSpells'),
@@ -476,7 +476,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlkOk = await makeCharacter({ name: 'WlkLevelOk', cls: 'warlock', level: 1, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), wlkOk]);
   await seedStoredPrepared(wlkOk, ['Hex', 'Arms of Hadar', 'Charm Person']);
-  const upOk = await req('POST', `/api/character/level-up/${wlkOk}`, {});
+  const upOk = await req('POST', `/api/character/level-up/${wlkOk}`, { rollValue: 4 });
   check(upOk.status === 200,
     `level-up L1->2 with 3 stored spells (L2 cap 3) succeeds 200 (got ${upOk.status}: ${JSON.stringify(upOk.json?.error || '')})`);
   check((await readCharacter(wlkOk)).level === 2, 'at-cap level-up raised the level to 2');
@@ -485,7 +485,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlk89 = await makeCharacter({ name: 'WlkLevel89', cls: 'warlock', level: 8, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(8), wlk89]);
   await seedStoredPrepared(wlk89, [...L1.slice(0, 5), ...L2.slice(0, 3), 'Counterspell', 'Contact Other Plane']);
-  const up89 = await req('POST', `/api/character/level-up/${wlk89}`, {});
+  const up89 = await req('POST', `/api/character/level-up/${wlk89}`, { rollValue: 4 });
   check(up89.status === 200,
     `level-up L8->9 with 9 picks + Contact Other Plane (counted 9 = L9 cap 10) succeeds 200 (got ${up89.status}: ${JSON.stringify(up89.json?.error || '')})`);
   check((await readCharacter(wlk89)).level === 9, 'Contact-excluded level-up raised the level to 9');
@@ -494,7 +494,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlk89b = await makeCharacter({ name: 'WlkLevel89b', cls: 'warlock', level: 8, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(8), wlk89b]);
   await seedStoredPrepared(wlk89b, [...L1.slice(0, 6), ...L2.slice(0, 4), 'Counterspell', 'Contact Other Plane']);
-  const up89b = await req('POST', `/api/character/level-up/${wlk89b}`, {});
+  const up89b = await req('POST', `/api/character/level-up/${wlk89b}`, { rollValue: 4 });
   check(up89b.status === 400,
     `level-up L8->9 with 11 picks + Contact Other Plane refuses 400 (got ${up89b.status})`);
   check((await readCharacter(wlk89b)).level === 8, 'refused Contact-control level-up left the level at 8');
@@ -503,7 +503,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlk1011 = await makeCharacter({ name: 'WlkLevel1011', cls: 'warlock', level: 10, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(10), wlk1011]);
   await seedStoredPrepared(wlk1011, [...L1.slice(0, 5), ...L2.slice(0, 3), 'Counterspell', 'Banishment', 'Circle of Death']);
-  const up1011 = await req('POST', `/api/character/level-up/${wlk1011}`, {});
+  const up1011 = await req('POST', `/api/character/level-up/${wlk1011}`, { rollValue: 4 });
   check(up1011.status === 200,
     `level-up L10->11 with 10 picks + Circle of Death (counted 10 = L11 cap 11) succeeds 200 (got ${up1011.status}: ${JSON.stringify(up1011.json?.error || '')})`);
   check((await readCharacter(wlk1011)).level === 11, 'Arcanum-excluded level-up raised the level to 11');
@@ -511,7 +511,7 @@ group('(d) level-up re-check: over-cap stored list blocks, level unchanged');
   const wlk1011b = await makeCharacter({ name: 'WlkLevel1011b', cls: 'warlock', level: 10, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(10), wlk1011b]);
   await seedStoredPrepared(wlk1011b, [...L1.slice(0, 6), ...L2.slice(0, 3), 'Counterspell', 'Banishment', 'Blight', 'Circle of Death']);
-  const up1011b = await req('POST', `/api/character/level-up/${wlk1011b}`, {});
+  const up1011b = await req('POST', `/api/character/level-up/${wlk1011b}`, { rollValue: 4 });
   check(up1011b.status === 400,
     `level-up L10->11 with 11 picks + Circle of Death refuses 400 (got ${up1011b.status})`);
   check((await readCharacter(wlk1011b)).level === 10, 'refused Arcanum-control level-up left the level at 10');
@@ -529,7 +529,9 @@ group('(e) multiclassing into warlock is never blocked');
   const fig2 = await makeCharacter({ name: 'FigMultiWlk', cls: 'fighter', level: 1, scores: CHA3_SCORES });
   await db.dbRun('UPDATE characters SET experience = ? WHERE id = ?', [getXPToNextLevel(1), fig2]);
   await seedStoredPrepared(fig2, [...L1.slice(0, 6)]);
-  const up = await req('POST', `/api/character/level-up/${fig2}`, { selectedClass: 'warlock' });
+  await db.dbRun('UPDATE characters SET ability_scores = ? WHERE id = ?', [JSON.stringify({str:13,dex:10,con:12,int:10,wis:10,cha:16}), fig2]);
+  await db.dbRun("INSERT INTO class_basis (character_id, class_name, state, kind, words) VALUES (?, 'warlock', 'ready', 'lived', 'Answered a voice in the well.')", [fig2]);
+  const up = await req('POST', `/api/character/level-up/${fig2}`, { rollValue: 4, selectedClass: 'warlock' });
   check(up.status === 200,
     `level-up fighter L1 -> warlock L1 with 6 stored spells succeeds 200 (got ${up.status}: ${JSON.stringify(up.json?.error || '')})`);
   const row = await readCharacter(fig2);

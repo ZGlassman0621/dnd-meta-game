@@ -32,7 +32,7 @@
 Every brief has these sections, in this order. A brief missing any of them is incomplete — say so before building.
 
 - **Job + goal in gameplay terms.** What the player experiences when this is done. One paragraph, no technical shape.
-- **Background.** What already exists, with file paths and line references from the live build. Which settled decisions apply (with their source — e.g. "multiclass prerequisites removed, Zach 2026-11-08").
+- **Background.** What already exists, with file paths and line references from the live build. Which settled decisions apply (with their source — e.g. "multiclass ability prerequisites are in, Zach 2026-12-29").
 - **What to build.** Gameplay terms first, then the technical shape. File list where known. What "done" looks like in play.
 - **What NOT to touch / out of scope.** Named explicitly. Sibling systems, deferred items, and anything Zach parked.
 - **Acceptance criteria.** Observable in play AND in tests. Numbers where they exist (suite counts, assertion counts, exact values from the book).

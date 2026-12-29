@@ -213,8 +213,13 @@ try {
 
     const setup = read('client/src/components/SessionSetup.jsx')
     check(!setup.includes('No Campaign Plan Yet'), 'the pre-session meeting no longer says "No Campaign Plan Yet"')
-    check(/const unprepared = campaignContext\?\.campaignPlan\?\.buildState === 'none'\s*\n\s*&& !campaignContext\?\.hasPreviousSessions/.test(setup)
-      && /const waits = unprepared \|\|/.test(setup) && /: waits \?[\s\S]*: <BeforePlay/.test(setup),
+    const { mountClient } = await import('./helpers/clientHarness.js')
+    const sit = async (campaignPlan) => {
+      const p = await mountClient('components/SessionSetup.jsx', { character: { id: 1, name: 'Ilse', level: 1 }, campaignContext: { hasPreviousSessions: false, campaignPlan }, sessionHistory: [], llmStatus: { available: true }, onPlay() {}, onOpenCampaigns() {}, onOpenCampaignNotes() {}, onShowHistory() {} }, async () => ({}))
+      await new Promise((r) => setTimeout(r, 60))
+      const waits = p.text().includes('once your adventure is ready'); p.close(); return waits
+    }
+    check(await sit({ buildState: 'none' }) && await sit({ buildState: 'building' }) && !(await sit({ buildState: 'ready' })),
       'a new campaign with no world cannot begin improvised in 1492; it is sent to be prepared')
     check(setup.includes('Go to Campaigns') && setup.includes('press Prepare this adventure'), 'and the screen says how, with a button')
 

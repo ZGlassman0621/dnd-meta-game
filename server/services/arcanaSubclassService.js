@@ -56,7 +56,7 @@ export async function holder(kind, id) {
   const pb = Math.floor((total - 1) / 4) + 2;
   return {
     kind, id, row, name: pc ? row.name : row.npc_name || 'The companion', level: features[0].classLevel, total, pb, mods, className, subclass,
-    choices: parseSubclassChoices(pc ? row.subclass_choices_json : row.companion_subclass_choices_json),
+    choices: parseSubclassChoices(row.subclass_choices_json),
     has: (key) => features.some((f) => f.key === key), feature: (key) => features.find((f) => f.key === key) || null, features,
     dc: spellProfileFor({ ability_scores: scores, level: total }, className, subclass)?.saveDc ?? null,
   };

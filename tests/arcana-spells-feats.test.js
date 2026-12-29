@@ -467,8 +467,9 @@ group('(h) picks with the level, on the sheet, and owed picks');
   const server = app.listen(0); await new Promise((r) => server.once('listening', r));
   const at = `http://127.0.0.1:${server.address().port}/c`;
   const call = async (path, body) => { const r = await fetch(at + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: J(body) } : undefined); return { status: r.status, body: await r.json() }; };
-  const wizard = (fields) => pc({ level: 3, class_levels: J([{ class: 'Wizard', level: 3, subclass: 'Evoker' }]), subclass: 'Evoker', experience: 999999, known_cantrips: J(['Light']), prepared_spells: J(['Shield', 'Sleep']), known_spells: J(['Shield', 'Sleep', 'Magic Missile', 'Misty Step', 'Shatter', 'Fireball']), ...fields });
-  const up = (f, asi, more = {}) => call(`/level-up/${f.characterId}`, { selectedClass: 'Wizard', hpRoll: 'average', ...(asi ? { asiChoice: asi } : {}), ...more });
+  const between = async (f) => { await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE character_id = ?", [f.characterId]); return f; }; // levels are taken between sessions
+  const wizard = async (fields) => between(await pc({ level: 3, class_levels: J([{ class: 'Wizard', level: 3, subclass: 'Evoker' }]), subclass: 'Evoker', experience: 999999, known_cantrips: J(['Light']), prepared_spells: J(['Shield', 'Sleep']), known_spells: J(['Shield', 'Sleep', 'Magic Missile', 'Misty Step', 'Shatter', 'Fireball']), ...fields }));
+  const up = (f, asi, more = {}) => call(`/level-up/${f.characterId}`, { selectedClass: 'Wizard', rollValue: 4, ...(asi ? { asiChoice: asi } : {}), ...more });
 
   const f = await wizard({});
   const o = await call(`/feat-choices/arcane_undertaker?characterId=${f.characterId}`);
