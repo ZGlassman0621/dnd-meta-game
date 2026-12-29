@@ -16,6 +16,7 @@ import { DEATH_FEE } from '../data/lootRules.js';
 import { pick } from '../utils/rng.js';
 import { coinWords } from './campaignBuilder/serviceRules.js';
 import { getXPForLevel, getXPToNextLevel } from '../config/levelProgression.js';
+import { heirLevel } from '../../client/src/data/heirRules.js';
 
 const ok = (o) => ({ type: 'loot', success: true, house: true, ...o });
 const add = (scene, kind, name, cp = 0, more = {}) => dbRun('INSERT INTO estate_assets (campaign_id, character_id, kind, name, value_cp, detail_json, state, from_character_id, since_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -195,14 +196,14 @@ async function peopleOf(deadId) {
   const met = await dbAll("SELECT r.npc_id, n.name FROM npc_relationships r JOIN npcs n ON n.id = r.npc_id WHERE r.character_id = ? AND r.first_met_date IS NOT NULL AND COALESCE(n.lifecycle_status, 'alive') = 'alive' ORDER BY n.name", [deadId]);
   return { companions, people: met.filter((m) => !companions.some((c) => c.npcId === Number(m.npc_id))).map((m) => ({ npcId: Number(m.npc_id), name: m.name })) };
 }
+const hasPlayed = async (id) => !!(await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? LIMIT 1', [id]));
 /**
- * The level a new heir begins at: one below the hero before them, never under 1. They are made at level 1 in the creator
- * like anybody, and take each level after it on the level-up page, with every choice and the player's own hit dice.
- * How old and how seasoned they are is not weighed yet (Zach's to rule).
+ * The level a new heir begins at (`heirRules.js`: the hero before them, moved by the heir's age and experience). They
+ * are made at level 1 in the creator like anybody, and take each level after it on the level-up page, with every choice
+ * and the player's own hit dice.
  */
-async function beginsAt(dead, heir) {
-  if (await dbGet('SELECT 1 AS ok FROM dm_sessions WHERE character_id = ? LIMIT 1', [heir.id])) return null; // a hero of their own already
-  const level = Math.max(1, (Number(dead.level) || 1) - 1);
+async function beginsAt(dead, heir, level) {
+  if (await hasPlayed(heir.id)) return null; // a hero of their own already
   if (level <= (Number(heir.level) || 1)) return null;
   await dbRun('UPDATE characters SET heir_level = ?, experience = MAX(COALESCE(experience, 0), ?), experience_to_next_level = ? WHERE id = ?', [level, getXPForLevel(level), getXPToNextLevel(Number(heir.level) || 1), heir.id]);
   return level;
@@ -222,8 +223,10 @@ export async function passOn(deadId, heirId, link = {}) {
   if (await dbGet('SELECT 1 AS ok FROM characters WHERE heir_of = ?', [deadId])) return { success: false, reason: `${dead.name} has an heir already` };
   const tied = await tieOf(dead, heir, link);
   if (tied.error) return { success: false, reason: tied.error };
+  const starts = heirLevel(dead.level, link.age || 'prime', link.experience || 'seasoned');
+  if (starts == null) return { success: false, reason: 'that is not an age, or not an amount of fighting' };
   await dbRun('UPDATE characters SET heir_of = ?, heir_connection = ?, heir_npc_id = ? WHERE id = ? AND heir_of IS NULL', [deadId, tied.words, tied.npcId, heirId]);
-  const level = await beginsAt(dead, heir);
+  const level = await beginsAt(dead, heir, starts);
   // Somebody who travelled with the last hero is the hero now: nobody else plays them.
   if (tied.companionId) await dbRun("UPDATE companions SET status = 'departed', dismissed_at = CURRENT_TIMESTAMP, dismissed_reason = 'the player plays them now' WHERE id = ?", [tied.companionId]);
   const scene = await sceneOf(heirId);
@@ -273,9 +276,10 @@ export async function estateOf(characterId) {
   if (!pc) return null;
   const free = pc.heir_of == null && !pc.is_dead;
   return {
-    nextOfKin: pc.next_of_kin || '', heirOf: pc.heir_of == null ? null : (await dbGet('SELECT name FROM characters WHERE id = ?', [pc.heir_of]))?.name || null,
+    nextOfKin: pc.next_of_kin || '', fresh: !(await hasPlayed(characterId)), // only a hero never played is given levels to take
+    heirOf: pc.heir_of == null ? null : (await dbGet('SELECT name FROM characters WHERE id = ?', [pc.heir_of]))?.name || null,
     assets: (await assetsOf(characterId)).filter((a) => a.kind !== 'body').map((a) => ({ id: a.id, name: a.name, cp: a.value_cp, says: detailOf(a).levy ? 'owed before what was inherited can be used; settle it in play' : detailOf(a).sealed ? 'under seal until the death fee is settled' : GOES[a.kind] || a.kind })),
-    dead: free ? await Promise.all((await dbAll('SELECT id, name, level FROM characters d WHERE d.is_dead = 1 AND NOT EXISTS (SELECT 1 FROM characters h WHERE h.heir_of = d.id) ORDER BY id DESC', [])).map(async (d) => ({ id: d.id, name: d.name, level: Math.max(1, (Number(d.level) || 1) - 1), ...await peopleOf(d.id) }))) : [],
+    dead: free ? await Promise.all((await dbAll('SELECT id, name, level FROM characters d WHERE d.is_dead = 1 AND NOT EXISTS (SELECT 1 FROM characters h WHERE h.heir_of = d.id) ORDER BY id DESC', [])).map(async (d) => ({ id: d.id, name: d.name, level: Number(d.level) || 1, ...await peopleOf(d.id) }))) : [],
   };
 }
 

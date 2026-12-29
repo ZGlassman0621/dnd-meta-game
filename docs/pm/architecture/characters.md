@@ -86,7 +86,7 @@ Session-end HP heuristics are retired (`hpChange = 0`). All three `Math.max(1, .
 - **Retraining** (`retrainService.js`, `RetrainPanel.jsx`): to level 4 anything, or levels taken back and taken again with the dice already rolled; from 5 one small thing a level, a pick not yet played with, or a subclass after a long rest or a story moment. Levels taken before `level_picks` existed cannot be taken back.
 - **A retcon leaves no ghost** (`retconService.js`). `SURFACES` lists every column play reads back; `LEFT_ALONE` says why each other table is not one. **A new table that keeps words from play goes in one of the two**, or `level-up-systems` fails. The rewriter judges whose the thing is: another person's Sleep stays theirs.
 - **A companion's subclass is hidden until it is seen** (`companions.subclass_shown`). `seenByPlayer` and the prompt's sheet lines hold it back; only the per-turn line to the DM names it. It is shown by `[COMPANION_PATH]`, by its name or a feature's name on the page, or when the player has asked after it and been answered twice in a session.
-- **An heir** arrives one level below the party. The creator makes them at level 1 with the experience already set, and the level-up page takes them up one level at a time. Play waits until they are there.
+- **An heir** arrives at the last hero's level moved by their age and experience (homebrew, `client/src/data/heirRules.js`, read by page and server). The creator makes them at level 1 with the experience already set, and the level-up page takes them up one level at a time. Play waits until they are there.
 
 ## The older Prelude
 

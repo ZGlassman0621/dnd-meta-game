@@ -6031,7 +6031,7 @@ router.post('/:id/estate/kin', async (req, res) => {
 router.post('/:id/estate/inherit', async (req, res) => {
   try {
     const { estateOf, passOn } = await import('../services/estateService.js');
-    const r = await passOn(Number(req.body?.from), Number(req.params.id), { connection: req.body?.connection, words: req.body?.words, personId: req.body?.personId });
+    const r = await passOn(Number(req.body?.from), Number(req.params.id), { connection: req.body?.connection, words: req.body?.words, personId: req.body?.personId, age: req.body?.age, experience: req.body?.experience });
     if (!r.success) return res.status(400).json({ error: `${r.reason[0].toUpperCase()}${r.reason.slice(1)}.` });
     const passed = r.passed.map((p) => p.name).join(', ');
     const { coinWords } = await import('../services/campaignBuilder/serviceRules.js');

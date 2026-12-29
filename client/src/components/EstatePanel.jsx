@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { coinText } from '../utils/gearWords'
+import { HEIR_AGES, HEIR_EXPERIENCE, heirLevel } from '../data/heirRules'
 
 const WAYS = [['companion', 'They travelled together'], ['known', 'They had met'], ['unmet', 'They have not come into the story yet'], ['kin', 'Family, or a friend']]
 
@@ -9,7 +10,7 @@ export default function EstatePanel({ character, onChanged }) {
   const [kin, setKin] = useState('')
   const [said, setSaid] = useState('')
   const [asking, setAsking] = useState(null)
-  const [link, setLink] = useState({ connection: '', personId: '', words: '' })
+  const [link, setLink] = useState({ connection: '', personId: '', words: '', age: '', experience: '' })
   const [busy, setBusy] = useState(false)
   const url = `/api/character/${character.id}/estate`
 
@@ -30,6 +31,16 @@ export default function EstatePanel({ character, onChanged }) {
     } catch { setSaid('The server did not answer. Nothing was changed.') } finally { setBusy(false) }
   }
   if (!estate) return null
+  const name = character.nickname || character.name
+  const starts = (d) => heirLevel(d.level, link.age, link.experience)
+  const axis = (key, asks, choices) => (
+    <label style={{ display: 'block', margin: '8px 0' }}>{asks}{' '}
+      <select name={key} value={link[key]} onChange={(e) => setLink({ ...link, [key]: e.target.value })}>
+        <option value="">Choose&hellip;</option>
+        {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+      </select>
+    </label>
+  )
   return (
     <section className="sheet-section">
       <h3>Estate</h3>
@@ -45,9 +56,9 @@ export default function EstatePanel({ character, onChanged }) {
         <div key={d.id}>
           {asking === d.id
             ? <>
-                Take up after {d.name}? This cannot be undone.{d.level > 1 ? ` ${character.nickname || character.name} would begin at level ${d.level}, and you take each level yourself.` : ''}
+                Take up after {d.name}? This cannot be undone.
                 <label style={{ display: 'block', margin: '8px 0' }}>Who were they to {d.name}?{' '}
-                  <select value={link.connection} onChange={(e) => setLink({ connection: e.target.value, personId: '', words: '' })}>
+                  <select value={link.connection} onChange={(e) => setLink({ ...link, connection: e.target.value, personId: '', words: '' })}>
                     <option value="">Choose&hellip;</option>
                     {WAYS.filter(([k]) => (k === 'companion' ? d.companions?.length : k === 'known' ? d.people?.length : true)).map(([k, says]) => <option key={k} value={k}>{says}</option>)}
                   </select>
@@ -61,8 +72,14 @@ export default function EstatePanel({ character, onChanged }) {
                   </label>
                 )}
                 {link.connection && <label style={{ display: 'block', margin: '8px 0' }}>In your own words<textarea rows={2} value={link.words} onChange={(e) => setLink({ ...link, words: e.target.value })} style={{ display: 'block', width: '100%' }} /></label>}
-                <button type="button" className="btn sm" disabled={busy || !link.connection || (['companion', 'known'].includes(link.connection) ? !link.personId : link.words.trim().length < 8)} onClick={() => send('inherit', { from: d.id, ...link })}>Yes, take it up</button> <button type="button" className="btn sm ghost" onClick={() => setAsking(null)}>No</button></>
-            : <button type="button" className="btn sm" onClick={() => { setAsking(d.id); setLink({ connection: '', personId: '', words: '' }) }}>Take up after {d.name}</button>}
+                {estate.fresh && <>
+                  {axis('age', `How old is ${name}?`, HEIR_AGES)}
+                  {axis('experience', `How much fighting has ${name} seen?`, HEIR_EXPERIENCE)}
+                  {starts(d) > 1 && <p>{name} would begin at level {starts(d)}, and you take each level yourself.</p>}
+                  {starts(d) === 1 && <p>{name} would begin at level 1.</p>}
+                </>}
+                <button type="button" className="btn sm" disabled={busy || !link.connection || (estate.fresh && !starts(d)) || (['companion', 'known'].includes(link.connection) ? !link.personId : link.words.trim().length < 8)} onClick={() => send('inherit', { from: d.id, ...link })}>Yes, take it up</button> <button type="button" className="btn sm ghost" onClick={() => setAsking(null)}>No</button></>
+            : <button type="button" className="btn sm" onClick={() => { setAsking(d.id); setLink({ connection: '', personId: '', words: '', age: '', experience: '' }) }}>Take up after {d.name}</button>}
         </div>
       ))}
       {said && <p role="status">{said}</p>}

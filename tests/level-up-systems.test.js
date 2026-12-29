@@ -2,7 +2,7 @@
  * level-up-systems-review (docs/pm/level-up-systems-review/BRIEF.md, Zach 2026-12-29).
  *
  * Every branch of the rulings: the player's own hit die; prerequisites met and unmet, a basis there or not; the
- * ability or a feat; a companion's way hidden until it is seen; heirs at one below; the grace and what comes
+ * ability or a feat; a companion's way hidden until it is seen; heirs taking their levels; the grace and what comes
  * after it; and a retcon that leaves no ghost on any surface.
  *
  * Run: npm test level-up-systems
@@ -243,9 +243,9 @@ await group('6. A companion\'s way: theirs, unseen until it is seen, and it acts
   check(Object.values(picks).flat().filter(Boolean).length >= 3, `a Battle Master has manoeuvres (${Object.values(picks).flat().join(', ')})`);
 });
 
-await group('7. The next hero begins one below the last', async () => {
+await group('7. The next hero takes their levels', async () => {
   const make = async (name, l) => { const dead = await at({ level: l, subclass: 'Champion' }); await dead.set('is_dead', 1); const h = await at({ experience: 0 }); await never(h); await h.set('name', name); return { dead, h }; };
-  const inherit = (d, h, x) => call('POST', `character/${h.characterId}/estate/inherit`, { from: d.characterId, ...x });
+  const inherit = (d, h, x) => call('POST', `character/${h.characterId}/estate/inherit`, { from: d.characterId, age: 'young', experience: 'seasoned', ...x });
   { const { dead, h } = await make('Ilse', 4);
     check((await inherit(dead, h, { connection: 'kin', words: '' })).status === 400, 'family has to say who');
     const r = await inherit(dead, h, { connection: 'kin', words: 'Her younger sister, who kept the farm.' });
