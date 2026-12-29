@@ -14,8 +14,8 @@ Three places where the brief and the live code differed:
 
 **BUILT + GREEN** on the builder's run of the touched suites. Zach's full `npm test` is the gate and is not claimed here.
 
-- Start commit `84e0e01` (v1.0.322). Branch `phase-4-hybrid-combat`, in `D:\DnD Meta Game\dnd-meta-game`. New version **1.0.323**. One migration: **148**.
-- **Committed locally as `5e0d06cedefa886f52c6ed4d6772039e5cfd7526`; this report is in the commit after it. Not pushed** at the time of writing.
+- Start commit `84e0e01` (v1.0.322). Branch `phase-4-hybrid-combat`, in `D:\DnD Meta Game\dnd-meta-game`. New version **1.0.324**. One migration: **148**.
+- **Two builds, both committed locally:** `5e0d06cedefa886f52c6ed4d6772039e5cfd7526` (v1.0.323, the brief) and `0d53f5f2c959bc3e53cfb8957956c9e90a900841` (v1.0.324, Zach's two rulings; see "Follow-up"). This report is in the commits after each. **Not pushed** at the time of writing.
 
 ## Throwaway-database proof
 
@@ -23,6 +23,33 @@ Three places where the brief and the live code differed:
 - Suites ran through `run-tests.js`, or through copies of the repo that hold no `local.db` and no `.env`, each with its own database.
 - Each live scene ran on its own new file. The script asks the open database for its file name and stops unless it is in the throwaway folder.
 - Nothing was restored from the six test-era backups. No player data was changed or purged.
+
+## Follow-up: Zach's two rulings (v1.0.324)
+
+**1. A near miss outside talk: "Just an ordinary failure, except when a success is necessary for advancement."**
+
+- A search, lock, climb or the like that misses by one or two is an ordinary failure.
+- When the main job cannot go on without it, one or two short **works and costs something**: a hurt, time or trouble the DM puts on record, or, if it records none, an hour.
+- The DM settles which it is before the die, and the engine accepts it only while the job the chapter turns on is still open. It covers the player and companions, not bystanders. Never in a fight, and never for saves; talk keeps its own rule.
+- Missing by three or more, or a natural 1, still fails. The DM then has to leave another way on.
+
+**2. Paid ahead and never done: "it should result in a reputation loss or relationship loss with that person, their faction, the town, etc."**
+
+- The person who paid thinks a named step less of the player and loses 20 trust. Any faction they belong to drops 10 standing, 15 if they lead it. Everybody else in the town drops 5 regard.
+- It happens once for each job, when the job ends undone: failed, refused, or left until the chapter runs out. The DM is told of it wherever it is known.
+- Companions do not count as the town. Nothing is held against the player if whoever paid is dead, or if the job was tried and what it was about was lost. Handing the coin back first avoids it.
+
+**Playing it live found two defects that the suite had passed.**
+
+1. *The DM never said a check was needed*, even with the only key down a well and one door in. The exception existed and never applied. Every check now has to answer the question, and the engine names the main job each turn. It was declared in all five replays after that, and the ordinary Stealth check before each one stayed ordinary.
+2. *A success at a cost was told as a failure* in one of the first two replays. The DM was shown "13 vs DC 15" and wrote the lock holding. It is no longer shown that sum. The next three replays all opened the lock, for 1 hit point, an hour, and 2 hit points, each on the record.
+
+| Live scene | What happened |
+|---|---|
+| Only way in, missed by 2 | "The rusted mechanism fights you for the better part of an hour... the final pin yields and the lock turns with a grating clunk." |
+| Paid ten ahead, job never done | Ilsa: "I paid you ten gold toward clearing the cellar, and the job was never done... I've no more work for you. Not until we've settled the matter of that ten gold." Bram, asked for a cart: "You'll understand if your word needs a little weighing." |
+
+**Checks:** 75 touched suites green, 6,075 assertions, none failed; `roleplaying` has since gained 2 more and holds 152, green. The client builds. ESLint shows four errors in the changed files, all there before this job. Eight more live scenes, 37 calls, all on the main voice, $0.75. No prompt held a locked secret. `local.db` is unchanged.
 
 ## Audit: how conversation worked before this job
 
@@ -69,7 +96,7 @@ Line numbers are in the start commit.
 | RQ6 keys and backup clues | Built | Live: refused, opened by trust, and an unearned one found by its second trace. Pressure and time keys are in the suite only. |
 | RQ7 what talk leaves | Built | Live. |
 | RQ8 only the player speaks | Built | Checked on every live turn. |
-| RQ9 no quiet fudge | Built for social rolls | A near miss on a search or a lock is still an ordinary failure; see question 1. |
+| RQ9 no quiet fudge | Built | In talk, a near miss costs something. Elsewhere it is an ordinary failure unless the main job waits on it (ruled 2026-12-28; see Follow-up). |
 
 | Section A | State |
 |---|---|
@@ -117,6 +144,8 @@ Line numbers are in the start commit.
 
 ## Test results
 
+These are the v1.0.323 results. The later run is under Follow-up.
+
 **49 touched suites, all green: 4,983 assertions, none failed.** The final code was in place for this run. Eight of them print their totals in a form the runner does not add up, so their checks are not in that figure. **The full suite is Zach's gate.** Of my two parallel runs of every suite, the first had 3 red files, since fixed; the second (362 files, 33,798 assertions, all green) came before the last small change, to how a line's delivery is described.
 
 | Suite | Assertions | Suite | Assertions |
@@ -148,7 +177,7 @@ Green, not in the total: marker-strip, companion-activities, companion-engine, c
 
 ## Live scenes
 
-18 scenes, 94 logged calls, all on the main voice (`kimi-k3.1-pro`). **$1.60 of the $3 cap.** The script plays the player and types dice chosen to land where the scene needs them.
+For v1.0.323: 18 scenes, 94 logged calls, all on the main voice (`kimi-k3.1-pro`), $1.60. **With the follow-up: 26 scenes, 131 calls, $2.36 of the $3 cap.** The script plays the player and types dice chosen to land where the scene needs them.
 
 | Scene | What happened |
 |---|---|
@@ -171,7 +200,7 @@ Some early scenes proved nothing, because the DM rightly answered without dice. 
 
 ## Cost and usage
 
-Live scenes $1.60. This session's own cost, and what remains of the $30 a month, cannot be measured from here.
+Live scenes $2.36 in all. This session's own cost, and what remains of the $30 a month, cannot be measured from here.
 
 ## Not done, and known edges
 
@@ -180,6 +209,9 @@ Live scenes $1.60. This session's own cost, and what remains of the $30 a month,
 - **The bare number wanders.** The same clumsy ask was 15 in one run and 18 in another. The DM sets it; nothing holds it steady.
 - **Pressure and time keys, and failed Deception, were not played live.** The suite covers them.
 - **Difficulty numbers for downtime and party-base projects still show** (`client/src/components/Downtime.jsx:659`, `client/src/components/PartyBasePage.jsx:1330` and `1359`). Both are after the MVP and are not talk, so I left them.
+- **Which checks the story waits on is the DM's judgment.** The engine confirms only that the main job is open. If the DM wrongly says "no", that near miss is an ordinary failure.
+- **The camp-and-town search button is not covered** by the needed-check rule. It can be tried again each day.
+- **Factions losing standing, coin handed back, and a needed check made by a companion were not played live.** The suite covers them.
 - **Older campaigns** get a key for each secret, worked out from its own row, but no second trace.
 - **A safety hook crashed once.** `protect-files.mjs` reads a `[` in a `sed` command as a file wildcard and fails (`globRegex`, line 36), refusing the command. Nothing protected was involved: the command would have edited a throwaway script of mine. I did not change the hook; I dropped that step. The bare-test hook also refuses any database path held in a variable, so I wrote paths out in full. The first is worth a small fix.
 
@@ -197,6 +229,10 @@ Each is a default awaiting Zach. Unless noted, reversing one is a changed consta
 8. An advance can be any part of a job's pay, never more than the pay. Reversing this also means dropping a column.
 9. The DM is given up to eight remembered lines of talk, and the last ten days of weather.
 10. "Presence" starts at Charisma 14.
+11. A success at a cost takes one hour when the DM records no other price.
+12. The sizes of the losses for a job paid ahead and never done: one named step and 20 trust, 10 standing (15 for a leader), 5 regard in the town.
+13. Those losses apply only when coin was handed over early. A job dropped with nothing paid costs what it did before.
+14. There is no special way to make it up afterward. Regard can be earned back in play as usual.
 
 ## Section G: proposals for Zach
 
@@ -213,8 +249,7 @@ These are proposals, not rulings. What was built is a first **attempt** in each 
 
 ## Needs Zach's decision
 
-1. **When a search, a lock or another non-social check misses by 1 or 2, should it also succeed at a cost?** RQ9 speaks of "a similar check" but its requirement names social attempts, so I built it for those only. Today a near miss elsewhere is an ordinary failure.
-2. **Should an advance on a job's pay be allowed?** It came up in play and there was no ruling. It is allowed now, out of the same pay. Nothing yet happens if the player takes the coin and never does the job.
+Nothing blocks this job. The two questions asked here were answered on 2026-12-28 and are built (see Follow-up). The defaults above still await Zach.
 
 ## How to verify
 
@@ -228,10 +263,40 @@ Gate: `npm test`. Then at :5173, in a campaign with a chapter record:
 6. With two companions along, say something to the table. Both should speak, and nobody should speak for you.
 7. Make a plan and tell a joke, end the session, and open the next. The meeting should know the plan and not the joke.
 8. Haggle with a merchant and buy something. The price should match what was agreed.
+9. Talk somebody into paying part of a job early, then never do it. When the chapter ends, they and their town should be cooler, and say why.
+10. Miss by one or two on the only way forward in the main job. It should work, and cost you something you can see. The same miss on an ordinary check should simply fail.
 
 ## Files changed
 
-55 files in `5e0d06c`. Migration 148 adds four tables (`social_attempts`, `person_bonds`, `conversation_log`, `weather_days`), four columns on `campaign_secrets` and one on `chapter_quests`; it changes no existing row. `DnD Meta Game UI.html`, untracked in the repo, is not mine and was left alone.
+### v1.0.324 (`0d53f5f`): 21 files, no migration
+
+| File | | Bytes | SHA-256 |
+|---|---|---|---|
+| `client/package-lock.json` | edited | 57499 | `316c45c967ea05e1234ed104e3e15400d0dd878c6a590f4dc4ee38a299a861ca` |
+| `client/package.json` | edited | 427 | `01a8d76398cca1cfc7dec1568131060d0e817b9360f79e1154798b66007f520c` |
+| `docs/pm/architecture/loop-and-rewards.md` | edited | 9865 | `51d2369e4b8b86384e6f91b9c45a7a09c18b20c951112b80bef756841291b388` |
+| `docs/pm/architecture/turn-and-session.md` | edited | 27708 | `91a38153c5eea5013eedc3f7bfacff3e0de37648e23425c91136a4391b0ec331` |
+| `package-lock.json` | edited | 124787 | `045be5ba095568e99ce209dcf9b0a3d97764702f5d804f8beb0dd745f6139a44` |
+| `package.json` | edited | 1912 | `4f7c1d5110b31e72e193d702f7d3c6b43cd2cfea6a8bc7861be7bc96410eefa3` |
+| `server/routes/dmSession.js` | edited | 358241 | `e6c8a6f8179895af1e84ae16f6265e25a95840c1f3982ae483344c130ce06ad0` |
+| `server/services/campaignChapterService.js` | edited | 53017 | `7aea1ccb28bce5aebe8b1ab3dc968898d4251ca56d44b1c685ceb19c1b0a81ff` |
+| `server/services/campaignLedgerService.js` | edited | 33142 | `2f8dd1365234269dea0d06234b75165ade6c9bd596e9e0a88702d3eaf0b35cc9` |
+| `server/services/campaignRevealService.js` | edited | 23735 | `c7c7c8f6f11d01a65114b9097765a0036a29fd65de845719b15e4635a117f859` |
+| `server/services/dmPromptBuilder.js` | edited | 234380 | `6f6edb0962b2c590f43922b1073152894b329ae425d1be420e025f22d6daf73f` |
+| `server/services/keptPayService.js` | new | 5177 | `9debb76bd3befbdaca44c968e181e7064844e1a1b2816d46a355526cd2e992f6` |
+| `server/services/lifeHouseRules.js` | edited | 22949 | `eefea3d19115304374b25223f355900fb1ac66a13219245698685af41a5f05eb` |
+| `server/services/lootPartyService.js` | edited | 17055 | `0b02094aa9d31b187b7e5174948a97224c62be145a3c39b1c9fffdd1110f792b` |
+| `server/services/markerSchemas.js` | edited | 90111 | `77c9af78f4f295742e844d28709b034e41d47e75ea97dcda82e1c3ebc1654cf4` |
+| `server/services/neededCheckService.js` | new | 4523 | `9895cebad725b00a8a4e091082f5100d3dd5923d6252e3d04b97c1b1937334fa` |
+| `server/services/playLoopService.js` | edited | 2862 | `ecf260f2a3270ce7ba01ea595c86cc6cd756adb36ad6c6f5c6b0e520b8175555` |
+| `server/services/rollRequestService.js` | edited | 100296 | `eaa2dece5d268240635fe146390b95531eb2b67c0b90588ade24a4e65cd733c9` |
+| `server/services/socialCheckService.js` | edited | 36486 | `726cbad67096a7ab89e3ac38b4e46404e04edae546cf937348e513034851a9e2` |
+| `tests/helpers/liveTalk.js` | edited | 21141 | `30e01d5e66843ad31acace6716a22427d94d47b9092d1b2bc07ba68c3a503655` |
+| `tests/roleplaying.test.js` | edited (2 checks added in the commit after) | 55708 | `d57ec908260943f96d385b5c3e0f874c904843bcdcdb543eb254169fb63ec31c` |
+
+### v1.0.323 (`5e0d06c`): 55 files
+
+Sizes and hashes are as of that commit. Migration 148 adds four tables (`social_attempts`, `person_bonds`, `conversation_log`, `weather_days`), four columns on `campaign_secrets` and one on `chapter_quests`; it changes no existing row. `DnD Meta Game UI.html`, untracked in the repo, is not mine and was left alone.
 
 | File | | Bytes | SHA-256 |
 |---|---|---|---|

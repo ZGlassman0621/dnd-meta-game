@@ -355,6 +355,21 @@ try {
     check(!(await ask('Skill="Sleight of Hand"')).needed && !(await ask('Save="Dexterity" Needed="the only way into the cellar"')).needed && !(await ask('Skill="Sleight of Hand" Needed="yes"')).needed, 'not said, a save, or no reason given: an ordinary roll');
     check(['no', 'No.', 'none', '', 'no, there is a window', 'no - the key is here', 'not needed'].every(N.saysNo) && ['no other way into the cellar', 'the only way in', 'nobody else can open it'].every((s) => !N.saysNo(s)), '"no" is no however it is put, and "no other way in" is a yes');
     check(/THE MAIN JOB IS/.test((await N.neededLines(f.campaignId)).join()), 'the DM is asked it each turn, by the name of the job');
+    // A companion's roll: the engine throws it, so try each number until one falls just short.
+    const theirs = async (needed) => {
+      for (let i = 0; i < 300; i++) {
+        await mark(f, `[ROLL_REQUEST: Actor="Bram Teller" Skill="Sleight of Hand" DC=${10 + (i % 8)}${needed} Looks="a tight lock"]`, 'Bram, try the lock.');
+        const c = JSON.parse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [f.sessionId])).session_config);
+        const r = (c.recentRolls || []).at(-1);
+        if (r?.outcome === 'failure' && r.dc - r.total <= 2) return r;
+      }
+      return null;
+    };
+    const bystander = await theirs(' Needed="the only way into the cellar"');
+    check(!!bystander && !N.costly(bystander), 'a bystander who tries it is no part of this');
+    await dbRun("INSERT INTO companions (npc_id, recruited_by_character_id, recruited_session_id, progression_type, status) VALUES (?, ?, ?, 'npc_stats', 'active')", [f.npc['Bram Teller'], f.characterId, f.sessionId]);
+    const bram = await theirs(' Needed="the only way into the cellar"'), plain = await theirs(' Needed="no"');
+    check(!!bram && N.costly(bram) && /IT WORKS/.test(formatRollOutcomeBlock(bram)) && !!plain && !N.costly(plain) && /FAILURE/.test(formatRollOutcomeBlock(plain)), 'a companion at the lock goes by the same rule');
     check(!X.forThePlayer(o(14)).needed, 'the page is not told which rolls the story waits on');
     check(N.pricePaid([{ ok: true, schemaKey: 'HP_CHANGE', parsed: { delta: -3 }, result: {} }]) && !N.pricePaid([{ ok: true, schemaKey: 'HP_CHANGE', parsed: { delta: 5 }, result: {} }]) && !N.pricePaid([{ ok: true, schemaKey: 'TIME_ADVANCE', parsed: {}, result: { success: false } }]), 'a hurt is a price; healing, or a marker that was refused, is not');
     await dbRun("UPDATE chapter_quests SET state = 'resolved' WHERE campaign_id = ?", [f.campaignId]);
