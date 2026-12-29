@@ -11,6 +11,10 @@
  *   never          while a fight is on. Breaking and running from a fight is morale (moraleService): it is
  *                  kept with the fight, it is no departure, and whoever ran is of the company still.
  *
+ * The one exception (Zach, 2026-12-28): what somebody wants for themselves can call them away. No grievance
+ * is needed and nothing said turns it. It is still shown first, it still never happens in a fight, and they can
+ * come back once it is seen to.
+ *
  * Betrayal needs less warning and never none: the agenda has to be on record, and something of it to have
  * been seen. Somebody who has gone is a person still, with their gear, their level and their feelings, and
  * can be asked again (recruitmentService).
@@ -22,6 +26,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
 import { restsOn } from './socialCheckService.js';
 import { runningFight } from './companionDeathService.js';
+import { goalOf, knownBy } from './companionGoalService.js';
 import { stripMarkers } from './markerStrip.js';
 import { COLD, cfgOf, clean, companyOf, forVoices, heroOf, kindOf, no, overlapOf, personNamed, regardOf, saidLately, setCfg, sharedWords, today, turnOf } from './companyRecordService.js';
 
@@ -66,6 +71,16 @@ export async function standingOf(characterId, npcId) {
   return { strains, signs, hinted: shown.length, last: shown.at(-1) || null, regard, weight, needWeight, needSigns, near: weight >= needWeight - 1, ready: strains.length > 0 && weight >= needWeight && signs.length >= needSigns };
 }
 
+/** Why somebody who went after their own quest is down as gone. It says nothing of what for. */
+export const QUEST_REASON = 'left to see to something of their own';
+/** What is calling one of them away: the goal, with what the player has been shown of it. Null when nothing is. */
+export async function callOf(characterId, npcId) {
+  const goal = await goalOf(characterId, npcId);
+  return goal?.call_why ? { goal, why: goal.call_why, signs: goal.callSigns, ready: goal.callSigns.length >= SIGNS } : null;
+}
+const PULLED = ['has their mind somewhere down the road: checks their gear, asks how far a place is, goes quiet in the middle of something', 'says aloud that they are going to have to leave to see to something of their own, and that no argument will change it'];
+const sameMoment = (last, sessionId, day, turn) => !!last && Number(last.session_id) === Number(sessionId) && last.game_day === day && turn - Number(last.turn_index) < SIGN_GAP;
+
 // ── What shows ─────────────────────────────────────────────────────────────
 const HOW = {
   blunt: ['says straight out, in a sentence, what is bothering them', 'has it out with the player: what was done, and what it is to them', 'says in so many words that they will not go on like this'],
@@ -87,6 +102,12 @@ export async function signDirective(characterId, sessionId, voices = null) {
   const turn = await turnOf(sessionId); const day = await today(await campaignOf(characterId));
   const due = [];
   for (const c of await companyOf(characterId, ['active'])) {
+    const call = await callOf(characterId, c.npc_id);
+    if (call && !call.ready) {
+      // The last of it is said aloud, and waits for a turn of their own.
+      if (!sameMoment(call.signs.at(-1), sessionId, day, turn) && (forVoices(voices, [c.npc_id]) || !call.signs.length)) due.push({ c, call, s: { weight: LEAVE_AT, signs: call.signs } });
+      continue;
+    }
     const s = await standingOf(characterId, c.npc_id);
     // Somebody else's turn: it can be seen on them. The last sign is said aloud, and waits for a turn of their own.
     if (!forVoices(voices, [c.npc_id]) && s.signs.length >= s.needSigns - 1) continue;
@@ -97,9 +118,13 @@ export async function signDirective(characterId, sessionId, voices = null) {
   }
   const one = due.sort((a, b) => b.s.weight - a.s.weight || a.s.signs.length - b.s.signs.length || a.c.id - b.c.id)[0];
   if (!one) return '';
-  await setCfg(sessionId, '$.signDue', { npcId: Number(one.c.npc_id), turn });
-  const { c, s } = one;
+  await setCfg(sessionId, '$.signDue', { npcId: Number(one.c.npc_id), turn, about: one.call ? 'quest' : 'strain' });
+  const { c, s, call } = one;
   const mark = `In the same reply write [COMPANION_SIGN: Who="${c.name}" What="your own sentence that shows it, copied"].`;
+  if (call) {
+    if (!forVoices(voices, [c.npc_id])) return `[ENGINE, yours only: this turn it can be seen, once and in passing, that ${c.name}'s mind is elsewhere: looking off down the road, going through their kit. Nobody says why, and nobody remarks on it. ${mark}]`;
+    return `[ENGINE, yours only: something of ${c.name}'s own is calling them away (${call.why}). It is no quarrel with the player, and nothing anybody says will turn it. It shows this turn, once: ${c.name} ${PULLED[Math.min(call.signs.length, 1)]}. The player has to be able to notice it, and nobody leaves over it now.${knownBy(call.goal) ? '' : ' What it is for is theirs to tell: it is not named here.'} ${mark}]`;
+  }
   // Whoever speaks this turn has not been told why, so the why is not on the page.
   if (!forVoices(voices, [c.npc_id])) return `[ENGINE, yours only: this turn it can be seen, once and in passing, that ${c.name} is not at ease with the player's character: ${APART}. Nobody says why, and nobody remarks on it. ${mark}]`;
   const secret = s.strains.some((x) => x.kind === 'goal');
@@ -112,19 +137,26 @@ registerHandler('COMPANION_SIGN', async (parsed, context) => {
   const p = await personNamed(context.characterId, parsed.Who);
   if (!p?.companion) return no('companion_sign', `nobody in the company is called ${clean(parsed.Who, 60)}`);
   const s = await standingOf(context.characterId, p.npcId);
-  const about = s.strains.length ? 'strain' : 'agenda';
+  const call = await callOf(context.characterId, p.npcId);
+  const due = (await cfgOf(context.sessionId)).signDue;
+  // Asked for as one thing or the other, it is that. Out of the blue, a quarrel on record comes first.
+  const quest = !!call && ((Number(due?.npcId) === Number(p.npcId) && due.about === 'quest') || !s.strains.length);
+  const about = quest ? 'quest' : s.strains.length ? 'strain' : 'agenda';
   if (about === 'agenda' && !(await agendaOf(p.npcId))) return no('companion_sign', `nothing on record is wrong between ${p.name} and the player`);
   const told = stripMarkers(context.narrative || '');
   const what = clean(parsed.What, 200);
   const turn = await turnOf(context.sessionId);
   // Asked for this turn by the engine, it only has to be about the same thing. Out of the blue, it has to be there in so many words.
-  const due = (await cfgOf(context.sessionId)).signDue;
   const asked = Number(due?.npcId) === Number(p.npcId) && turn - Number(due.turn) < SIGN_GAP;
   const there = asked ? sharedWords(what, told, p.name) >= 1 : overlapOf(what, told) >= 0.4;
   if (!told.toLowerCase().includes(p.name.split(/\s+/)[0].toLowerCase()) || !there) return no('companion_sign', 'the player was not shown it');
   const campaignId = await campaignOf(context.characterId); const day = await today(campaignId);
-  const last = s.last;
-  if (last && Number(last.session_id) === Number(context.sessionId) && last.game_day === day && turn - Number(last.turn_index) < SIGN_GAP) return no('companion_sign', 'it is the same moment still');
+  if (sameMoment(quest ? call.signs.at(-1) : s.last, context.sessionId, day, turn)) return no('companion_sign', 'it is the same moment still');
+  if (quest) {
+    const signs = [...call.signs, { what, session_id: context.sessionId, turn_index: turn, game_day: day }];
+    await dbRun('UPDATE companion_goals SET call_signs = ? WHERE id = ?', [JSON.stringify(signs), call.goal.id]);
+    return { type: 'companion_sign', success: true, house: true, person: p.name, shown: signs.length, about };
+  }
   await dbRun('INSERT INTO companion_signs (campaign_id, character_id, npc_id, what, about, plain, session_id, turn_index, game_day) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [campaignId, context.characterId, p.npcId, what, about, s.signs.length > 0 ? 1 : 0, context.sessionId, turn, day]);
   return { type: 'companion_sign', success: true, house: true, person: p.name, shown: s.signs.length + (about === 'strain' ? 1 : 0), about };
@@ -219,10 +251,13 @@ const agendaOf = async (npcId) => {
   return !!(n?.complexity_tier && n.complexity_tier !== 'surface' && said && said !== 'none');
 };
 
-/** Why somebody cannot leave now, or null when they can. how: leaves | betrays | sent. Reads only. */
+/** Why somebody cannot leave now, or null when they can. how: leaves | quest | betrays | sent. Reads only. */
 export async function leavingRefused({ characterId, sessionId, npcId, name, how, said = '', because = '' }) {
   if (sessionId && await runningFight(sessionId)) return `a fight is on, and ${name} does not leave the company in the middle of it. Somebody whose nerve goes may run from the fight; that is not leaving, and the engine says when it happens`;
   if (how === 'sent') return restsOn(because, said) ? null : `the player has not told ${name} to go`;
+  const call = how === 'betrays' ? null : await callOf(characterId, npcId);
+  if (call?.ready) return null;
+  if (how === 'quest') return call ? `the player has not been shown enough of it yet (${call.signs.length} of ${SIGNS}): ${name} stays for now, and it shows` : `nothing on record is calling ${name} away`;
   const s = await standingOf(characterId, npcId);
   if (how === 'betrays') {
     if (!(await agendaOf(npcId))) return `${name} has no such purpose on record, and nobody turns traitor out of nowhere`;
@@ -257,16 +292,18 @@ export async function partWays({ characterId, companion, why, where = null }) {
   return { at };
 }
 
-/** [COMPANION_LEAVES: Who= How="leaves|betrays|sent" Why= Where= Because="the player's words, when they were sent"]. */
+/** [COMPANION_LEAVES: Who= How="leaves|quest|betrays|sent" Why= Where= Because="the player's words, when they were sent"]. */
 registerHandler('COMPANION_LEAVES', async (parsed, context) => {
   if (!context?.characterId) return null;
   const p = await personNamed(context.characterId, parsed.Who);
   if (!p?.companion) return no('companion_leaves', `nobody in the company is called ${clean(parsed.Who, 60)}`);
-  const how = ['betrays', 'sent'].includes(parsed.How) ? parsed.How : 'leaves';
+  let how = ['quest', 'betrays', 'sent'].includes(parsed.How) ? parsed.How : 'leaves';
   const reason = await leavingRefused({ characterId: context.characterId, sessionId: context.sessionId, npcId: p.npcId, name: p.name, how, said: await saidLately(context.sessionId, context.playerAction || ''), because: parsed.Because || parsed.Why });
   if (reason) return { type: 'companion_leaves', success: false, house: true, person: p.name, reason, why: `${p.name} has not left the company: ${reason}` };
   const standing = await standingOf(context.characterId, p.npcId);
-  const why = clean(parsed.Why, 240) || standing.strains.map((s) => s.cause).join('; ');
+  if (how === 'leaves' && !standing.ready && (await callOf(context.characterId, p.npcId))?.ready) how = 'quest';
+  // What calls them is not for the record the player's side reads: the DM's words for it are not kept.
+  const why = how === 'quest' ? QUEST_REASON : clean(parsed.Why, 240) || standing.strains.map((s) => s.cause).join('; ');
   await partWays({ characterId: context.characterId, companion: p.companion, why, where: parsed.Where });
   return { type: 'companion_leaves', success: true, house: true, person: p.name, how, fact: `${p.name} has left the company${how === 'sent' ? ', because the player asked them to' : how === 'betrays' ? ', and has turned on it' : ''}. They took what is theirs. They are a person in the world still, and could be met again.` };
 });
@@ -283,6 +320,8 @@ export async function standingLines(characterId, { voices = null } = {}) {
   const out = []; const hero = await heroOf(characterId); const day = await today(hero?.campaign_id);
   for (const c of await companyOf(characterId)) {
     const s = await standingOf(characterId, c.npc_id);
+    const call = forVoices(voices, [c.npc_id]) && await callOf(characterId, c.npc_id);
+    if (call) out.push(`${c.name} is being called away by something of their own (${call.why}). Nothing the player says turns it, and you do not let talk turn it. ${call.ready ? `It has been there to see: when a quiet moment comes, they go: [COMPANION_LEAVES: Who="${c.name}" How="quest" Where="..."].` : 'They stay until the player has seen it coming.'}`);
     if (s.strains.length && forVoices(voices, [c.npc_id])) {
       out.push(`Between ${c.name} and the player (yours only): ${s.strains.map((x) => `(${x.id}) ${x.cause}`).join('; ')}. ${s.ready
         ? `${c.name} has had enough, and it has been there to see: when a quiet moment comes and nothing the player says turns it, they may go: [COMPANION_LEAVES: Who="${c.name}" How="leaves" Why="..." Where="..."].` : `${c.name} is unhappy and stays.`} Put right by what the player does or says: [COMPANION_STRAIN: Who="${c.name}" Do="eased" Id=${s.strains[0].id} How="what the player did"].`);
@@ -293,8 +332,15 @@ export async function standingLines(characterId, { voices = null } = {}) {
       out.push(`${c.name} came on a condition: ${t.text}${t.due_day != null && day != null ? ` (${t.due_day - day} days left)` : ''}. When it is kept or broken: [COMPANION_TERMS: Who="${c.name}" Id=${t.id} How="kept"].`);
     }
   }
-  for (const g of await dbAll(`SELECT n.name, c.dismissed_reason, c.whereabouts FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'departed'
+  // Gone on their own quest, and not to be had back until it is seen to.
+  for (const g of await dbAll(`SELECT n.name, c.npc_id, c.whereabouts, c.dismissed_reason FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'departed'
+      AND COALESCE(n.lifecycle_status, 'alive') = 'alive' ORDER BY c.dismissed_at DESC`, [characterId])) {
+    const call = g.dismissed_reason === QUEST_REASON && await callOf(characterId, g.npc_id);
+    if (call) out.push(`${g.name} left the company to see to something of their own (${call.why})${g.whereabouts ? `, last known at ${g.whereabouts}` : ''}. They can come back once it is done or has come to nothing, and not before: [COMPANION_GOAL: Who="${g.name}" Do="achieved" Why="what came of it"].`);
+  }
+  for (const g of await dbAll(`SELECT n.name, c.npc_id, c.dismissed_reason, c.whereabouts FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'departed'
       AND COALESCE(n.lifecycle_status, 'alive') = 'alive' ORDER BY c.dismissed_at DESC LIMIT 3`, [characterId])) {
+    if (g.dismissed_reason === QUEST_REASON && await callOf(characterId, g.npc_id)) continue;
     out.push(`${g.name} travelled with the player and has left (${g.dismissed_reason || 'they parted'})${g.whereabouts ? `, last known at ${g.whereabouts}` : ''}. They are not in the company. Met again, they remember all of it.`);
   }
   return out;
@@ -330,4 +376,4 @@ export async function departureRefused({ characterId, sessionId, reply, action }
   return reason ? `[SYSTEM FACT: ${c.name} does not leave the company now: ${reason}.]` : `[SYSTEM FACT: ${c.name} may go. If they do, the reply that tells it carries [COMPANION_LEAVES: Who="${c.name}" How="leaves" Why="..."].]`;
 }
 
-export default { addStrain, standingOf, standingLines, signDirective, lapseTerms, partWays, departureRefused, toldAsGone, withoutDepartures };
+export default { addStrain, callOf, standingOf, standingLines, signDirective, lapseTerms, partWays, departureRefused, toldAsGone, withoutDepartures };

@@ -32,7 +32,7 @@ const isGlob = (p) => /[*?[]/.test(p)
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory()
 
 function globRegex(glob) {
-  const body = glob.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+  const body = glob.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\[(?![^\]]*\])/g, '\\[').replace(/\*/g, '.*').replace(/\?/g, '.')
   return new RegExp(`^${body}$`, 'i')
 }
 

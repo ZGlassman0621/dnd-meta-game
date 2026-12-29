@@ -16,7 +16,9 @@
  * Whoever comes is the person they were met as: the class their trade makes them, one level behind the party.
  * Whoever left and comes back is the same companion, with their gear and their level.
  *
- * The four answers are Zach's; the bands are not on record anywhere and are a DEFAULT AWAITING ZACH.
+ * The four answers and their equal quarters are Zach's (2026-12-28). Where the die lands inside a quarter
+ * shades how the answer is given, and changes nothing else. The chart is thrown only when somebody is being
+ * asked along: an offer of their own throws nothing.
  */
 import { dbAll, dbGet, dbRun } from '../database.js';
 import { roll } from '../utils/rng.js';
@@ -24,8 +26,8 @@ import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
 import { canRecruit } from './npcLifecycleService.js';
 import { runningFight } from './companionDeathService.js';
-import { COLD, TOGETHER, clean, companyOf, forVoices, heroOf, no, personNamed, regardOf, setCfg, cfgOf, today, turnOf } from './companyRecordService.js';
-import { addTerm } from './companionStayService.js';
+import { COLD, TOGETHER, clean, companyOf, forVoices, heroOf, no, personNamed, regardOf, saidLately, setCfg, cfgOf, today, turnOf } from './companyRecordService.js';
+import { QUEST_REASON, addTerm, callOf } from './companionStayService.js';
 
 export const BANDS = [[25, 'no'], [50, 'no_unless'], [75, 'yes_if'], [100, 'yes']];
 export const bandAt = (d100) => BANDS.find(([top]) => d100 <= top)[1];
@@ -51,6 +53,20 @@ export function throwChart(not = [], die = () => roll(100, 1, { reason: 'will th
   const answer = BANDS.map(([, a]) => a).find((a) => !not.includes(a)) || 'no';
   return { roll: thrown.at(-1), answer, thrown };
 }
+
+const SHADES = {
+  no: ['firmly, leaving no door open', 'plainly, without heat', 'with real regret: it was a near thing'],
+  no_unless: ['grudgingly, not expecting it ever to be done', 'matter-of-factly', 'hoping openly that it will be done'],
+  yes_if: ['warily, and means to hold the player to it', 'matter-of-factly', 'gladly: the condition is something they need, not a doubt about the player'],
+  yes: ['with some misgiving still', 'plainly and without fuss', 'eagerly'],
+};
+/** How the answer is given, from where in its quarter the die fell: low, middle or high. '' with no die. Pure. */
+export function shadeOf(d100, answer) {
+  if (!d100 || bandAt(d100) !== answer) return '';
+  const at = (d100 - 1) % 25;
+  return SHADES[answer][at < 8 ? 0 : at < 17 ? 1 : 2];
+}
+const inThatWay = (d100, answer) => { const s = shadeOf(d100, answer); return s ? ` They give the answer ${s}.` : ''; };
 
 // ── How things stand ───────────────────────────────────────────────────────
 /** Everything whose changing would make it worth asking again, as it is now. */
@@ -96,6 +112,9 @@ export const lastAsk = async (characterId, npcId) => {
  */
 export async function mayAsk(characterId, npcId) {
   if (!(await canRecruit(npcId))) return { open: false, never: 'they are dead, or held, or nobody knows where they are' };
+  // Gone on their own quest: not to be asked back until it is seen to.
+  if (await dbGet("SELECT 1 AS ok FROM companions WHERE npc_id = ? AND recruited_by_character_id = ? AND status = 'departed' AND dismissed_reason = ?", [npcId, characterId, QUEST_REASON])
+      && await callOf(characterId, npcId)) return { open: false, away: true };
   const last = await lastAsk(characterId, npcId);
   if (!last || last.state === 'joined') {
     // They travelled together and it ended. What ended it is what has to have changed.
@@ -202,6 +221,8 @@ const SAY = { no: 'no', no_unless: 'not unless', yes_if: 'yes, on a condition', 
 /** What the DM is told of somebody asked again with nothing changed. */
 const heldTo = (name, last) => `${name} was asked already${last.game_day != null ? ` (day ${last.game_day} of the calendar)` : ''} and said ${SAY[last.answer]}${last.reason ? `, because ${last.reason}` : ''}${last.terms ? `. What they said it would take: ${last.terms}` : ''}. Nothing on record has changed since, so nothing is rolled: ${name} says no again, in character, for the same reason, and not unkindly unless they are unkind. It is not for ever, and what would change it can be heard in how they say it. Nobody speaks of when to ask again.`;
 
+const stillAway = (name) => `${name} left to see to something of their own, and it is not finished. They say, in character and warmly if they are warm, that they cannot come yet. Nothing is rolled.`;
+
 /** For this turn, when the player's words ask somebody along: who, and what to do about it. '' otherwise. */
 export async function askDirective({ characterId, sessionId, action, scene = null }) {
   const how = asksToJoin(action);
@@ -212,6 +233,7 @@ export async function askDirective({ characterId, sessionId, action, scene = nul
   const one = people.length === 1 ? people[0] : null;
   if (one) {
     const may = await mayAsk(characterId, one.npcId);
+    if (may.away) return `[ENGINE, asked along again: if the player is asking ${one.name} to travel with them: ${stillAway(one.name)}]`;
     if (!may.open && may.last) return `[ENGINE, asked along again: if the player is asking ${one.name} to travel with them: ${heldTo(one.name, may.last)}]`;
     if (how === 'plain') await setCfg(sessionId, '$.joinAsked', { npcId: one.npcId, name: one.name, turn: await turnOf(sessionId) });
   }
@@ -219,13 +241,14 @@ export async function askDirective({ characterId, sessionId, action, scene = nul
 }
 
 /** The engine's answer as the DM is to tell it. */
-function answerTold({ name, answer, reason, terms, changed, returned }) {
+function answerTold({ name, answer, reason, terms, changed, returned, die }) {
+  const how = inThatWay(die, answer);
   const since = changed.length ? ` What has changed since they were last asked: ${changed.join('; ')}.` : '';
-  if (answer === 'no') return { what: `${name} says no. The reason: ${reason}.${since} They say it as themselves. They are not coming, and nobody presses them.`, plain: `${name} says no: ${reason}.` };
-  if (answer === 'no_unless') return { what: `${name} says no, as things are: ${reason}. They say what would change it: ${terms}.${since} They are not coming now.`, plain: `${name} will not come as things are. What would change it: ${terms}.` };
+  if (answer === 'no') return { what: `${name} says no. The reason: ${reason}.${since} They say it as themselves. They are not coming, and nobody presses them.${how}`, plain: `${name} says no: ${reason}.` };
+  if (answer === 'no_unless') return { what: `${name} says no, as things are: ${reason}. They say what would change it: ${terms}.${since} They are not coming now.${how}`, plain: `${name} will not come as things are. What would change it: ${terms}.` };
   const back = returned ? ` They have travelled with the player before, and neither has forgotten how it ended.` : '';
-  if (answer === 'yes_if') return { what: `${name} says yes, on a condition they mean: ${terms}. What it costs them to go: ${reason}.${since}${back} They are of the company from now.`, plain: `${name} comes with you, on a condition: ${terms}.` };
-  return { what: `${name} says yes, and is of the company from now. What they leave behind to do it: ${reason}.${since}${back}`, plain: `${name} comes with you.` };
+  if (answer === 'yes_if') return { what: `${name} says yes, on a condition they mean: ${terms}. What it costs them to go: ${reason}.${since}${back} They are of the company from now.${how}`, plain: `${name} comes with you, on a condition: ${terms}.` };
+  return { what: `${name} says yes, and is of the company from now. What they leave behind to do it: ${reason}.${since}${back}${how}`, plain: `${name} comes with you.` };
 }
 
 /** Somebody is asked, for good and all. */
@@ -234,8 +257,9 @@ export async function settleAsk({ characterId, sessionId = null, npcId, name, ho
   if ((await companyOf(characterId)).some((c) => Number(c.npc_id) === Number(npcId))) return no(type, `${name} travels with the player already`);
   const may = await mayAsk(characterId, npcId);
   if (may.never) return no(type, `${name} cannot be asked: ${may.never}`);
+  if (may.away) return { type, success: true, house: true, person: name, answer: 'unchanged', joined: false, tell: { what: stillAway(name), plain: `${name} cannot come yet.` } };
   if (!may.open) {
-    const what = heldTo(name, may.last);
+    const what = `${heldTo(name, may.last)}${inThatWay(may.last.roll, may.last.answer)}`;
     return { type, success: true, house: true, person: name, answer: 'unchanged', joined: false, tell: { what, plain: `${name}'s answer is still no.` } };
   }
   const npc = await dbGet('SELECT occupation, background_notes FROM npcs WHERE id = ?', [npcId]);
@@ -252,8 +276,11 @@ export async function settleAsk({ characterId, sessionId = null, npcId, name, ho
   const joined = YES.includes(answer);
   let returned = false;
   if (joined) ({ returned } = await joinCompany({ characterId, npcId, sessionId }));
-  return { type, success: true, house: true, person: name, answer, joined, changed: may.changed, askId, tell: answerTold({ name, answer, reason, terms, changed: may.changed, returned }) };
+  return { type, success: true, house: true, person: name, answer, joined, changed: may.changed, askId, tell: answerTold({ name, answer, reason, terms, changed: may.changed, returned, die: chart.roll }) };
 }
+
+/** Words that could be asking somebody along. Wide on purpose: it stops a die nobody asked for, not an asking. */
+const SEEKS = /\b(?:join\w*|come|comes|coming|travel\w*|ride|journey|along|with (?:me|us)|party|company|crew|band|partners?|recruit|hire|(?:need|use) (?:you|someone|somebody))\b/i;
 
 registerHandler('RECRUIT_ASK', async (parsed, context) => {
   if (!context?.characterId) return null;
@@ -261,6 +288,10 @@ registerHandler('RECRUIT_ASK', async (parsed, context) => {
   const p = await personNamed(context.characterId, parsed.Person);
   if (!p?.npcId) return no('recruit_ask', `nobody called ${clean(parsed.Person, 60)} is on record; put them on record first (PERSON_MET)`);
   if (context.sessionId) await setCfg(context.sessionId, '$.joinAsked', null);
+  // Thrown only when the player is asking, or they brought it up themselves and the offer stands.
+  if ((await lastAsk(context.characterId, p.npcId))?.answer !== 'offered' && !SEEKS.test(await saidLately(context.sessionId, context.playerAction || ''))) {
+    return no('recruit_ask', `the player has not asked ${p.name} along, and ${p.name} has not offered`);
+  }
   return settleAsk({ characterId: context.characterId, sessionId: context.sessionId ?? null, npcId: p.npcId, name: p.name, holds: parsed.Holds, wants: parsed.Wants, days: parsed.Days, said: context.playerAction });
 });
 

@@ -19,7 +19,7 @@ import { WARM, clean, companyOf, forVoices, heroOf, no, overlapOf, personNamed, 
 const FILLER = /^(?:prove themselves to the party|unspoken history\b.*)$/i;
 const HOW = { told: 'told in confidence', shown: 'seen in what they did', guessed: 'worked out and put to them', came_out: 'come out by what it led to' };
 
-const rowOf = (g) => g && { ...g, known: safeParse(g.known_json, []) || [] };
+const rowOf = (g) => g && { ...g, known: safeParse(g.known_json, []) || [], callSigns: safeParse(g.call_signs, []) || [] };
 export const goalOf = async (characterId, npcId) => rowOf(await dbGet("SELECT * FROM companion_goals WHERE character_id = ? AND npc_id = ? AND state IN ('open', 'blocked') ORDER BY id DESC LIMIT 1", [characterId, npcId]));
 export const knownBy = (goal, who = PC) => goal.known.some((k) => String(k.who) === String(who));
 
@@ -63,11 +63,13 @@ async function around(characterId, npcId, privately) {
 /**
  * [COMPANION_GOAL: Who= Do="told|shown|guessed|came_out" What="the words that gave it away" Private=]
  * and Do="achieved|blocked|outgrown" Why= New=: how it stands with it now.
+ * Do="calls" Why=: it takes them away, and no talk will turn it (companionStayService).
  */
 registerHandler('COMPANION_GOAL', async (parsed, context) => {
   if (!context?.characterId) return null;
   const type = 'companion_goal';
-  const p = await personNamed(context.characterId, parsed.Who);
+  // Somebody who left to see to it is still spoken of by name, wherever they are now.
+  const p = await personNamed(context.characterId, parsed.Who) || await goneNamed(context.characterId, parsed.Who);
   if (!p?.npcId) return no(type, `nobody called ${clean(parsed.Who, 60)} is on record`);
   const goal = await goalOf(context.characterId, p.npcId);
   if (!goal) return no(type, `nothing of what ${p.name} wants is on record`);
@@ -83,6 +85,15 @@ registerHandler('COMPANION_GOAL', async (parsed, context) => {
   }
   const why = clean(parsed.Why || what, 240);
   if (why.length < 6) return no(type, 'say in Why= what has changed');
+  if (parsed.Do === 'calls') {
+    if (!p.companion) return no(type, `${p.name} does not travel with the player`);
+    if (goal.call_why) return no(type, 'it is calling them already');
+    await dbRun("UPDATE companion_goals SET call_why = ?, call_day = ?, call_signs = '[]' WHERE id = ?", [why, await today(goal.campaign_id), goal.id]);
+    return { type, success: true, house: true, person: p.name, state: 'calls' };
+  }
+  // While they are still here, a call is not something to be talked out of. Gone, any end to it closes it.
+  if (goal.call_why && p.companion && parsed.Do !== 'achieved') return no(type, `it is calling ${p.name} away, and nothing said turns that`);
+  if (goal.call_why && parsed.Do === 'blocked') await dbRun('UPDATE companion_goals SET call_why = NULL, call_day = NULL WHERE id = ?', [goal.id]);
   await dbRun('UPDATE companion_goals SET state = ?, moved = ?, moved_day = ? WHERE id = ?', [parsed.Do, why, await today(goal.campaign_id), goal.id]);
   // Got, or grown out of: people go on wanting something.
   if (parsed.Do !== 'blocked') {
@@ -91,6 +102,15 @@ registerHandler('COMPANION_GOAL', async (parsed, context) => {
   }
   return { type, success: true, house: true, person: p.name, state: parsed.Do };
 });
+
+/** Somebody who has left the company, by name. */
+async function goneNamed(characterId, said) {
+  const want = clean(said).toLowerCase();
+  if (!want) return null;
+  const rows = await dbAll("SELECT n.id, n.name, n.nickname FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.recruited_by_character_id = ? AND c.status = 'departed'", [characterId]);
+  const p = rows.find((r) => [r.name, r.nickname, r.name.split(/\s+/)[0]].some((n) => n?.toLowerCase() === want));
+  return p ? { who: String(p.id), npcId: Number(p.id), name: p.name } : null;
+}
 
 const QUOTED = /["“][^"”]*["”]?/g;
 /** Does this text give the goal away: at least three of its words, and most of them? Pure. */

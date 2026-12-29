@@ -109,6 +109,7 @@ for (const command of [
   'Get-ChildItem *.db | Remove-Item', 'git clean -fdx', 'bash -c "rm local.db"',
   'node -e "require(\'fs\').unlinkSync(\'local.db\')"', "[IO.File]::WriteAllText('.env', 'x')",
   'TURSO_DATABASE_URL=file:local.db node server/index.js',
+  'rm local.d[b]', 'rm [ local.db',
 ]) expect('protect-files.mjs', command, 2, GAME)
 
 for (const command of [
@@ -117,6 +118,7 @@ for (const command of [
   'grep -n TURSO .env.example', 'echo ok > notes.txt', 'rm notes.txt', 'rm -rf ../empty',
   'mv notes.txt backups', 'cp .env.example .env.sample', 'node -e "console.log(process.env.PORT)"',
   'git checkout -b topic', 'git clean -nx', 'git commit -m "protect local.db and .env"', 'npm run backup',
+  'rm a[', 'ls [', 'grep -c [ notes.txt', 'rm notes[1.txt',
 ]) expect('protect-files.mjs', command, 0, GAME)
 
 for (const [file, status] of [

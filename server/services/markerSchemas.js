@@ -1231,7 +1231,7 @@ PERCEPTION_PREROLL: {
     position: 'inline',
     fields: {
       Who: { type: 'string', required: true },
-      How: { type: 'enum', required: false, enum: ['leaves', 'betrays', 'sent'] },
+      How: { type: 'enum', required: false, enum: ['leaves', 'quest', 'betrays', 'sent'] },
       Why: { type: 'string', required: false },
       Where: { type: 'string', required: false },
       Because: { type: 'string', required: false }
@@ -1241,7 +1241,7 @@ PERCEPTION_PREROLL: {
     position: 'inline',
     fields: {
       Who: { type: 'string', required: true },
-      Do: { type: 'enum', required: true, enum: ['told', 'shown', 'guessed', 'came_out', 'achieved', 'blocked', 'outgrown'] },
+      Do: { type: 'enum', required: true, enum: ['told', 'shown', 'guessed', 'came_out', 'achieved', 'blocked', 'outgrown', 'calls'] },
       What: { type: 'string', required: false },
       Why: { type: 'string', required: false },
       New: { type: 'string', required: false },

@@ -116,7 +116,7 @@ await group('6. An offer brings nobody along until the player answers', async ()
 await group('7. No cap', async () => {
   const names = Array.from({ length: 16 }, (_, i) => `Mate${String.fromCharCode(65 + i)} Vale`);
   const f = await world({ places: [{ name: 'The Muster', type: 'town', people: names, main: true }] });
-  for (const n of names) await withFaces([[99, 100]], () => mark(f, 'RECRUIT_ASK', { Person: n, Holds: 'little', Wants: 'a share' }));
+  for (const n of names) await withFaces([[99, 100]], () => mark(f, 'RECRUIT_ASK', { Person: n, Holds: 'little', Wants: 'a share' }, { action: `${n}, join us.` }));
   check((await Rec.companyOf(f.characterId, ['active'])).length === 16, 'sixteen are asked, sixteen travel');
   check((await View.companyForPlayer(f.characterId)).length === 16, 'and every one is on the page');
   const lines = await companyLines(f.characterId, { sessionId: f.sessionId });
@@ -263,10 +263,10 @@ await group('15. A blow at 0, and the whole party down', async () => {
   const kept = await withFaces([[1, 100]], () => applyCompanionDamage(d.id, 3, { source: 'a blow' }));
   check(!!kept.savedFromDeath && (await d.row()).status === 'active', 'and does not when somebody does');
   const { f: h, c: e } = await downed('Edda');
-  const b = await dbGet('SELECT encounter_seq AS seq FROM combat_enemies WHERE session_id = ?', [h.sessionId]);
   const gone = await companion(h, 'Gone', { hp: 0, death_save_failures: 3, status: 'deceased' });
   await dbRun('UPDATE characters SET current_hp = 0 WHERE id = ?', [h.characterId]);
-  await withFaces([[100, 100]], () => D.resolveDefeat(h.sessionId, b.seq, h.characterId));
+  await withFaces(Array(6).fill([100, 100]), () => D.checkRunningFight(h.sessionId, h.characterId));
+  check((await dbGet('SELECT COUNT(*) AS n FROM last_chance_rolls WHERE session_id = ?', [h.sessionId])).n === 1, "with the whole party down, the party's one roll is made");
   check(await Dth.companionLastChance(e.id, h.sessionId) === null, "when the party's own roll was made for them there is no second");
   check((await gone.row()).status === 'deceased', 'and it calls nobody back who was dead already');
 });
@@ -306,6 +306,56 @@ await group('17. Raising a companion is asked, paid for, and possible only where
   const no = await raise();
   check(no.success === false && (await w.row()).status === 'deceased', `with nobody able, no diamond and no coin it is not done (${no.reason})`);
   check((await raise({ Because: 'I give you my soul' })).success === false, 'nor on words the player did not say');
+});
+
+await group('18. Called away by their own quest: shown first, not talked out of, never in a fight, and back after', async () => {
+  const f = await inn(); const id = await f.npc(MARET);
+  await dbRun("UPDATE npcs SET motivation = 'to find out who burned the mill at Harrow' WHERE id = ?", [id]);
+  await ask(f, [[99, 100]]); await said(f, 'We go on.');
+  const goal = (o) => mark(f, 'COMPANION_GOAL', { Who: MARET, ...o });
+  const go = () => mark(f, 'COMPANION_LEAVES', { Who: MARET, How: 'quest' });
+  check(/nothing on record is calling/.test((await go()).reason), 'nothing calls her until the story does');
+  check((await goal({ Do: 'calls', Why: 'word came that the burner is at Nashkel' })).success, 'the call is on record');
+  check((await goal({ Do: 'outgrown', Why: 'the player talked her round' })).success === false && (await goal({ Do: 'blocked', Why: 'the player asked her to stay' })).success === false, 'talk does not turn it');
+  check(/0 of 2/.test((await go()).reason), 'nothing shown yet: she stays');
+  const due = await S.signDirective(f.characterId, f.sessionId);
+  check(/calling them away/.test(due) && /not named here/.test(due), 'the DM is told to show it, without naming what for');
+  const SEEN = 'Maret Holt checks her pack straps and asks how far Nashkel lies.';
+  const show = () => mark(f, 'COMPANION_SIGN', { Who: MARET, What: 'checks her pack straps and asks how far Nashkel lies' }, { narrative: SEEN });
+  check((await show()).about === 'quest' && (await show()).success === false, 'one sign, and the same moment is not two');
+  await pass(f);
+  check((await show()).shown === 2, 'later, a second');
+  const busy = await fight(f, ['Bandit']);
+  check(/fight is on/.test((await go()).reason), 'never in the middle of a fight');
+  await busy.over();
+  check((await S.standingLines(f.characterId)).some((l) => l.includes('How="quest"')), 'the DM is told she may go');
+  const gone = await go();
+  check(gone.success && gone.how === 'quest', 'and she goes, with no grievance at all');
+  const row = await dbGet('SELECT * FROM companions WHERE npc_id = ?', [id]);
+  check(row.status === 'departed' && row.dismissed_reason === 'left to see to something of their own', 'what calls her is not written where the player reads');
+  const early = await ask(f, [[99, 100]]);
+  check(!early.joined && /cannot come yet/.test(early.tell.plain), 'she cannot be had back before it is seen to');
+  check((await S.standingLines(f.characterId)).some((l) => l.includes('can come back once it is done')), 'and the DM knows how that ends');
+  check((await goal({ Do: 'achieved', Why: 'the burner answered for it at Nashkel' })).success, 'it is seen to, away from the party');
+  const back = await ask(f, [[99, 100]]);
+  check(back.joined && (await dbGet('SELECT status FROM companions WHERE npc_id = ?', [id])).status === 'active', 'and she can come back');
+  await goal({ Do: 'calls', Why: 'her sister wrote from Beregost' }); await said(f, 'Go home, Maret.');
+  await mark(f, 'COMPANION_LEAVES', { Who: MARET, How: 'sent', Because: 'Go home, Maret' });
+  check((await R.mayAsk(f.characterId, id)).open, 'sent away by the player is not gone on her own quest: she can be asked');
+});
+
+await group('19. Where the die falls shades the answer, and no die is thrown unasked', async () => {
+  for (const a of ['no', 'no_unless', 'yes_if', 'yes']) {
+    const top = R.BANDS.find(([, x]) => x === a)[0];
+    check(new Set([top - 24, top - 12, top].map((d) => R.shadeOf(d, a))).size === 3, `three ways of saying ${a}`);
+  }
+  check(R.shadeOf(null, 'yes') === '' && R.shadeOf(90, 'no') === '', 'no die, or one that does not match, shades nothing');
+  const f = await inn(); const id = await f.npc(MARET);
+  const unasked = await mark(f, 'RECRUIT_ASK', { Person: MARET, Holds: 'the inn', Wants: 'a share' }, { action: 'What do you have to drink?' });
+  check(unasked.success === false && !(await dbGet('SELECT 1 FROM recruitment_asks WHERE npc_id = ?', [id])), 'nobody asked and nobody offered: nothing is rolled');
+  const hard = await ask(f, [[1, 100]]);
+  check(/firmly/.test(hard.tell.what) && !/firmly|\d/.test(hard.tell.plain), 'the DM is told how; the player is not told the die');
+  check(/firmly/.test((await ask(f, [])).tell.what), 'and asked again, it is said the same way');
 });
 
 finish();

@@ -40,6 +40,8 @@ Whoever joins is the person who was met: the class their trade makes them, one l
 ### Leaving
 Nobody walks out of nowhere. What goes wrong is written down with its cause, and shows, as the person they are: one says it to your face, another goes quiet. Only with cause enough, seen often enough, do they go, and never in the middle of a fight. Somebody close stays longer and shows more. Talk can mend it. Running from a fight in fear is not leaving.
 
+The one exception is a quest of their own. When the story calls somebody away after what they want, no talk turns it. You still see it coming, it still never happens in a fight, and they can come back once it is seen to.
+
 ### Death
 A companion dies by the hero's own rules and has the hero's own protections: death saves, the one last chance, the revival spells, the slower road to a temple. Their body and belongings lie where they fell until somebody sees to them. Those bound to them grieve, inherit, and remember.
 

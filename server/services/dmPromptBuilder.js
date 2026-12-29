@@ -2417,6 +2417,7 @@ Anybody can be asked along, and anybody may say no. There is no limit to how man
 • When the player does what one of them cannot stomach, breaks their word to them, uses them badly, or stands in the way of what they want: [COMPANION_STRAIN: Who="..." Cause="what was done, plainly" Kind="values" Weight="serious"]. Kind is promise, values, treatment, danger, goal, love, duty or share; Weight is light, serious or grave. Not for a joke, a quarrel made up, or a wound taken together.
 • Nobody leaves the company, or turns on it, unless CURRENT VITALS says they may. Until then they are unhappy, and stay, and it shows. The player sends one of them away in their own words: [COMPANION_LEAVES: Who="..." How="sent" Because="the player's words"].
 • Their own goal comes out in play or not at all: [COMPANION_GOAL: Who="..." Do="told" What="the words that gave it away"] (told, shown, guessed or came_out). When it has moved: [COMPANION_GOAL: Who="..." Do="achieved" Why="..." New="what they want now"] (achieved, blocked or outgrown).
+• When the story means one of them must go after that goal themselves, and no talk could turn them: [COMPANION_GOAL: Who="..." Do="calls" Why="what happened"]. It shows before they go.
 • They decide for themselves how they grow. Whatever the player says about it: [COMPANION_ADVICE: Who="..." Advice="the player's words"].
 
 `],
