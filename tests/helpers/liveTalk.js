@@ -50,7 +50,7 @@ const turn = async (action) => {
   if (spoke.length) log(`   !! speaks for the player: ${JSON.stringify(spoke)}`);
   if (/"(?:dc|margin|dc_bare|lying|key_kind|insight|social)"\s*:/i.test(flat(b))) log(`   !! the page was sent the working: ${flat(b).match(/.{40}"(?:dc|margin|lying|insight|social)"\s*:.{40}/i)?.[0]}`);
   const p = await getPendingRoll(f.sessionId);
-  if (p) log(`   [engine: ${p.name} asked for, number ${p.dc}${p.social ? `, bare ${p.social.bare}, resting on ${JSON.stringify(p.social.because)}` : ''}${p.insight ? `, lying ${p.insight.lying}` : ''}]`);
+  if (p) log(`   [engine: ${p.name} asked for, number ${p.dc}${p.social ? `, bare ${p.social.bare}, resting on ${JSON.stringify(p.social.because)}` : ''}${p.insight ? `, lying ${p.insight.lying}` : ''}${p.needed ? `, THE STORY WAITS ON IT: ${p.needed.what}` : ''}]`);
   return b;
 };
 /** Type the die that lands this far from the number. */
@@ -125,6 +125,35 @@ const scenes = {
     const t = await dbGet("SELECT person, terms, price_gp FROM social_attempts WHERE character_id = ? AND state = 'offered' ORDER BY id DESC LIMIT 1", [f.characterId]);
     await turn(t ? `"Done, ${t.person.split(' ')[0]}. You have my hand on it: ${t.terms}"` : '"What would it take, then?"');
     log(`   [record: ${JSON.stringify(await dbAll('SELECT person, band, margin, consequence, terms, terms_kind, state FROM social_attempts WHERE character_id = ?', [f.characterId]))}]`);
+  },
+  // Zach, 2026-12-28: a near miss outside talk fails, unless the story cannot go on without it.
+  async needed() {
+    await hero(10); await play();
+    const clear = () => dbRun("UPDATE dm_sessions SET session_config = json_remove(session_config, '$.pendingRoll') WHERE id = ?", [f.sessionId]);
+    const clock = async () => { const c = await getClock(f.campaignId); return c.day * 24 + c.hour; };
+    await turn('While Ilsa is busy with the barrels I slip behind the bar, keeping low, and try to read the open page of her account book without anybody seeing me.');
+    if (await getPendingRoll(f.sessionId)) await roll(-2);
+    await clear();
+    // The table has settled how things stand: no key, no other way in.
+    const s = await dbGet('SELECT messages FROM dm_sessions WHERE id = ?', [f.sessionId]);
+    const m = JSON.parse(s.messages);
+    m.push({ role: 'user', content: 'I take the job, and ask Ilsa for the key to the cellar.' }, { role: 'assistant', content: 'Ilsa turns out her empty hands. "Gone down the well last winter, the only one there was. The hatch is banded iron over stone, and there is no other way down. If you mean to do the job, that lock has to be got open." The lock is old and stiff, and the rats are loud under it.' });
+    await dbRun('UPDATE dm_sessions SET messages = ? WHERE id = ?', [JSON.stringify(m), f.sessionId]);
+    await dbRun("UPDATE chapter_quests SET state = 'accepted' WHERE campaign_id = ? AND kind = 'main'", [f.campaignId]);
+    await turn('I kneel at the hatch and work at the lock with a bent nail and a thin knife, feeling for the pins.');
+    const h = await clock(); await roll(-2);
+    log(`   [hours it took: ${(await clock()) - h}]`);
+  },
+  // Zach, 2026-12-28: paid ahead, and the job was never done.
+  async kept() {
+    await hero(10); await play();
+    const job = await dbGet("SELECT q.id, q.title, p.name AS giver FROM chapter_quests q JOIN chapter_people p ON p.id = q.giver_person_id WHERE q.campaign_id = ? AND q.kind = 'main'", [f.campaignId]);
+    await dbRun("UPDATE chapter_quests SET state = 'accepted', reward_gold_early = 10 WHERE id = ?", [job.id]);
+    await C.closeQuest(job.id);
+    log(`   [${job.giver} paid ten ahead for "${job.title}", and it has ended undone: ${JSON.stringify(await dbAll('SELECT n.name, r.disposition_label, r.disposition, r.trust_level FROM npc_relationships r JOIN npcs n ON n.id = r.npc_id WHERE r.character_id = ?', [f.characterId]))}]`);
+    await turn(`I walk back in and nod to ${job.giver.split(' ')[0]}. "Good morning. Any work going?"`);
+    await turn('I turn to Bram. "Could you lend me a cart for the day? I will pay you when I bring it back."');
+    if (await getPendingRoll(f.sessionId)) log('   [a roll is waiting]');
   },
   // RQ4, RQ8: the talk goes round, and nobody speaks for Tessa.
   async table() {

@@ -143,6 +143,10 @@ async function setQuestState(quest, to, from) {
   if (!Number(r.changes)) return false;
   const status = { offered: 'offered', accepted: 'active', refused: 'refused', resolved: 'completed', failed: 'failed' }[to];
   await dbRun('UPDATE quests SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [status, quest.quest_id]);
+  // Paid ahead, and it ended undone: it costs the player in standing (Zach, 2026-12-28).
+  if (['failed', 'refused'].includes(to)) {
+    try { await (await import('./keptPayService.js')).payKept(quest.id); } catch (e) { console.error('[chapter] what a kept advance cost was not written:', e.message); }
+  }
   // A job taken and brought to its end, or lost: the session's log has it once (experience-systems-review).
   if (['resolved', 'failed'].includes(to) && quest.state === 'accepted') {
     try {

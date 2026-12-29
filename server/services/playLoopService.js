@@ -38,8 +38,10 @@ export async function loopLines(characterId, { sessionId = null } = {}) {
   const { agreementLines } = await import('./tableTalkService.js');
   const thread = sessionId ? await tried('a personal thread', () => hookLine(characterId, pc.campaign_id), '') : '';
   const { socialLines } = await import('./socialCheckService.js');
+  const { neededLines } = await import('./neededCheckService.js');
   return [
     ...await tried('what stands between them', () => socialLines(characterId), []),
+    ...await tried('what the story waits on', () => neededLines(pc.campaign_id), []),
     ...await tried('agreements', () => agreementLines(characterId, pc.campaign_id), []),
     ...await tried('who is out', () => errandLines(pc.campaign_id), []),
     ...(thread ? [thread] : []),

@@ -759,6 +759,8 @@ export const MARKER_SCHEMAS = {
       // Insight: what is being read, and whether they are holding back. Settled before the die.
       About: { type: 'string', required: false },
       Lying: { type: 'string', required: false },
+      // What the main story cannot go on without, said before the die (neededCheckService).
+      Needed: { type: 'string', required: false },
       Advantage: { type: 'string', required: false },
       Disadvantage: { type: 'string', required: false },
       // Combat item 8: a hearing-tagged request auto-fails for a

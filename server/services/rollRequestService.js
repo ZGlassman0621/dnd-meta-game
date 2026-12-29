@@ -26,6 +26,7 @@ import { isPlayerRef } from '../utils/playerName.js';
 import { perceptionLight, reliesOnSight, DIM_PASSIVE_PENALTY } from './lightService.js';
 import { isResourceful } from './classFeatureService.js';
 import { dbGet, dbRun, dbAll } from '../database.js';
+import { costly, neededFor, neededVerdict } from './neededCheckService.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler as registerMarkerHandler } from './markerPipeline.js';
 import { rollD20, roll } from '../utils/rng.js';
@@ -445,6 +446,7 @@ export async function requestHeroicReroll(sessionId, previousOutcome = null, tar
       if (!spentC.success) return { success: false, reason: spentC.reason };
       const r = await rollForNpc({ sessionId, characterId: session0.character_id, ...last.args,
         context: [last.args.context, 'Heroic Inspiration reroll — the new roll stands'].filter(Boolean).join('; ') });
+      if (r && last.needed) r.needed = last.needed;
       const cfg1 = await readSessionConfig(sessionId);
       cfg1.lastCompanionRolls = { ...(cfg1.lastCompanionRolls || {}), [String(target).toLowerCase()]: { ...last, rerolled: true } };
       cfg1.recentRolls = [...(Array.isArray(cfg1.recentRolls) ? cfg1.recentRolls : []), { ...r, rerolled: true }].slice(-5);
@@ -595,7 +597,7 @@ async function speciesAdvantage(sessionId, kind, id, rollKind, name, against) {
 
 /** Create the pending roll for a PC [ROLL_REQUEST]. One at a time — a new
  *  request replaces an unresolved one (the DM re-asked; the fiction moved). */
-export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0, against = null, social = null, insight = null }) {
+export async function requestPcRoll({ sessionId, characterId, kind, name, dc, looks, advantage = null, advantageReason = null, featBonus = 0, against = null, social = null, insight = null, needed = null }) {
   const mod = await getPcCheckModifier(characterId, kind, name);
   if (!mod) return { success: false, reason: `unknown ${kind}: ${name}` };
   // Conditions: poisoned / frightened impose disadvantage (merged with
@@ -705,6 +707,7 @@ export async function requestPcRoll({ sessionId, characterId, kind, name, dc, lo
     // roleplaying-systems-review: who this is asked of, and what of them (socialCheckService).
     ...(social ? { social } : {}),
     ...(insight ? { insight } : {}),
+    ...(needed ? { needed } : {}),
     requestedAt: new Date().toISOString(),
     askedHour: await gameHour(sessionId)
   };
@@ -806,6 +809,7 @@ export async function resolveReportedRoll(sessionId, dice) {
            ...(pending.reroll ? { rerolledFrom: pending.rerollFrom || null, reroll: pending.reroll } : {}),
            ...(contestResult ? { contest: contestResult } : {}),
            ...(pending.social ? { social: pending.social } : {}), ...(pending.insight ? { insight: pending.insight } : {}),
+           ...(pending.needed ? { needed: pending.needed } : {}),
            heroicInspiration };
 }
 
@@ -1143,8 +1147,8 @@ export function formatRollOutcomeBlock(o) {
     return `\n\n══════════════ ROLL RESULT (system — this outcome is fact) ══════════════\n${o.told}\n` +
       `═══════════════════════════════════════════════════════════════════════\n`;
   }
-  let verdict;
-  switch (o.outcome) {
+  let verdict = neededVerdict(o);
+  if (!verdict) switch (o.outcome) {
     case 'critical_success':
       verdict = 'CRITICAL SUCCESS (natural 20) — it works, and something beyond the ask goes right: narrate a miraculous bonus.';
       break;
@@ -1157,8 +1161,10 @@ export function formatRollOutcomeBlock(o) {
     default:
       verdict = 'FAILURE — narrate it not working; the fiction moves on with that fact.';
   }
+  // Worked at a cost: the sum is left out, since a total under the number reads as a miss and gets told as one.
+  const sum = costly(o) ? '' : ` rolled [${diceStr}] → ${o.takenDie} ${modStr}${penStr} = ${o.total} vs DC ${o.dc}.`;
   return `\n\n══════════════ ROLL RESULT (system — this outcome is fact) ══════════════\n` +
-    `${o.actor ? `${o.actor} — ` : ''}${o.check} check: rolled [${diceStr}] → ${o.takenDie} ${modStr}${penStr} = ${o.total} vs DC ${o.dc}.\n${verdict}\n` +
+    `${o.actor ? `${o.actor} — ` : ''}${o.check} check:${sum}\n${verdict}\n` +
     (o.heroicInspiration?.available
       ? 'The player holds Heroic Inspiration and did not spend it on this roll: the result stands.\n'
       : '') +
@@ -1185,6 +1191,17 @@ export function formatRollOutcomeBlock(o) {
 // (PC/companions); NPC allies are a later extension. HELP_CHECK is
 // NOT turn-gated: working together is not the combat Help action.
 // ---------------------------------------------------------------------------
+/** What the main story waits on in this check, or null: an ordinary one. Never a save, and never talk. */
+async function neededHere(context, parsed, kind) {
+  if (!parsed?.Needed || kind === 'save') return null;
+  const { isInsight, socialSkill } = await import('./socialCheckService.js');
+  if (socialSkill(parsed.Skill) || isInsight(kind, parsed.Skill)) return null;
+  const pc = await dbGet('SELECT campaign_id FROM characters WHERE id = ?', [context.characterId]);
+  const needed = await neededFor(pc?.campaign_id, parsed.Needed);
+  if (needed) console.log(`[check] session ${context.sessionId}: the story waits on this one (${needed.quest}: ${needed.what})`);
+  return needed;
+}
+
 async function currentCheckEncounter(sessionId) {
   try {
     const { getCurrentEncounterSeq } = await import('./enemyCombatService.js');
@@ -1491,7 +1508,8 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       // roleplaying-systems-review: what was argued moves the number, and what was asked already
       // is not rolled again. A fight is not a conversation: there a check is an ordinary one.
       let asked = null; let read = null;
-      if (kind === 'skill' && !(await currentCheckEncounter(context.sessionId))) {
+      const inFight = !!(await currentCheckEncounter(context.sessionId));
+      if (kind === 'skill' && !inFight) {
         const { isInsight, openAsk, openInsight, socialSkill } = await import('./socialCheckService.js');
         if (socialSkill(name)) {
           asked = await openAsk({ sessionId: context.sessionId, characterId: context.characterId, skill: socialSkill(name), parsed, action: context.playerAction || '' });
@@ -1557,7 +1575,8 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
       const r = await requestPcRoll({
         sessionId: context.sessionId, characterId: context.characterId,
         kind, name, dc: asked?.dc ?? read?.dc ?? dc, looks: parsed?.Looks || null, advantage: pcAdvantage, advantageReason: pcAdvantageReason, featBonus,
-        against: parsed?.Against || null, social: asked?.social || null, insight: read?.insight || null
+        against: parsed?.Against || null, social: asked?.social || null, insight: read?.insight || null,
+        needed: asked || read || inFight ? null : await neededHere(context, parsed, kind)
       });
       if (!r.success) return { type: 'roll_request', success: false, reason: r.reason };
       return { type: 'roll_request', success: true, pending: true, actor: 'Player',
@@ -1616,9 +1635,11 @@ registerMarkerHandler('ROLL_REQUEST', async (parsed, context) => {
     // class-audit gap 8 (Heroic Reroll): remember a companion's roll so a
     // [HEROIC_REROLL: Target="<companion>"] can re-run it.
     if (r?.actorType === 'companion') {
+      const needed = await currentCheckEncounter(context.sessionId) ? null : await neededHere(context, parsed, kind);
+      if (needed) r.needed = needed;
       try {
         const cfgC = await readSessionConfig(context.sessionId);
-        cfgC.lastCompanionRolls = { ...(cfgC.lastCompanionRolls || {}), [actor.toLowerCase()]: { args: npcArgs, at: Date.now() } };
+        cfgC.lastCompanionRolls = { ...(cfgC.lastCompanionRolls || {}), [actor.toLowerCase()]: { args: npcArgs, at: Date.now(), ...(r.needed ? { needed: r.needed, costly: costly(r) } : {}) } };
         await writeSessionConfig(context.sessionId, cfgC);
       } catch { /* best-effort */ }
     }

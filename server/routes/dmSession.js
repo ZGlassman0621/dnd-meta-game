@@ -152,6 +152,7 @@ import * as intake from '../services/factIntakeService.js';
 import { syncLedger } from '../services/campaignLedgerService.js';
 import { forRecords, heardBy, heardInReply, MAX_HEARD, openScene, presence, sceneDirective, guardReply, tagTurn, heardEarlier } from '../services/campaignKnowledgeService.js';
 import { handleSceneIntent, noteCheck, ripePress, settlePressRoll, takeRevealNews } from '../services/campaignRevealService.js';
+import { HOURS_LOST, costly, pricePaid } from '../services/neededCheckService.js';
 import { READING_NOTE, askRefused, forThePlayer, isReading, noteReading, readInsight, settleAsk } from '../services/socialCheckService.js'; // registers SOCIAL_TERMS
 import '../services/secretKeyService.js'; // registers BOND
 import { giveFloor } from '../services/companionFloorService.js';
@@ -1847,6 +1848,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
     // the outcome is injected as a system fact further below. Best-effort:
     // a failure here must never cost the player their turn.
     let rollOutcome = null;
+    let owesPrice = false; // a check the story waited on worked at a cost: something has to be paid
     let wonOver = null; // who the player's own roll has just brought round, and to what
     let readSpeaks = null; // Insight that told nothing: the engine says so itself, the same words for everybody
     let intentOutcome = null; // defeat outcomes: run / hide / ambush / captivity, or a button that needed no dice
@@ -2685,6 +2687,7 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       }
       const freshCfg = safeParse((await dbGet('SELECT session_config FROM dm_sessions WHERE id = ?', [sessionId]))?.session_config, {});
       if (engineSpeaks == null && Array.isArray(freshCfg.recentRolls) && freshCfg.recentRolls.length > 0) {
+        owesPrice = freshCfg.recentRolls.some(costly);
         for (const r of freshCfg.recentRolls) rollBlock += r.perceptionUse ? formatPerceptionUseBlock(r) : formatRollOutcomeBlock(r);
         delete freshCfg.recentRolls;
         await dbRun('UPDATE dm_sessions SET session_config = ? WHERE id = ?', [JSON.stringify(freshCfg), sessionId]);
@@ -3908,6 +3911,13 @@ router.post('/:sessionId/message', requireSessionCampaign, async (req, res) => {
       cleanNarrative = engineSpeaks === '' ? '' : cleanNarrative;
       const announceIn = async (text) => unsaid([...toTell.splice(0), ...await takeAnnouncements(sidN, await getCurrentEncounterSeq(sessionId))], text);
       engineLines.push(...await announceIn(`${cleanNarrative}\n${engineLines.join('\n')}`));
+      // The story waited on it and it worked, at a cost (Zach, 2026-12-28): one the DM wrote down, or an hour.
+      if ((owesPrice || costly(rollOutcome)) && engineSpeaks == null && !fightOn && !pricePaid(pipelineResult.handlerResults)) {
+        const { advanceHours } = await import('../services/scheduleService.js');
+        await advanceHours(HOURS_LOST, { campaignId: playCampaignId, characterId: session.character_id, reason: 'a costly success' });
+        engineLines.push('⚙ It takes you an hour longer than it should have.');
+        result.messages.push({ role: 'user', content: '[SYSTEM NOTE - DO NOT RESPOND TO THIS]: What they just managed took an hour longer than it should have. The clock has moved on by it.' });
+      }
       const firstTelling = cleanNarrative;
       if (engineLines.length) cleanNarrative += `\n\n${engineLines.map(atTable).join('\n')}`;
 

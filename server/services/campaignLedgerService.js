@@ -37,6 +37,7 @@ export const EVENT_TYPES = Object.freeze({
   quest_lapsed: { audience: 'public', basis: 'fact' }, // never answered before the chapter ended
   quest_resolved: { audience: 'public', basis: 'fact' },
   quest_failed: { audience: 'public', basis: 'fact' },
+  pay_kept: { audience: 'public', basis: 'fact' }, // paid ahead for a job that was never done (keptPayService)
   hook_ended: { audience: 'secret', basis: 'fact' }, // what became of a job nobody saw to; the player has not heard
   record_corrected: { audience: 'person', basis: 'fact' }, // a miscount put right, with what it was; never a change to what was played
   word_reached: { audience: 'person', basis: 'told' }, // and now they have
@@ -430,6 +431,7 @@ export const heroReturnWords = (d) => `The player died. ${listed(d.carriers)} ${
 const WHY = { giver_died: 'the one who asked for it died', objective_lost: 'what it was about was lost', ran_out_of_time: 'time ran out', left_unfinished: 'it was left unfinished' };
 const SAY = {
   quest_resolved: (e) => `The job "${e.subject_name}"${e.detail.giver ? `, given by ${e.detail.giver},` : ''} was done.`,
+  pay_kept: (e) => `${e.detail.giver} had paid ahead for "${e.subject_name}", and it was never done.`,
   quest_failed: (e) => `The job "${e.subject_name}" failed: ${WHY[e.detail.why] || 'it went wrong'}.`,
   quest_refused: (e) => `The player refused the job "${e.subject_name}" for good.`,
   quest_lapsed: (e) => `The job "${e.subject_name}" was never answered.`,
@@ -451,7 +453,7 @@ const SAY = {
   chapter_advanced: (e) => `Chapter ${e.chapter_number} ended ${e.detail.exit === 'consequence' ? 'because nobody acted in time' : 'when what it waited for was done'}.`,
 };
 const ALWAYS = ['person_died', 'person_returned', 'hero_returned', 'place_destroyed', 'line_refused'];
-const LAST_CHAPTER = ['quest_resolved', 'quest_failed', 'quest_refused', 'quest_lapsed', 'person_fled', 'person_joined', 'person_departed', 'place_cleared', 'chapter_advanced'];
+const LAST_CHAPTER = ['quest_resolved', 'quest_failed', 'pay_kept', 'quest_refused', 'quest_lapsed', 'person_fled', 'person_joined', 'person_departed', 'place_cleared', 'chapter_advanced'];
 export const MAX_RECORD_LINES = 30;
 const MAX_LINE = 240;
 

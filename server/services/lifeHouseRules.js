@@ -22,6 +22,7 @@ import { registerHandler, registerRunsBefore } from './markerPipeline.js';
 import { addCondition, removeCondition, exhaustionLevel, findCompanionIdByName, getConditions, hasIncapacitatingCondition } from './conditionService.js';
 import { overheal } from './combatHouseRules.js';
 import { queueAnnouncement } from './combatFactsService.js';
+import { costly } from './neededCheckService.js';
 
 const MOST = 6;
 
@@ -316,6 +317,9 @@ registerHandler('FAIL_FORWARD', async (parsed, context) => {
   if (cfg.failedForward === last.id) return no('that failed attempt has already been turned');
   // Something asked of a person has its own cost, on record already (roleplaying-systems-review RQ3, RQ9).
   if (mine && cfg.lastResolvedPcRoll?.social) return no('what was asked of somebody already came out at its own cost: they said what it would take, or shut the door');
+  // It worked already, at its own cost (neededCheckService).
+  const pcLast = cfg.lastResolvedPcRoll; const mate = cfg.lastCompanionRolls?.[raw.toLowerCase()];
+  if (mine ? costly({ needed: pcLast?.needed, dc: pcLast?.dc, total: pcLast?.resolvedTotal, outcome: pcLast?.resolvedOutcome }) : mate?.costly) return no('that one worked already, at its own cost');
   const level = exhaustionLevel(await getConditions(kind, id)) + 1;
   if (level >= MOST) return no(`another level would kill ${who}`);
   await addCondition(kind, id, `exhaustion_${level}`);

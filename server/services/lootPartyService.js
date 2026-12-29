@@ -111,7 +111,8 @@ export const rewardWords = (q) => { const items = safeParse(q.reward_items_json,
 /** Part of a job's pay before the work (roleplaying-systems-review): the same coin, sooner. It comes off what is paid at the end. */
 async function payEarly(context, q, each) {
   if (!['offered', 'accepted'].includes(q.state)) return no(`${q.title} is ${q.state}: there is no more pay to come from it`);
-  const n = Math.floor(Number(each));
+  const n = Math.trunc(Number(each));
+  if (n < 0) return handBack(context, q, -n);
   const left = Number(q.reward_gold_each || 0) - Number(q.reward_gold_early || 0);
   if (!(n > 0)) return no('say how much of the pay is handed over now');
   if (n > left) return no(left > 0 ? `only ${left} gp for each is still to come from ${q.title}` : `all the gold ${q.title} pays has been handed over`);
@@ -119,6 +120,18 @@ async function payEarly(context, q, each) {
   const heads = 1 + (await companionsOf(context.characterId)).length;
   await receiveCoin(context.characterId, n * heads * 100);
   return ok({ quest: q.title, early: n, cp: n * heads * 100, fact: `${n} gp for each of them has been handed over now, out of what ${q.title} pays; ${left - n} gp for each is still to come when it is done.` });
+}
+
+/** Handed back before the job has ended: it was never kept. Out of the player's own purse. */
+async function handBack(context, q, n) {
+  if (n > Number(q.reward_gold_early || 0)) return no(Number(q.reward_gold_early) ? `only ${q.reward_gold_early} gp for each was handed over ahead` : `nothing was handed over ahead for ${q.title}`);
+  const cp = n * (1 + (await companionsOf(context.characterId)).length) * 100;
+  if (!(await moveCoin('characters', context.characterId, -cp))) return no(`the player does not have ${coinWords(cp)} to hand back`);
+  if (!Number((await dbRun("UPDATE chapter_quests SET reward_gold_early = reward_gold_early - ? WHERE id = ? AND state IN ('offered', 'accepted') AND reward_gold_early >= ?", [n, q.id, n])).changes)) {
+    await moveCoin('characters', context.characterId, cp);
+    return no('that has been settled already');
+  }
+  return ok({ quest: q.title, early: -n, cp: -cp, fact: `The player has handed back ${coinWords(cp)} of what was paid ahead for ${q.title}.` });
 }
 
 /** Coin the DM gave the player just as they won somebody over to paying ahead, written as if it were found: it is the pay. */

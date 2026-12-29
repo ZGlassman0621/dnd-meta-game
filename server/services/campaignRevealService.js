@@ -21,6 +21,7 @@ import { ASKS_THE_DM, PC, factsOf, learn, presence, spokenTo } from './campaignK
 import { revealedTexts, unlock } from './campaignPayloadService.js';
 import { getClock } from './scheduleService.js';
 import { getPendingRoll, requestPcRoll } from './rollRequestService.js';
+import { costly } from './neededCheckService.js';
 import { keyOf, noKey, turned } from './secretKeyService.js';
 import { isReading, notePress } from './socialCheckService.js';
 
@@ -267,9 +268,11 @@ async function findWith(campaignId, total) {
 
 /** Any Investigation or Perception check of the player's own, resolved out of a fight. */
 export async function noteCheck(characterId, outcome) {
-  if (!outcome || outcome.perceptionBank || !FINDING_SKILLS.includes(outcome.check) || !won(outcome) || !Number.isFinite(Number(outcome.total))) return;
+  // One the story waits on finds what it was set to find, at its cost.
+  const total = costly(outcome) ? Number(outcome.dc) : won(outcome) ? Number(outcome.total) : NaN;
+  if (!outcome || outcome.perceptionBank || !FINDING_SKILLS.includes(outcome.check) || !Number.isFinite(total)) return;
   const campaignId = await campaignOf(characterId);
-  if (campaignId && !(await fighting(characterId))) await findWith(campaignId, outcome.total);
+  if (campaignId && !(await fighting(characterId))) await findWith(campaignId, total);
 }
 
 // ── From the route ─────────────────────────────────────────────────────────

@@ -28,6 +28,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { words } from './factIntakeService.js';
 import { presence } from './campaignKnowledgeService.js';
 import { getClock } from './scheduleService.js';
+import { NEAR } from './neededCheckService.js';
 import { adjustDisposition, adjustTrust, NPC_DISPOSITION_CONFIG } from './npcRelationshipService.js';
 
 export const SOCIAL_SKILLS = ['Persuasion', 'Deception', 'Intimidation'];
@@ -52,7 +53,7 @@ export function bandOf(outcome) {
   if (won(outcome)) return 'success';
   if (outcome?.outcome === 'critical_failure') return 'major';
   const short = Number(outcome?.dc) - Number(outcome?.total);
-  return short <= 2 ? 'near_miss' : short <= 4 ? 'minor' : 'major';
+  return short <= NEAR ? 'near_miss' : short <= 4 ? 'minor' : 'major';
 }
 
 /** Do these words rest on what the player said? Pure. */
@@ -372,6 +373,8 @@ export async function socialLines(characterId) {
     const rel = await regardOf(characterId, p.npcId);
     if (rel && rel.disposition_label && rel.disposition_label !== 'neutral') regard.push(`${p.name} is ${rel.disposition_label}`);
   }
+  const { keptPayLines } = await import('./keptPayService.js');
+  if (here.chapter) out.push(...await keptPayLines(campaignId, here));
   if (regard.length) out.push(`How people here stand towards the player now, whatever an older note says: ${regard.join('; ')}.`);
   return out.length ? [`BETWEEN THE PLAYER AND THE PEOPLE HERE (never told as such): ${out.join(' ')}`] : [];
 }
@@ -439,7 +442,7 @@ export async function openInsight({ sessionId, characterId, parsed, action }) {
 /** What the player's page gets of a settled or asked-for roll: nothing to beat, and nothing of what lies behind it. */
 export function forThePlayer(o) {
   if (!o || typeof o !== 'object') return o;
-  const { dc, social, insight, told, contest, rerolledFrom, systemNote, reason, ...rest } = o;
+  const { dc, social, insight, needed, told, contest, rerolledFrom, systemNote, reason, ...rest } = o;
   return { ...rest, ...(contest ? { contest: true } : {}) };
 }
 

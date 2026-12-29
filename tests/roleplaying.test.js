@@ -339,6 +339,88 @@ try {
     check((await day()) === today + 1 && await H.haggleStands(f.characterId, d) === null, 'until tomorrow');
   });
 
+  await group('16b. Outside talk a near miss fails, unless the story waits on it (Zach, 2026-12-28)', async () => {
+    const N = await import('../server/services/neededCheckService.js');
+    const { formatRollOutcomeBlock } = await import('../server/services/rollRequestService.js');
+    const o = (total, needed = { what: 'the way in' }, outcome = 'failure') => ({ check: 'Sleight of Hand', kind: 'skill', dc: 15, total, outcome, needed, dice: [5], takenDie: 5, modifier: 0 });
+    check(!N.costly(o(14, null)) && /FAILURE — narrate it not working/.test(formatRollOutcomeBlock(o(14, null))), 'one short on an ordinary check is an ordinary failure');
+    check([14, 13].every((t) => N.costly(o(t)) && /IT WORKS, AND IT COSTS/.test(formatRollOutcomeBlock(o(t)))), 'one or two short on a needed one works, and costs');
+    check(!/vs DC|= 1[34]\b|FAILURE/.test(formatRollOutcomeBlock(o(14))) && /= 12 vs DC 15/.test(formatRollOutcomeBlock(o(12))), 'and the DM is not shown a sum that reads as a miss');
+    check(!N.costly(o(12)) && /leave another way/.test(formatRollOutcomeBlock(o(12))), 'three short fails, and the DM leaves another way on');
+    check(!N.costly(o(14, undefined, 'critical_failure')) && !N.costly(o(14, { what: 'x y' }, 'critical_failure')) && !N.costly(o(15, { what: 'x y' }, 'success')), 'a natural 1 never works, and a clean success costs nothing');
+    const f = await fresh('TEST_RP_NEEDED');
+    const ask = async (extra) => { await dbRun("UPDATE dm_sessions SET session_config = json_remove(COALESCE(session_config, '{}'), '$.pendingRoll') WHERE id = ?", [f.sessionId]); await mark(f, `[ROLL_REQUEST: ${extra} DC=15 Looks="a tight lock"]`, 'I try it.'); return getPendingRoll(f.sessionId); };
+    const p = await ask('Skill="Sleight of Hand" Needed="the only way into the cellar"');
+    check(p?.needed?.what === 'the only way into the cellar' && !!p.needed.quest, `said before the die, and tied to the job the chapter turns on (${p?.needed?.quest})`);
+    check(!(await ask('Skill="Sleight of Hand"')).needed && !(await ask('Save="Dexterity" Needed="the only way into the cellar"')).needed && !(await ask('Skill="Sleight of Hand" Needed="yes"')).needed, 'not said, a save, or no reason given: an ordinary roll');
+    check(['no', 'No.', 'none', '', 'no, there is a window', 'no - the key is here', 'not needed'].every(N.saysNo) && ['no other way into the cellar', 'the only way in', 'nobody else can open it'].every((s) => !N.saysNo(s)), '"no" is no however it is put, and "no other way in" is a yes');
+    check(/THE MAIN JOB IS/.test((await N.neededLines(f.campaignId)).join()), 'the DM is asked it each turn, by the name of the job');
+    check(!X.forThePlayer(o(14)).needed, 'the page is not told which rolls the story waits on');
+    check(N.pricePaid([{ ok: true, schemaKey: 'HP_CHANGE', parsed: { delta: -3 }, result: {} }]) && !N.pricePaid([{ ok: true, schemaKey: 'HP_CHANGE', parsed: { delta: 5 }, result: {} }]) && !N.pricePaid([{ ok: true, schemaKey: 'TIME_ADVANCE', parsed: {}, result: { success: false } }]), 'a hurt is a price; healing, or a marker that was refused, is not');
+    await dbRun("UPDATE chapter_quests SET state = 'resolved' WHERE campaign_id = ?", [f.campaignId]);
+    check(!(await ask('Skill="Sleight of Hand" Needed="the only way into the cellar"')).needed, 'the job done, nothing waits on it any more');
+    check(!(await N.neededLines(f.campaignId)).length, 'and the DM is not asked');
+  });
+
+  await group('16c. Paid ahead and never did it (Zach, 2026-12-28)', async () => {
+    const K = await import('../server/services/keptPayService.js');
+    const C = await import('../server/services/campaignChapterService.js');
+    const { purse } = await import('../server/services/lootLedgerService.js');
+    const { getOrCreateStanding } = await import('../server/services/factionService.js');
+    const { presence } = await import('../server/services/campaignKnowledgeService.js');
+    const set = async (name) => {
+      const f = await fresh(name);
+      await f.move(['Ilsa Venn', 'Bram Teller', 'Corin Ashby'], HOME);
+      f.job = await dbGet("SELECT q.*, p.npc_id AS giver, p.name AS giver_name FROM chapter_quests q JOIN chapter_people p ON p.id = q.giver_person_id WHERE q.campaign_id = ? AND q.kind = 'main'", [f.campaignId]);
+      await dbRun("UPDATE chapter_quests SET state = 'accepted', reward_gold_each = 25 WHERE id = ?", [f.job.id]);
+      f.others = Object.entries(f.npc).filter(([, id]) => id !== Number(f.job.giver)).map(([, id]) => id);
+      f.now = (n) => mark(f, `[REWARD_SET: Quest="${f.job.title}" Now=${n}]`);
+      return f;
+    };
+    const at = async (f, id) => (await regard(f, id)) || { disposition: 0, trust_level: 0 };
+    const f = await set('TEST_RP_KEPT');
+    await f.now(10);
+    const guild = Number((await dbRun("INSERT INTO factions (campaign_id, name, leader_npc_id) VALUES (?, 'The Test Vale Brewers', ?)", [f.campaignId, f.job.giver])).lastInsertRowid);
+    await dbRun('UPDATE chapter_people SET place_id = (SELECT id FROM chapter_places WHERE campaign_id = ? AND name != ? ORDER BY id DESC LIMIT 1) WHERE campaign_id = ? AND npc_id = ?', [f.campaignId, HOME, f.campaignId, f.others[1]]);
+    const was = await at(f, f.job.giver);
+    check(!(await K.payKept(f.job.id)), 'while the job stands nobody minds');
+    await C.closeQuest(f.job.id);
+    const giver = await at(f, f.job.giver);
+    check(giver.disposition < was.disposition && giver.disposition_label !== (was.disposition_label || 'neutral') && giver.trust_level === (was.trust_level || 0) + K.TRUST_LOST, `${f.job.giver_name} thinks a step less of them, and does not trust them (${giver.disposition_label}, ${giver.trust_level})`);
+    check((await getOrCreateStanding(f.characterId, guild)).standing === -15, 'the guild they lead marks it');
+    check((await at(f, f.others[0])).disposition === K.TOWN_LOST, 'the people around them have heard');
+    await K.payKept(f.job.id);
+    check((await at(f, f.job.giver)).disposition === giver.disposition, 'and it is held against them once');
+    const here = await presence(f.campaignId);
+    const lines = (await X.socialLines(f.characterId)).join(' ');
+    check(here.ids.includes(Number(f.job.giver)) && /it was never done/.test(lines), 'the DM reads it where they are');
+    const elsewhere = await K.keptPayLines(f.campaignId, { ...here, ids: [f.others[0]] });
+    check(/It is known here/.test(elsewhere.join()) && !(await K.keptPayLines(f.campaignId, { placeId: null, ids: [] })).length, 'and in that town, and nowhere they could not have heard');
+    const g = await set('TEST_RP_BACK');
+    const coins = await purse(g.characterId);
+    await g.now(10); await g.now(-10);
+    await C.closeQuest(g.job.id);
+    check(await purse(g.characterId) === coins && (await at(g, g.job.giver)).disposition === 0, 'handed back in time, nothing is held against them');
+    const h = await set('TEST_RP_DEAD');
+    await h.now(10); await dbRun("UPDATE npcs SET lifecycle_status = 'deceased' WHERE id = ?", [h.job.giver]);
+    await C.closeQuest(h.job.id);
+    check(!(await dbGet("SELECT 1 AS ok FROM campaign_events WHERE campaign_id = ? AND type = 'pay_kept'", [h.campaignId])), 'nor when whoever paid is dead');
+    const l = await set('TEST_RP_LOST');
+    await l.now(10);
+    await dbRun('UPDATE chapter_quests SET objectives_json = ? WHERE id = ?', [J([{ id: 'x', text: 'Save the ale', required: true, state: 'lost' }]), l.job.id]);
+    await C.closeQuest(l.job.id);
+    check((await at(l, l.job.giver)).disposition === 0, 'nor when it was tried, and what it was about was lost');
+    const r = await set('TEST_RP_CLOCK');
+    await r.now(10);
+    await dbRun("INSERT INTO companions (npc_id, recruited_by_character_id, recruited_session_id, progression_type, status) VALUES (?, ?, ?, 'npc_stats', 'active')", [r.others[0], r.characterId, r.sessionId]);
+    await C.tickSituationClock(r.campaignId, { steps: 99 });
+    check((await dbGet('SELECT state FROM chapter_quests WHERE id = ?', [r.job.id])).state === 'failed' && (await at(r, r.job.giver)).trust_level === K.TRUST_LOST, 'left until the chapter runs out is never done, too');
+    check((await at(r, r.others[0])).disposition === 0 && (await at(r, r.others[1])).disposition === K.TOWN_LOST, 'whoever travels with the player knows how it was; the rest of the town has only heard');
+    const n = await set('TEST_RP_NOADV');
+    await C.closeQuest(n.job.id);
+    check((await at(n, n.job.giver)).disposition === 0, 'a job failed with nothing paid ahead is not this');
+  });
+
   await group('17. Through the turn route', async () => {
     const llm = installLlmStub({ strict: false, fallback: 'A quiet moment passes.' });
     const server = await startTurnServer();
@@ -397,6 +479,19 @@ try {
       check(await purse() === had + 10 * heads && Number((await dbGet('SELECT reward_gold_early AS n FROM chapter_quests WHERE id = ?', [job.id])).n) === 10 && /Ten, then/.test(yes.body.narrative), `ten each is in the purse and off the pay, and the reply stands (${had} to ${await purse()})`);
       await turn('I say to Ilsa, "Good."', 'Ilsa nods. [LOOT_GIVE: Item="5 gp" To="Player"]');
       check(await purse() === had + 10 * heads, 'coin nobody won is still not coin');
+      // A lock the story waits on, two short: it works, and with no price written it costs an hour.
+      const { getClock: clock } = await import('../server/services/scheduleService.js');
+      const hours = async () => { const c = await clock(f.campaignId); return c.day * 24 + c.hour; };
+      const pick = async (needed) => {
+        await turn('I work at the cellar lock.', `The pins are stiff. [ROLL_REQUEST: Skill="Sleight of Hand" DC=15${needed} Looks="a tight old lock"]`);
+        const p = await getPendingRoll(f.sessionId); const h = await hours();
+        const t = await turn(String(13 - (Number(p.modifier) || 0) - (Number(p.penalty) || 0)), 'The lock gives, in the end.');
+        return { t, spent: (await hours()) - h, told: J([t.calls[0]?.system, t.calls[0]?.messages]) };
+      };
+      const free = await pick('');
+      check(free.spent === 0 && !/IT WORKS, AND IT COSTS/.test(free.told), 'two short on an ordinary lock is a failure, and no hour is taken');
+      const must = await pick(' Needed="the only way into the cellar"');
+      check(/IT WORKS, AND IT COSTS/.test(must.told) && must.spent === 1 && /an hour longer/.test(must.t.body.narrative) && !/needed|"dc"/i.test(J({ ...must.t.body, narrative: '' })), `two short on the only way in works, for an hour (${must.spent})`);
       // Several things in one message (audit 10): each is answered, and none is swallowed by a guard.
       const { requestsIn } = await import('../server/services/campaignBuilder/requests.js').then((m) => ({ requestsIn: m.requestsIn || m.requestsOf || m.splitRequests || Object.values(m).find((x) => typeof x === 'function') }));
       for (const [say, answer] of [
