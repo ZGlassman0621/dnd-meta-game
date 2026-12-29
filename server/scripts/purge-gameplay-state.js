@@ -25,6 +25,9 @@
  *                      seed/reference data loaded at boot. Character creation
  *                      and progression read these; wiping them yields a
  *                      database that boots but cannot make a character.
+ *   seeded_people      the people who live in the world whether met or not
+ *                      (docs/pm/seeded-people): world data, never test data.
+ *                      What play did to them goes with the npcs it emptied.
  *
  * EVERYTHING ELSE IS DELETED. That is deliberate and includes npcs,
  * ai_call_log, consequence_log and the dm_mode_* tables — all of which are
@@ -56,6 +59,7 @@ const PRESERVE = new Set([
   'subclass_theme_synergies',
   'mythic_theme_amplifications',
   'achievements',
+  'seeded_people',
 ]);
 
 /** Users deleted by name — test artifacts, not real accounts. */

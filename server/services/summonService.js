@@ -19,7 +19,7 @@
 import { dbGet, dbRun } from '../database.js';
 import { safeParse } from '../utils/safeParse.js';
 import { registerHandler } from './markerPipeline.js';
-import { getFriendlyActor, createFriendlyActor, createPrimalCompanion, createSteelDefender, bestiaryNumbers, listActiveFriendlyActors, dismissFriendlyActor } from './entityService.js';
+import { getFriendlyActor, createFriendlyActor, createPrimalCompanion, createDrakeCompanion, createSteelDefender, DRAKE_ESSENCES, bestiaryNumbers, listActiveFriendlyActors, dismissFriendlyActor } from './entityService.js';
 import { joinAlliesToFight, PET_KINDS } from './allyCombatService.js';
 import { spellProfileFor } from './combatStatsService.js';
 import { pbForLevel } from './conditionService.js';
@@ -204,14 +204,22 @@ registerHandler('SUMMON', async (parsed, context) => {
   if (kind === 'pet') {
     const wis = mod(owner.abilities.wis); const int = mod(owner.abilities.int);
     const attack = spellAttack(owner);
+    // Somebody seeded into the world has an animal that is somebody (seededPeopleService.petOf).
+    const bound = owner.kind === 'companion' ? await (await import('./seededPeopleService.js')).petOf(owner.id) : null;
+    if (bound?.kind === 'drake') {
+      const essence = DRAKE_ESSENCES.find((e) => String(parsed.Creature).toLowerCase().includes(e)) || bound.essence;
+      const drake = await createDrakeCompanion(context.sessionId, seq, owner, { essence, rangerLevel: owner.level, pb: pbForLevel(owner.level), name: bound.name });
+      if (!drake.success) return no(drake.reason);
+      return arrive(context, seq, [drake.ally], `acts during ${owner.name}'s turn; ordering it to attack costs ${owner.name}'s bonus action, otherwise it Dodges. It is immune to ${essence}. When somebody else hits an enemy with a weapon within 30 feet of it, it may lend its essence as its reaction: [ATTACK: Attacker="${bound.name}" Target="<that enemy>" Use="infuse"], and the engine rolls it.`);
+    }
     const made = /beast master/i.test(owner.subclass || '') ? await createPrimalCompanion(context.sessionId, seq, owner, { statblock: (String(parsed.Creature).match(/land|sea|sky/i) || ['land'])[0], rangerLevel: owner.level, wisMod: wis, pb: pbForLevel(owner.level) })
       : /battle smith/i.test(owner.subclass || '') ? await createSteelDefender(context.sessionId, seq, owner, { artificerLevel: owner.level, intMod: int, spellAttackBonus: attack })
         : null;
     if (!made) return no(`${owner.name} has no such companion: that is a Beast Master's or a Battle Smith's`);
     if (!made.success) return no(made.reason);
-    await dbRun('UPDATE combat_allies SET damage_dice = ?, attack_bonus = ?, name = ? WHERE id = ?', [flat(made.ally.damageDice), attack ?? made.ally.attackBonus, parsed?.Name || made.ally.name, made.ally.id]);
-    made.ally.name = parsed?.Name || made.ally.name;
-    return arrive(context, seq, [made.ally], `acts during ${owner.name}'s turn; ordering it to attack costs ${owner.name}'s bonus action, otherwise it Dodges.`);
+    await dbRun('UPDATE combat_allies SET damage_dice = ?, attack_bonus = ?, name = ? WHERE id = ?', [flat(made.ally.damageDice), attack ?? made.ally.attackBonus, bound?.name || parsed?.Name || made.ally.name, made.ally.id]);
+    made.ally.name = bound?.name || parsed?.Name || made.ally.name;
+    return arrive(context, seq, [made.ally], `acts during ${owner.name}'s turn; ordering it to attack costs ${owner.name}'s bonus action, otherwise it Dodges.${made.ally.flags?.onHit?.charge ? ' After moving 20 feet or more straight at its target, add Use="charge" to the ATTACK.' : ''}`);
   }
 
   const { lookupBestiaryFull } = await import('./bestiaryLookupService.js');

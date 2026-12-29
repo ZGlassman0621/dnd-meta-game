@@ -50,6 +50,7 @@ import { libraryPlan } from './adventureLibraryService.js';
 import { IngestError } from './adventureExtractService.js';
 import { withoutSecrets } from './campaignBuilder/outlineFormat.js';
 import { startBuild, endBuild, isBuilding } from './buildsInProgress.js';
+import { seatSomebody } from './seededPeopleService.js';
 
 /** A build refused for a named reason. */
 export class BuildError extends Error {
@@ -361,6 +362,15 @@ const due = (person, number) => person.facts.filter((f) => f.earliestChapter <= 
 /** A fact the player character knows, due by this chapter. */
 const publicFacts = (person, number) => due(person, number).filter(pcKnows).map((f) => f.text);
 
+/** Lock one secret away and return its row id. The only place a payload is written: a chapter's own people and anybody seeded into it. */
+export async function lockSecret(exec, { campaignId, chapterId, slotId, tier, secret, mask, npcId, evidence = null, confess = null, deathbed = false, key, plot = false, backup = null }) {
+  return Number((await exec({
+    sql: `INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json, mask_topic, mask_behavior, npc_id, evidence_json, confess_json, deathbed, key_kind, key_need, plot, backup_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [campaignId, chapterId, slotId, tier, JSON.stringify({ secret }), mask.topic, mask.behavior, npcId, evidence, confess, deathbed ? 1 : 0, key.kind, key.need, plot ? 1 : 0, backup],
+  })).lastInsertRowid);
+}
+
 /** Write one prepared chapter as rows, in play at once. Runs inside the caller's transaction. */
 export async function seedChapter(exec, { campaignId, characterId, region, prepared }) {
   const { chapter, pieces, extras, exit } = prepared;
@@ -476,13 +486,11 @@ export async function seedChapter(exec, { campaignId, characterId, region, prepa
     if (!secret) continue;
     const { evidence, deathbed, confess, backup, plot, key } = extras.reveals[slot.id];
     const inPlace = (e) => (e ? JSON.stringify(e.kind === 'place' ? { kind: 'place', place: placeIds[e.placeId], dc: e.dc } : e) : null);
-    const secretId = await insert(
-      `INSERT INTO campaign_secrets (campaign_id, chapter_id, person_slot_id, tier, payload_json, mask_topic, mask_behavior, npc_id, evidence_json, confess_json, deathbed, key_kind, key_need, plot, backup_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [campaignId, chapterId, slot.id, slot.agendaTier, JSON.stringify({ secret }), mask.topic, mask.behavior, npcIds[slot.id],
-        inPlace(evidence),
-        confess ? JSON.stringify({ kind: confess.kind, quest: questIds[confess.questId] }) : null, deathbed ? 1 : 0,
-        key.kind, key.need, plot ? 1 : 0, inPlace(backup)]);
+    const secretId = await lockSecret(exec, {
+      campaignId, chapterId, slotId: slot.id, tier: slot.agendaTier, secret, mask, npcId: npcIds[slot.id],
+      evidence: inPlace(evidence), confess: confess ? JSON.stringify({ kind: confess.kind, quest: questIds[confess.questId] }) : null,
+      deathbed, key, plot, backup: inPlace(backup),
+    });
     const about = { ...base, on: 'person', id: npcIds[slot.id], name: nameOf(slot), secretId };
     await seedFact(exec, { ...about, kind: 'mask', audience: 'flagged', text: `Avoids the subject of ${mask.topic}. ${mask.behavior}`, knowers: [npcIds[slot.id]] });
     // Who knows it is written down here; what it is, is not.
@@ -558,7 +566,8 @@ export async function buildCampaign({ campaignId, characterId, outlineKey = null
     const tx = await db.transaction('write');
     try {
       const exec = (q) => tx.execute(q);
-      const { startName } = await seedChapter(exec, { campaignId, characterId, region: theRegion, prepared });
+      const { chapterId, startName } = await seedChapter(exec, { campaignId, characterId, region: theRegion, prepared });
+      await seatSomebody(exec, { campaignId, chapterId, number: 1, year: theYear, region: theRegion, seed: usedSeed });
       await exec({
         sql: 'INSERT OR REPLACE INTO campaign_skeletons (campaign_id, skeleton_json, outline_json) VALUES (?, ?, ?)',
         args: [campaignId, JSON.stringify(prepared.skeleton), JSON.stringify(withoutSecrets({ ...plan, usedNames }))],

@@ -66,6 +66,9 @@ const env = {
   // would evict the user's real backups. Off by default; a test that wants to
   // exercise the backup path sets it back on for itself.
   FF_SESSION_END_BACKUP: 'false',
+  // One chapter in five has somebody from the seeded world staying nearby. A suite that counts a chapter's
+  // people cannot have that happen by chance; tests/seeded-people.test.js switches it on for itself.
+  FF_SEEDED_PEOPLE: 'false',
   // SAFETY, like the database redirect: never let a test reach the real local
   // model. Port 9 on loopback refuses instantly, so a call no stub caught
   // fails fast (llm.js tags it LOCAL_MODEL_UNAVAILABLE) rather than spending

@@ -14,6 +14,7 @@
  * hero, what the hero has done, their own situation. Nothing changed: they say no again, no die is thrown.
  *
  * Whoever comes is the person they were met as: the class their trade makes them, one level behind the party.
+ * Somebody seeded into the world comes as they are written there (seededPeopleService.joinsAs).
  * Whoever left and comes back is the same companion, with their gear and their level.
  *
  * The four answers and their equal quarters are Zach's (2026-12-28). Where the die lands inside a quarter
@@ -162,11 +163,14 @@ export async function joinCompany({ characterId, npcId, sessionId = null, classN
   const hero = await dbGet('SELECT * FROM characters WHERE id = ?', [characterId]);
   const before = await dbGet("SELECT * FROM companions WHERE npc_id = ? AND recruited_by_character_id = ? AND status IN ('departed', 'dismissed') ORDER BY id DESC LIMIT 1", [npcId, characterId]);
   let id = before ? Number(before.id) : null;
+  const { joinsAs } = await import('./seededPeopleService.js');
+  const self = progression === 'class_based' ? await joinsAs(npcId, joiningLevel(hero.level)) : null;
   if (before) {
     await dbRun("UPDATE companions SET status = 'active', dismissed_at = NULL, dismissed_reason = NULL, whereabouts = NULL, absent_why = NULL, recruited_session_id = ? WHERE id = ?", [sessionId, id]);
   } else {
-    const asClass = progression === 'class_based' ? className || await classFor(npc) : null;
-    id = await newCompanion({ npc: await dbGet('SELECT * FROM npcs WHERE id = ?', [npcId]), hero, sessionId, asClass, subclass, progression, notes, levels, level: joiningLevel(hero.level) });
+    const asClass = progression === 'class_based' ? className || self?.className || await classFor(npc) : null;
+    const own = self?.className === asClass ? self : null;
+    id = await newCompanion({ npc: await dbGet('SELECT * FROM npcs WHERE id = ?', [npcId]), hero, sessionId, asClass, subclass: subclass || own?.subclass || null, progression, notes, levels, level: own?.level ?? joiningLevel(hero.level), own });
   }
   const companion = await dbGet(`SELECT c.*, n.name, n.nickname, n.race, n.gender, n.occupation, n.avatar, n.background_notes, n.personality_trait_1, n.personality_trait_2, n.motivation
     FROM companions c JOIN npcs n ON n.id = c.npc_id WHERE c.id = ?`, [id]);
@@ -177,10 +181,11 @@ export async function joinCompany({ characterId, npcId, sessionId = null, classN
     const { enrichNewCompanion } = await import('./companionInitiativeService.js');
     await enrichNewCompanion(id, { background: companion.background_notes || '' }).catch((e) => console.error('[company] the new companion was not filled in (non-fatal):', e.message));
   }
-  const { settleSubclass } = await import('./companionLevelService.js');
-  if (!before) await settleSubclass(id).catch((e) => console.error('[company] no way of their own was settled (non-fatal):', e.message));
+  const { settleSubclass, settleWay } = await import('./companionLevelService.js');
+  // Whoever comes with a way of their own has what it asks of them answered; anybody else finds one.
+  if (!before) await (companion.companion_subclass ? settleWay(id) : settleSubclass(id)).catch((e) => console.error('[company] no way of their own was settled (non-fatal):', e.message));
   const { ensureGoal } = await import('./companionGoalService.js');
-  await ensureGoal(characterId, npcId).catch((e) => console.error('[company] no goal was dealt (non-fatal):', e.message));
+  await ensureGoal(characterId, npcId, { wants: self?.want }).catch((e) => console.error('[company] no goal was dealt (non-fatal):', e.message));
   await dbRun("UPDATE recruitment_asks SET state = 'joined' WHERE character_id = ? AND npc_id = ? AND state = 'standing'", [characterId, npcId]);
   if (!before) {
     const { emit, GAME_EVENTS } = await import('./eventEmitter.js');
@@ -189,7 +194,7 @@ export async function joinCompany({ characterId, npcId, sessionId = null, classN
   return { companion, returned: !!before };
 }
 
-async function newCompanion({ npc, hero, sessionId, asClass, subclass, progression, notes, levels, level }) {
+async function newCompanion({ npc, hero, sessionId, asClass, subclass, progression, notes, levels, level, own: written = null }) {
   const { generateAbilityScores, defaultSkillProficiencies, isFlatSheet } = await import('./companionSheetService.js');
   const { getArchetype } = await import('../data/companionArchetypes.js');
   const { companionSpeciesRow } = await import('./speciesTraitService.js');
@@ -206,9 +211,10 @@ async function newCompanion({ npc, hero, sessionId, asClass, subclass, progressi
   }
   const snapshot = JSON.stringify({ name: npc.name, stat_block: npc.stat_block, cr: npc.cr, ac: npc.ac, hp: npc.hp, speed: npc.speed, ability_scores: npc.ability_scores, skills: npc.skills });
   return Number((await dbRun(`INSERT INTO companions (npc_id, recruited_by_character_id, recruited_session_id, progression_type, original_stats_snapshot, companion_class, companion_subclass, companion_level,
-      companion_max_hp, companion_current_hp, companion_ability_scores, skill_proficiencies, companion_class_levels, notes, status, archetype_key, companion_experience)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`, [npc.id, hero.id, sessionId, progression, snapshot, asClass, subclass, asClass ? level : null, hp, hp, scores && JSON.stringify(scores),
-    asClass ? JSON.stringify(defaultSkillProficiencies(asClass, arch)) : '[]', asClass ? JSON.stringify([{ class: asClass, level, subclass: subclass || null }]) : null, notes, npc.archetype_key || null, levels.getXPForLevel(level)])).lastInsertRowid);
+      companion_max_hp, companion_current_hp, companion_ability_scores, skill_proficiencies, companion_class_levels, notes, status, archetype_key, companion_experience, equipment, inventory, cantrips, spells_known)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`, [npc.id, hero.id, sessionId, progression, snapshot, asClass, subclass, asClass ? level : null, hp, hp, scores && JSON.stringify(scores),
+    asClass ? JSON.stringify(written?.skills || defaultSkillProficiencies(asClass, arch)) : '[]', asClass ? JSON.stringify([{ class: asClass, level, subclass: subclass || null }]) : null, notes, npc.archetype_key || null, levels.getXPForLevel(level),
+    JSON.stringify(written?.equipment || {}), JSON.stringify(written?.inventory || []), JSON.stringify(written?.cantrips || []), JSON.stringify(written?.spells || [])])).lastInsertRowid);
 }
 
 // ── In play ────────────────────────────────────────────────────────────────

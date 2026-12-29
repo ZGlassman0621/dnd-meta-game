@@ -24,6 +24,8 @@ import { validateSkeleton } from './campaignBuilder/validators.js';
 import { companyNpcIds, dataLine, deadNpcIds, ledgerSlice, recordEvent, refusedLines, syncLedger } from './campaignLedgerService.js';
 import { openArcs, openThreads, syncThreads } from './campaignThreadService.js';
 import { additionLines, carryAdditions } from './worldAdditionService.js';
+import { getClock } from './scheduleService.js';
+import { seatSomebody } from './seededPeopleService.js';
 
 /**
  * The campaign's skeleton and outline. A campaign built before skeletons were kept
@@ -223,6 +225,7 @@ export async function buildNextChapter(campaignId, chapter, { fill = fillChapter
     }));
     const companyIds = await companyNpcIds(characterId);
     const deadIds = await deadNpcIds(campaignId);
+    const year = Number((await getClock(campaignId)).year);
     const tx = await db.transaction('write');
     let seeded;
     try {
@@ -231,6 +234,7 @@ export async function buildNextChapter(campaignId, chapter, { fill = fillChapter
       if (!Number(done.rowsAffected)) throw new BuildError('already_advanced', 'this chapter has already advanced');
       seeded = await seedChapter(exec, { campaignId, characterId, region: campaign.region, prepared });
       await carryAdditions(exec, { campaignId, fromChapterId: chapter.id, toChapterId: seeded.chapterId, companyIds, deadIds });
+      await seatSomebody(exec, { campaignId, chapterId: seeded.chapterId, number, year, region: campaign.region, seed: campaign.build_seed });
       for (const p of prepared.plan) {
         await exec({ sql: 'INSERT INTO chapter_threads (chapter_id, thread_id, campaign_id, chapter_use, earliest_chapter) VALUES (?, ?, ?, ?, ?)', args: [seeded.chapterId, p.id, campaignId, p.use, p.earliestChapter] });
         if (p.use === 'carried') await exec({ sql: 'UPDATE open_threads SET earliest_chapter = ? WHERE id = ?', args: [p.earliestChapter, p.id] });

@@ -45,11 +45,13 @@ export async function resolveThread(campaignId, thread, number, how) {
  * syncLedger. `number` is the chapter in play, `total` the last there is.
  */
 export async function syncThreads(campaignId, { number, total, characterId }) {
-  // Planted secrets: the id and its metadata, read without the text.
+  // Planted secrets: the id and its metadata, read without the text. One kept by somebody seeded into the world
+  // is theirs alone: nobody has to meet them, so no chapter may have to answer for it (seededPeopleService).
   for (const s of await dbAll(
     `SELECT s.id, c.number, p.npc_id, json_extract(s.payload_json, '$.secret.earliestChapter') AS earliest
        FROM campaign_secrets s JOIN campaign_chapters c ON c.id = s.chapter_id
-       LEFT JOIN chapter_people p ON p.chapter_id = s.chapter_id AND p.slot_id = s.person_slot_id WHERE s.campaign_id = ? AND c.status != 'upcoming'`, [campaignId])) {
+       LEFT JOIN chapter_people p ON p.chapter_id = s.chapter_id AND p.slot_id = s.person_slot_id WHERE s.campaign_id = ? AND c.status != 'upcoming'
+        AND COALESCE(p.origin, '') != 'seeded'`, [campaignId])) {
     await open(campaignId, {
       slotId: `secret-${s.id}`, kind: 'secret', audience: 'secret', label: 'A planted secret', npcId: s.npc_id, secretId: s.id,
       chapter: s.number, earliest: Math.min(total, Math.max(s.number, Number(s.earliest) || s.number)),

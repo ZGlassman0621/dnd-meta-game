@@ -34,10 +34,10 @@ async function deal(characterId) {
   return pick(left.length ? left : GOALS, 'what a companion wants for themselves');
 }
 /** One goal on record for them: their own where the record has it, else dealt, and never one another of them was dealt. */
-export async function ensureGoal(characterId, npcId) {
+export async function ensureGoal(characterId, npcId, { wants = null } = {}) {
   const has = await goalOf(characterId, npcId);
   if (has) return has;
-  const own = clean((await dbGet('SELECT motivation FROM npcs WHERE id = ?', [npcId]))?.motivation, 240);
+  const own = clean(wants || (await dbGet('SELECT motivation FROM npcs WHERE id = ?', [npcId]))?.motivation, 240);
   if (own.length > 11 && !FILLER.test(own)) await write(characterId, npcId, { goal: own }, 'their own');
   else await write(characterId, npcId, await deal(characterId), 'rolled');
   return goalOf(characterId, npcId);

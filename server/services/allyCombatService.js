@@ -29,7 +29,7 @@ import { rollCritical } from './combatHouseRules.js';
 
 export const TURN_TAKING_KINDS = new Set(['hound', 'specter', 'faithful_beast', 'helper', 'summoned', 'familiar', 'horde']);
 /** These act in their owner's turn and never hold a place of their own (Q41). */
-export const PET_KINDS = new Set(['steel_defender', 'primal_companion', 'vestige']);
+export const PET_KINDS = new Set(['steel_defender', 'primal_companion', 'drake_companion', 'vestige']);
 
 async function activeAllies(sessionId) {
   const { listActiveFriendlyActors } = await import('./entityService.js');
@@ -140,8 +140,21 @@ async function riderLands(sessionId, seq, ally, enemy, rider) {
   return rider.restrains ? 'grappled and restrained' : rider.condition;
 }
 
+/** Infused Strikes: the drake's reaction, when somebody else's weapon hits within 30 feet of it. Nothing is rolled to hit. */
+async function infusedStrike(sessionId, encounterSeq, ally, enemy, characterId) {
+  const out = { type: 'party_attack', attackerKind: 'ally', attacker: ally.name, target: enemy.name };
+  const { useReaction } = await import('./reactionService.js');
+  const r = await useReaction(sessionId, encounterSeq, ally.name);
+  if (!r.success) return { ...out, success: false, reason: `${ally.name} has already used its reaction this round` };
+  const { applyPartyDamageToEnemy } = await import('./enemyCombatService.js');
+  const damage = roll(6, 1, { reason: `infused strike: ${ally.name}` }).total;
+  const applied = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, damage, characterId, { attacker: { kind: 'ally', id: ally.id, name: ally.name }, damageType: ally.flags.essence, magical: true });
+  return { ...out, success: true, weapon: 'Infused Strikes', hit: true, critical: null, source: 'server', damageType: ally.flags.essence, damage, damageRolls: [damage], damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
+}
+
 /** A summon's attack: the engine rolls (an NPC's dice). Returns a party_attack outcome. */
 export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, characterId, { use = null } = {}) {
+  if (ally.kind === 'drake_companion' && /infus/i.test(String(use || ''))) return infusedStrike(sessionId, encounterSeq, ally, enemy, characterId);
   const { attackGate } = await import('./summonService.js');
   const { isElsewhere } = await import('./partyAttackService.js');
   const barred = await isElsewhere(enemy) ? `${enemy.name} is gone from here for the moment` : await attackGate(sessionId, encounterSeq, ally, { use });
@@ -175,8 +188,17 @@ export async function resolveAllyAttack(sessionId, encounterSeq, ally, enemy, ch
   // Withering Strike: a Necromancer's undead leaves rot in the wound.
   const rot = applied && !applied.killed ? await (await import('./arcanaSubclassService.js')).witheringStrike(sessionId, ally) : 0;
   const rotted = rot ? await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, rot, characterId, { attacker: { kind: 'ally', id: ally.id, name: ally.name }, damageType: 'necrotic', magical: true }) : null;
-  const does = applied?.killed || rotted?.killed ? null : await riderLands(sessionId, encounterSeq, ally, enemy, rider);
-  return { ...out, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType } : {}), ...(does ? { rider: does, note: `${enemy.name} is ${does}` } : {}), damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, killed: !!applied?.killed, enemyKilled: !!applied?.killed, targetWound: applied?.woundFact || null };
+  // A drake's bite carries its essence from its ranger's 7th level: its own type, so what resists that resists it.
+  let essence = null;
+  if (ally.flags?.essenceDice && applied && !applied.killed && !rotted?.killed) {
+    const [n, d] = ally.flags.essenceDice.split('d').map(Number);
+    const extra = (critical === 'hit' ? rollCritical([{ count: n * 2, sides: d }], reason) : roll(d, n, { reason })).total;
+    const done = await applyPartyDamageToEnemy(sessionId, encounterSeq, enemy.name, extra, characterId, { attacker: { kind: 'ally', id: ally.id, name: ally.name }, damageType: ally.flags.essence, magical: true });
+    essence = { damage: extra, type: ally.flags.essence, dealt: done?.damageDealt ?? extra, killed: !!done?.killed };
+  }
+  const fell = !!(applied?.killed || rotted?.killed || essence?.killed);
+  const does = fell ? null : await riderLands(sessionId, encounterSeq, ally, enemy, rider);
+  return { ...out, ...(ally.flags?.damageType ? { damageType: ally.flags.damageType } : {}), ...(does ? { rider: does, note: `${enemy.name} is ${does}` } : {}), damage, damageRolls: r.rolls, damageApplied: applied?.damageDealt ?? damage, ...(essence ? { essence } : {}), killed: fell, enemyKilled: fell, targetWound: applied?.woundFact || null };
 }
 
 /**

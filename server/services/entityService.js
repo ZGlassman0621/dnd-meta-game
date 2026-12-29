@@ -45,7 +45,7 @@ import { safeParse } from '../utils/safeParse.js';
 import { lookupBestiaryFull, primaryActionFor } from './bestiaryLookupService.js';
 import {
   moonWildShapeMaxCr, moonWildShapeAc, moonWildShapeTempHp,
-  primalCompanionAc, primalCompanionHp,
+  primalCompanionAc, primalCompanionHp, drakeCompanionNumbers,
   eldritchCannonHp, eldritchCannonAc,
   steelDefenderHp, steelDefenderAc,
   crownLifeForceMaxDice,
@@ -59,7 +59,7 @@ export const FRIENDLY_ACTOR_KINDS = [
   // arcana-subclasses: the Vestige Patron's vestige (vestigeService keeps who it is).
   'vestige',
   'hound', 'specter', 'faithful_beast', 'surge_creature',
-  'echo', 'steel_defender', 'eldritch_cannon', 'primal_companion',
+  'echo', 'steel_defender', 'eldritch_cannon', 'primal_companion', 'drake_companion',
   'ox', 'desert_spirit', 'stilled_spirit', 'ego_clone',
   // Defeat outcomes: someone who answered a call for help.
   'helper',
@@ -233,6 +233,7 @@ export async function applyDamageToAlly(id, amount, { damageType = null } = {}) 
   let rawDamage = Math.max(0, Math.trunc(amount) || 0);
   // What its own block or its owner's feats make of a typed blow.
   if (rawDamage > 0 && damageType) {
+    if ((ally.flags.immune || []).includes(String(damageType).toLowerCase())) rawDamage = 0;
     const { familiarResists } = await import('./magicFeatService.js');
     const { durableResists } = await import('./arcanaSubclassService.js');
     if (familiarResists(ally, damageType) || durableResists(ally, damageType) || (ally.flags.resist || []).includes(String(damageType).toLowerCase())) rawDamage = Math.floor(rawDamage / 2);
@@ -581,7 +582,26 @@ export async function createPrimalCompanion(sessionId, encounterSeq, owner, { st
     maxHp: hp, ac: primalCompanionAc(wm), attackBonus: 0, damageDice: strike.damageDice,
     dexMod: 0, zone,
     statsJson: { statblock: key, hitDice: key === 'sky' ? `d6s equal to Ranger level` : `d8s equal to Ranger level` },
-    flags: { statblock: key, primalBondPb: Number(pb) || 0, strikeRiders: strike.riders, command: 'bonus action or sacrificed attack' },
+    flags: { statblock: key, primalBondPb: Number(pb) || 0, strikeRiders: strike.riders, ...(key === 'land' ? { onHit: { charge: '1d6', condition: 'prone', most: 'large' } } : {}), command: 'bonus action or sacrificed attack' },
+    expiresKind: 'never', expiresValue: null,
+  });
+}
+
+/** What a drake's essence may be. */
+export const DRAKE_ESSENCES = ['acid', 'cold', 'fire', 'lightning', 'poison'];
+
+/** Drake Companion (Fizban's p.15). One at a time; its essence is chosen each time it is called. */
+export async function createDrakeCompanion(sessionId, encounterSeq, owner, { essence, rangerLevel, pb, name = 'Drake', zone } = {}) {
+  const type = String(essence || '').toLowerCase();
+  if (!DRAKE_ESSENCES.includes(type)) return { success: false, reason: `a drake's essence is ${DRAKE_ESSENCES.join(', ')}` };
+  const here = (await listActiveFriendlyActors(sessionId, encounterSeq)).filter((a) => a.kind === 'drake_companion' && a.ownerKind === owner.kind && Number(a.ownerId) === Number(owner.id));
+  if (here.length) return { success: false, reason: `${here[0].name} is already here` };
+  const n = drakeCompanionNumbers(rangerLevel, pb);
+  return createFriendlyActor(sessionId, encounterSeq, {
+    kind: 'drake_companion', name, ownerKind: owner.kind, ownerId: owner.id, ownerName: owner.name,
+    maxHp: n.hp, ac: n.ac, attackBonus: n.attackBonus, damageDice: n.damageDice, dexMod: 1, zone,
+    statsJson: { type: 'Dragon', size: n.size, abilities: { str: 16, dex: 12, con: 15, int: 8, wis: 14, cha: 8 }, saves: n.saves, darkvision: 60, speed: { walk: 40, ...(n.flies ? { fly: 40 } : {}) } },
+    flags: { essence: type, immune: [type], saveBonus: { dex: Number(pb) || 0, wis: Number(pb) || 0 }, ...(n.essenceDice ? { essenceDice: n.essenceDice } : {}), fly: n.flies, command: 'bonus action' },
     expiresKind: 'never', expiresValue: null,
   });
 }

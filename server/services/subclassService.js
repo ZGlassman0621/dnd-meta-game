@@ -757,6 +757,19 @@ export function primalCompanionAc(wisMod) {
   return 13 + (Number(wisMod) || 0);
 }
 
+/**
+ * Drake Companion (Fizban's Treasury of Dragons p.15), by the ranger's level and Proficiency Bonus. The
+ * Drakewarden itself is not in the registry; the animal is, for the one ranger seeded with one.
+ */
+export function drakeCompanionNumbers(rangerLevel, pb) {
+  const l = Number(rangerLevel) || 0; const p = Number(pb) || 0;
+  return {
+    ac: 14 + p, hp: 5 + 5 * l, attackBonus: 3 + p, damageDice: `1d6+${p}`,
+    essenceDice: l >= 15 ? '2d6' : l >= 7 ? '1d6' : null,
+    size: l >= 15 ? 'Large' : l >= 7 ? 'Medium' : 'Small', flies: l >= 7, saves: { dex: 1 + p, wis: 2 + p },
+  };
+}
+
 export function primalCompanionHp(statblock, rangerLevel) {
   const l = Number(rangerLevel) || 0;
   const key = String(statblock || '').toLowerCase();
@@ -1627,6 +1640,7 @@ export default {
   starryFormDice,
   primalCompanionAc,
   primalCompanionHp,
+  drakeCompanionNumbers,
   dreadfulStrikesDie,
   dreadAmbusherDice,
   colossusSlayerDamage,

@@ -179,6 +179,15 @@ export const FEATURE_FLAGS = {
   get HOMEBREW_FLOATING_LOOT() { return flag('FF_HOMEBREW_FLOATING_LOOT', true); },
 
   /**
+   * The people seeded into the world (docs/pm/seeded-people, Zach 2026-12-29): one of those living in a
+   * campaign's region may be staying nearby when a chapter is built. ON. Off, nobody new is crossed; whoever
+   * was met already stays as they are.
+   */
+  get SEEDED_PEOPLE() {
+    return flag('FF_SEEDED_PEOPLE', true);
+  },
+
+  /**
    * Reconciles canon-fact deaths into NPC lifecycle state at session start.
    * ON: this is a consistency reconciler, not simulation. Disabling it lets an
    * NPC the chronicle records as dead walk back into the DM prompt alive.
