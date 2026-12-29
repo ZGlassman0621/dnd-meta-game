@@ -127,6 +127,8 @@ group('who is offered what');
   check(auto && auto.feat_name !== 'Hellish Wrath', `a companion is not auto-given a dead feat (${auto?.feat_name})`);
   await dbRun('INSERT INTO character_ancestry_feats (character_id, feat_id, tier, selected_at_level) VALUES (?, ?, 1, 1)', [f.characterId, first.id]);
   await dbRun("UPDATE characters SET class = 'Fighter', experience = 100000 WHERE id = ?", [f.characterId]);
+  // Levels are taken between sessions, and this hero was made with one open.
+  await dbRun("UPDATE dm_sessions SET status = 'completed' WHERE character_id = ?", [f.characterId]);
   const info = await call(`/character/level-up-info/${f.characterId}`);
   const names = (info.body?.progression?.ancestry_feat_tier || info.body?.ancestryFeatTier || info.body?.ancestry_feat_tier)?.options?.map((o) => o.feat_name)
     || JSON.stringify(info.body).match(/"feat_name":"[^"]+"/g) || [];

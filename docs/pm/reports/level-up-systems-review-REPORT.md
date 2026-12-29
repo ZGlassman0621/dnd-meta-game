@@ -72,6 +72,8 @@ Two further runs stopped before any play, at no cost: one native crash and one m
 ## Test results
 The full suite was not run. All passed, none failed, on the committed code. The new suite `level-up-systems` has **216 checks in 18 groups**: scores met and unmet, basis present and absent, grace against level 5+, heir levels, feat or points, a search of the whole database for the old name, and the next session played with a stand-in model.
 
+**Added after the gate:** Zach's full run at v1.0.329 found one failure this job caused and missed: `ancestry-feat-refit` asked for a level while its hero had a session open (409). The refusal is right; the test now ends the session first (84 of 84).
+
 | Suites | Assertions |
 |---|---|
 | level-up-systems | 216 |
